@@ -116,7 +116,7 @@ pub const LIT_2CAC_DGROUP: [u32; 7] =
     [0xffff_ffff, 0xffff_ffff, 0xffff_ffff, 0xffff_ffff, 0xffff_ffff, 0xffff_ffff, 0x0];
 
 /// Object sizes (the C `New` arguments).
-pub const SZ_43REC: u16 = 0x68; // [VERIFY] the ctor is out-of-band; fields pinned to +0x66
+pub const SZ_43REC: u16 = 0x68; // the class ctor's own New: seg35:0x280 FarAlloc(0x68) (0x2a4)
 pub const SZ_894: u16 = 0x56;
 pub const SZ_1E: u16 = 0x1e;
 pub const SZ_SCENE47: u16 = 0xea;
@@ -305,8 +305,13 @@ macro_rules! byte_store {
 /// LONG item count (fn9's loop bound), +0x2c the LONG EH block (the
 /// fn3 pick release / fn14 ctor swap), +0x64 the WORD index (fn3 dec
 /// / fn13 reset), +0x66 the WORD pick mode (fn3's Find key). The ctor
-/// is out-of-band, so the 0x68 size is [VERIFY] (it is fn14's own EH
-/// block size; the object's true cb unpinned).
+/// is out-of-band seg35:0x280 (KM0280 fn3 `SceneNew`, the 0x68
+/// selection-scene class): the null arm news EXACTLY 0x68
+/// (`FarAlloc(0x68)` seg1:0x402a at 0x2a4; the KO0850 0x868 /
+/// KX1B5B 0x1b81 twins) — cb 0x68 pinned; the ctor zero-fills 0x12
+/// words, stamps {0x21fa,sel} + {0x225a,sel} at +0/+2/+0x18/+0x1a,
+/// ListNews +0x44/+0x54, and SceneFree (seg35:0x4b7) releases +0x64
+/// — the +0x64/+0x66 tail words land inside the 0x68 cb.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rec43(pub [u8; SZ_43REC as usize]);
 byte_store!(Rec43, SZ_43REC as usize);
@@ -490,10 +495,17 @@ pub trait SelectorSys {
     /// `Find43(lst, prev, zero, key, mode)` (ord2:0x119e add sp,0x10 —
     /// the 6-word Find form; NE0280 fn3 pushes -1L, 0L, 7, [this+0x66]).
     fn find43(&mut self, lst: FarPtr, prev: i32, zero: i32, key: i32, mode: u16) -> FarPtr;
-    /// `OrdFind42(a, b)` (ord42:0x1db5 add sp,8 -> dx:ax). The 0x1150
-    /// sites push (this, 0L); the 0x1170 sites push (0, worldpair) or
-    /// the single-arg ([this+8]) form — the second word rides the
-    /// frame at those sites [VERIFY].
+    /// `OrdFind42(a, b)` (ord42:0x1db5, plain `retf` — caller cleans
+    /// 8). a = the searched list: the callee runs Extents(0x3be5) /
+    /// Move3(0x3c46) over it and reads [a+0x84] flag / [a+0x2c]
+    /// fallback UNCONDITIONALLY (0x1de7/0x1e2a), so a is never null.
+    /// b = an OPTIONAL OUT pair: read as the dword at [bp+0xa] and,
+    /// when non-zero, *(b) = the found start (0x1e3e cmp, 0x1e48
+    /// store). ALL 15 sites push exactly (realptr, 0L) 8 bytes and
+    /// clean `add sp,8` — the 0x1150 sites (this, 0L) (seg43 0x3fa/
+    /// 0x490/0x522/0x5b4/0x632/0x746/0x85e, seg40 0xc8e, seg45 0x82c),
+    /// the 0x1170 sites (worldpair/[this+8], 0L) (seg47 0xaaf/0xbd4/
+    /// 0x10ba/0x16cf/0x1ad1/0x1cd3) — no frame word ever rides.
     fn ord_find42(&mut self, a: FarPtr, b: FarPtr) -> FarPtr;
     /// `Ord40Get(h)` (ord40:0x0c72 add sp,4 -> dx:ax — NF0611 fn9).
     fn ord40_get(&mut self, h: FarPtr) -> FarPtr;
@@ -1649,7 +1661,7 @@ pub fn ord47_reroute(heap: &mut Heap, sys: &mut impl SelectorSys, this: Far, n: 
 /// relay arms on [this+0x2f].
 pub fn ord47_world_pair(heap: &mut Heap, sys: &mut impl SelectorSys, dg: &mut SelectorDgroup, this: Far, n: FarPtr) {
     let h = dg.world_pair();
-    let r1 = sys.ord_find42(FarPtr::NULL, h); //          0x0aaf (push 0 + pair)
+    let r1 = sys.ord_find42(h, FarPtr::NULL); //          0x0aaf (a=pair 0xaa7/0xaaa, b=0L 0xaa3)
     let r2 = sys.ord40_get_cad(h); //                     0x0ac5 add sp,4
     ord47_ping43(heap, sys, this, n); //                  0x0ada call 0x1113
     if sys.ord40_get2(h) == r1 {
@@ -1690,7 +1702,7 @@ pub fn ord47_scene_assign(
     let mut b1 = [0u8; 0x12];
     sys.ord18_ctor(&mut b1); //                           0x0bb0 add sp,4 (Init18)
     sys.ord48_put(FarPtr(this), sel, n); //               0x0bc1 add sp,6
-    let keep = sys.ord_find42(FarPtr::NULL, h); //        0x0bd4
+    let keep = sys.ord_find42(h, FarPtr::NULL); //        0x0bd4 (a=pair 0xbcb/0xbcf, b=0L 0xbc8)
     if heap.scene47(this).expect("the 0xea scene").word(0x14) == 1 {
         let r = sys.ord40_get2(h); //                     0x0bf9 add sp,4
         if r == keep {
@@ -2286,8 +2298,11 @@ pub fn ord47_wrap51(heap: &mut Heap, sys: &mut impl SelectorSys, dg: &mut Select
 
 /// PE1BD5 fn52 `Ord47Grow52` @ 0x1bfa (60 B, decomp FUN_1170_1bfa) —
 /// grow52: fn36 on [this+0x18], add 0, step 7, callbacks (walker82,
-/// top2101). (fn48's Grow50 site pushes an extra n word fn52 never
-/// reads [VERIFY-callee-pops].)
+/// top2101). (Byte-verified: fn48's grow site 0x197a pushes exactly
+/// the far `this` and cleans `add sp,4` (0x1985) — no extra n word
+/// exists; fn52 reads only [bp+6]/[bp+8] (0x1c1b/0x1c21/0x1c25/
+/// 0x1c28) and its plain `retf` (0x1c35) pops nothing; the fn51
+/// wrapper 0x1be6 agrees: push singleton, call, `add sp,4`.)
 pub fn ord47_grow52(heap: &mut Heap, sys: &mut impl SelectorSys, this: Far) {
     ord47_scroll(
         heap,

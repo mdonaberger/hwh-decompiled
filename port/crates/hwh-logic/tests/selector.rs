@@ -1429,7 +1429,7 @@ fn ord47_world_pair_pings_when_the_world_matches() {
     assert_eq!(sys.names()[0], "ord_find42");
     assert!(sys
         .hit("ord_find42", 0)
-        .contains("ord_find42(0x00000000, 0x00510050)"));
+        .contains("ord_find42(0x00510050, 0x00000000)")); // a=pair (0xaa7/0xaaa), b=0L (0xaa3)
     assert!(sys.names().contains(&"ord43_ping"));
     // the flag-0 arm routes the relay
     assert_eq!(sys.hits("ord42_relay").len(), 1);

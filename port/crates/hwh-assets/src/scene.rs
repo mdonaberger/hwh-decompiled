@@ -6,7 +6,11 @@
 //! ```text
 //! u16 grid_w          // hotspot-grid width  (6..34 corpus band)
 //! u16 grid_h          // hotspot-grid height (5..28)
-//! u16 field2          // raw (varies 5..16; semantics [VERIFY])
+//! u16 field2          // no decoded consumer: the RF loader (MAIN16
+//!                     // 10f0:0x4c1) marshals ids only and reads NO
+//!                     // SCNE words (VM-CAPTURE class); corpus varies
+//!                     // 5..16, clustered per file (MAIN 16, S1 10..13,
+//!                     // S2 5..9, S3 5..8), no in-record correlation
 //! u16 scene_number    // == the resource id everywhere but SCENES1 15
 //!                     // ("jungle" declares 30 — data, not an address)
 //! u16 ambience_snd    // 0, or the scene's `snd ` ambience id (1511..1562)
@@ -17,7 +21,12 @@
 //! u16 field7          // 0 corpus-wide
 //! u16 len1;  bytes name1_block[len1]   // name + NUL + pad-to-even + 2 extra
 //! u16 len2;  bytes name2_block[len2]   // phrase + NUL + pad-to-even + 2 extra
-//! u16 tail[3]                         // per-scene geometry, raw ([VERIFY])
+//! u16 tail[3]                         // per-scene geometry triple, no
+//!                                     // decoded consumer (VM-CAPTURE):
+//!                                     // 51/52 rows carry tail[1]=306
+//!                                     // ("movies" 62: 320); tail[0]=17
+//!                                     // in 44/52; tail[2] 343..507
+//!                                     // varies per scene; MAIN#9 all 0
 //! ```
 //!
 //! THE OVERLAP LAW (the +2 quirk, same carrier as `actn`'s verb blocks,
@@ -36,9 +45,12 @@
 //! scene_backdrop_cel; now corpus-corroborated: bioclass scene 36 → row
 //! 60 "classroom", demo 14 → 38 "living room", 11 → 35 "bathroom"). The
 //! one mismatch: SCENES1 resource 15 ("jungle") carries scene_number 30 —
-//! an override with no SCNE/cels at 30 (possibly the Hollywood-1 import
-//! number, [VERIFY]); its art stays at 150..153 per the loader's same-si
-//! law.
+//! an override with no SCNE/cels at 30 (origin-gloss carried: possibly
+//! the Hollywood-1 import number — the bytes never decide it; MAIN16
+//! 10f0:0x4c1 provably loads SCNE si and Im08 si×10..si×10+9 from the
+//! CALLER's si alone — `imul ax,si,0xa` at 0x4f2/0x504 — never the
+//! record's id word, so 30 is inert to loading); its art stays at
+//! 150..153 per that same-si law.
 
 use crate::byter;
 

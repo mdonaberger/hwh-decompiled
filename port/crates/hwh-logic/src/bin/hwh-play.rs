@@ -683,7 +683,7 @@ fn run(
         // openly, print its provenance — the windows are durations.json's
         // own frame reads (readout 004 §2), never a derived formula.
         println!(
-            "timeline: para-window law — {} windows ×30 from golden durations.json (readout 004; SVTTS never shipped → LUT replay, [VERIFY] op-5 channel semantics + paging law)",
+            "timeline: para-window law — {} windows ×30 from golden durations.json (readout 004; SVTTS never shipped → LUT replay; op-5 channel semantics + paging law stay open per paras.rs/captions.rs)",
             hwh_logic::PARA_WINDOWS.len()
         );
         if stats.para_unbound.is_empty() {

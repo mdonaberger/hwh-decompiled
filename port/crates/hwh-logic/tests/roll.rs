@@ -104,18 +104,9 @@ impl RollSys for MockRoll {
     fn ord51_clear(&mut self, p: Far) {
         self.push(&format!("ord51_clear({})", fmt_fp(p)));
     }
-    fn ord52_vt(&mut self, p: Far) {
-        self.push(&format!("ord52_vt({})", fmt_fp(p)));
-    }
-    fn ord52_vt2(&mut self, p: Far) {
-        self.push(&format!("ord52_vt2({})", fmt_fp(p)));
-    }
-    fn ord52_vt3(&mut self, p: Far) {
-        self.push(&format!("ord52_vt3({})", fmt_fp(p)));
-    }
-    fn ord52_vt4(&mut self, p: Far) {
-        self.push(&format!("ord52_vt4({})", fmt_fp(p)));
-    }
+    // (round 84: the ord52_vt/vt2/vt3/vt4 and ord53_vt/vt2/vt3/vt4/
+    // ord53_relay mock impls are GONE — the fixup census has no span-4
+    // call to any of them; the decomp's vt "calls" are inline imm stores.)
     fn ord52_set(&mut self, p: Far) {
         self.push(&format!("ord52_set({})", fmt_fp(p)));
     }
@@ -128,23 +119,11 @@ impl RollSys for MockRoll {
     fn ord52_init(&mut self, p: Far) {
         self.push(&format!("ord52_init({})", fmt_fp(p)));
     }
-    fn ord53_vt(&mut self, p: Far) {
-        self.push(&format!("ord53_vt({})", fmt_fp(p)));
-    }
-    fn ord53_vt2(&mut self, p: Far) {
-        self.push(&format!("ord53_vt2({})", fmt_fp(p)));
-    }
-    fn ord53_vt3(&mut self, p: Far) {
-        self.push(&format!("ord53_vt3({})", fmt_fp(p)));
-    }
-    fn ord53_vt4(&mut self, p: Far) {
-        self.push(&format!("ord53_vt4({})", fmt_fp(p)));
-    }
-    fn ord53_relay(&mut self, p: Far) {
-        self.push(&format!("ord53_relay({})", fmt_fp(p)));
-    }
-    fn ord53_relay13f7(&mut self, p: Far) {
-        self.push(&format!("ord53_relay13f7({})", fmt_fp(p)));
+    // (round 84: the ord53_vt/vt2/vt3/vt4/ord53_relay impls removed —
+    // never called per the span-4 fixup census; the vt stamps are inline.)
+    fn ord53_relay13f7(&mut self) -> u16 {
+        self.push("ord53_relay13f7()");
+        0
     }
     fn ord50_cmd(&mut self, p: Far) {
         self.push(&format!("ord50_cmd({})", fmt_fp(p)));
@@ -198,6 +177,10 @@ impl RollSys for MockRoll {
     fn ord34_tail(&mut self, p: Far) {
         self.push(&format!("ord34_tail({})", fmt_fp(p)));
     }
+    fn ord34_get043f(&mut self, cell: FarPtr, src: FarPtr) -> u16 {
+        self.push(&format!("ord34_get043f({}, {})", fmt_fp(cell.0), fmt_fp(src.0)));
+        0x1a2b
+    }
     fn ord40_get1ff8(&mut self, p: Far) -> Far {
         self.push(&format!("ord40_get1ff8({})", fmt_fp(p)));
         next_far(&mut self.rets)
@@ -226,8 +209,8 @@ impl RollSys for MockRoll {
     fn ord10_get(&mut self, p: Far) {
         self.push(&format!("ord10_get({})", fmt_fp(p)));
     }
-    fn ord21_find(&mut self, p: Far) {
-        self.push(&format!("ord21_find({})", fmt_fp(p)));
+    fn ord21_find(&mut self, p: Far, nine: u16, relay_word: i32) {
+        self.push(&format!("ord21_find({}, {nine:#x}, {relay_word})", fmt_fp(p)));
     }
     fn ord21_add(&mut self, p: Far) {
         self.push(&format!("ord21_add({})", fmt_fp(p)));
@@ -264,16 +247,18 @@ impl RollSys for MockRoll {
 
 #[test]
 fn the_416_ctor_prices_the_block_then_runs_the_ord29_ord51_pair() {
-    // PU025C fn3 @ 0x025c: New(0x416); Ord29Init (0x0285, ord29:0x18d0);
-    // Ord51Clear (0x02a1, ord51:0x1dfe); return p — the ctor returns the
-    // block it allocated.
+    // PU025C fn3 @ 0x025c: p==0 → New(0x19) (0x0274 `push 0x19` — the
+    // decomp's 0x416 gloss was the +0x00 vt word @0x02a1); Ord29Init
+    // (0x0290, ord29:0x18d0); Ord51Clear (0x02f4, ord51:0x1dfe — the C
+    // calls it only when the arg-3 far field [+0xc] != 0, result →
+    // [+0x10], else +0x10 = 3 @0x030c); return p.
     let mut m = MockRoll::machine();
     let p = ord52_ctor3(&mut m);
-    assert_eq!(p, 1, "the ctor RETURNS the allocation (0x0271 `p = New`)");
+    assert_eq!(p, 1, "the ctor RETURNS the allocation (0x0274 `p = New`)");
     assert_eq!(
         m.sys.calls,
-        ["new1(0x416)", "ord29_init(0x00000001)", "ord51_clear(0x00000001)"],
-        "ctor order (PU025C fn3 0x0271/0x0285/0x02a1)"
+        ["new1(0x19)", "ord29_init(0x00000001)", "ord51_clear(0x00000001)"],
+        "ctor order (PU025C fn3 0x0274/0x0290/0x02f4)"
     );
 }
 
@@ -301,9 +286,10 @@ fn the_scene_driver_walks_the_five_ord50_entries_in_span_order() {
 fn the_list_builder_threads_the_fetched_node_into_the_ord5_cell() {
     // PU025C fn15 @ 0x0a41: New(0xc7c); the node Ord24Node (0x0a5d,
     // ord24:0x0ec1, lst = 0L idx = 0L) FETCHES is the handle Ord5Set
-    // (0x0ab1, ord5:0x095b) writes; Ord52Vt3 (0x0a71, ord52:0x0c74)
-    // stamps the OBJECT, and the builder returns the 0xc7c object —
-    // not the node.
+    // (0x0ab1, ord5:0x095b) writes; the vt stamp at 0x0a71 is the +0x00
+    // vt word stored INLINE (round 84: no span-4 call to ord52:0x0c74 —
+    // the decomp's Ord52Vt3 site is the store), and the builder returns
+    // the 0xc7c object — not the node.
     let mut m = MockRoll::machine();
     m.sys.rets = [2, 0x5555].into(); // new1 → 2; Ord24Node → 0x5555
     let p = ord52_build15(&mut m);
@@ -313,7 +299,6 @@ fn the_list_builder_threads_the_fetched_node_into_the_ord5_cell() {
         [
             "new1(0xc7c)",
             "ord24_node(0x00000000, 0)",
-            "ord52_vt3(0x00000002)",
             "init18(0x00000000)",
             "ord5_set(0x00005555, 0x00000000)",
         ],
@@ -335,26 +320,29 @@ fn the_pair_driver_clears_both_world_slots_and_calls_nothing() {
 
 #[test]
 fn the_cell_loader_registers_the_trio_first_and_closes_on_the_mode2_cmp() {
-    // PU025C fn19 @ 0x0f1c (THE CELL LOADER, cell 0x3820): TrioReg55
-    // FIRST (0x0f32); New(0x1187); Ord52Vt4 (0x0f55, ord52:0x117f) stamps
-    // THE CELL; the ladder Concat34 → Ord52Set (0x0f79, ord52:0x1147) →
-    // Xfer34 → Ord52Chk (0x0f9d, ord52:0x10cb) → Cmp34(b, 2) (0x0fad).
-    // The vt4/set/chk calls all carry the NEW 0x1187 handle, not the
-    // caller's `p` (the ctor artifact: the body reassigns `p = New`).
+    // PU025C fn19 @ 0x0f1c (THE CELL LOADER, EH cell 0x3820): TrioReg55
+    // FIRST (0x0f38, seg55:0x0000 with ax patched to ord52:0x0ca4);
+    // New(0x2b) (0x0f49 `push 0x2b` — the decomp's 0x1187 gloss was the
+    // +0x00 vt word @0x0f94, the +2 twin patched to ord52:0x117f); the
+    // ladder Concat34 (0x0fa6, seg34:0x0e42 on the p+0x19 tail member) →
+    // Ord52Set (0x0fbc, ord52:0x1147 — the C passes the [+0x29] word) →
+    // Xfer34 (0x0fde, seg34:0x10a6) → Ord52Chk (0x1016, ord52:0x10cb —
+    // the C: only on the [+0x29]==1 arm) → Cmp34 (0x103b, seg34:0x0f3c,
+    // mode 2 — the C: only on the ==3 arm). The vt re-stamp is the
+    // inline imm patch, never a call.
     let mut m = MockRoll::machine();
     ord52_load19(&mut m, 0xbeef);
-    assert_eq!(m.sys.calls[0], "trio_reg55()", "the trio registers FIRST (0x0f32, cell 0x3820)");
+    assert_eq!(m.sys.calls[0], "trio_reg55()", "the trio registers FIRST (0x0f38, cell 0x3820)");
     assert_eq!(
         m.sys.calls,
         [
             "trio_reg55()",
-            "new1(0x1187)",
-            "ord52_vt4(0x00000001)",
-            "concat34(0x00000000, 0)",
+            "new1(0x2b)",
+            "concat34(0x00000001, 0)",
             "ord52_set(0x00000001)",
-            "xfer34(0x00000000, 0)",
+            "xfer34(0x00000001, 0)",
             "ord52_chk(0x00000001)",
-            "cmp34(0x00000000, 0x2)",
+            "cmp34(0x00000001, 0x2)",
         ]
     );
 }
@@ -372,18 +360,21 @@ fn the_relay_gets_from_ord40_then_stamps_through_ord44() {
 
 #[test]
 fn the_9af_ctor_wraps_the_shared_ctor_site_under_the_9af_stamp() {
-    // PV025C fn3 @ 0x025c: New(0x9af shape); Ord52Ctor3 (0x0273,
-    // ord52:0x025c — THE SHARED CTOR SITE, the ord52 fn3 above); Ord53Vt
-    // (0x0281, ord53:0x09a7) stamps the 0x9af class. The ctor ORDER:
-    // base-ctor before vt-stamp is the class-construction law.
+    // PV025C fn3 @ 0x025c: p==0 → New(0x1b) (0x0274 `push 0x1b` — the
+    // decomp's 0x9af gloss was the +0x00 vt word @0x02b0); Ord52Ctor3
+    // (0x029f, ord52:0x025c — THE SHARED CTOR SITE, five args, the base
+    // init runs IN PLACE on p); then the INLINE vt store (+0 = 0x9af
+    // @0x02b0, the +2 twin loader-patched to ord53:0x09a7 — round 84:
+    // never a call). The ctor ORDER: base-ctor before vt-stamp is the
+    // class-construction law.
     let mut m = MockRoll::machine();
     let p = ord53_ctor3(&mut m);
     assert_eq!(
         m.sys.calls,
-        ["new1(0x9af)", "ord52_ctor3(0x00000001)", "ord53_vt(0x00000001)"],
-        "base ctor, then the class vt stamp (PV025C fn3 0x026f/0x0273/0x0281)"
+        ["new1(0x1b)", "ord52_ctor3(0x00000001)"],
+        "base ctor, then the inline class vt store (PV025C fn3 0x0274/0x029f/0x02b0)"
     );
-    assert_eq!(p, 1, "the ctor returns the 0x9af block");
+    assert_eq!(p, 1, "the ctor returns the 0x1b block");
 }
 
 #[test]
@@ -423,26 +414,31 @@ fn the_relay9_stamps_the_world_pair_alone() {
 
 #[test]
 fn the_54_ctor_runs_the_three_relay_shape_around_the_ord21_find() {
-    // PV025C fn20 @ 0x0c14: New(0x54); Ord53Relay (0x0c2c, ord53:0x13f7);
-    // Ord21Find (0x0c3c, ord21:0x1884); the header's `Ord53Relay x2`
-    // (0x0c50/0x0c5c, ord53:0x1676); Assign34(0L, 0L) (0x0c6c,
-    // ord34:0x0fa8). THREE relay calls — the actor.rs twin folds them to
-    // a comment; the band-home port keeps them (the C body writes them).
+    // PV025C fn20 @ 0x0c14: New(0x57) (0x0c2c `push 0x57` — the
+    // actor::SZ_BUF57 law; the decomp's 0x54 gloss read the +0x54 FIELD
+    // offset); the argless relay (0x0c40, ord53:0x13f7 — no pushes, the
+    // decomp labeled the site `Ord53Relay`); Ord21Find (0x0c51,
+    // ord21:0x1884 — three args, the dword 9 + the cwde'd relay word);
+    // the header's `Ord53Relay x2` (0x0c50/0x0c5c) are the vt-pair imm
+    // patches (+0 = 0x167e raw, +2/+0x1a = patched ord53:0x1676, +0x18 =
+    // 0x16da raw) — never calls (round 84 span-2-only census);
+    // Assign34 (0x0c86, ord34:0x0fa8 — b = p+0x44, s = arg2); the tail
+    // fields +0x54 word / +0x56 byte ride args 3/4. The actor.rs twin
+    // folds the shape to a comment; the band-home port keeps the call
+    // stream.
     let mut m = MockRoll::machine();
     let p = ord53_ctor20(&mut m);
     assert_eq!(
         m.sys.calls,
         [
-            "new1(0x54)",
-            "ord53_relay13f7(0x00000001)",
-            "ord21_find(0x00000001)",
-            "ord53_relay(0x00000001)",
-            "ord53_relay(0x00000001)",
-            "assign34(0x00000000, 0)",
+            "new1(0x57)",
+            "ord53_relay13f7()",
+            "ord21_find(0x00000001, 0x9, 0)",
+            "assign34(0x00000001, 0)",
         ],
-        "the relay 1 + Find + relay×2 sandwich (PV025C fn20 0x0c2c-0x0c6c)"
+        "the argless relay + Find sandwich (PV025C fn20 0x0c2c-0x0c86)"
     );
-    assert_eq!(p, 1, "the ctor returns the 0x54 record");
+    assert_eq!(p, 1, "the ctor returns the 0x57 record");
 }
 
 #[test]
@@ -470,14 +466,23 @@ fn the_cell_writer_registers_the_shared_cell_then_writes() {
 // ------------------------------------------------------- PW025C (gid 0x11a8)
 
 #[test]
-fn the_throw_support_helpers_are_quiet_and_the_get_hands_zero() {
-    // PW025C's rendered bodies (fn3 engine, fn30 ErrFill, fn24 Get,
-    // fn21 Warn) are the census decomp stubs: no extern footprint; fn24
-    // returns the 0 sentinel (its cell read lives in the 0x0ccf table
-    // run). The helpers are cited from the ord46-50 throw paths.
+fn the_throw_support_helpers_are_quiet_and_the_get_forwards_to_seg34() {
+    // PW025C's rendered stubs (fn3 engine, fn30/fn31/fn32 the three
+    // New(1)-ctor sibling forms, fn21 Warn) keep no extern footprint;
+    // fn24 THE GET (0x0c9d) is BYTE-RENDERED (round 84): one far call
+    // seg34:0x043f(this+0x72, arg2) whose dx:ax is the return — the
+    // decomp's 0 sentinel was a mis-read and the "[0x0ccf,0x0d00) table
+    // run" is the next TU's code, not data.
     ord54_engine3(0x3820);
     ord54_fill30(0x3820, 1, 2, 3, 4, 5, 6);
-    assert_eq!(ord54_get24(0x3820), 0, "fn24 THE GET — the decomp's 0 sentinel");
+    let mut m = MockRoll::machine();
+    let got = ord54_get24(&mut m, 0x3820, FarPtr(0x5150_514e));
+    assert_eq!(got, 0x1a2b, "fn24 returns the seg34:0x043f forward's word");
+    assert_eq!(
+        m.sys.calls,
+        ["ord34_get043f(0x00003892, 0x5150514e)"],
+        "THE GET = the single forward (0x0cc3 `add sp,8`; 0x3820+0x72)"
+    );
     ord54_warn21(0x3820);
 }
 
@@ -502,13 +507,16 @@ fn the_throw_path_map_carries_the_cited_offsets_of_the_decomp_fns() {
 
 #[test]
 fn the_eh_machines_public_face_hands_back_the_null_record() {
-    // PS0000: fn0 EhRegister RETURNS the decomp's null record (the
-    // registration-record builder + ss:[0x14] chain walk are the header
-    // law, [VERIFY]); fn5/fn34/fn36 (EhRelease / THE THROW's public
-    // entry / THE CATCH) are the RTL8 drop's public face — the rendered
-    // bodies call nothing. ss:[0x14] is the chain root cell.
+    // PS0000: fn0 EhRegister's RENDER keeps the decomp's null record —
+    // the BYTES (round 84) build the full registration record (ss-locals
+    // +6/+8/+0xa/+0xe/+0x10/+2/+4/+0xc/+0x12/+0x1a/+0x1c, the seg1:0x0113
+    // call, +0xc = the fn48 unwind patch) and CHAIN-PUSH it at ss:[0x14];
+    // the frameless body's retf carries the previous root in ax. fn5/
+    // fn34/fn36 (EhRelease / THE THROW's public entry / THE CATCH) are
+    // the RTL8 drop's public face — the rendered bodies call nothing.
+    // ss:[0x14] is the chain root cell.
     let m = MockRoll::machine();
-    assert_eq!(eh_register55(FarPtr(0x1234)), FarPtr::NULL, "fn0 returns 0L");
+    assert_eq!(eh_register55(FarPtr(0x1234)), FarPtr::NULL, "fn0 render keeps the 0L record");
     eh_release55_public(FarPtr(0x1234));
     throw55_public(0x3820, 7);
     eh_catch55();

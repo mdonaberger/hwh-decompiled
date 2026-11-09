@@ -190,8 +190,14 @@ pub const CAST_OFF_DIRTY: u16 = 0x41;
 pub const CAST_LINE_CLAMP: u32 = 0x1e;
 /// `EC1354` 0x1449: the space-skip fmt cell (ds:0x1e40).
 pub const DG_FMT_SPACE: u16 = 0x1e40;
-/// `ED1814` 0x1861: the display-text fmt cell (ds:0x1e42). [VERIFY] the
-/// grammar string lives in DGROUP ord 8 (0x1040) — the literal is unpinned.
+/// `ED1814` 0x1861: the display-text fmt cell (ds:0x1e42). BYTE LAW
+/// (round 84): the literal lives INLINE in MAIN16's DGROUP (seg 57) at
+/// ds:0x1e42 — bytes `3c 3c 20 25 68 64 20 25 73 20 25 73 20 3e 3e 00` =
+/// `"<< %hd %s %s >>"` (dumped 0x1e40..: ds:0x1e40 = `" \0"`, the space
+/// fmt; ds:0x1e53 = `"%hd %s %s"`), consumed by the seg1:0x2bdf fmt call
+/// at ED1814 0x1883 (args: the ss 0x440 buffer, ds:0x1e42, 0x11, then
+/// the +0x44/+0x54 lists' [+8..+0xc] far fields; `add sp,0x12`) — the
+/// old "DGROUP ord 8 (0x1040)" guess named the wrong band.
 pub const DG_FMT_TEXT: u16 = 0x1e42;
 /// `EG1CA2` 0x1d84: the import grammar cell (ds:0x1e52, the ScanFields
 /// fmt arg); 0x1d3d..0x1d5c: the two 31-byte TEMPLATE records the scan
@@ -252,14 +258,19 @@ pub const ANIMREC_CB: u16 = 0x59;
 /// 0x1fd9, the twin of the record vt's 0x1f7b.
 pub const ORD7_VT_LIST: u32 = 0x1fcd;
 /// `DH0000` fn [0x0260,0x03cb) 0x029f — the ANIMREC's vt (fixup 0x1fc1;
-/// file bytes 0x1fc9). Slot +8 = fn [0x07b7,0x081d) (the record free —
-/// the slot fn 094a/0f3e invoke through `vtbl[0]`). The vcall reads
-/// [vt+0], whose fixup target 0x1f7b sits INSIDE the RTTI descriptor run
-/// (decoded 0x1f64..: the class-name string bytes at 0x1f6b, the
-/// descriptor's data words — NOT a FUN): the slot-0 word is a
-/// loader-supplied binding, so the static bytes cannot name the dispatch
-/// target; the port dispatches the slot-0 vcalls to the record free
-/// directly [VERIFY — the polymorphic-twin law the bytes can't answer].
+/// file bytes 0x1fc9). BYTE LAW (round 84, the twin tables fully named):
+/// the vt table at 0x1fc1 carries slot +0 = the class-descriptor far
+/// pointer (span-4 fixup → seg7:0x1f7b, inside the RTTI descriptor run —
+/// the `AttrListEl *` name bytes sit at 0x1f6c) and slot +8 = the
+/// FUNCTION entry (span-4 fixup 0x1fc9 → seg7:0x7b7, the record free
+/// [0x07b7,0x081d)) — the slot fn 094a/0f3e invoke. The LIST twin is
+/// byte-identical in shape: table 0x1fcd, slot +0 → the descriptor
+/// 0x1fd9 (name bytes at 0x1fa1), slot +8 → seg7:0xd0 (the list free,
+/// fixup 0x1fd5). NOTHING is loader-unnamed: the descriptor word is
+/// DATA (never a dispatch target), the function slot names 0x7b7 — the
+/// port's direct dispatch of the release vcalls to the record free IS
+/// the byte law, and the polymorphic-twin question closes on the
+/// parallel REC/LIST table structure.
 pub const ORD7_VT_REC: u32 = 0x1fc1;
 /// `DH0000` fn [0x018e8,0x1af8) 0x1a90 — the RUN-flag word: `and
 /// +0x32, 0xfeff` clears bit 8 when a whole arm is emptied in place.
@@ -443,7 +454,12 @@ pub struct SubCell {
 pub struct CastList {
     /// +0x00 — the vt pair (`CASTLIST_VT`).
     pub vt: FarPtr,
-    /// +0x04..0x14 [VERIFY].
+    /// +0x04..0x14 — the base-class 0x17 sub-object's body (BYTE LAW
+    /// round 84: CastNew far-calls the 0x17-class ctor seg19:0x1518 on p
+    /// at 0x028e BEFORE stamping the derived vt pair; that ctor inits
+    /// p+4 as ONE string member — `push 0; push p+4` → seg34:0x0e42,
+    /// 0x156d — and stores +0x14 byte = 0 (0x157e) and +0x15 word =
+    /// 0xffff (0x1578, overwritten by CastNew's +0x15 = 0 at 0x02da)).
     pub head04: Raw<0x11>,
     /// +0x15 — the ctor's word.
     pub word15: u16,
@@ -454,15 +470,21 @@ pub struct CastList {
     /// +0x27 — the row list (the count at +0x2b = `rows.count`; the cells
     /// carry the row records' handles).
     pub rows: FarList,
-    /// The row records the cells point at (the C's `ListFetch24b` targets:
-    /// +0x00 word [VERIFY], +0x04 LENGTH, +0x08 START).
+    /// The row records the cells point at (the C's `ListFetch24b` =
+    /// seg24:0x0f0e targets — CastDump's reads are BYTE-PINNED (round
+    /// 84): +0x04 LENGTH and +0x08 START dwords pushed at 0x09cb/0x09d3
+    /// with start+len−1 composed at 0x09db-0x09e0; the +0x00 word has NO
+    /// reader or writer in any decoded span of the band — the port's
+    /// placeholder stands, unobserved by the bytes).
     pub row_recs: BTreeMap<u32, RowRec>,
 }
 
 /// `HO0978` fn14's row record (the C reads +4 (len) / +8 (start)).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RowRec {
-    /// +0x00 [VERIFY].
+    /// +0x00 — unobserved by the band's bytes (no reader/writer in any
+    /// decoded MAIN16 0x10f8 span; the +4/+8 LENGTH/START cites live on
+    /// [`CastList::row_recs`]).
     pub word0: u16,
     /// +0x04 — the row LENGTH.
     pub len: i32,
@@ -703,9 +725,15 @@ pub trait RosterSys {
     /// seg4:0x0818 `ThingStrCopy(found, buf, n)`.
     fn thing_str_copy(&mut self, found: FarPtr, buf: &mut Vec<u8>, n: i32);
     /// `new ThingRefObj(0xd1, &l1, &l2, flags)` (0x0eea): the 0x36
-    /// allocation + the push-cs ctor (the lists are ADOPTED [VERIFY:
-    /// adopt vs copy — the scope-end releases prove the locals are
-    /// emptied]). 0 = the allocation failed (no tally refund).
+    /// allocation + the push-cs ctor — the lists are ADOPTED, BYTE LAW
+    /// (round 84): the ctor (seg26:0x025c, reached by the 0x0f1a
+    /// cs-near call with (handle, 0xd1, &l1, &l2, flags)) reads each
+    /// source list's internal far pointer ([+8..+0xc]) and initializes
+    /// its +0x16/+0x26 string members FROM those pointers via
+    /// seg34:0x10a6 (0x02f7-0x030e for l1, 0x0319-0x0330 for l2) —
+    /// pointer adoption, not a char copy; the scope-end releases then
+    /// walk emptied locals. The −0xb tally refund sits at 0x0f20.
+    /// 0 = the allocation failed (no tally refund).
     fn thing_ref_new(&mut self, tag: u16, l1: &mut TextList, l2: &mut TextList, flags: i32) -> FarPtr;
     /// `new SceneObj(0xd2, flags)` (0x0ea5): the 0x26 allocation + ctor.
     fn scene_new(&mut self, tag: u16, flags: i32) -> FarPtr;
@@ -946,9 +974,14 @@ pub fn cast_new(
     p.name = TextList::init(None, None, tally); // 0x13c4 TextListInit(+0x44)
     p.line = TextList::init(None, None, tally); // 0x13d6 TextListInit(+0x54)
     entry_adopt(&mut p.name, name_src); // 0x13ec EntryAdopt(+0x44, *(a+8))
-    // 0x1413..0x1442: the space-skip law. The C reads the byte at
-    // count-1; on an EMPTY list the C's count-1 wraps and the read lands
-    // before the buffer [VERIFY] — the port yields 0 (not a space) there.
+    // 0x1413..0x1442: the space-skip law. BYTE LAW (round 84): the C
+    // loads the DWORD count and decrements it (`mov eax, es:[bx+0x48];
+    // dec eax` 0x1416-0x141b — count−1 wraps to 0xffffffff on an EMPTY
+    // list), pushes it with &p+0x44 through the list's vtable slot +4
+    // (`les bx, es:[bx+0x44]; lcall es:[bx+4]` 0x142c-0x1430), reads the
+    // one returned far byte (0x143b) and tests `cmp ax, 0x20` (0x143f) —
+    // on empty the fetch lands BEFORE the buffer at index −1. The port
+    // models the fetch and yields 0 (not a space) there.
     let seed = list_byte(&p.name, list_count(&p.name).wrapping_sub(1));
     if (seed as i8) as u16 != 0x20 {
         // 0x1449 TLBuf(ds:0x1e40) + EntryQuery(+0x44, &l1); the l1 dtor
@@ -1345,12 +1378,15 @@ pub fn cast_sub_free(sys: &mut dyn RosterSys, p: &mut SubCell, handle: FarPtr, f
     }
 }
 
-/// `HH025C` fn28 `CastCellGet` (SELF:0x1aab; fn04's extern at 0x0328) —
-/// THE CELL-STRIDE LAW. The C: `es:[bx+4] > idx` (the 66 `ja` form) →
-/// `ErrAssert29(ds:0x2294)`, then `*(es:bx+8) + idx<<4`. The assert
-/// therefore fires on the IN-RANGE indices [VERIFY: the polarity is the
-/// C's — the census records the `ja` form verbatim]; the port keeps it and
-/// returns the cell.
+/// `HH025C` fn28 `CastCellGet` (MAIN16 0x10f8 fn @0x1aab — BYTE-TRUE
+/// start, round 84; fn04's extern at 0x0328) —
+/// THE CELL-STRIDE LAW. The C: `mov eax, es:[bx+4]` (0x1abf — the count
+/// dword), `cmp eax, [bp+0xa]` (0x1ac4), `ja 0x1ad6` (0x1ac8 `77 0c`) →
+/// the ErrAssert29 far call (0x1acf → seg29:0x1a6d), then the
+/// `*(es:bx+8) + idx<<4` fetch. The assert therefore fires on the
+/// IN-RANGE indices — the polarity IS the C's, byte-verbatim (the `ja`
+/// form re-verified round 84; the census recorded it verbatim); the port
+/// keeps it and returns the cell.
 pub fn cast_cell_get<'a>(
     sys: &mut dyn RosterSys,
     p: &'a mut SubCell,
@@ -1972,8 +2008,9 @@ pub fn ord7_chain_unlink(
 /// The shared RELEASE BLOCK (the bytes at 0x09b7..0x09ed, inlined again
 /// at 0x12b3 and 0x1a45): `release_count(rec, 0)` (seg40:0x30b) → the
 /// count joins the tally; EH state 0xe; `vtbl[0](rec, 3)` — the record
-/// free with flag 3 (the port dispatches fn 07b7 directly [VERIFY]);
-/// EH state 6.
+/// free with flag 3 (the port dispatches fn 07b7 directly — BYTE LAW
+/// round 84: the vt table's function slot +8 carries seg7:0x7b7, fixup
+/// 0x1fc9; see [`ORD7_VT_REC`]); EH state 6.
 fn ord7_release_block(
     sys: &mut dyn RosterSys,
     recs: &mut BTreeMap<Far, AnimRec>,
@@ -2405,8 +2442,10 @@ pub fn ord7_state_eval(
 /// `cur->+0x58 = 0`); else `right = rec->+8` — the bytes' word at 0x14b6
 /// (`les bx,[bp+6]; mov eax,es:[bx+8]`): the ARG record's head, reached
 /// whenever the walk exits at an exact boundary (advanced or not — the
-/// never-advanced case reads the walked cur itself, benign) [VERIFY
-/// carried: the bytes are unambiguous, the C's intent unnameable]; then
+/// never-advanced case reads the walked cur itself, benign) — carried:
+/// the bytes are byte-verbatim (`les bx,[bp+6]; mov eax,es:[bx+8]` at
+/// 0x14b6-0x14bd, re-verified round 84 against the seg7 dump `c4 5e 06
+/// 66 26 8b 47 08`), the C's intent is not byte-decidable; then
 /// the arm-anchor seek
 /// (`arm = cur->+0x12`, `armend = cur->+0x16 + cur->+0x40`, `total =
 /// cur->+0x40 + len`) with the `+0x1d` walk; the main splice loop

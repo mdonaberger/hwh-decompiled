@@ -3216,3 +3216,159 @@ follow-up campaign.
   0 failed / 29 ignored**; clippy `--workspace --all-targets
   --release` **0 warnings**; `hwh-play demo.hhi --first-shot-check`
   **PASS**. Not committed (the orchestrator integrates).
+
+## 2026-11-08 round 85 — the markers campaign, second lane (MarkersD): 11 DECODABLE-PENDING rows retired + 2 reclassified, 1 port-vs-bytes bug fixed, 4 stale census labels audited (SRC2-SELECTOR/ASSETS + the label audit)
+
+The selector bands + the RF/loader pass + the census-label audit
+(`tmp/markersd_decode.py`: NE entry tables, cross-seg fixup scans,
+aligned seg disasm with import resolution; API names via
+`tmp/import_names.py`).
+
+- **SELECTOR (0x1150/0x1168/0x1170) — 4 rows retired**: the Rec43
+  handler's ctor IS in-tree — **seg35:0x280** (KM0280 fn3 `SceneNew`,
+  the 0x68 selection-scene class): the null arm news EXACTLY 0x68
+  (`FarAlloc(0x68)` seg1:0x402a @0x2a4; the KO0850 @0x868 / KX1B5B
+  @0x1b81 twins), zero-fills 0x12 words, stamps {0x21fa,sel}/
+  {0x225a,sel} @+0/+2/+0x18/+0x1a, ListNews +0x44/+0x54 — cb 0x68
+  pinned, the +0x64/+0x66 tail words inside it (`SZ_43REC` +
+  `Rec43` headers). **OrdFind42's ABI decoded** (ord42:0x1db5, plain
+  `retf`): `a` = the searched list (Extents 0x3be5 / Move3 0x3c46 run
+  over it; [a+0x84] flag + [a+0x2c] fallback read UNCONDITIONALLY),
+  `b` = an optional OUT pair ([bp+0xa] dword, *(b) = found-start when
+  non-zero); ALL 15 sites push exactly (realptr, 0L) 8 bytes +
+  `add sp,8` — the "single-arg form / frame word rides" row void.
+  **BUG FIXED (port-vs-bytes)**: fn8/fn9's `ord_find42(FarPtr::NULL,
+  h)` renders were inverted — the bytes pass (h, FarPtr::NULL) at
+  seg47 0xaaf/0xbd4 (pushes @0xaa3/0xaa7/0xaaa and @0xbc8/0xbcb/
+  0xbcf); renders + the tests/selector.rs `ord47_world_pair` pin
+  corrected with the cite. **Grow52 callee-pops disproven**: fn48's
+  grow site 0x197a pushes exactly the far `this` (`add sp,4` @0x1985),
+  fn52 reads only [bp+6]/[bp+8], plain `retf` @0x1c35; fn51's wrapper
+  push agrees — no extra n word exists.
+- **RF/LOADER (hwh-assets) — 5 retired, 2 reclassified**: the RF
+  loader (MAIN16 `10f0:0x4c1`) marshals ids only — `imul ax,si,0xa`
+  @0x4f2/0x504 — it reads NO SCNE words, so the jungle-30 override is
+  INERT to loading (origin gloss carried, art stays 150..153);
+  scene.rs field2/tail[3] have NO decoded consumer (the SCNE tag has
+  exactly 5 references in MAIN16, none in HH16; the only consumer
+  path is the [0x4f0c] APIV link-time surface) → moved to VM-CAPTURE
+  with their RF-DB data laws recorded (field2 5..16 per-file
+  clusters; tail[1]=306 in 51/52 rows, tail[0]=17 in 44/52, tail[2]
+  343..507, MAIN#9 all 0). **Spot axis law DATA-proven**: (w0,w1,
+  w2,w3) = (left,top,right,bottom) — spot 1/4 are the left/right
+  x-halves (x 7..257 / 257..500) over the full y band, spot 3/5 the
+  top/bottom y-bands (y −20..10 / 510..660) over the full x span;
+  degenerates 0/8/9 = zero-area points. MAIN "nowhere"'s **ambience 5
+  = a dangling id**: MAIN.RF carries no `snd ` resources at all and
+  the SCENES snd bands start at 1510 — the row is silent by the
+  RF-DB census.
+- **SVSet* params (tables.rs) — 2 rows retired**: HH16 binds SVTTS's
+  SVSet* exports DYNAMICALLY (seg43 name table
+  "SVSetRate@8/SVSetPitch@8/SVSetF0Perturb@8/SVSetF0Range@8/
+  SVSetAVBias@8/SVSetVowelFactor@8/SVSetPersonality@8/
+  SVSetVoicingMode@8/SVSetF0Style@8" + SVNarrate@20 — no glottal,
+  gender, or AH/AF bias binds) into seg39 cells 0x8dc4..0x8e02; the
+  apply fn **seg39:0x61d** wires obj+0x10→SetRate, +0x14→SetPitch,
+  +0x1c→SetF0Perturb, +0x1e→SetF0Range, +0x20→SetAVBias, +0x22→
+  SetVowelFactor, +0x26→SetPersonality, +0x28→SetVoicingMode, +0x2c→
+  SetF0Style. The six VOX words map by range onto six of those nine
+  fields: **w1 = rate %** (100..200), **w3 = pitch word** (70..300),
+  **w4 = F0Range %** (80..250 — melodic castings 200..250), **w2 =
+  AVBias signed** (−12 robotic … +3 large-male), **w0 = F0Perturb**
+  (0..120 — quivering/TheFly 90..120), **w5 = vowel factor** (8..14
+  even); the word→field order is range-corroborated, not byte-pinned
+  (the copy rides the dynamic dispatch) — carried as a marked
+  inference in the cite.
+- **hwh-play.rs — 1 row moved to CARRIED**: the timeline string now
+  cites the open lanes (paras.rs/captions.rs) instead of carrying its
+  own [VERIFY]; it was a cross-reference, not an independent law.
+- **THE LABEL AUDIT**: every MODULE.N dot-form gloss in SRC2-PORT.md +
+  the crates resolves correctly against the in-tree Win3.1 export
+  tables (26 distinct (module, ord) — zero mismatches). The
+  colon-form sweep found 4 stale pre-round-73 coverage-table labels,
+  FIXED in place: Ord4Transact's "DDEML:80 lcall @0x1621" →
+  seg21:0x1873 INTERNAL (vtable slot +0x50 of the [0x6c64] singleton,
+  fixup @0x1622); Ord8ClipOpen's "KERNEL:60 → :137 → :142 → :138 →
+  :139" → USER.60/.137/.142/.138/.139; Ord8GdiAlloc's "GDI:15/
+  GDI:18/:19" → KERNEL.15 GlobalAlloc / KERNEL.18/.19 GlobalLock/
+  GlobalUnlock (+ its "KERNEL 60/137/139/141/138 clipboard tail" →
+  USER.*); Ord8Counted's "BEGIN-PAINT SANDWICH" headline →
+  seg17:0x0619 INTERNAL + the seg1:0x480f CRT copy (cx = the copy
+  word count). The remaining colon-form occurrences are
+  marked-retired historical quotes (verified accurate as history);
+  the find42 coverage row's arg order updated per the decode above.
+- Gates at landing: `cargo test --workspace --release` **1001 passed /
+  0 failed / 29 ignored**; clippy `--workspace --all-targets
+  --release` **0 warnings**; `hwh-play demo.hhi --first-shot-check`
+  **PASS** (rc 0). Not committed (the orchestrator integrates).
+
+## 2026-11-08 round 84 — the markers campaign, roster+roll lane (MarkersC): 25 DECODABLE-PENDING rows closed (24 retired + 1 carried), 4 port-vs-bytes bugs fixed (SRC2-PORT round-84)
+
+The in-tree bytes decide the pending rows: MAIN16.DLL NE
+fixup/import/DGROUP decode (`tmp/marker_decode.py` +
+`tmp/markersb_decode.py`; span-4 vs span-2 fixup classification is the
+workhorse — a span-4 record patches a far-call operand, a span-2 record
+patches an immediate), API names via the in-tree Win3.1 export tables.
+
+- **THE SIZE LAWS** (four port bugs, tests re-pinned): PU fn3 allocs
+  **0x19** (0x0274 `push 0x19`; the decomp's 0x416 gloss = the +0x00
+  vt word @0x02a1, +2 twin loader-patched to ord52:0x040e), PV fn3
+  allocs **0x1b** (the 0x9af gloss = the vt word), PV fn20 allocs
+  **0x57** (the MarkersA `actor::SZ_BUF57` law re-decoded; the 0x54
+  gloss read the +0x54 FIELD offset), PU fn19 allocs **0x2b** (the
+  0x1187 gloss = the vt word). `roll.rs` consts renamed to the truth
+  (`SZ_PU_BASE`/`SZ_PV_BASE`/`SZ_BUF57`/`SZ_PU_CELL`).
+- **THE VT-STAMP LAW**: ord52:0x0c94/0x0c84/0x0c74/0x117f and
+  ord53:0x09a7/0x0947/0x08d7/0x1cbb/0x1676 are NEVER far-called (the
+  span-4 fixup census has zero hits) — the decomp's `Ord52Vt*`/
+  `Ord53Vt*`/`Ord53Relay` "calls" are inline imm stores (PV fn20/fn21's
+  "Ord53Relay x2" = the 0x167e/0x16da raw vt words with 0x1676 twin
+  patches). Nine phantom `RollSys` imports removed with their mock
+  impls; fn19/fn20 PU/PV render streams re-pinned (`tests/roll.rs`).
+- **THE SHARED-CALLEE LAW**: cmp34 = ONE extern seg34:0x0f3c (21 seg53
+  + 14 seg52 span-4 sites; mode-2 at PU fn19/fn20 and PV fn21);
+  ord34_mid (0x11fd) and fn38's "0x1790 twin" are DISTINCT single-
+  caller externs. THE CTOR ARTIFACT: the shared ctor HONORS a nonnull
+  p (in-place init of the caller's object; `New` only on the null arm)
+  and takes FIVE args; Ord51Clear is CONDITIONAL ([+0xc] != 0 → the
+  far result → +0x10, else +0x10 = 3).
+- **PW025C decoded**: fn30/fn31/fn32 = three New(1)-ctor sibling
+  wrappers (cs-near helpers 0x0cff/0x0d1c/0x0cff — the "7-arg compose"
+  was the callers' frames); fn24 THE GET is now BYTE-RENDERED — the
+  single far forward `seg34:0x043f(this+0x72, *(arg2+8..0xc))` whose
+  dx:ax is the return (the 0 sentinel retired; the "[0x0ccf,0x0d00)
+  table run" is the next TU's CODE); the engine's real law (New(0xaf),
+  six seg12:0x1c58 string members +0x18..+0x63 stride 0xf, five
+  `[0x4f0c]`+0x34 msgsends with the 0x3be-0x3c2 tags, the 0x38-B
+  message struct + two +0x138 vtable calls).
+- **RTL8 confirmed by census**: fn32 THE THROW's ten ord1:0x14db calls
+  @0x153a-0x186b + fn25/fn28 as imm patches @0x1522/0x1525; fn48's five
+  @0x2895-0x299a; fn0 EhRegister's record FULLY decoded (the
+  seg1:0x0113 call → +0xe; +0xc = the fn48-unwind loader patch; the
+  ss:[0x14] CHAIN PUSH).
+- **roster.rs**: the fmt literal `<< %hd %s %s >>` read INLINE at
+  ds:0x1e42 (MAIN16 DGROUP seg 57; the "DGROUP ord 8" guess named the
+  wrong band); the polymorphic-twin law CLOSED (vt tables fully named:
+  slot +0 = the class descriptor — 0x1fc1→0x1f7b "AttrListEl *",
+  0x1fcd→0x1fd9; slot +8 = the function — 0x1fc9→seg7:0x7b7, 0x1fd5→
+  seg7:0xd0; the port's direct dispatch IS the byte law); CastList
+  +0x04..0x14 = the base-0x17 sub-object (ctor seg19:0x1518); RowRec
+  +4/+8 byte-pinned (CastDump 0x09cb/0x09d3), +0x00 unobserved;
+  ThingRefObj ADOPTS the source lists' [+8..+0xc] pointers (ctor
+  seg26:0x025c → seg34:0x10a6); the space-skip = the DWORD count−1
+  through the list's vtable slot +4 (fetch lands before the buffer on
+  empty); CastCellGet's `ja` polarity byte-verbatim (0x1ac8 `77 0c` →
+  the assert @0x1acf, IN-RANGE); the 0x14b6 splice read re-verified →
+  moved to CARRIED.
+- Flagged for a follow-up lane (NOT touched — no marker on them): the
+  same decomp size-gloss class likely applies to `SZ_C7C`/`SZ_C9C`/
+  `SZ_C8C`/`SZ_8DF` and the QUARTET "New 0x1a1d/0x1a0d/0x19f5/0x19ed"
+  rows, and the fn15/fn36 call-site offset cites in the `concat34`/
+  `xfer34`/`ord53_cell36` docs (~14 bytes off vs the fixup census).
+- Census: SRC2-PORT DECODABLE-PENDING table −25 rows (24 retired + 1 →
+  CARRIED), round-84 ledger in; verdict cells re-counted from row
+  truth: **36 / 205 / 64 / 305**.
+- Gates at landing: `cargo test --workspace --release` **1001 passed /
+  0 failed / 29 ignored**; clippy `--workspace --all-targets
+  --release` **0 warnings**; `hwh-play demo.hhi --first-shot-check`
+  **PASS** (rc 0). Not committed (the orchestrator integrates).

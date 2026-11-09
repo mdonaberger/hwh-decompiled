@@ -553,7 +553,7 @@ reserve the frame and are inert (each fn doc cites its size).
 | `DE0000` `Ord4InstSet` @ 0x0e48 27B fx1 (FUN_1018_0e48) | `forms::ord4_inst_set` | chk(0); the instance-id store |
 | `DE0000` `Ord4PairGuard` @ 0x11a4 77B fx2 (FUN_1018_11a4) | `forms::ord4_pair_guard` | the pair null-guard (the filter's mask-0x10 arm): `a == 0 \|\| b == 0` → 0, no import; else the DdeCallback lcall and the `(ax == 0)` WORD return. THE OVERLAP LAW: the C's args are p->+0x8 AND p->+0xa, so the key LONG at +0x0c rides INSIDE b |
 | `DE0000` THE DDE FILTER WALK @ 0x11f7 204B fx1 of1 (0f 85 jne @0x123c) | `forms::ord4_filter` | chk(4); the list/`ds:0xf76` head select (0x1211-0x121b) / the `es:[bx]` head (0x1223); the for-walk `p = *(void far* far*)p`; the five-mask ladder — 2 key-eq, 1 key-ne-nonzero, 4 `lo ≤ node.lo && node.hi ≥ lo`, 8 exact (lo,hi), 0x10 the pair-guard near call; EVERY node tests-and-returns (0x12b4 `mov dx:ax`) |
-| `DE0000` `Ord4Transact` @ 0x15f9 (walk-end 0x163a ARTIFACT → TRUE [0x15f9,0x1648) 79B fx2) | `forms::ord4_transact` | the transaction wrapper: the find arm's 0x1617 near call (the pushes [bp+0xc],[bp+0xa] collapse to the pair-guard (cb,ct) [VERIFY]), the DDEML:80 lcall @0x1621, the (h, data LONG, cb, ct) frame |
+| `DE0000` `Ord4Transact` @ 0x15f9 (walk-end 0x163a ARTIFACT → TRUE [0x15f9,0x1648) 79B fx2) | `forms::ord4_transact` | the transaction wrapper: the find arm's 0x1617 near call (the pushes [bp+0xc],[bp+0xa] collapse to the pair-guard (cb,ct) — round 83: seg1:0x153a far-strcmp INTERNAL), the 0x161d-0x1626 lcall (fixup @0x1622 = **seg21:0x1873 INTERNAL** vtable-slot +0x50 thunk of the [0x6c64] singleton — the census's "DDEML:80" label retires on the fixup bytes), the (h, data LONG, cb, ct) frame |
 | `DE0000` `Ord4ResLoad` @ 0x1b5d 60B fx3 | `forms::ord4_res_load` | the resource-handle loader (the DGROUP resource cell + the load import) |
 | `DF0000` `Ord5StateGet` @ 0x0000 33B fx1 | `forms::ord5_state_get` | chk(0); the state getter — the (dx,ax) pair out of the DGROUP state cells |
 | `DF0000` `Ord5RunA` @ 0x01b0 94B fx3 | `forms::ord5_run_a` | the two-phase runner (A): the `es:[bx]` dword + the (w2, m1, m2) frame, the phase pair |
@@ -568,9 +568,9 @@ reserve the frame and are inert (each fn doc cites its size).
 | `DG0000` `Ord6Notify` @ 0x00b9 57B fx1 (FUN_1028_00b9) | `forms::ord6_notify` | the MCI notify filter: the message-word gate + the callback pair |
 | `DI0000` `Ord8Ctor` @ 0x0000 53B fx1 | `forms::ord8_ctor` | THE 10-B-HEADER ctor: chk(0); `es:[bx] = 0; es:[bx+2] = 0L; es:[bx+6] = 0L` (bx = [bp+6]) |
 | `DI0000` `Ord8Launch` @ 0x0035 49B fx2 | `forms::ord8_launch` | the named launcher: the (a,b,c) frame + the 0x11EA window-name cell (SCN0035's block 2) |
-| `DI0000` `Ord8Counted` @ 0x0066 67B fx3 | `forms::ord8_counted` | the count-pass launcher: THE BEGIN-PAINT/SET-COUNT/END-PAINT SANDWICH, cx = 0xb = 11 (`COUNT_0XB`) |
-| `DI0000` `Ord8ClipOpen` @ 0x135f 60B fx5 | `forms::ord8_clip_open` | the clipboard opens (the roll-6 ord45 sextet replayed on KERNEL): KERNEL:60 → :137 → push 1 → :142 → si; `!si` → :138 + return 0; else push si → :139, return si |
-| `DI0000` `Ord8GdiAlloc` @ 0x13ee 71B fx3 (+ the tail 0x1435-0x147c) | `forms::ord8_gdi_alloc` | THE push-0x42 ALLOC shape (GDI:15 @0x1423, the 386 `shl/shrd` pack), the GDI:18/:19 lock pair, then the KERNEL 60/137/139/141/138 clipboard tail; return si |
+| `DI0000` `Ord8Counted` @ 0x0066 67B fx3 | `forms::ord8_counted` | the count-pass launcher: the two outer lcalls target **seg17:0x0619 INTERNAL** (DI0000 imports no USER.39 BeginPaint — the "begin-paint sandwich" gloss retires), the middle lcall's fixup = **seg1:0x480f** (the BCC CRT copy helper) with cx = 0xb = 11 = the copy WORD COUNT (`COUNT_0XB`) |
+| `DI0000` `Ord8ClipOpen` @ 0x135f 60B fx5 | `forms::ord8_clip_open` | the clipboard opens (the roll-6 ord45 sextet replayed): USER.60 GetActiveWindow → USER.137 OpenClipboard → push 1 (CF_TEXT) → USER.142 GetClipboardData → si; `!si` → USER.138 CloseClipboard + return 0; else push si → USER.139 EmptyClipboard, return si |
+| `DI0000` `Ord8GdiAlloc` @ 0x13ee 71B fx3 (+ the tail 0x1435-0x147c) | `forms::ord8_gdi_alloc` | THE push-0x42 ALLOC shape (KERNEL.15 GlobalAlloc @0x1423 — the census's "GDI:15" label mis-mapped the modref, KERNEL not GDI — the 386 `shl/shrd` pack), the KERNEL.18/.19 GlobalLock/GlobalUnlock pair, then the USER 60/137/139/141/138 clipboard tail; return si |
 | `DI0000` `Ord8FlagReset` @ 0x1484 26B fx1 | `forms::ord8_flag_reset` | chk(0); byte [0x572e] = 0 |
 | `SCN0035` (the scene-manager stem TU — NO fn defs) | `forms::CELL_11EA_NAME` / `FormsDgroup::name_11ea` | the DGROUP block-2 OWNER: the 16-B zero window-name cell at 0x11EA the two DI0000 launchers consume (the atlas rows 111-113 pin gid 0x1038) |
 | `DB0000` the import band: 54 spans, ALL class-1E heads, ZERO decomp FUN defs; 245 real imports + 39 WIN87EM FP-patch records | `forms::FormsSys` (the seam itself) | the FP-patch class (the roll-7 ord48 law, HH16 form): flg 0x0705, word4 = WIN87EM ord 2 (×37) / 3 (×2), every site a `9b` FWAIT / `90` NOP byte; modrefs 0=COMMDLG 1=DDEML 2=GDI 3=KERNEL 4=MMSYSTEM 5=USER 6=WIN87EM; CHECKSUM fns 5558 + runs 5697 = 11255 ledger OK |
@@ -1170,7 +1170,7 @@ this band's own render names, no foreign Sys touched.
 | 0x1170 `OW061A` fn5 `Ord47Mute5` @ 0x082c (277 B) | `selector::ord47_mute` | Ord48Pair -> fn20 (Sel11b) -> the four Ord12X cells -> the two stop loops (S13Stop34b + S13Stop15b on every channel slot) |
 | 0x1170 `OW061A` fn6 `Ord47Resume6` @ 0x0941 (287 B) | `selector::ord47_resume` | the [+0x14]==1 gate -> fn22 (Sel11c); Xfer34(0x2cc5); the four Ord12Y cells; the resume loops (S13Stop34c + S13Stop15c); Ord48Pair2 |
 | 0x1170 `OX0A60` fn7 `Ord47Reroute7` @ 0x0a60 (49 B) | `selector::ord47_reroute` | mode == 1 returns; else fn11 (Sel11) |
-| 0x1170 `OX0A60` fn8 `Ord47WorldPair8` @ 0x0a91 (219 B) | `selector::ord47_world_pair` | the find(0, worldpair) + the Ord40Get(cad) pair (r2 parked); fn22; the get2==r1 -> `Ord43Ping`; the [this+0x2f] arms: relay (Ord42Relay, 7 words) vs extents (the [this+0x34]/[+0x38] far slots) |
+| 0x1170 `OX0A60` fn8 `Ord47WorldPair8` @ 0x0a91 (219 B) | `selector::ord47_world_pair` | the find(worldpair, 0L) (round 85: a = the [0x4f50] pair @0xaa7/0xaaa, b = the dword-0 push @0xaa3) + the Ord40Get(cad) pair (r2 parked); fn22; the get2==r1 -> `Ord43Ping`; the [this+0x2f] arms: relay (Ord42Relay, 7 words) vs extents (the [this+0x34]/[+0x38] far slots) |
 | 0x1170 `OX0A60` fn9 `Ord47SceneAssign9` @ 0x0b88 (398 B) | `selector::ord47_scene_assign` | the frame obj; Ord48Put; the find (keep); the +0x14 gate; keep==r -> the +0x2f clear; the == 0 arm = Ord42Set(BUILD-TAG) / the != 0 arm = the extents chain (Ord42Extents 0x3be5 &fields + 0x3be5 &frame + Move3 + the +1 + the 0x3b9d sync); fn20 + fn10 inside the gate; Cmp18 last |
 | 0x1170 `OY0D16` fn10 `Ord47Stop13` @ 0x0d16 (235 B) | `selector::ord47_stop13` | the APIVTBL +0x34 call (0x3b9); [q+0xe] = 0; the four Ord12Z cells; the two UNCONDITIONAL S13Stop15b loops |
 | 0x1170 `OY0D16` fn11 `Ord47Stop11` @ 0x0e01 (266 B) | `selector::ord47_stop11` | the +0x34 call (1); [q+0xe] = 0; the four Ord12Y2 cells; the two !=0-GATED S13Stop15c loops |
@@ -1398,24 +1398,15 @@ checks), or human-gloss labels no byte decides.
 
 | Verdict | rows |
 |---|---|
-| DECODABLE-PENDING | 74 |
+| DECODABLE-PENDING | 36 |
 | VM-CAPTURE | 205 |
-| CARRIED | 62 |
-| **total open** | **341** |
+| CARRIED | 64 |
+| **total open** | **305** |
 
-### DECODABLE-PENDING (74)
+### DECODABLE-PENDING (36)
 
 | site | marker text (trimmed) |
 |---|---|
-| `hwh-assets/src/scene.rs:9` | //! u16 field2 // raw (varies 5..16; semantics [VERIFY]) |
-| `hwh-assets/src/scene.rs:20` | //! u16 tail[3] // per-scene geometry, raw ([VERIFY]) |
-| `hwh-assets/src/scene.rs:40` | //! number, [VERIFY]); its art stays at 150..153 per the loader's same-si |
-| `hwh-assets/src/tables.rs:27` | //! the rest raw [VERIFY]). |
-| `hwh-assets/src/tables.rs:97` | /// The 6 SVSet* default words (w1 ≈ rate %; rest [VERIFY]). |
-| `hwh-assets/src/tables.rs:218` | /// mapping [VERIFY]). MAIN.RF ids 0..9 tile the stage space (left/right |
-| `hwh-assets/tests/scene.rs:48` | // would load nothing — 30 is data, not an address ([VERIFY]: |
-| `hwh-assets/tests/scene.rs:74` | continue; // MAIN's "nowhere": own band (ambience 5, [VERIFY] semantics) |
-| `hwh-logic/src/bin/hwh-play.rs:686` | "timeline: para-window law — {} windows ×30 from golden durations.json (readout 004; SVTTS never shipped → LUT repl… |
 | `hwh-logic/src/gridclass.rs:28` | //! [INFERENCE] (round-73 law); every row target and every `lcall |
 | `hwh-logic/src/gridclass.rs:83` | //! [INFERENCE]; bytes-alone-underdetermined sites carry |
 | `hwh-logic/src/gridclass.rs:84` | //! [VERIFY-decode] with the address. Porting law (SRC2-PORT.md): same |
@@ -1430,40 +1421,11 @@ checks), or human-gloss labels no byte decides.
 | `hwh-logic/src/overlay.rs:23` | // their arming path is runtime-computed [VERIFY]. |
 | `hwh-logic/src/overlay.rs:100` | /// Field map (semantics beyond the call-time SIZE word are [VERIFY]): |
 | `hwh-logic/src/overlay.rs:121` | /// registration.cpp StateDump) is carried as the working gloss [VERIFY — |
-| `hwh-logic/src/roll.rs:85` | //! thus discarded by `Ord52Ctor3` — [VERIFY] carries the artifact. |
-| `hwh-logic/src/roll.rs:384` | /// cross-band, and the C's far-call edge rides the seam — [VERIFY] |
-| `hwh-logic/src/roll.rs:450` | /// fn16/fn21/fn23/fn38 headers — mode-word variants, [VERIFY] the |
-| `hwh-logic/src/roll.rs:457` | /// BUILDER's mid slice; fn38 cites the 0x1790 twin, [VERIFY] the |
-| `hwh-logic/src/roll.rs:526` | /// 0x16/0x19 field sweep is header-pinned, values [VERIFY] (the rendered |
-| `hwh-logic/src/roll.rs:587` | /// sweep are header-pinned (values [VERIFY]); fn20 is the dtor |
-| `hwh-logic/src/roll.rs:621` | /// 0x10/0x12/0x14/0x16/0x19/0x1b field sweep is header-pinned [VERIFY]. |
-| `hwh-logic/src/roll.rs:622` | /// The C's ctor artifact: the callee re-Nets the 0x416 base [VERIFY]. |
-| `hwh-logic/src/roll.rs:658` | /// refs are header-pinned [VERIFY]; fn21 is the dtor (Ord53Relay ×2; |
-| `hwh-logic/src/roll.rs:697` | /// [VERIFY], the engine is the entry every throw path walks into. |
-| `hwh-logic/src/roll.rs:706` | /// 0x24..0x3a band (fn36's write map twin) [VERIFY]. |
-| `hwh-logic/src/roll.rs:710` | /// (`ord54:0x0c9d`): the decomp returns 0 (the [VERIFY] cell read lives in |
-| `hwh-logic/src/roll.rs:734` | /// is header-pinned [VERIFY] (the 66-span RTL8 census, not the decomp). |
-| `hwh-logic/src/roll.rs:749` | /// ord1:0x14db memory calls; the catch-block scan) [VERIFY: header map]. |
-| `hwh-logic/src/roll.rs:757` | /// walker — fn0's ss:[0x14] ladder consumer) [VERIFY: header map]. |
-| `hwh-logic/src/roster.rs:193` | /// `ED1814` 0x1861: the display-text fmt cell (ds:0x1e42). [VERIFY] the |
-| `hwh-logic/src/roster.rs:262` | /// directly [VERIFY — the polymorphic-twin law the bytes can't answer]. |
-| `hwh-logic/src/roster.rs:446` | /// +0x04..0x14 [VERIFY]. |
-| `hwh-logic/src/roster.rs:458` | /// +0x00 word [VERIFY], +0x04 LENGTH, +0x08 START). |
-| `hwh-logic/src/roster.rs:465` | /// +0x00 [VERIFY]. |
-| `hwh-logic/src/roster.rs:706` | /// allocation + the push-cs ctor (the lists are ADOPTED [VERIFY: |
-| `hwh-logic/src/roster.rs:951` | // before the buffer [VERIFY] — the port yields 0 (not a space) there. |
-| `hwh-logic/src/roster.rs:1351` | /// therefore fires on the IN-RANGE indices [VERIFY: the polarity is the |
-| `hwh-logic/src/roster.rs:1975` | /// free with flag 3 (the port dispatches fn 07b7 directly [VERIFY]); |
-| `hwh-logic/src/roster.rs:2408` | /// never-advanced case reads the walked cur itself, benign) [VERIFY |
 | `hwh-logic/src/script_exec.rs:29` | /// content is fixup-masked in the target — [VERIFY] the literal bytes). |
 | `hwh-logic/src/script_exec.rs:38` | /// ds:literal — [VERIFY] the bytes). |
 | `hwh-logic/src/script_exec.rs:43` | /// the external Help6 slot — [VERIFY] against the band 0x1128 dispatch |
 | `hwh-logic/src/script_exec.rs:56` | /// GLOBAL [0x4f58] object's pair; set by Help6 — [VERIFY]). |
 | `hwh-logic/src/script_exec.rs:90` | /// 0x10-byte locals; the object's real shape is the ctor cell's — [VERIFY] |
-| `hwh-logic/src/selector.rs:111` | pub const SZ_43REC: u16 = 0x68; // [VERIFY] the ctor is out-of-band; fields pinned to +0x66 |
-| `hwh-logic/src/selector.rs:297` | /// is out-of-band, so the 0x68 size is [VERIFY] (it is fn14's own EH |
-| `hwh-logic/src/selector.rs:483` | /// frame at those sites [VERIFY]. |
-| `hwh-logic/src/selector.rs:2277` | /// reads [VERIFY-callee-pops].) |
 | `hwh-logic/src/textlist.rs:41` | /// separately because fresh HAlloc memory is not zeroed). [VERIFY seg1 |
 | `hwh-logic/src/textlist.rs:217` | // Move1 copies the source string NUL-inclusive ([VERIFY seg1:0xf26 |
 | `hwh-logic/src/textlist.rs:664` | /// touches; unrendered cells are not carried ([VERIFY] the full 0xbc-byte |
@@ -1518,10 +1480,150 @@ were port-vs-bytes BUGS fixed with test cites:
   end, thingHelper8's seg5:0x95b wire, the dtor4 cross-band note, the
   header policy line.
 
-### VM-CAPTURE (203)
+### Round-84 ledger — 25 rows retired/resolved (MarkersC, byte-evidenced)
+
+HH16.EXE + MAIN16.DLL NE fixup/DGROUP decode (`tmp/marker_decode.py` +
+`tmp/markersb_decode.py`), import names via the in-tree Win3.1 export
+tables. 25 DECODABLE-PENDING rows closed: 24 retired with byte cites,
+1 moved to CARRIED (the 0x14b6 splice read — intent not byte-decidable).
+FOUR port-vs-bytes BUGS fixed with test cites (the decomp's alloc-size
+glosses were the +0x00 vt-table words the bodies store):
+
+- roll.rs (15): THE SIZE LAWS — PU fn3 allocs 0x19 (0x0274 `push 0x19`;
+  the 0x416 gloss = the +0x00 vt word @0x02a1, +2 twin loader-patched
+  to ord52:0x040e), PV fn3 allocs 0x1b (the 0x9af gloss = the vt word;
+  twin → ord53:0x09a7), PV fn20 allocs 0x57 (the MarkersA
+  `actor::SZ_BUF57` law re-decoded here; the 0x54 gloss read the +0x54
+  FIELD offset), PU fn19 allocs 0x2b (the 0x1187 gloss = the vt word;
+  twin → ord52:0x117f). THE VT-STAMP LAW — ord52:0x0c94/0x0c84/0x0c74/
+  0x117f and ord53:0x09a7/0x0947/0x08d7/0x1cbb/0x1676 are NEVER
+  far-called (span-4 fixup census: zero hits); the decomp's
+  `Ord52Vt*`/`Ord53Vt*`/`Ord53Relay` "calls" are inline imm stores
+  (fn20/fn21's `Ord53Relay x2` = the 0x167e/0x16da raw words with 0x1676
+  twin patches @0x0c60/0x0c6e/0x0cdb/0x0ce9/0x14a2/0x14b0) — nine
+  phantom `RollSys` imports removed with their mock impls. fn19's REAL
+  stream byte-pinned: the cs-near call INTO fn3 itself @0x0f85 (the
+  5-arg ABI), concat34 = seg34:0x0e42 @0x0fa6 on the p+0x19 tail member,
+  Ord52Set's WORD arg @0x0fbc, xfer34 = seg34:0x10a6 @0x0fde, the +0x29
+  switch gating Ord52Chk @0x1016 / cmp34 @0x103b. THE SHARED-CALLEE LAW
+  — cmp34 = ONE extern seg34:0x0f3c (21 seg53 + 14 seg52 span-4 sites;
+  PU fn19 / PU fn20 / PV fn21 all pass mode 2); ord34_mid 0x11fd and
+  fn38's "0x1790 twin" are DISTINCT single-caller externs. THE CTOR
+  ARTIFACT — the callee HONORS a nonnull p (cmp [bp+6]/jne 0x0272:
+  in-place init of the caller's object), re-Nets only on the null arm;
+  fn3's five-arg ABI + the CONDITIONAL Ord51Clear ([+0xc] != 0 → the
+  far result → +0x10, else +0x10 = 3). PV fn30/fn31/fn32 = THREE
+  New(1)-ctor sibling wrappers (cs-near helpers 0x0cff/0x0d1c/0x0cff;
+  the "7-arg compose" and the 0x24..0x3a band were the callers' frames);
+  fn24 THE GET = the single far forward seg34:0x043f(this+0x72,
+  *(arg2+8..0xc)) — PORT FIX (the 0 sentinel and the "[0x0ccf,0x0d00)
+  table run" were mis-reads: that range is the next TU's code, not
+  data); the engine's REAL law (New(0xaf), six seg12:0x1c58 string
+  members at +0x18..+0x63 stride 0xf, the five `[0x4f0c]`+0x34 msgsends
+  with the 0x3be-0x3c2 tags + the +0xe terminator clears, the 0x38-B
+  message struct through two `[0x4f0c]`+0x138 calls, the `0f 84 1a 03`
+  anchor @0x0290 verbatim). The RTL8 header maps CONFIRMED by the fixup
+  census: fn32's TEN ord1:0x14db calls @0x153a-0x186b with the fn25/fn28
+  addresses as imm patches @0x1522/0x1525 (+0x1752); fn48's FIVE
+  @0x2895-0x299a; fn0's registration record FULLY DECODED (the
+  seg1:0x0113 call → +0xe, +0xc = the fn48 unwind loader-patch, +0x1a/
+  +0x1c = ss:[0x10]/[0x12], the ss:[0x14] CHAIN PUSH — not a walk).
+- roster.rs (10): the fmt literal `<< %hd %s %s >>` byte-read INLINE at
+  ds:0x1e42 in MAIN16's DGROUP seg 57 (dumped 0x1e40..: `" \0"`, the
+  grammar, `"%hd %s %s"`; consumed by the seg1:0x2bdf fmt call at
+  ED1814 0x1883 — the "DGROUP ord 8 (0x1040)" guess named the wrong
+  band); the polymorphic-twin law CLOSED — the vt tables fully named:
+  slot +0 = the class-descriptor far pointer (0x1fc1 → seg7:0x1f7b with
+  the `AttrListEl *` name bytes at 0x1f6c; the LIST twin 0x1fcd →
+  0x1fd9) and slot +8 = the FUNCTION entry (0x1fc9 → seg7:0x7b7, the
+  record free; the LIST twin 0x1fd5 → seg7:0xd0) — the port's direct
+  dispatch of the release vcalls IS the byte law; CastList +0x04..0x14 =
+  the base-0x17 sub-object (CastNew calls the ctor seg19:0x1518 on p at
+  0x028e before stamping the derived vt pair {0x1990 raw, 0x1988
+  patched}; the base inits the p+4 string member via seg34:0x0e42,
+  +0x14 = 0, +0x15 = 0xffff → overwritten 0); RowRec +4 LENGTH/+8 START
+  byte-pinned (CastDump's dword pushes @0x09cb/0x09d3, start+len−1
+  composed @0x09db-0x09e0; +0x00 unobserved in-band — placeholder
+  stands); ThingRefObj ADOPTS (the ctor seg26:0x025c reads the source
+  lists' [+8..+0xc] far pointers and inits +0x16/+0x26 from them via
+  seg34:0x10a6 — pointer adoption, not a char copy); the space-skip =
+  the DWORD count−1 (`dec eax` wraps to 0xffffffff on empty) through
+  the list's vtable slot +4, the fetch landing BEFORE the buffer;
+  CastCellGet's `ja` polarity byte-verbatim (@0x1ac8 `77 0c` → the
+  seg29:0x1a6d assert @0x1acf — the assert fires IN-RANGE); the 0x14b6
+  splice read re-verified byte-verbatim → moved to CARRIED.
+
+`tests/roll.rs` 16 + `tests/roster.rs` 35 green (the ctor20/loader/
+get24/vt gates re-pinned to the byte streams).
+
+### Round-85 ledger — 13 rows resolved (MarkersD, byte-evidenced)
+
+Selector bands + the RF/loader pass + the census-label audit
+(`tmp/markersd_decode.py`: NE entry tables, fixup scans, seg disasm with
+import resolution). 13 rows resolved; 1 port-vs-bytes BUG fixed with a
+test cite; 4 stale census labels fixed in place:
+
+- selector.rs (4 retired): SZ_43REC's ctor IS in-tree — seg35:0x280
+  (KM0280 fn3 `SceneNew`, the 0x68 selection-scene class): the null arm
+  news EXACTLY 0x68 (`FarAlloc(0x68)` seg1:0x402a at 0x2a4; the
+  KO0850 0x868 / KX1B5B 0x1b81 twins), zero-fills 0x12 words, stamps
+  {0x21fa,sel}/{0x225a,sel} at +0/+2/+0x18/+0x1a, ListNews +0x44/+0x54;
+  cb 0x68 pinned, +0x64/+0x66 tail words inside it. OrdFind42's "frame
+  word" fear void: ALL 15 sites (seg40 0xc8e, seg43 0x3fa/0x490/0x522/
+  0x5b4/0x632/0x746/0x85e, seg45 0x82c, seg47 0xaaf/0xbd4/0x10ba/
+  0x16cf/0x1ad1/0x1cd3) push exactly (realptr, 0L) 8 bytes + `add
+  sp,8`; the callee (ord42:0x1db5) reads [bp+0xa] as an OPTIONAL OUT
+  pair (0x1e3e cmp, 0x1e48 store) and derefs `a` unconditionally
+  (0x1de7). BUG FIXED: fn8/fn9's renders passed (FarPtr::NULL, h) —
+  the bytes pass (h, FarPtr::NULL); renders + the tests/selector.rs
+  pin corrected with the cite. Grow52's callee-pops note disproven:
+  fn48's grow site 0x197a pushes exactly the far `this` (add sp,4),
+  fn52 reads only [bp+6]/[bp+8], plain `retf`; fn51 agrees.
+- hwh-assets (7 retired, 2 moved): the RF loader (MAIN16 10f0:0x4c1)
+  marshals ids only — `imul ax,si,0xa` at 0x4f2/0x504 — it reads NO
+  SCNE words (jungle-30 inert to loading; origin gloss carried), so
+  field2/tail[3] have no decoded consumer → moved to VM-CAPTURE with
+  their RF-DB data laws recorded (field2 5..16 per-file clusters;
+  tail[1]=306 in 51/52 rows, tail[0]=17 in 44/52, MAIN#9 all 0). The
+  spot axis law is DATA-proven: (w0,w1,w2,w3) = (left,top,right,
+  bottom) — spot 1/4 = the left/right x-halves over full y, spot 3/5 =
+  the top/bottom y-bands over full x. MAIN "nowhere"'s ambience 5 is a
+  DANGLING id: MAIN.RF carries no snd resources at all, SCENES snd ids
+  start at 1510 — the row is silent by the RF-DB census. The SVSet*
+  params decode: HH16 binds SVTTS's SVSet* exports dynamically (seg43
+  name table with stdcall sizes → seg39 cells 0x8de0..0x8e00; the
+  apply fn seg39:0x61d wires obj+0x10→SetRate, +0x14→SetPitch, +0x1c→
+  SetF0Perturb, +0x1e→SetF0Range, +0x20→SetAVBias, +0x22→
+  SetVowelFactor, +0x26→SetPersonality, +0x28→SetVoicingMode, +0x2c→
+  SetF0Style); the six VOX words map by range onto six of those nine
+  fields (w1 rate %, w3 pitch, w4 F0Range, w2 AVBias signed, w0
+  F0Perturb, w5 vowel factor — order range-corroborated, not
+  byte-pinned; the copy rides the dynamic dispatch).
+- hwh-play.rs (1, moved to CARRIED): the timeline string now cites the
+  open lanes (paras.rs/captions.rs) instead of carrying its own
+  [VERIFY]; the row was a cross-reference, not an independent law.
+- Label audit (part b): every MODULE.N dot-form gloss in SRC2-PORT.md
+  + the crates resolves correctly against tmp/import_names.py's
+  in-tree Win3.1 tables (26 distinct (module, ord), zero mismatches).
+  The colon-form sweep found 4 stale pre-round-73 coverage-table
+  labels, fixed in place: "DDEML:80 lcall @0x1621" → seg21:0x1873
+  INTERNAL vtable-slot +0x50 thunk (fixup @0x1622); the Ord8ClipOpen
+  row's "KERNEL:60 → :137 → :142 → :138 → :139" → USER.60/.137/.142/
+  .138/.139 (GetActiveWindow/OpenClipboard/GetClipboardData/
+  CloseClipboard/EmptyClipboard); the Ord8GdiAlloc row's "GDI:15/
+  GDI:18/:19" → KERNEL.15 GlobalAlloc / KERNEL.18/.19 GlobalLock/
+  GlobalUnlock + the "KERNEL 60/137/139/141/138 clipboard tail" →
+  USER.*; the Ord8Counted row's "BEGIN-PAINT/SET-COUNT/END-PAINT
+  SANDWICH" headline → seg17:0x0619 INTERNAL + seg1:0x480f CRT copy
+  (cx = the copy word count). The remaining colon-form occurrences are
+  marked-retired historical quotes (verified accurate as history).
+
+### VM-CAPTURE (205)
 
 | site | marker text (trimmed) |
 |---|---|
+| `hwh-assets/src/scene.rs:9` | //! u16 field2 — no decoded consumer (the RF loader reads NO SCNE words; moved from DECODABLE-PENDING, round 85) |
+| `hwh-assets/src/scene.rs:24` | //! u16 tail[3] — per-scene geometry triple, no decoded consumer (moved, round 85) |
 | `hwh-app/examples/intro.rs:19` | //! 9.33 s); the splash dwell stays 2.4 s [VERIFY]. Rendered one frame |
 | `hwh-app/examples/intro.rs:49` | const SPLASH_TICKS: u32 = 72; // 2.4 s dwell [VERIFY — unpinned] |
 | `hwh-editor-gui/examples/editor_ab.rs:175` | // ([VERIFY] the w12 role word is unpinned). |
@@ -1726,10 +1828,11 @@ were port-vs-bytes BUGS fixed with test cites:
 | `hwh-tts/tests/silence_capture_gate.rs:614` | #[ignore = "staged: [VERIFY-seal-anchor-b] - the capture-anchored cc/d0/d4/d8 rows beyond slot 3 await the stage-D-… |
 | `hwh-tts/tests/sv_engine.rs:8` | // visibility extended by script timing (the captions.rs [VERIFY] paging |
 
-### CARRIED (62)
+### CARRIED (64)
 
 | site | marker text (trimmed) |
 |---|---|
+| `hwh-logic/src/bin/hwh-play.rs:685` | "timeline: para-window law … op-5 channel semantics + paging law stay open per paras.rs/captions.rs" — the string cites the open lanes; no independent open law (moved, round 85) |
 | `hwh-app/src/voice_engines.rs:20` | // [VERIFY] markers below mark empirical claims: verified on this box |
 | `hwh-app/src/voice_engines.rs:172` | /// [VERIFY]-verified present on this dev box (`say -v ?`, 195 voices). |
 | `hwh-app/src/voice_engines.rs:318` | /// [VERIFY] flag order empirically verified on this box: |
@@ -1775,6 +1878,7 @@ were port-vs-bytes BUGS fixed with test cites:
 | `hwh-logic/src/forms.rs:1183` | /// superseded ([VERIFY-al] retired): entry lands on the gate 0x35c8 |
 | `hwh-logic/src/forms.rs:1212` | /// (0x3b7a `8d 46 f6`) — [VERIFY-alias] retired with the byte order); |
 | `hwh-logic/src/mouth.rs:335` | // 1005/1020 (the audio-viseme gap [VERIFY] #1, closed per-phoneme |
+| `hwh-logic/src/roster.rs:2445` | /// the never-advanced case reads the walked cur itself, benign) — carried: the bytes are byte-verbatim (`les bx,[bp+6]; mov eax,es:[bx+8]` at 0x14b6-0x14bd, re-verified round 84 against the seg7 dump `c4 5e 06 66 26 8b 47 08`), the C's intent is not byte-decidable (moved from DECODABLE-PENDING, round 84) |
 | `hwh-logic/tests/actor_realization.rs:479` | assert_eq!(open(1005), 0, "t1005 law-CLOSED (golden OPEN2 — [VERIFY] #1)"); |
 | `hwh-logic/tests/actor_realization.rs:480` | assert!(open(1020) > 0, "t1020 law-OPEN (slot 6, golden CLOSED — [VERIFY] #1)"); |
 | `hwh-logic/tests/actor_realization.rs:955` | assert!(!open3(1170), "P3 t1170 law-CLOSED (golden OPEN — [VERIFY] #1)"); |

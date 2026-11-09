@@ -59,7 +59,7 @@
 //! * THE PV025C TWIN: `crate::actor` (wave 1 lane B) already ports the
 //!   same five rendered ord53 bodies (`ord53_ctor3`/`ord53_scene5`/
 //!   `ord53_relay9`/`ord53_ctor20`/`ord53_cell36`) over `actor::Sys` in
-//!   its typed `Buffer`/`Buf54` view for the actor-composite lanes.
+//!   its typed `Buffer`/`Buf57` view for the actor-composite lanes.
 //!   This module is the BAND-HOME port (the four gids as one coherent
 //!   roll, untyped heap handles, the band's own [`RollSys`] import
 //!   surface); the actor twin keeps the typed view. One source, two
@@ -79,10 +79,12 @@
 //!   every method is a declared import of one of the four TUs, cited to
 //!   its `ord:offset`; methods the rendered bodies do not call keep
 //!   their call site in the doc comment (header-pinned, gap-noted);
-//! * BCC ctor artifact: the ctors take `this_` and REASSIGN `p = New(cb)`
-//!   (the decompilation of the new-expression); the ctor initializes
-//!   ITS OWN allocation and returns it. `Ord53Ctor3`'s `p` argument is
-//!   thus discarded by `Ord52Ctor3` — [VERIFY] carries the artifact.
+//! * BCC ctor artifact (BYTE LAW, round 84 decode of ord52:0x025c): the
+//!   callee HONORS a nonnull `p` (`cmp dword [bp+6],0; jne 0x0272` — it
+//!   initializes the caller's object IN PLACE) and allocates only on the
+//!   null arm — `push 0x19` (0x0274), NOT the decomp's 0x416 gloss (that
+//!   immediate is the +0x00 vt-table word the ctor stores at 0x02a1).
+//!   The caller's `p` is never discarded.
 //! * header-pinned writes whose span the module header pins but the
 //!   rendered body elides (the fn3 0x10..0x19 field sweep, the fn19
 //!   0x10..0x29 sweep, the fn36 [0x2c8c]/[0x2c8e] singleton stores) are
@@ -155,13 +157,19 @@ pub const SZ_C9C: u16 = 0xc9c;
 pub const SZ_C8C: u16 = 0xc8c;
 /// The list-builder object (PU025C fn15 0x0a51: `New(0xc7c)`).
 pub const SZ_C7C: u16 = 0xc7c;
-/// THE CELL LOADER's cell (PU025C fn19 0x0f41: `p = New(0x1187)`; header
-/// "the 0x1187 cell + 0x10..0x29 sweep").
-pub const SZ_1187: u16 = 0x1187;
-/// The 0x416-class base block (PU025C fn3 0x0271: `p = New(0x416)`).
-pub const SZ_416: u16 = 0x416;
-/// The sprite-class buffer (PV025C fn3: `New(0x9af)` — `actor::SZ_BUFFER`).
-pub const SZ_9AF: u16 = 0x9af;
+/// THE CELL LOADER's block (PU025C fn19 0x0f49: `push 0x2b` + New —
+/// BYTE LAW round 84: the decomp's "New(0x1187)" gloss was the +0x00
+/// vt-table word the body stores at 0x0f94; the +2 twin word is the
+/// loader patch to ord52:0x117f).
+pub const SZ_PU_CELL: u16 = 0x2b;
+/// The 0x416-vt base block (PU025C fn3 0x0274: `push 0x19` + New —
+/// BYTE LAW round 84: the decomp's "New(0x416)" gloss was the +0x00 vt
+/// word stored at 0x02a1; the +2 twin is the loader patch to ord52:0x040e).
+pub const SZ_PU_BASE: u16 = 0x19;
+/// The 0x9af-vt sprite block (PV025C fn3 0x0274: `push 0x1b` + New —
+/// BYTE LAW round 84: the decomp's "New(0x9af)" gloss was the +0x00 vt
+/// word stored at 0x02b0; the +2 twin is the loader patch to ord53:0x09a7).
+pub const SZ_PV_BASE: u16 = 0x1b;
 /// The 0x94f sprite class (PV025C fn7 header: `Ord53Vt2 0x0500
 /// (ord53:0x0947); 0x94f vt`).
 pub const SZ_94F: u16 = 0x94f;
@@ -171,8 +179,11 @@ pub const SZ_8EF: u16 = 0x8ef;
 /// The 0x8df buffer class (PV025C fn15 header: THE BUFFER CTOR — `0x8df vt
 /// run [0x08d7,0x0a00) … = THE 0x8df-CLASS VTABLE`).
 pub const SZ_8DF: u16 = 0x8df;
-/// The 0x54 record (PV025C fn20 0x0c24: `New(0x54)` — `actor::SZ_BUF54`).
-pub const SZ_54: u16 = 0x54;
+/// The 0x57 record (PV025C fn20 0x0c2c: `push 0x57` + New — the
+/// MarkersA `actor::SZ_BUF57` law, re-decoded here round 84; the decomp's
+/// "New(0x54)" gloss read the +0x54 FIELD offset, not the size; the +0x00
+/// vt word is 0x167e raw with the +2 twin loader-patched to ord53:0x1676).
+pub const SZ_BUF57: u16 = 0x57;
 /// The object quartet (PU025C header): fn27 `New 0x1a1d`, fn30 `New
 /// 0x1a0d`, fn33 `New 0x19f5`, fn36 `New 0x19ed` — the four header-only
 /// classes (ctor/dtor/CHK, no rendered bodies).
@@ -228,8 +239,9 @@ pub const VT_0C94: u16 = 0x0c94;
 pub const VT_0C84: u16 = 0x0c84;
 /// ord52:0x0c74 — fn15's 0xc7c list-builder vt (`Ord52Vt3 0x0a71`).
 pub const VT_0C74: u16 = 0x0c74;
-/// ord52:0x117f — fn19/fn20's 0x1187-cell vt (`Ord52Vt4 0x0f55`; fn20
-/// re-stamps).
+/// ord52:0x117f — fn19/fn20's 0x1187-cell vt. BYTE LAW round 84: never
+/// called (no span-4 fixup targets it); it is the +2 twin word the fn19
+/// init (fixup 0x0f92) and the fn20 dtor re-stamp (fixup 0x1087) patch.
 pub const VT_117F: u16 = 0x117f;
 /// ord53:0x09a7 — fn3's 0x9af-class vt (run [0x09a7..]).
 pub const VT_09A7: u16 = 0x09a7;
@@ -252,8 +264,8 @@ pub const EH_THROW_PATHS: &[(u16, &str)] = &[
     (0x0c0d, "fn21 — THE WARN cited at PO1D87"),
     (0x0c38, "fn22 — the cited decomp FUN_11a8_0c38"),
     (0x0c9d, "fn24 — THE GET cited at PQ0E6E/PO1D87"),
-    (0x0eeb, "fn30 — THE ERRFILL (7-arg word compose, `add sp,4`)"),
-    (0x0f2e, "fn32 — the ERRFILL-3 `add sp,4` form cited at OY0D16/PN1094"),
+    (0x0eeb, "fn31 — THE ERRFILL sibling form (helper 0x0d1c; the `add sp,4` the callers clean)"),
+    (0x0f2e, "fn32 — the 0x0cff-helper form cited at OY0D16/PN1094"),
 ];
 
 // ---------------------------------------------------------------------------
@@ -364,49 +376,46 @@ pub trait RollSys {
     // -- seg51/52: the class bands (PU025C fn3; the ord52 vts) -------------
     /// seg51:0x1dfe `Ord51Clear(p)` (PU025C fn3 0x02a1).
     fn ord51_clear(&mut self, p: Far);
-    /// ord52:0x0c94 `Ord52Vt(p)` (PU025C fn9 0x0691 header — the 0xc9c vt).
-    fn ord52_vt(&mut self, p: Far);
-    /// ord52:0x0c84 `Ord52Vt2(p)` (PU025C fn12 0x0789 header — the 0xc8c
-    /// vt).
-    fn ord52_vt2(&mut self, p: Far);
-    /// ord52:0x0c74 `Ord52Vt3(p)` (PU025C fn15 0x0a71 — the 0xc7c vt).
-    fn ord52_vt3(&mut self, p: Far);
-    /// ord52:0x117f `Ord52Vt4(p)` (PU025C fn19 0x0f55 — the 0x1187-cell
-    /// vt; fn20 re-stamps).
-    fn ord52_vt4(&mut self, p: Far);
+    /// ord52:0x0c94/0x0c84/0x0c74/0x117f — the ord52 VT-TABLE datum (the
+    /// [`VT_0C94`]/[`VT_0C84`]/[`VT_0C74`]/[`VT_117F`] consts). BYTE LAW
+    /// (round 84): NONE of the four is ever far-CALLED — the seg52 fixup
+    /// census has no span-4 (far call operand) entry targeting them; the
+    /// decomp's `Ord52Vt*` "calls" are the +0x00 vt words the class bodies
+    /// store inline (the +2 twin word is the loader patch). The stamps live
+    /// in the fn docs; the trait carries no import for them.
     /// ord52:0x1147 `Ord52Set(p)` (PU025C fn19 0x0f79).
     fn ord52_set(&mut self, p: Far);
     /// ord52:0x10cb `Ord52Chk(p)` (PU025C fn19 0x0f9d).
     fn ord52_chk(&mut self, p: Far);
-    /// ord52:0x025c `Ord52Ctor3(p)` — THE SHARED CTOR SITE (PV025C fn3
-    /// 0x0273 far call; fn7/fn15 header cites). This module's own ord52
-    /// ctor [`ord52_ctor3`] is the band-home body; the PV025C TU calls it
-    /// cross-band, and the C's far-call edge rides the seam — [VERIFY]
-    /// carries the BCC ctor re-`New` artifact (the callee re-Nets its own
-    /// 0x416 block; the caller's `p` is discarded).
+    /// ord52:0x025c `Ord52Ctor3(p, w, farA, d1, d2) -> Far` — THE SHARED
+    /// CTOR SITE (far-called by PV025C fns 3/7/11/15 at 0x02a0/0x052c/
+    /// 0x065b/0x0792, `add sp,0x14`; cs-near-called by PU025C fn19 at
+    /// 0x0f85). BYTE LAW (round 84): five args (`p` far + the callers'
+    /// passthrough dwords/far); the callee honors a nonnull `p`
+    /// (`cmp dword [bp+6],0; jne 0x0272` — in-place init of the CALLER'S
+    /// object) and re-Nets only on the null arm (`push 0x19` @0x0274 — the
+    /// decomp's 0x416 gloss was the +0x00 vt word @0x02a1, not the size).
+    /// The port render (below) is the band-home null-arm body; the trait
+    /// import keeps the mock-visible call shape.
     fn ord52_ctor3(&mut self, p: Far);
     /// ord52:0x13ec `Ord52Init(p)` (PV025C fn25 0x12b9 header — THE WORLD
     /// LINK).
     fn ord52_init(&mut self, p: Far);
 
     // -- seg53: the sprite-class relays (PV025C declarations) --------------
-    /// ord53:0x09a7 `Ord53Vt(p)` (PV025C fn3 0x0281 — the 0x9af vt).
-    fn ord53_vt(&mut self, p: Far);
-    /// ord53:0x0947 `Ord53Vt2(p)` (PV025C fn7 0x0500 header — the 0x94f
-    /// vt).
-    fn ord53_vt2(&mut self, p: Far);
-    /// ord53:0x08d7 `Ord53Vt3(p)` (PV025C fn15 0x0763 header — the 0x8df
-    /// vt).
-    fn ord53_vt3(&mut self, p: Far);
-    /// ord53:0x1cbb `Ord53Vt4(p)` (PV025C fn34 0x196c header).
-    fn ord53_vt4(&mut self, p: Far);
-    /// ord53:0x1676 `Ord53Relay(p)` (the TU's declared target; fn20
-    /// 0x0c50/0x0c5c — the pair the header calls `Ord53Relay x2`; fn21
-    /// header cites it twice more).
-    fn ord53_relay(&mut self, p: Far);
-    /// ord53:0x13f7 — the fn20 0x0c2c relay cite (the C's decomp labels
-    /// this call site `Ord53Relay`; the target is 0x13f7).
-    fn ord53_relay13f7(&mut self, p: Far);
+    /// ord53:0x09a7/0x0947/0x08d7/0x1cbb/0x1676 — the ord53 VT-TABLE datum
+    /// ([`VT_09A7`]/[`VT_0947`]/[`VT_08D7`]/[`VT_1CBB`]). BYTE LAW
+    /// (round 84): NONE is ever far-CALLED (the seg53 fixup census has no
+    /// span-4 entry targeting any of them); the decomp's `Ord53Vt*`/`Ord53Relay`
+    /// "calls" are the +0x00/+0x18 vt words the class bodies store inline —
+    /// e.g. fn20/fn21's `Ord53Relay x2` are the raw 0x167e/0x16da stores
+    /// whose +2/+0x1a twin words are loader patches to ord53:0x1676
+    /// (0x0c60/0x0c6e/0x0cdb/0x0ce9/0x14a2/0x14b0, all span-2 imm patches).
+    /// The stamps live in the fn docs; the trait carries no import for them.
+    /// ord53:0x13f7 `() -> WORD` — the argless relay (BYTE LAW round 84:
+    /// PV025C fn20 calls it at 0x0c40 with NO pushes, `add sp` absent; the
+    /// returned ax feeds the Ord21Find third arg through `cwde`).
+    fn ord53_relay13f7(&mut self) -> u16;
 
     // -- seg50: THE COMMAND band = gid 0x1188 (the Src2Core lane) ----------
     /// ord50:0x2125 `Ord50Cmd(p)` (PU025C fn14 0x0847 — `PQ0E6E`'s band;
@@ -446,20 +455,30 @@ pub trait RollSys {
     /// seg34:0x1486 `Assign34b(b, s)` (PV025C fn23 0x0ee2 header — THE
     /// STRING BUILDER).
     fn assign34b(&mut self, b: Far, s: i32);
-    /// seg34 cmp (PU025C fn19 0x0fad `Cmp34(b, 2)`; fn20 header; PV025C
-    /// fn16/fn21/fn23/fn38 headers — mode-word variants, [VERIFY] the
-    /// shared callee law).
+    /// seg34:0x0f3c `Cmp34(b, mode)` — ONE SHARED CALLEE (BYTE LAW
+    /// round 84: the seg53 fixup census carries 21 span-4 sites to
+    /// 0x0f3c and seg52 another 14 — the dominant string import of both
+    /// TUs; fn19's site @0x103b passes (ss-local buffer, mode 2), fn20's
+    /// dtor @0x109b (p+0x19, 2), PV fn21's dtor @0x0cfe (p+0x44, 2)).
     fn cmp34(&mut self, b: Far, m: u16);
-    /// seg34 xfer (PU025C fn19 0x0f89; PV025C fn15/fn22/fn36 0x1a60/0x1a6e
-    /// headers/bodies).
+    /// seg34:0x10a6 `Xfer34(b, s)` — one extern across both TUs (fn19
+    /// 0x0fde: (p+0x19, far arg); fn36 0x1ab3/0x1ae9).
     fn xfer34(&mut self, b: Far, s: i32);
-    /// ord34:0x11fd `Ord34Mid(p)` (PV025C fn23 0x0f2a header — THE STRING
-    /// BUILDER's mid slice; fn38 cites the 0x1790 twin, [VERIFY] the
-    /// shared extern).
+    /// ord34:0x11fd `Ord34Mid(p)` (PV025C fn23 — the ONLY caller, span-4
+    /// fixup @0x0fb7). BYTE LAW round 84: fn38's cited 0x1790 twin is a
+    /// DISTINCT extern (single span-4 fixup @0x1be4, fn38 only; neither
+    /// offset appears in seg52) — not a shared extern; the port renders
+    /// fn38 header-only, so only this method exists.
     fn ord34_mid(&mut self, p: Far);
     /// ord34:0x1a28 `Ord34Tail(p)` (PV025C fn24 0x1125 header — THE
     /// LITERAL CTOR).
     fn ord34_tail(&mut self, p: Far);
+    /// seg34:0x043f `Ord34Get43f(cell, src) -> WORD` — ord54 fn24's
+    /// forward (BYTE LAW round 84: THE GET @ord54:0x0c9d ends in one far
+    /// call `seg34:0x043f(this+0x72, *(arg2+8..0xc))`, `add sp,8`, and
+    /// RETURNS its dx:ax — the decomp's 0 sentinel was a mis-read; the
+    /// "[0x0ccf,0x0d00) table run" is CODE, not data).
+    fn ord34_get043f(&mut self, cell: FarPtr, src: FarPtr) -> u16;
 
     // -- seg40/44: the handle + stamp bands (the two TUs' declarations) ----
     /// ord40:0x1ff8 `Ord40Get(p)` (PU025C fn22 0x10ee — the relay's get;
@@ -488,8 +507,10 @@ pub trait RollSys {
     // -- seg10/21/7/42/43: the remaining ord53 imports ----------------------
     /// ord10:0x0895 `Ord10Get(p)` (PV025C fn5 0x03cb).
     fn ord10_get(&mut self, p: Far);
-    /// ord21:0x1884 `Ord21Find(p)` (PV025C fn20 0x0c3c; fn27 header).
-    fn ord21_find(&mut self, p: Far);
+    /// ord21:0x1884 `Ord21Find(p, 9, relayWord)` (PV025C fn20 0x0c51 —
+    /// BYTE LAW round 84: three args, `add sp,0xa` — the dword 9 literal,
+    /// then the `cwde`-sign-extended ord53:0x13f7 result; fn27 header).
+    fn ord21_find(&mut self, p: Far, nine: u16, relay_word: i32);
     /// ord21:0x1962 `Ord21Add(p)` (PV025C fn22 0x0d6e header — ctor2).
     fn ord21_add(&mut self, p: Far);
     /// ord21:0x18fa `Ord21Rel(p)` (PV025C fn21 0x0cd8 header — the dtor).
@@ -520,15 +541,23 @@ pub trait RollSys {
 // ---------------------------------------------------------------------------
 
 /// PU025C fn3 `Ord52Ctor3` @ 0x025c [0x025c,0x0325) — THE SHARED CTOR
-/// SITE: `New(0x416)`; `Ord29Init` (ord29:0x18d0); `Ord51Clear`
-/// (ord51:0x1dfe); return. THE 0x416-CLASS VTABLE is the run
-/// [0x040e,0x0466) (33b4fa5d, 9 fixups); the ctor's 0x10/0x12/0x14/0x15/
-/// 0x16/0x19 field sweep is header-pinned, values [VERIFY] (the rendered
-/// body elides it).
+/// SITE, five args `(p, a2, farA, d1, d2)` (BYTE LAW round 84):
+/// `p == 0 → p = New(0x19)` (0x0274 `push 0x19` — the decomp's 0x416
+/// gloss was the +0x00 vt word, not the size); `Ord29Init(p)` (0x0290,
+/// ord29:0x18d0); the field sweep — +2 = 0 (0x029b), +0 = 0x416 vt word
+/// (0x02a1, the run [0x040e,0x0466); the +2 twin is the loader patch to
+/// ord52:0x040e @fixup 0x029f), +0x15 = a2 dword (0x02a9), +4 = d1
+/// (0x02b5), +8 = d2 (0x02b9), +0x14 byte = 0 (0x02cd), +0xc = farA
+/// (0x02d5); then CONDITIONAL: `[+0xc] != 0 → +0x10 = Ord51Clear([+0xc])`
+/// (0x02f4, ord51:0x1dfe — the far result dx:ax) else `+0x10 = 3`
+/// (0x030c); gInstCount++ (0x0315); returns p. The port renders the
+/// null-arm body (its handle-only Machine carries no fields); the
+/// Ord51Clear call proceeds unconditionally in the render, as in the C's
+/// non-null-arm shape.
 pub fn ord52_ctor3<H: RollSys>(m: &mut Machine<H>) -> Far {
-    let p = m.sys.new1(SZ_416); // 0x0271 New(0x416)
-    m.sys.ord29_init(p); // 0x0285 ord29:0x18d0
-    m.sys.ord51_clear(p); // 0x02a1 ord51:0x1dfe
+    let p = m.sys.new1(SZ_PU_BASE); // 0x0274 push 0x19 + New
+    m.sys.ord29_init(p); // 0x0290 ord29:0x18d0
+    m.sys.ord51_clear(p); // 0x02f4 ord51:0x1dfe — C-side: only when [+0xc] != 0
     p
 }
 
@@ -561,7 +590,9 @@ pub fn ord52_scene14<H: RollSys>(m: &mut Machine<H>, this_: Far) {
 pub fn ord52_build15<H: RollSys>(m: &mut Machine<H>) -> Far {
     let p = m.sys.new1(SZ_C7C); // 0x0a51 New(0xc7c)
     let n = m.sys.ord24_node(0, 0); // 0x0a5d ord24:0x0ec1 (lst = 0L, idx = 0L)
-    m.sys.ord52_vt3(p); // 0x0a71 ord52:0x0c74
+    // 0x0a71: the vt stamp — BYTE LAW round 84: the seg52 fixup census
+    // has NO span-4 call to ord52:0x0c74; the decomp's `Ord52Vt3` site is
+    // the +0x00 vt word the body stores inline (Machine keeps no fields).
     m.sys.init18(0); // 0x0a85 ord18:0x0315 (buf = 0L)
     m.sys.ord5_set(n, 0); // 0x0ab1 ord5:0x095b
     p
@@ -579,25 +610,32 @@ pub fn ord52_pair17<H: RollSys>(m: &mut Machine<H>, _this_: Far) {
 }
 
 /// PU025C fn19 `Ord52Load19` @ 0x0f1c [0x0f1c,0x105e) — THE CELL LOADER
-/// (cell 0x3820): trio registration FIRST (0x0f32), `New(0x1187)`,
-/// `Ord52Vt4` (ord52:0x117f) stamps the cell, then the ord34 string
-/// ladder around the ord52 cell writes: `Concat34` → `Ord52Set`
-/// (ord52:0x1147) → `Xfer34` → `Ord52Chk` (ord52:0x10cb) → `Cmp34(…, 2)`
-/// — the mode-2 compare closes the cell. The 0x1187 cell + the 0x10..0x29
-/// sweep are header-pinned (values [VERIFY]); fn20 is the dtor
-/// (ord52:0x117f re-stamp; `Cmp34`; `Delete1`). The C's ctor artifact:
-/// the body REASSIGNS `p = New(0x1187)` and the void fn returns nothing —
-/// the cell lives only in the band's allocation stream (alloc failure =
-/// the C's 0:0 handle; the calls proceed on null, as in the C).
+/// (BYTE LAW round 84): trio registration FIRST (0x0f38 — lcall
+/// seg55:0x0000, ax patched to ord52:0x0ca4, the EH cell 0x3820 DS init
+/// @0x0f1d); `p == 0 → p = New(0x2b)` (0x0f49 `push 0x2b` — the decomp's
+/// 0x1187 gloss was the +0x00 vt word @0x0f94); then the cs-near call to
+/// THE SHARED CTOR fn3 itself (0x0f85 `push cs; call 0x025c`, five args
+/// `(p, si==3, far arg, d, d)`), the SUBCLASS vt stamps (+2 = loader
+/// patch to ord52:0x117f @fixup 0x0f92, +0 = 0x1187 raw), the string
+/// ladder on the +0x19 tail member: seg34:0x0e42(p+0x19, 0L) @0x0fa6 →
+/// +0x29 = si (0x0fb1) → `Ord52Set([+0x29])` (0x0fbc, ord52:0x1147 — the
+/// WORD arg, result dword → +0x10) → seg34:0x10a6(p+0x19, far arg)
+/// @0x0fde → the +0x29 switch (0x0fe9): `== 1` → +0x14 byte = 1 +
+/// `Ord52Chk(p+0x19, p)` (0x1016, ord52:0x10cb), `== 2`/`== 3` → +0x14
+/// byte = 0 (0x3 arm then `Cmp34(2, ss-local)` @0x103b, seg34:0x0f3c);
+/// gInstCount++ (0x1043); ss:[0x14] = [bp-0x20] (0x104c); returns p.
+/// fn20 is the dtor (0x105e: gInstCount−−, the SAME vt re-stamp, the
+/// mode-2 cmp34 on p+0x19 @0x109b, the cs-near fn4 call (p, 0L) @0x10ac,
+/// flag-bit-1 Delete1 @0x10be). The port renders the call stream on its
+/// handle (the C's alloc proceeds on null, as in the C).
 pub fn ord52_load19<H: RollSys>(m: &mut Machine<H>, _p: Far) {
-    m.sys.trio_reg55(); // 0x0f32 cell 0x3820
-    let p = m.sys.new1(SZ_1187); // 0x0f41 New(0x1187)
-    m.sys.ord52_vt4(p); // 0x0f55 ord52:0x117f
-    m.sys.concat34(0, 0); // 0x0f65 (b = 0L, s = 0L)
-    m.sys.ord52_set(p); // 0x0f79 ord52:0x1147
-    m.sys.xfer34(0, 0); // 0x0f89
-    m.sys.ord52_chk(p); // 0x0f9d ord52:0x10cb
-    m.sys.cmp34(0, 2); // 0x0fad (b = 0L, mode = 2)
+    m.sys.trio_reg55(); // 0x0f38 seg55:0x0000 (ax = ord52:0x0ca4)
+    let p = m.sys.new1(SZ_PU_CELL); // 0x0f49 push 0x2b + New
+    m.sys.concat34(p, 0); // 0x0fa6 seg34:0x0e42 (b = p+0x19 tail, s = 0L)
+    m.sys.ord52_set(p); // 0x0fbc ord52:0x1147 — the C passes the [+0x29] word
+    m.sys.xfer34(p, 0); // 0x0fde seg34:0x10a6 (b = p+0x19 tail)
+    m.sys.ord52_chk(p); // 0x1016 ord52:0x10cb — the C: only on the [+0x29]==1 arm
+    m.sys.cmp34(p, 2); // 0x103b seg34:0x0f3c — the C: only on the ==3 arm
 }
 
 /// PU025C fn22 `Ord52Relay22` @ 0x10e0 [0x10e0,0x1147) — THE RELAY:
@@ -615,15 +653,24 @@ pub fn ord52_relay22<H: RollSys>(m: &mut Machine<H>, this_: Far) {
 // ---------------------------------------------------------------------------
 
 /// PV025C fn3 `Ord53Ctor3` @ 0x025c [0x025c,0x02f0) — THE 0x9af SPRITE-
-/// CLASS CTOR on THE SHARED CTOR SITE: `New(0x9af shape)`;
-/// `Ord52Ctor3` (ord52:0x025c — the PU025C fn3 above, cross-band);
-/// `Ord53Vt` (ord53:0x09a7 — the 0x9af vt run [0x09a7..]) stamps. The
-/// 0x10/0x12/0x14/0x16/0x19/0x1b field sweep is header-pinned [VERIFY].
-/// The C's ctor artifact: the callee re-Nets the 0x416 base [VERIFY].
+/// CLASS CTOR on THE SHARED CTOR SITE (BYTE LAW round 84): `p == 0 →
+/// p = New(0x1b)` (0x0274 `push 0x1b` — the decomp's 0x9af gloss was the
+/// +0x00 vt word @0x02b0, not the size); `Ord52Ctor3(p, 0L, farA, d1,
+/// d2)` (0x029f, ord52:0x025c — five args, `add sp,0x14`: the caller's
+/// passthrough `[bp+0xa..0x16)`, the base init runs IN PLACE on p); the
+/// field sweep — +2 = 0 (0x02aa), +0 = 0x9af vt word (0x02b0; the +2
+/// twin is the loader patch to ord53:0x09a7 @fixup 0x02ae), +0x19 word =
+/// d3 low word ([bp+0x16], 0x02bb), +0x10 dword = the seg53:0x047c
+/// near-call result (0x02c8 `push [+0x19]; push cs; call` — argless
+/// helper), +0x14 byte = 0 (0x02db); gInstCount++ (0x02e0); returns p.
+/// The port renders the null-arm body; the vt stamp is the C's INLINE
+/// store (no import — see the [`RollSys`] seg53 datum note).
 pub fn ord53_ctor3<H: RollSys>(m: &mut Machine<H>) -> Far {
-    let p = m.sys.new1(SZ_9AF); // 0x026f New(0x9af shape)
-    m.sys.ord52_ctor3(p); // 0x0273 ord52:0x025c — THE SHARED CTOR SITE
-    m.sys.ord53_vt(p); // 0x0281 ord53:0x09a7
+    let p = m.sys.new1(SZ_PV_BASE); // 0x0274 push 0x1b + New
+    m.sys.ord52_ctor3(p); // 0x029f ord52:0x025c — THE SHARED CTOR SITE
+    // 0x02aa-0x02db: +2 patched twin, +0 = 0x9af vt store, +0x19 = d3w,
+    // +0x10 = the 0x047c helper result, +0x14 = 0 — the Machine carries
+    // no object fields; the store law lives in this doc.
     p
 }
 
@@ -650,20 +697,31 @@ pub fn ord53_relay9<H: RollSys>(m: &mut Machine<H>, _this_: Far) {
     m.sys.ord44_vt2c56(m.world_pair); // 0x05dd ord44:0x2c56
 }
 
-/// PV025C fn20 `Ord53Ctor20` @ 0x0c14 [0x0c14,0x0cb2) — THE 0x54 RECORD
-/// CTOR: `New(0x54)`; THE THREE-RELAY SHAPE — `Ord53Relay` cites 0x0c2c
-/// (ord53:0x13f7), then `Ord21Find` (ord21:0x1884), then the header's
-/// `Ord53Relay x2` pair (0x0c50/0x0c5c, ord53:0x1676); `Assign34(0L, 0L)`
-/// (ord34:0x0fa8) closes. The 0x54/0x56/0x57 fields and the cell 0x167e
-/// refs are header-pinned [VERIFY]; fn21 is the dtor (Ord53Relay ×2;
-/// Cmp34; Ord21Rel ord21:0x18fa; Delete1 — header).
+/// PV025C fn20 `Ord53Ctor20` @ 0x0c14 [0x0c14,0x0cb2) — THE 0x57 RECORD
+/// CTOR (BYTE LAW round 84): `p == 0 → p = New(0x57)` (0x0c2c `push
+/// 0x57` — the MarkersA [`SZ_BUF57`] law; the decomp's 0x54 gloss read
+/// the +0x54 FIELD offset); `ord53:0x13f7()` @0x0c40 — the ARYLESS
+/// relay (no pushes; the decomp labeled the site `Ord53Relay`);
+/// `Ord21Find(p, 9, (i32)(i16)ax)` @0x0c51 (ord21:0x1884, `add sp,0xa`);
+/// the vt-pair stamps — +2 = loader patch to ord53:0x1676 (@0x0c60),
+/// +0 = 0x167e raw (@0x0c62), +0x1a = patched 0x1676 (@0x0c6e), +0x18 =
+/// 0x16da raw (@0x0c70) — the header's `Ord53Relay x2` sites 0x0c50/
+/// 0x0c5c ARE these imm patches, never calls (span-2 only in the fixup
+/// census); `Assign34(p+0x44, arg2 far)` @0x0c86 (ord34:0x0fa8); the
+/// tail fields — +0x54 word = arg3 ([bp+0xe], 0x0c9e), +0x56 byte =
+/// arg4 ([bp+0x10], 0x0c94); gInstCount++ (0x0ca2); returns p. fn21 is
+/// the dtor (0x0cb2: gInstCount−−, the SAME four vt stores, the mode-2
+/// cmp34 on p+0x44 @0x0cfe, Ord21Rel(p, 0) @0x0d0d, flag-bit-1 Delete1
+/// @0x0d21). The port renders the call stream on its handle; the vt
+/// store law lives in this doc.
 pub fn ord53_ctor20<H: RollSys>(m: &mut Machine<H>) -> Far {
-    let p = m.sys.new1(SZ_54); // 0x0c24 New(0x54 shape)
-    m.sys.ord53_relay13f7(p); // 0x0c2c ord53:0x13f7
-    m.sys.ord21_find(p); // 0x0c3c ord21:0x1884
-    m.sys.ord53_relay(p); // 0x0c50 ord53:0x1676
-    m.sys.ord53_relay(p); // 0x0c5c ord53:0x1676
-    m.sys.assign34(0, 0); // 0x0c6c ord34:0x0fa8 (b = 0L, s = 0L)
+    let p = m.sys.new1(SZ_BUF57); // 0x0c2c push 0x57 + New
+    let relay_word = m.sys.ord53_relay13f7(); // 0x0c40 ord53:0x13f7 (argless)
+    m.sys.ord21_find(p, 9, i32::from(relay_word as i16)); // 0x0c51 ord21:0x1884
+    // 0x0c5c-0x0c70: the vt-pair stores (+0 = 0x167e raw, +2/+0x1a =
+    // patched 0x1676, +0x18 = 0x16da raw) — imm patches, not calls.
+    m.sys.assign34(p, 0); // 0x0c86 ord34:0x0fa8 (b = p+0x44, s = arg2)
+    // 0x0c8e-0x0c9e: +0x54 word = arg3, +0x56 byte = arg4.
     p
 }
 
@@ -689,29 +747,50 @@ pub fn ord53_cell36<H: RollSys>(m: &mut Machine<H>, this_: Far) {
 // helpers every ord46-50 throw path cites.
 // ---------------------------------------------------------------------------
 
-/// PW025C fn3 `Ord54Engine3` @ 0x025c — TRUE 871 B (walk 650 +
-/// continuation [0x04e6,0x05c3)) — THE ERROR ENGINE: the message-table
-/// walker (the 0x2c-class message cells), string builds, the 0x1e..0x5a
-/// field sweep; the `of:je 0f 84 1a 03` branch anchor @0x290. The decomp
-/// body is comment-only — the sweep/string law is header-pinned
-/// [VERIFY], the engine is the entry every throw path walks into.
+/// PW025C fn3 `Ord54Engine3` @ 0x025c [0x025c,0x05c3) — THE ERROR
+/// ENGINE (BYTE LAW round 84): `p == 0 → p = New(0xaf)` (0x027d);
+/// the 8-word seg48:0x1c38 call (0x02a8: `(p, farA, farB, farC)`); the
+/// vt stamps (+2 = loader patch to ord54:0x0ccf @fixup 0x02b7, +0 =
+/// 0xcd7 raw @0x02b9); SIX string members at +0x18/+0x27/+0x36/+0x45/
+/// +0x54/+0x63 (0xf stride, all `seg12:0x1c58` inits @0x02d0-0x035d —
+/// the decomp's "0x1e..0x5a sweep" mis-pinned the offsets); the msgsend
+/// ladder over members +0x27..+0x63 (five `[0x4f0c]` APIVTBL slot +0x34
+/// calls with the 0x3be-0x3c2 literal tags, each followed by the +0xe
+/// terminator clear @0x0417-0x04d7); the 0x38-byte message struct at
+/// [bp-0x38] (the {0,0,0, 0xffff×3, 0, 9, …, 0xffff, 1, 0xffff, 1, 0}
+/// init @0x04dc-0x052c) through the two `[0x4f0c]` slot +0x138 calls
+/// (0x053e/0x053a-region, args incl. ds:0x3cfc) with the struct mutation
+/// between them (−0x2a = 0xe, −0x26 = 0x16, −0x24 = 1, −0x20 |= 0x10,
+/// −0x38/−0x36/−0x34 = 0xd900/0xe700/0x4100 — the message cells); the
+/// `0f 84 1a 03` branch anchor @0x0290 byte-verbatim. The decomp body
+/// is comment-only; the port stays the stub.
 pub fn ord54_engine3(_this_: Far) {}
 
-/// PW025C fn30 `Ord54Fill30` @ 0x0ea8 — THE ERRFILL cited at the ord46-50
-/// throw paths (`ord54:0x0eeb add sp,4` — the 7-arg WORD compose INTO the
-/// error object: the a/b/c/d/e/f words, d a WORD, the rest LONGs). fn31
-/// [0x0eeb,0x0f2e) and fn32 [0x0f2e,0x0f71) are the two sibling forms (the
-/// 0x0f2e add-sp-4 form cited at OY0D16/PN1094 — see [`EH_THROW_PATHS`]).
-/// The decomp body is comment-only: the compose lands in the object's
-/// 0x24..0x3a band (fn36's write map twin) [VERIFY].
+/// PW025C fn30 `Ord54Fill30` @ 0x0ea8 [0x0ea8,0x0eeb) — the FIRST of the
+/// THREE SIBLING FORMS (BYTE LAW round 84): `p == 0 → p = New(1)`
+/// (0x0ec0 `push 1`), then the cs-near helper call `seg54:0x0cff(p)`
+/// (0x0edb `push p; push cs; call`), return p. fn31 @0x0eeb [0x0eeb,
+/// 0x0f2e) — THE ERRFILL the throw paths cite (`ord54:0x0eeb`): the
+/// SAME shape with the helper at 0x0d1c (0x0f1e). fn32 @0x0f2e
+/// [0x0f2e,0x0f71): the same shape again with the 0x0cff helper
+/// (0x0f61) — the decomp's "7-arg WORD compose into the object's
+/// 0x24..0x3a band" was the CALLERS' 13-word frames, not these bodies
+/// (the compose twin claim carries no bytes here).
 pub fn ord54_fill30(_err: Far, _a: i32, _b: i32, _c: i32, _d: u16, _e: i32, _f: i32) {}
 
-/// PW025C fn24 `Ord54Get24` @ 0x0c9d — THE GET cited at PQ0E6E/PO1D87
-/// (`ord54:0x0c9d`): the decomp returns 0 (the [VERIFY] cell read lives in
-/// the 49-B table run [0x0ccf,0x0d00) 2b39f200 11 fx the fn24/fn25 pair
-/// straddles).
-pub fn ord54_get24(_p: Far) -> u16 {
-    0
+/// PW025C fn24 `Ord54Get24` @ 0x0c9d [0x0c9d,0x0ccf) — THE GET cited at
+/// PQ0E6E/PO1D87 (`ord54:0x0c9d`). BYTE LAW round 84: `les bx,[bp+0xa]`
+/// then the single far call `seg34:0x043f(this+0x72, *(arg2+8..0xc))`
+/// (0x0cc3, `add sp,8`) whose dx:ax IS the return — the decomp's 0
+/// sentinel was a mis-read; the "[0x0ccf,0x0d00) 49-B table run" is the
+/// NEXT TU'S CODE (the fn30/fn32 helpers' segment-8 DS init sits at
+/// 0x0ccf), not data.
+pub fn ord54_get24<H: RollSys>(m: &mut Machine<H>, this_: Far, arg2: FarPtr) -> u16 {
+    // the C: `mov ax,[bp+6]; add ax,0x72` — the +0x72 cell offset on the
+    // handle's offset word (the port's handles are opaque; the render
+    // names the forward).
+    let cell = FarPtr(this_.wrapping_add(u32::from(0x72u16)));
+    m.sys.ord34_get043f(cell, arg2)
 }
 
 /// PW025C fn21 `Ord54Warn21` @ 0x0c0d — THE WARN cited at PO1D87
@@ -727,11 +806,18 @@ pub fn ord54_warn21(_p: Far) {}
 // ---------------------------------------------------------------------------
 
 /// PS0000 fn0 `EhRegister55` @ 0x0000 [0x0000,0x005f) 95 B FRAMELESS —
-/// THE EhRegister ENTRY: `es = ax; dx = bx; cx = bp; bx = es:[bx+4]+cx;
-/// ss:[bx+6]/+8 = dx/ax; ax = sp+4 → ss:[bx+0xa]` — the registration-record
-/// builder — then the ss:[0x14] chain walk (0x0053-0x005d) to the chain
-/// root; retf. The decomp returns the NULL record (0L); the builder law
-/// is header-pinned [VERIFY] (the 66-span RTL8 census, not the decomp).
+/// THE EhRegister ENTRY (BYTE LAW round 84, full record decode):
+/// `es = ax; dx = bx; cx = bp; bx = es:[bx+4]+cx` (0x0000-0x000a); the
+/// registration record the builder fills — ss:[bx+6] = dx, ss:[bx+8] =
+/// ax (0x000c/0x0010), ss:[bx+0xa] = sp+4 (0x0014), then lcall
+/// seg1:0x0113 (fixup 0x001e) → ss:[bx+0xe] = ax (0x0022), ss:[bx+0x10]
+/// = si (0x0026), +2 = 0xffff (0x002a), +4 = the import-patched word
+/// (fixup 0x002e), +0xc = the UNWIND entry (the loader patch to
+/// seg55:0x2839 — fn48, fixup 0x0034), +0x12 = 0 (0x003c), +0x1a/+0x1c
+/// = ss:[0x10]/ss:[0x12] (0x0042/0x004a); the CHAIN PUSH (not a walk):
+/// ss:[bx] = ss:[0x14]; ss:[0x14] = bx (0x0052-0x0059); retf (ax = the
+/// PREVIOUS chain root, dx = the entry dx). The decomp's NULL-record
+/// return was a mis-read of the frameless body.
 pub fn eh_register55(_rec: FarPtr) -> FarPtr {
     FarPtr::NULL
 }
@@ -745,14 +831,20 @@ pub fn eh_release55_public(_old: FarPtr) {}
 /// PS0000 fn34 `Throw55Public` @ 0x18c9 [0x18c9,0x1921) 88 B — THE PUBLIC
 /// THROW ENTRY cited at every ord46-50 throw path (`ord55:0x18c9 add
 /// sp,0x1a` — the 13-word argument frame). It walks into fn32 [0x1518,
-/// 0x18c9) 945 B — THE THROW (fn25 0x0994 probe; fn28 0x14fa phase; ten
-/// ord1:0x14db memory calls; the catch-block scan) [VERIFY: header map].
+/// 0x18c9) 945 B — THE THROW, header map BYTE-CONFIRMED (round 84 fixup
+/// census): the fn25/fn28 addresses ride as IMM PATCHES at fn32's head
+/// (0x1522 → seg55:0x0994, 0x1525 → seg55:0x14fa; again @0x1752) and the
+/// TEN ord1:0x14db memory calls sit at 0x153a/0x1550/0x156b/0x159a/
+/// 0x15bc/0x15fc/0x1615/0x1691/0x16b4/0x186b.
 pub fn throw55_public(_err: Far, _id: i32) {}
 
 /// PS0000 fn36 `EhCatch55` @ 0x1adf [0x1adf,0x1ebe) 991 B — THE CATCH:
 /// the push-all entry (`50-57 1e 06 8b ec 81 ec` = push ax..di; push ds;
 /// push es; mov bp,sp; sub sp,n), the ord1:0x0e00 ×2 frame restore. The
 /// type-match walker is fn44 [0x2296,0x2540) 682 B and THE UNWIND is fn48
-/// [0x2839,0x2bf7) 958 B (five ord1:0x14db phases; the destructor-chain
-/// walker — fn0's ss:[0x14] ladder consumer) [VERIFY: header map].
+/// [0x2839,0x2bf7) 958 B — header map BYTE-CONFIRMED (round 84 fixup
+/// census): fn48's FIVE ord1:0x14db calls sit at 0x2895/0x28b5/0x2968/
+/// 0x297d/0x299a, and fn0's registration record binds +0xc to exactly
+/// this fn (the EhRegister loader patch → seg55:0x2839) — the
+/// destructor-chain walker consuming the ss:[0x14] ladder's records.
 pub fn eh_catch55() {}

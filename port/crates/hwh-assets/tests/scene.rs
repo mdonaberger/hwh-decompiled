@@ -43,10 +43,12 @@ fn all_52_scne_records_decode_exactly() {
         // Head f3 is the scene number, NOT an echo: SCENES1 resource 15
         // ("jungle") declares 30 — the corpus's only override. Its art
         // stays in the RESOURCE id decade (150..153): the seg-31 loader
-        // (MAIN16 `10f0:04c1`) loads SCNE si and Im08 si×10..si×10+9 with
-        // the SAME si, so a scene-30 address (SCNE 30 / cels 300..303)
-        // would load nothing — 30 is data, not an address ([VERIFY]:
-        // possibly the Hollywood-1 import number).
+        // (MAIN16 `10f0:0x4c1`) loads SCNE si and Im08 si×10..si×10+9
+        // from the CALLER's si alone (`imul ax,si,0xa` at 0x4f2/0x504;
+        // it reads NO SCNE words), so a scene-30 address (SCNE 30 /
+        // cels 300..303) would load nothing — 30 is inert data, never
+        // an address (its origin gloss — Hollywood-1 import number —
+        // is carried, not byte-decided).
         if !(stem == "SCENES1" && *rid == 15) {
             assert_eq!(rec.id as i16, *rid, "{}#{}: scene number", stem, rid);
         } else {
@@ -71,7 +73,11 @@ fn ambience_and_flag_census() {
     // the four special SCENES3 rows (63..66) carry 0 AND field6 0.
     for (stem, rid, rec) in &recs {
         if *rid == 9 {
-            continue; // MAIN's "nowhere": own band (ambience 5, [VERIFY] semantics)
+            // MAIN's "nowhere": own band (ambience 5 — a DANGLING id:
+            // MAIN.RF carries NO snd resources at all and the SCENES
+            // files' snd ids start at 1510, so no snd 5 exists in the
+            // corpus — the row is silent by the RF-DB census).
+            continue;
         }
         if (11..=62).contains(rid) {
             assert!(

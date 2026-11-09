@@ -23,8 +23,22 @@
 //! "husky male" (`sv_PERS_LARGEMALE`, rate 150), vt 5 = "whispering"
 //! (`sv_PERS_MELLOWMALE`), vt 2 = "mellow female", vt 11 = "booming"
 //! (`sv_PERS_GIANTMALE`). The params are the SVSet* defaults for the
-//! voice (w1 ≈ rate % — 100 natural, 150 large-male, 65 fast-talking;
-//! the rest raw [VERIFY]).
+//! voice: HH16 binds SVTTS's SVSet* exports dynamically (seg43 name
+//! table "SVSetRate@8/SVSetPitch@8/SVSetF0Perturb@8/SVSetF0Range@8/
+//! SVSetAVBias@8/SVSetVowelFactor@8/SVSetPersonality@8/SVSetVoicingMode@8/
+//! SVSetF0Style@8" → seg39 cells 0x8de0..0x8e00; the apply fn
+//! seg39:0x61d wires obj+0x10→SetRate, +0x14→SetPitch, +0x1c→
+//! SetF0Perturb, +0x1e→SetF0Range, +0x20→SetAVBias, +0x22→
+//! SetVowelFactor, +0x26→SetPersonality, +0x28→SetVoicingMode, +0x2c→
+//! SetF0Style), and the six words map by range onto six of those nine
+//! fields: w1 = rate % (100 natural, 150 large-male, 65 fast-talking),
+//! w3 = pitch word (70..300), w4 = F0Range % (80..250 — the melodic
+//! castings ride 200..250), w2 = AVBias (SIGNED: −12 robotic, −3
+//! quivering/TheFly, −1 mellow/whisper, +3 large-male), w0 = F0Perturb
+//! (0..120 — quivering/TheFly ride 90..120), w5 = vowel factor
+//! (8..14, always even). The VOX-word→field order is
+//! range-corroborated, not byte-pinned (the copy rides the dynamic
+//! dispatch path).
 
 use crate::byter;
 use crate::RfFile;
@@ -94,7 +108,10 @@ pub struct VoxVoice {
     pub name: String,
     /// The SoftVoice personality constant ("sv_PERS_LARGEMALE").
     pub pers: String,
-    /// The 6 SVSet* default words (w1 ≈ rate %; rest [VERIFY]).
+    /// The 6 SVSet* default words: w1 = rate %, w3 = pitch word,
+    /// w4 = F0Range %, w2 = AVBias (signed), w0 = F0Perturb, w5 =
+    /// vowel factor (order range-corroborated — see the module
+    /// header's HH16 seg39:0x61d SVSet* cite).
     pub params: [u16; 6],
     /// The Macintalk fallback-voice list, verbatim.
     pub tail: Vec<u8>,
@@ -214,10 +231,14 @@ pub fn voices(rf: &RfFile) -> Result<Vec<VoxVoice>, String> {
 }
 
 /// One `spot` hotspot record: a self-length header + a 4-word rect in
-/// raw stage pixels (signed — negatives reach offstage; the exact axis
-/// mapping [VERIFY]). MAIN.RF ids 0..9 tile the stage space (left/right
-/// halves, top/bottom bands) — scene-9 "nowhere"'s click zones; the
-/// degenerate rects (0/8/9: zero-area) are placeholders.
+/// raw stage pixels (signed — negatives reach offstage); the axis law
+/// is DATA-proven by the id-0..9 zones themselves: (w0,w1,w2,w3) =
+/// (left,top,right,bottom) — spot 1 x 7..257 / spot 4 x 257..500 are
+/// the LEFT/RIGHT halves over the full y band 10..510, spot 3 y −20..10
+/// / spot 5 y 510..660 the TOP/BOTTOM bands over the full x span.
+/// MAIN.RF ids 0..9 tile the stage space — scene-9 "nowhere"'s click
+/// zones; the degenerate rects (0/8/9: w0=w2, w1=w3 zero-area points)
+/// are placeholders.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpotRecord {
     pub id: u16,
