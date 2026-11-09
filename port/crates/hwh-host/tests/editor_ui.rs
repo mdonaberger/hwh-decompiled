@@ -418,3 +418,147 @@ fn script_pane_scrolls_and_clips() {
     assert_eq!(paged.index(cx, ty0 + 84 + thh as i32 / 2), Some(ui.lavender), "thumb at travel bottom at max scroll");
     assert_eq!(paged.index(cx, ty0 + thh as i32 / 2), Some(ui.trough), "old thumb cell is the trough interior");
 }
+
+// ---------------------------------------------------------------------------
+// The BLTd gap-dialog surfaces (GUI-7..GUI-11, round 108): the five
+// record-faithful facsimiles draw ink in their record-placed rects.
+// ---------------------------------------------------------------------------
+
+fn draw_surface(
+    ui: &EditorUi,
+    sans: &GlyphAtlas,
+    serif: &GlyphAtlas,
+    mini: &GlyphAtlas,
+    state: &EditorState,
+) -> hwh_host::Framebuffer {
+    let mut fb = hwh_host::Framebuffer::sized(EDITOR_W, EDITOR_H);
+    fb.plane_mut().fill(7);
+    let stage = hwh_host::Framebuffer::sized(EDITOR_W, EDITOR_H);
+    ui.draw(&mut fb, &stage, state, sans, serif, mini);
+    fb
+}
+
+#[test]
+fn bltd_gap_surfaces_draw_their_record_rects() {
+    if !common::repo_root().join("iso_extract/MAIN.RF").exists() {
+        return;
+    }
+    let root = common::repo_root();
+    let a = assets();
+    let ui = EditorUi::new(&a).expect("editor ui");
+    let (sans, serif, mini) = fonts(&root);
+    let white = ui.white;
+    let black = ui.black;
+
+    // The frame law: the panel corner stays black, the button interiors
+    // are white, the message statics carry ink.
+    let st = |dialog| EditorState { dialog, ..Default::default() };
+
+    // 131, the save guard: frame + three buttons + the message.
+    let fb = draw_surface(&ui, &sans, &serif, &mini, &st(Dialog::Alert(131)));
+    let (gx, gy, ..) = editor_ui::DLG_GUARD_PANEL;
+    assert_eq!(fb.index(gx, gy), Some(black), "guard panel frame corner");
+    assert_eq!(fb.index(gx + 6, gy + 6), Some(white), "guard panel body");
+    // (the panel's right edge crosses the sidebar column; the chrome's
+    // bezel law redraws the edge chrome OVER the dialog there, so the
+    // bottom-right corner is sidebar art — asserted at the interior.)
+    for (label, bx, by, ..) in editor_ui::DLG_GUARD_BUTTONS {
+        assert_eq!(fb.index(bx + 4, by + 4), Some(white), "guard {label} interior");
+    }
+    assert!(
+        (0..36).any(|dy| (0..260).any(|dx| fb.index(242 + dx, 109 + dy) == Some(black))),
+        "guard message drew ink"
+    );
+
+    // 130/211: the "Click OK please." pair.
+    for (id, panel, buttons, pen) in [
+        (130i16, editor_ui::DLG_ALERT130_PANEL, &editor_ui::DLG_ALERT130_BUTTONS, (142, 109)),
+        (211, editor_ui::DLG_ALERT211_PANEL, &editor_ui::DLG_ALERT211_BUTTONS, (78, 109)),
+    ] {
+        let fb = draw_surface(&ui, &sans, &serif, &mini, &st(Dialog::Alert(id)));
+        let (px, py, ..) = panel;
+        assert_eq!(fb.index(px, py), Some(black), "alert {id} frame corner");
+        for (label, bx, by, bw, bh) in buttons {
+            let _ = (label, bw, bh);
+            assert_eq!(fb.index(bx + 4, by + 4), Some(white), "alert {id} button interior");
+        }
+        assert!(
+            (0..30).any(|dy| (0..300).any(|dx| fb.index(pen.0 + dx, pen.1 + dy) == Some(black))),
+            "alert {id} message drew ink"
+        );
+    }
+
+    // 207: the runtime-filled message box — the record's static is
+    // empty; the state's message draws.
+    let st207 = EditorState {
+        dialog: Dialog::Alert(207),
+        alert_message: "The reel is jammed.",
+        ..Default::default()
+    };
+    let fb = draw_surface(&ui, &sans, &serif, &mini, &st207);
+    assert!(
+        (0..30).any(|dy| (0..300).any(|dx| fb.index(143 + dx, 167 + dy) == Some(black))),
+        "207's runtime message drew ink"
+    );
+
+    // 202, the name prompt: the cel-12 art backdrop + the edit well +
+    // the "name" static + the buttons.
+    let st202 = EditorState {
+        dialog: Dialog::NamePrompt,
+        name_prompt_text: "Gus",
+        ..Default::default()
+    };
+    let fb = draw_surface(&ui, &sans, &serif, &mini, &st202);
+    let (ex, ey, ew, eh) = editor_ui::DLG_NAMEPROMPT_EDIT;
+    assert_eq!(fb.index(ex + ew as i32 / 2, ey + eh as i32 / 2), Some(white), "the edit well");
+    assert_eq!(fb.index(ex, ey), Some(black), "the edit well frame");
+    for (label, bx, by, ..) in editor_ui::DLG_NAMEPROMPT_BUTTONS {
+        assert_eq!(fb.index(bx + 4, by + 4), Some(white), "prompt {label} interior");
+    }
+    let (lx, ly) = (editor_ui::DLG_NAMEPROMPT_LABEL.1, editor_ui::DLG_NAMEPROMPT_LABEL.2);
+    assert!(
+        (0..10).any(|dy| (0..40).any(|dx| fb.index(lx + dx, ly + dy) == Some(black))),
+        "the name static drew ink"
+    );
+
+    // 205, the Voice picker: the profile panel + the kind-26 well + the
+    // label + the buttons; the well shows the selected vt row.
+    let names: Vec<String> = hwh_assets::tables::voices(&a.rf("MAIN").unwrap())
+        .unwrap()
+        .into_iter()
+        .map(|v| v.name)
+        .collect();
+    let st205 = EditorState {
+        dialog: Dialog::VoicePicker,
+        voice_names: &names,
+        voice_picker_sel: 7,
+        ..Default::default()
+    };
+    let fb = draw_surface(&ui, &sans, &serif, &mini, &st205);
+    let (wx, wy, ww, wh) = editor_ui::DLG_VOICE_WELL;
+    assert_eq!(fb.index(wx + ww as i32 / 2, wy + wh as i32 / 2), Some(white), "the voice well");
+    for (label, bx, by, ..) in editor_ui::DLG_VOICE_BUTTONS {
+        assert_eq!(fb.index(bx + 4, by + 4), Some(white), "voice {label} interior");
+    }
+    let (lx, ly) = editor_ui::DLG_VOICE_LABEL_PEN;
+    assert!(
+        (0..10).any(|dy| (0..40).any(|dx| fb.index(lx + dx, ly + dy) == Some(black))),
+        "the Voice label drew ink"
+    );
+
+    // 200/206, the splash panels: the frame + the carrier art's ink
+    // inside; 206's lone OK.
+    let fb = draw_surface(&ui, &sans, &serif, &mini, &st(Dialog::ArtPanel(200)));
+    let (ax, ay, ..) = editor_ui::DLG_ART200_PANEL;
+    assert_eq!(fb.index(ax, ay), Some(black), "200 frame corner");
+    assert!(
+        (0..100).any(|dy| (0..100).any(|dx| fb.index(ax + 40 + dx, ay + 40 + dy) != Some(white))),
+        "cel 21 art drew inside the 200 panel"
+    );
+    let fb = draw_surface(&ui, &sans, &serif, &mini, &st(Dialog::ArtPanel(206)));
+    let (ax, ay, _aw, _ah) = editor_ui::DLG_ART206_PANEL;
+    assert_eq!(fb.index(ax, ay), Some(black), "206 frame corner");
+    let (bx, by, _bw, _bh) = (editor_ui::DLG_ART206_BUTTONS[0].1, editor_ui::DLG_ART206_BUTTONS[0].2, 0, 0);
+    assert_eq!(fb.index(bx + 4, by + 4), Some(white), "206 OK interior");
+}
+

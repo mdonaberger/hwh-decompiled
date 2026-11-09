@@ -233,6 +233,156 @@ pub const DLG_PROFILE_BUTTONS: [(&str, i32, i32, u32, u32); 3] = [
     ("OK", 495, 401, 75, 19), // default
 ];
 
+// ---- the BLTd gap dialogs (GUI-7..GUI-11, round 108) -----------------------
+//
+// The five record-faithful surfaces the round-107 audit ticketed. Their
+// geometry is THE RECORD PLACEMENT LAW (bltd_ui::place: (left+4, top+4)
+// sized (right−left, bottom−top)) over the census-locked records — the
+// census rows live in hwh-assets/tests/bltd.rs and the gates in
+// hwh-host/tests/bltd_ui.rs keep every constant below locked to the
+// decode. Origins: 130/211/131 place their windows absolutely (the
+// record's own rects); the size-only records center on the 640×455
+// canvas (the bltd_ui example law) — except 205, whose window AND
+// kind-17 carrier ("13") equal the Character Profile's (204), so it
+// takes the profile's capture-derived dest. The default ring follows the
+// chrome's own capture law (OK rings); 131 has no OK, and there the
+// audit's record read applies (Don't Save carries the lone 0x0004 style
+// word — the only button whose authored style is exactly the default
+// marker; the runtime builder never reads `style`, bltd.rs round 46).
+
+/// The alert family (GUI-7): the four BLTd records drawn as plain
+/// panels — 130/211 the "Click OK please." pair, 131 the save guard,
+/// 207 the runtime-filled message box.
+pub const BLTD_ALERT_IDS: [i16; 4] = [130, 131, 207, 211];
+/// The art-carrier screens (GUI-11): kind-17-only records whose carrier
+/// string names the backdrop Im08 cel.
+pub const BLTD_ART_PANEL_IDS: [i16; 2] = [200, 206];
+
+/// The 202 carrier ("12") and the splash carrier ("21") — the carrier id
+/// = the dialog's backdrop Im08 cel (proven in-tree by 201↔10, 203↔11,
+/// 204↔13, 208↔948, 209/210↔943); 205's carrier is the profile's 13.
+pub const CEL_DLG_NAME_PROMPT: i16 = 12;
+pub const CEL_DLG_VOICE: i16 = 13;
+pub const CEL_DLG_SPLASH: i16 = 21;
+
+/// 130 "Click OK please." — window (62,93) 388×104 absolute.
+pub const DLG_ALERT130_PANEL: (i32, i32, u32, u32) = (62, 93, 388, 104);
+pub const DLG_ALERT130_MESSAGE: (&str, i32, i32, i32) = ("Click OK please.", 142, 109, 300);
+pub const DLG_ALERT130_BUTTONS: [(&str, i32, i32, u32, u32); 1] = [("OK", 362, 169, 80, 20)];
+/// 211 — the taller twin, window (62,93) 388×124 absolute.
+pub const DLG_ALERT211_PANEL: (i32, i32, u32, u32) = (62, 93, 388, 124);
+pub const DLG_ALERT211_MESSAGE: (&str, i32, i32, i32) = ("Click OK please.", 78, 109, 364);
+pub const DLG_ALERT211_BUTTONS: [(&str, i32, i32, u32, u32); 1] = [("OK", 362, 189, 80, 20)];
+/// 131 the save guard — window (220,90) 315×100 absolute. Labels
+/// verbatim from the record (the U+2019 apostrophe in "Don't Save").
+pub const DLG_GUARD_PANEL: (i32, i32, u32, u32) = (220, 90, 315, 100);
+pub const DLG_GUARD_MESSAGE: (&str, i32, i32, i32) =
+    ("Save changes to this document before closing?", 242, 109, 262);
+pub const DLG_GUARD_BUTTONS: [(&str, i32, i32, u32, u32); 3] = [
+    ("Save", 450, 164, 84, 20),
+    ("Cancel", 374, 164, 64, 20),
+    ("Don\u{2019}t Save", 242, 164, 85, 20),
+];
+/// 207 — the runtime-filled message box, window 376×135 (size-only →
+/// centered at (132,160)); its static is EMPTY in the record — the
+/// runtime fills the text, so the drawer takes it from
+/// [`EditorState::alert_message`].
+pub const DLG_MSGBOX207_PANEL: (i32, i32, u32, u32) = (132, 160, 376, 135);
+pub const DLG_MSGBOX207_MESSAGE_PEN: (i32, i32, i32) = (143, 167, 325);
+pub const DLG_MSGBOX207_BUTTONS: [(&str, i32, i32, u32, u32); 1] = [("OK", 406, 248, 62, 20)];
+
+/// 202 the "name" prompt — window 224×292 (size-only → centered at
+/// (208,81)), drawn over the cel-12 art (the record's carrier "12").
+pub const DLG_NAMEPROMPT_ORIGIN: (i32, i32) = (208, 81);
+/// The kind-22 "name" static, the kind-18 edit well, then the buttons —
+/// canvas rects (origin + place).
+pub const DLG_NAMEPROMPT_LABEL: (&str, i32, i32) = ("name", 245, 144);
+pub const DLG_NAMEPROMPT_EDIT: (i32, i32, u32, u32) = (242, 164, 161, 145);
+pub const DLG_NAMEPROMPT_BUTTONS: [(&str, i32, i32, u32, u32); 2] =
+    [("Cancel", 242, 325, 70, 20), ("OK", 335, 325, 64, 20)];
+
+/// 205 the Voice picker — the record's window (175,614) and carrier
+/// ("13") equal the Character Profile's, so it renders at the profile's
+/// own dest over the same art.
+pub const DLG_VOICE_ORIGIN: (i32, i32) = DEST_DLG_PROFILE;
+/// The kind-26 "Voice" well (record value 58 — the builder's only
+/// nonzero create param, the kind-26 handler's input), its label pen
+/// (bltd_ui's above-right law), and the buttons.
+pub const DLG_VOICE_WELL: (i32, i32, u32, u32) = (220, 336, 236, 20);
+pub const DLG_VOICE_LABEL_PEN: (i32, i32) = (220, 324);
+pub const DLG_VOICE_LABEL: &str = "Voice";
+pub const DLG_VOICE_BUTTONS: [(&str, i32, i32, u32, u32); 2] =
+    [("Cancel", 502, 341, 74, 20), ("OK", 506, 388, 66, 20)];
+
+/// 200/206 the splash panels — windows 386×352 / 588×433 (size-only →
+/// centered at (127,51) / (26,11)); cel 21 (402×368) downscales to fit
+/// the 200 window and draws 1:1 centered in 206's (the draw_scaled_fit
+/// law: fit never upscales). 206's lone OK at the record-placed rect.
+pub const DLG_ART200_PANEL: (i32, i32, u32, u32) = (127, 51, 386, 352);
+pub const DLG_ART206_PANEL: (i32, i32, u32, u32) = (26, 11, 588, 433);
+pub const DLG_ART206_BUTTONS: [(&str, i32, i32, u32, u32); 1] = [("OK", 495, 405, 78, 18)];
+
+/// The record window of BLTd `id`: (x, y, w, h) on the editor canvas.
+/// Absolute for 130/211/131; centered for the size-only records; 205
+/// pinned to the profile dest. The draw arms + the hit table + the
+/// decode-locked tests all consume this one law.
+pub fn bltd_dialog_origin(id: i16) -> Option<(i32, i32, u32, u32)> {
+    match id {
+        130 => Some(DLG_ALERT130_PANEL),
+        131 => Some(DLG_GUARD_PANEL),
+        207 => Some(DLG_MSGBOX207_PANEL),
+        211 => Some(DLG_ALERT211_PANEL),
+        202 => Some((DLG_NAMEPROMPT_ORIGIN.0, DLG_NAMEPROMPT_ORIGIN.1, 224, 292)),
+        205 => Some((DLG_VOICE_ORIGIN.0, DLG_VOICE_ORIGIN.1, 614, 175)),
+        200 => Some(DLG_ART200_PANEL),
+        206 => Some(DLG_ART206_PANEL),
+        _ => None,
+    }
+}
+
+/// The alert/message-box buttons of record `id` (the kind-12 census rows
+/// through the origin law).
+pub fn alert_buttons(id: i16) -> &'static [(&'static str, i32, i32, u32, u32)] {
+    match id {
+        130 => &DLG_ALERT130_BUTTONS,
+        131 => &DLG_GUARD_BUTTONS,
+        207 => &DLG_MSGBOX207_BUTTONS,
+        211 => &DLG_ALERT211_BUTTONS,
+        _ => &[],
+    }
+}
+
+/// The alert's static text: the record label, except 207 whose static is
+/// runtime-filled (the state's message replaces the empty label).
+pub fn alert_message(id: i16, runtime: &str) -> &str {
+    match id {
+        130 => DLG_ALERT130_MESSAGE.0,
+        131 => DLG_GUARD_MESSAGE.0,
+        207 => runtime,
+        211 => DLG_ALERT211_MESSAGE.0,
+        _ => "",
+    }
+}
+
+/// The alert static's pen + wrap width (the record-placed rect origin).
+pub fn alert_message_pen(id: i16) -> (i32, i32, i32) {
+    match id {
+        130 => (DLG_ALERT130_MESSAGE.1, DLG_ALERT130_MESSAGE.2, DLG_ALERT130_MESSAGE.3),
+        131 => (DLG_GUARD_MESSAGE.1, DLG_GUARD_MESSAGE.2, DLG_GUARD_MESSAGE.3),
+        207 => DLG_MSGBOX207_MESSAGE_PEN,
+        211 => (DLG_ALERT211_MESSAGE.1, DLG_ALERT211_MESSAGE.2, DLG_ALERT211_MESSAGE.3),
+        _ => (0, 0, 0),
+    }
+}
+
+/// THE DEFAULT RING LAW for the record surfaces: the chrome's capture
+/// law rings OK; 131 has no OK, and there the audit's read rings Don't
+/// Save (its lone 0x0004 authored style word). The drawers and the
+/// decode-locked gates share this one mapping.
+pub fn is_default_button(label: &str) -> bool {
+    label == "OK" || label == "Don\u{2019}t Save"
+}
+
 // ---- script pane (editor-03: pane bands measured at 2×) --------------------
 
 /// The pane's top black band (editor-03 rows 312..317, full width) and the
@@ -580,6 +730,10 @@ pub enum Pane {
 }
 
 /// The dialog drawn over the stage panel.
+///
+/// `Alert(id)` / `ArtPanel(id)` carry their MAIN.RF BLTd record id — the
+/// id IS the record ([`BLTD_ALERT_IDS`], [`BLTD_ART_PANEL_IDS`]); the
+/// record census in `hwh-assets/tests/bltd.rs` is the payload law.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Dialog {
     None,
@@ -588,6 +742,20 @@ pub enum Dialog {
     Pronounce,
     IdeaMachine,
     Profile,
+    /// A BLTd alert record drawn as a plain panel (GUI-7): 130/211 the
+    /// "Click OK please." pair, 131 the save guard (Save / Cancel /
+    /// Don't Save — the close-with-unsaved-changes path), 207 the
+    /// runtime-filled message box.
+    Alert(i16),
+    /// BLTd 202 (GUI-8): the "name" prompt — OK / Cancel + the kind-18
+    /// edit well over the cel-12 art.
+    NamePrompt,
+    /// BLTd 205 (GUI-9): the Voice picker — the kind-26 well (value 58)
+    /// over the cel-13 profile art, OK / Cancel.
+    VoicePicker,
+    /// A BLTd kind-17 art-carrier screen (GUI-11): 200 (no controls) and
+    /// 206 (one OK) — cel 21 (the Hollywood High splash) as the panel.
+    ArtPanel(i16),
 }
 
 /// One script pane line (the SCENE:/SFX:/SPEAKER: format of editor-03).
@@ -661,6 +829,15 @@ pub struct EditorState<'a> {
     pub profile_voice: &'a str,
     pub profile_portrait: Option<&'a Im08Image>,
     pub profile_is_narrator: bool,
+    /// The 202 name prompt's edit buffer (the app's live typing).
+    pub name_prompt_text: &'a str,
+    /// The Voice picker's rows — the 26 VOX casting names (the vt table).
+    pub voice_names: &'a [String],
+    /// The Voice picker's selected row (an index into `voice_names`).
+    pub voice_picker_sel: usize,
+    /// The runtime-filled message of BLTd 207 (the record's static is
+    /// authored empty; the host supplies the text).
+    pub alert_message: &'a str,
 }
 
 impl<'a> Default for EditorState<'a> {
@@ -695,6 +872,10 @@ impl<'a> Default for EditorState<'a> {
             profile_voice: "husky male",
             profile_portrait: None,
             profile_is_narrator: false,
+            name_prompt_text: "",
+            voice_names: &[],
+            voice_picker_sel: 0,
+            alert_message: "",
         }
     }
 }
@@ -773,6 +954,11 @@ impl EditorUi {
             CEL_ACTION_DOWN,
             // dialog art
             11, 948, 943, 10, 13, 955, 956, 957, 991, 994,
+            // the BLTd gap-dialog carriers (GUI-8/9/11): the 202 name
+            // prompt's "12", the splash "21" behind 200/206 (13 loads
+            // above — the Voice picker shares the profile's art).
+            CEL_DLG_NAME_PROMPT,
+            CEL_DLG_SPLASH,
         ] {
             if let Some(cel) = assets.im08("MAIN", id) {
                 cels.insert(id, cel);
@@ -979,6 +1165,10 @@ impl EditorUi {
             Dialog::Pronounce => self.draw_dialog_pron(fb, state, sans, mini),
             Dialog::IdeaMachine => self.draw_dialog_idea(fb, state, sans, mini),
             Dialog::Profile => self.draw_dialog_profile(fb, state, sans, mini),
+            Dialog::Alert(id) => self.draw_dialog_alert(fb, state, sans, id),
+            Dialog::NamePrompt => self.draw_dialog_name_prompt(fb, state, sans, mini),
+            Dialog::VoicePicker => self.draw_dialog_voice(fb, state, sans),
+            Dialog::ArtPanel(id) => self.draw_dialog_art_panel(fb, sans, id),
         }
         // THE BEZEL LAW (the owner's ruling): the popups render BEHIND the
         // interface's edge chrome — the stage bevels and the sidebar re-blit
@@ -1510,7 +1700,7 @@ impl EditorUi {
         // standard dialog path (white backing + art + the interior box),
         // exactly as it rendered before the round-15 experiments: just
         // pushed down to (12,255) so the background wraps the elements.
-        self.dialog_backdrop(fb, 13, DEST_DLG_PROFILE, &[DLG_PROFILE_BOX]);
+        self.dialog_backdrop(fb, CEL_DLG_VOICE, DEST_DLG_PROFILE, &[DLG_PROFILE_BOX]);
         // The portrait slot: light blue + the face+eye+mouth composite
         // scaled to FILL the slot (upscale allowed — the golden's head
         // spans ~60% of the 158-px slot; the 66-px composite face rides
@@ -1549,6 +1739,89 @@ impl EditorUi {
         }
         for (label, bx, by, bw, bh) in DLG_PROFILE_BUTTONS {
             draw_mac_button(fb, label, (bx, by, bw, bh), label == "OK", &self.btn_colors(), sans, true);
+        }
+    }
+
+    // ---- the BLTd gap dialogs (GUI-7..GUI-11, round 108) -------------------
+
+    /// A BLTd alert record (130/131/207/211) drawn as a plain panel: the
+    /// bltd_ui panel law (black frame, white body, the +4 client inset
+    /// the placement law already bakes into every placed rect) with the
+    /// record's kind-22 static word-wrapped at its rect and its kind-12
+    /// buttons through the chrome's Mac-button law. The record carries
+    /// no kind-17 carrier — these alerts are the one dialog family with
+    /// NO backdrop art, so the panel chrome is the record-faithful body.
+    fn draw_dialog_alert(&self, fb: &mut Framebuffer, state: &EditorState, sans: &GlyphAtlas, id: i16) {
+        let Some((ox, oy, w, h)) = bltd_dialog_origin(id) else { return };
+        fill_rect(fb, ox, oy, w, h, self.black);
+        fill_rect(fb, ox + 2, oy + 2, w - 4, h - 4, self.white);
+        let (mx, my, mw) = alert_message_pen(id);
+        wrap_text(fb, sans, alert_message(id, state.alert_message), mx, my, mw, self.black);
+        for (label, bx, by, bw, bh) in alert_buttons(id).iter().copied() {
+            draw_mac_button(fb, label, (bx, by, bw, bh), is_default_button(label), &self.btn_colors(), sans, true);
+        }
+    }
+
+    /// BLTd 202, the "name" prompt: the cel-12 art (the record's carrier
+    /// "12" — the tall metallic panel with the black well) at the
+    /// centered origin, the record's kind-22 "name" static and kind-18
+    /// edit well at their placed rects, OK / Cancel through the
+    /// chrome's button law. The app floats its invisible TextEdit over
+    /// the well (the Titles edit-zone pattern) and owns the typing.
+    fn draw_dialog_name_prompt(&self, fb: &mut Framebuffer, state: &EditorState, sans: &GlyphAtlas, mini: &GlyphAtlas) {
+        let (ox, oy) = DLG_NAMEPROMPT_ORIGIN;
+        self.dialog_backdrop(fb, CEL_DLG_NAME_PROMPT, (ox, oy), &[]);
+        draw_text(fb, sans, DLG_NAMEPROMPT_LABEL.0, DLG_NAMEPROMPT_LABEL.1, DLG_NAMEPROMPT_LABEL.2, self.black);
+        let (ex, ey, ew, eh) = DLG_NAMEPROMPT_EDIT;
+        fill_rect(fb, ex, ey, ew, eh, self.white);
+        frame_rect(fb, ex, ey, ew, eh, self.black);
+        draw_text(fb, mini, state.name_prompt_text, ex + 5, ey + 5, self.black);
+        for (label, bx, by, bw, bh) in DLG_NAMEPROMPT_BUTTONS {
+            draw_mac_button(fb, label, (bx, by, bw, bh), is_default_button(label), &self.btn_colors(), sans, true);
+        }
+    }
+
+    /// BLTd 205, the Voice picker: the record's window AND kind-17
+    /// carrier ("13") equal the Character Profile's, so the panel
+    /// renders at the profile's dest over the same cel-13 art. The
+    /// record's controls: the kind-26 "Voice" well (create param 58 —
+    /// the corpus's only nonzero value, the round-46 law) with its
+    /// label at the above-right pen, showing the selected VOX row of
+    /// [`EditorState::voice_names`]; Cancel / OK at their placed rects.
+    fn draw_dialog_voice(&self, fb: &mut Framebuffer, state: &EditorState, sans: &GlyphAtlas) {
+        self.dialog_backdrop(fb, CEL_DLG_VOICE, DLG_VOICE_ORIGIN, &[DLG_PROFILE_BOX]);
+        draw_text(fb, sans, DLG_VOICE_LABEL, DLG_VOICE_LABEL_PEN.0, DLG_VOICE_LABEL_PEN.1, self.black);
+        let sel = state
+            .voice_names
+            .get(state.voice_picker_sel)
+            .map(|s| s.as_str())
+            .unwrap_or(state.profile_voice);
+        draw_mac_dropdown(fb, DLG_VOICE_WELL, sel, self.white, self.black, sans, true);
+        for (label, bx, by, bw, bh) in DLG_VOICE_BUTTONS {
+            draw_mac_button(fb, label, (bx, by, bw, bh), is_default_button(label), &self.btn_colors(), sans, true);
+        }
+    }
+
+    /// A BLTd art-carrier screen (200/206): the record's window as a
+    /// white panel with the carrier-named art — cel 21, the Hollywood
+    /// High splash (402×368) — through the fit law (`draw_scaled_fit`:
+    /// 200's 386×352 window downscales the art to fill; 206's 588×433
+    /// window draws it 1:1, centered — the fit never upscales). 206's
+    /// lone OK draws at its record-placed rect; 200 has no controls.
+    /// [INFERENCE, documented]: the record names the carrier cel but
+    /// carries no placement law for the art inside the window — the fit
+    /// law is the facade's own reuse, not a decoded placement.
+    fn draw_dialog_art_panel(&self, fb: &mut Framebuffer, sans: &GlyphAtlas, id: i16) {
+        let Some((ox, oy, w, h)) = bltd_dialog_origin(id) else { return };
+        fill_rect(fb, ox, oy, w, h, self.white);
+        frame_rect(fb, ox, oy, w, h, self.black);
+        if let Some(cel) = self.cel(CEL_DLG_SPLASH) {
+            draw_scaled_fit(fb, cel, ox + 2, oy + 2, w - 4, h - 4, &self.palette);
+        }
+        if id == 206 {
+            for (label, bx, by, bw, bh) in DLG_ART206_BUTTONS {
+                draw_mac_button(fb, label, (bx, by, bw, bh), is_default_button(label), &self.btn_colors(), sans, true);
+            }
         }
     }
 
@@ -2417,6 +2690,13 @@ pub enum EditorHit {
     ScriptPane,
     DialogCancel,
     DialogOk,
+    /// The save guard's Save / Don't Save arms (BLTd 131 — the close
+    /// guard; Save saves then closes, Don't Save closes without saving).
+    DialogSave,
+    DialogDontSave,
+    /// The Voice picker's kind-26 well (BLTd 205): opens the 26-row vt
+    /// table as the picker's popup.
+    DialogVoiceWell,
     DialogSpeak,
     DialogSilence,
     DialogIdeaStory,
@@ -2462,12 +2742,20 @@ pub fn hit_test(x: i32, y: i32, state: &EditorState) -> EditorHit {
             Dialog::Pronounce => DLG_PRON_BUTTONS.to_vec(),
             Dialog::IdeaMachine => DLG_IDEA_OK_BUTTONS.to_vec(),
             Dialog::Profile => DLG_PROFILE_BUTTONS.to_vec(),
+            // The BLTd gap surfaces: the census-derived button rows.
+            Dialog::Alert(id) => alert_buttons(id).to_vec(),
+            Dialog::NamePrompt => DLG_NAMEPROMPT_BUTTONS.to_vec(),
+            Dialog::VoicePicker => DLG_VOICE_BUTTONS.to_vec(),
+            Dialog::ArtPanel(206) => DLG_ART206_BUTTONS.to_vec(),
+            Dialog::ArtPanel(_) => Vec::new(),
             Dialog::None => Vec::new(),
         } {
             if within(x, y, (bx, by, bw, bh)) {
                 return match label {
                     "Cancel" => EditorHit::DialogCancel,
                     "OK" => EditorHit::DialogOk,
+                    "Save" => EditorHit::DialogSave,
+                    "Don\u{2019}t Save" => EditorHit::DialogDontSave,
                     "Speak" => EditorHit::DialogSpeak,
                     "Silence" => EditorHit::DialogSilence,
                     "Story Starter" => EditorHit::DialogIdeaStory,
@@ -2476,12 +2764,23 @@ pub fn hit_test(x: i32, y: i32, state: &EditorState) -> EditorHit {
                 };
             }
         }
+        if state.dialog == Dialog::VoicePicker && within(x, y, DLG_VOICE_WELL) {
+            return EditorHit::DialogVoiceWell;
+        }
         if state.dialog == Dialog::Pronounce && within(x, y, PRON_CHANGE_ALL) {
             return EditorHit::DialogChangeAll;
         }
         if matches!(
             state.dialog,
-            Dialog::SoundEffects | Dialog::Titles | Dialog::Pronounce | Dialog::IdeaMachine | Dialog::Profile
+            Dialog::SoundEffects
+                | Dialog::Titles
+                | Dialog::Pronounce
+                | Dialog::IdeaMachine
+                | Dialog::Profile
+                | Dialog::Alert(_)
+                | Dialog::NamePrompt
+                | Dialog::VoicePicker
+                | Dialog::ArtPanel(_)
         ) {
             return EditorHit::None;
         }

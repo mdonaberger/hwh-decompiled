@@ -73,7 +73,9 @@ pub fn shell_inner_size() -> [f32; 2] {
 
 /// The picker's open popup state (the chrome draws it; hit_test routes it).
 pub struct ChromeMenu {
-    pub items: Vec<&'static str>,
+    /// Owned strings: the Voice picker's rows are runtime VOX names, not
+    /// the corpus's 'static tables (round 108, GUI-9).
+    pub items: Vec<String>,
     pub checked: Option<usize>,
     pub x: i32,
     pub y: i32,
@@ -81,6 +83,14 @@ pub struct ChromeMenu {
     /// Draw the chrome menu bar above the popup (the File-menu seam's
     /// state; the dropdowns ride the editor chrome without a bar).
     pub bar: bool,
+}
+
+/// A doc snapshot's fingerprint (the close-guard's comparison key).
+fn fingerprint(bytes: &[u8]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    bytes.hash(&mut h);
+    h.finish()
 }
 
 pub struct EditorApp {
@@ -184,6 +194,45 @@ pub struct EditorApp {
     /// blur it re-syncs from the para (another edit path may have won).
     pub script_focused: bool,
     pub vox: Vec<hwh_assets::tables::VoxVoice>,
+    // ---- the BLTd gap-dialog state (GUI-7..GUI-11, round 108) -------------
+    /// The close-guard baseline: the hash of the doc as last saved or
+    /// opened. A differing current serialization = unsaved changes, and
+    /// a close request routes through BLTd 131 (Save / Cancel / Don't
+    /// Save) instead of exiting. A serialize-Err counts as unsaved (an
+    /// unencodable state is exactly what the guard exists for).
+    pub saved_hash: Option<u64>,
+    /// Queued by the guard's Save / Don't Save arms (dispatch_hit has no
+    /// egui ctx) — the ui tail sends the actual ViewportCommand::Close.
+    pub pending_close: bool,
+    /// Set by the Don't Save arm: the close that follows is sanctioned,
+    /// the guard must not re-arm on the closing frame (the doc is still
+    /// unsaved by definition).
+    pub close_bypass: bool,
+    /// The 202 name prompt's live edit buffer (the invisible zone owns
+    /// the typing; commit = DialogOk onto the selected member).
+    pub name_prompt_edit: String,
+    /// The Voice picker's rows — the 26 VOX casting names, parallel to
+    /// `vox` (the vt table is the picker's data, GUI-9).
+    pub voice_names: Vec<String>,
+    /// The Voice picker's selected row (an index into `voice_names`).
+    pub voice_sel: usize,
+    /// The runtime-filled message of BLTd 207 (its static is authored
+    /// empty; hosts supply the text).
+    pub alert_message: String,
+    /// `HWH_EDITOR_ALERT_PROBE=<id>` (GUI-7 seam): open that alert
+    /// record (130/131/207/211) on the first frame.
+    pub alert_probe: Option<i16>,
+    /// `HWH_EDITOR_NAMEPROMPT_PROBE=1` (GUI-8 seam): the 202 prompt.
+    pub nameprompt_probe: bool,
+    /// `HWH_EDITOR_VOICE_PROBE=1` (GUI-9 seam): the 205 Voice picker.
+    pub voice_probe: bool,
+    /// `HWH_EDITOR_ARTPANEL_PROBE=<id>` (GUI-11 seam): the 200/206
+    /// splash screens.
+    pub artpanel_probe: Option<i16>,
+    /// `HWH_EDITOR_PROFILE_PROBE=1` (GUI-10 seam): the EXISTING Profile
+    /// drawer, click-free — a capture seam, NOT the authentic trigger
+    /// (no decoded opener exists in-tree; see docs/readouts/GUI-10.md).
+    pub profile_probe: bool,
 }
 
 impl EditorApp {
@@ -246,6 +295,28 @@ impl EditorApp {
             script_edit: String::new(),
             script_focus: false,
             script_focused: false,
+            saved_hash: None,
+            pending_close: false,
+            close_bypass: false,
+            name_prompt_edit: String::new(),
+            voice_names: Vec::new(),
+            voice_sel: 0,
+            alert_message: String::new(),
+            alert_probe: std::env::var("HWH_EDITOR_ALERT_PROBE")
+                .ok()
+                .and_then(|v| v.trim().parse::<i16>().ok()),
+            nameprompt_probe: std::env::var("HWH_EDITOR_NAMEPROMPT_PROBE")
+                .ok()
+                .is_some_and(|v| v.trim() == "1"),
+            voice_probe: std::env::var("HWH_EDITOR_VOICE_PROBE")
+                .ok()
+                .is_some_and(|v| v.trim() == "1"),
+            artpanel_probe: std::env::var("HWH_EDITOR_ARTPANEL_PROBE")
+                .ok()
+                .and_then(|v| v.trim().parse::<i16>().ok()),
+            profile_probe: std::env::var("HWH_EDITOR_PROFILE_PROBE")
+                .ok()
+                .is_some_and(|v| v.trim() == "1"),
         }
     }
 
@@ -282,6 +353,9 @@ impl EditorApp {
             if let Some(assets) = &self.assets {
                 if let Ok(rf) = assets.rf("MAIN") {
                     if let Ok(v) = hwh_assets::tables::voices(&rf) {
+                        // The picker's rows ride the table (GUI-9): the 26
+                        // casting names, in VOX id order.
+                        self.voice_names = v.iter().map(|row| row.name.clone()).collect();
                         self.vox = v;
                     }
                 }
@@ -338,6 +412,10 @@ impl EditorApp {
                     self.doc.script.len(),
                     self.doc.row_space
                 );
+                // The close-guard baseline: the doc as opened (its own
+                // serialization, not the file bytes — with_designs may
+                // normalize the stream).
+                self.saved_hash = self.doc.try_serialize().ok().map(|b| fingerprint(&b));
             }
             Err(e) => self.error = Some(format!("parse {}: {e}", self.path)),
         }
@@ -351,6 +429,8 @@ impl EditorApp {
                 Ok(()) => {
                     self.error = None;
                     self.status = format!("saved {} ({} bytes)", self.path, bytes.len());
+                    // The close-guard baseline moves to what just hit disk.
+                    self.saved_hash = Some(fingerprint(&bytes));
                 }
                 Err(e) => self.error = Some(format!("save {}: {e}", self.path)),
             },
@@ -358,8 +438,19 @@ impl EditorApp {
         }
     }
 
+    /// The close-guard predicate (GUI-7, BLTd 131): the doc's current
+    /// serialization differs from the last save/open baseline. Checked
+    /// only at a close request (one serialize, not per frame).
+    fn unsaved_changes(&self) -> bool {
+        match self.doc.try_serialize() {
+            Ok(bytes) => self.saved_hash != Some(fingerprint(&bytes)),
+            Err(_) => true,
+        }
+    }
+
     fn new_play(&mut self) {
         self.doc = PlayDoc::new();
+        self.saved_hash = None; // a fresh play is unsaved changes (the 131 guard's domain)
         self.scene_row_edit = 0;
         self.selected = None;
         self.script_sel = None;
@@ -748,7 +839,7 @@ impl eframe::App for EditorApp {
             self.chrome_menu = Some(ChromeMenu {
                 items: hwh_host::editor_ui::FILE_MENU_ITEMS
                     .iter()
-                    .map(|(item, _, _)| *item)
+                    .map(|(item, _, _)| item.to_string())
                     .collect(),
                 checked: None,
                 x: 26,
@@ -761,6 +852,74 @@ impl eframe::App for EditorApp {
         if self.theater_probe {
             self.theater_probe = false;
             self.run_theater(true);
+        }
+        // ---- the BLTd gap-dialog seams (round 108) ------------------------
+        if let Some(id) = self.alert_probe.take() {
+            self.ensure_assets();
+            if hwh_host::editor_ui::BLTD_ALERT_IDS.contains(&id) {
+                self.chrome_dialog = ChromeDialog::Alert(id);
+                self.dirty = true;
+            } else {
+                self.error = Some(format!("alert probe: {id} is not an alert record"));
+            }
+        }
+        if self.nameprompt_probe {
+            self.nameprompt_probe = false;
+            self.ensure_assets();
+            self.name_prompt_edit.clear();
+            self.chrome_dialog = ChromeDialog::NamePrompt;
+            self.dirty = true;
+        }
+        if self.voice_probe {
+            self.voice_probe = false;
+            self.ensure_assets();
+            // The picker opens on the staged member's current voice (the
+            // selected vt row); voice 0 when nothing is staged.
+            self.voice_sel = self
+                .selected
+                .and_then(|s| self.doc.cast.iter().find(|m| m.slot == s))
+                .map(|m| m.voice_type as usize)
+                .unwrap_or(0)
+                .min(self.voice_names.len().saturating_sub(1));
+            self.chrome_dialog = ChromeDialog::VoicePicker;
+            self.dirty = true;
+        }
+        if let Some(id) = self.artpanel_probe.take() {
+            self.ensure_assets();
+            if hwh_host::editor_ui::BLTD_ART_PANEL_IDS.contains(&id) {
+                self.chrome_dialog = ChromeDialog::ArtPanel(id);
+                self.dirty = true;
+            } else {
+                self.error = Some(format!("art-panel probe: {id} is not a carrier record"));
+            }
+        }
+        if self.profile_probe {
+            self.profile_probe = false;
+            self.ensure_assets();
+            // A CAPTURE SEAM, not the authentic trigger: no decoded
+            // opener of the Profile dialog exists in-tree (the round-108
+            // hunt — docs/readouts/GUI-10.md).
+            self.chrome_dialog = ChromeDialog::Profile;
+            self.dirty = true;
+        }
+
+        // GUI-7 (BLTd 131): the close guard — a close request with
+        // unsaved changes opens the record's three-button alert instead
+        // of exiting (the veto keeps this frame's window alive).
+        if ui.ctx().input(|i| i.viewport().close_requested())
+            && !self.close_bypass
+            && self.chrome_dialog != ChromeDialog::Alert(131)
+            && self.unsaved_changes()
+        {
+            self.chrome_dialog = ChromeDialog::Alert(131);
+            self.dirty = true;
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        }
+        // The guard's Save / Don't Save outcomes land here (dispatch_hit
+        // has no egui ctx): one queued close, after the model ran.
+        if self.pending_close {
+            self.pending_close = false;
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
 
         // ---- top bar -----------------------------------------------------
@@ -1100,6 +1259,28 @@ impl eframe::App for EditorApp {
                         ui.add_sized(
                             area.size(),
                             egui::TextEdit::multiline(&mut self.title_edit).id_salt("title-edit"),
+                        );
+                    });
+            }
+            // GUI-8: the 202 name prompt's invisible zone — the chrome
+            // renders the kind-18 edit well; egui owns the typing over
+            // it (the Titles edit-zone pattern); commit = DialogOk.
+            if self.chrome_dialog == ChromeDialog::NamePrompt {
+                let area = egui::Rect::from_min_size(
+                    egui::pos2(
+                        rect.left() + 244.0 * zoom,
+                        rect.top() + 166.0 * zoom,
+                    ),
+                    egui::vec2(157.0 * zoom, 141.0 * zoom),
+                );
+                egui::Area::new(egui::Id::unique("name-prompt-zone"))
+                    .fixed_pos(area.left_top())
+                    .show(ui.ctx(), |ui| {
+                        ui.set_max_size(area.size());
+                        ui.add_sized(
+                            area.size(),
+                            egui::TextEdit::singleline(&mut self.name_prompt_edit)
+                                .id_salt("name-prompt-edit"),
                         );
                     });
             }
@@ -1455,9 +1636,10 @@ impl EditorApp {
             };
             (role, hwh_host::editor_ui::HOBBIES[i].2)
         });
-        // MenuState borrows 'static items only (MOODS / CAST_NAMES).
+        // MenuState borrows the popup's rows per frame (the Voice picker's
+        // rows are owned VOX names; the corpus tables stay 'static).
         let menu = self.chrome_menu.as_ref().map(|m| MenuState {
-            items: m.items.clone(),
+            items: m.items.iter().map(|s| s.as_str()).collect(),
             checked: m.checked,
             highlighted: None,
             x: m.x,
@@ -1506,6 +1688,10 @@ impl EditorApp {
                 .and_then(|m| self.portrait_cache.get(&m.design))
                 .and_then(|o| o.as_ref()),
             profile_is_narrator: name == "Narrator",
+            name_prompt_text: self.name_prompt_edit.as_str(),
+            voice_names: self.voice_names.as_slice(),
+            voice_picker_sel: self.voice_sel,
+            alert_message: self.alert_message.as_str(),
         }
     }
 
@@ -1558,7 +1744,8 @@ impl EditorApp {
                 self.dirty = true;
             }
             EditorHit::NameDropdown => {
-                let names: Vec<&'static str> = hwh_host::editor_ui::CAST_NAMES.to_vec();
+                let names: Vec<String> =
+                    hwh_host::editor_ui::CAST_NAMES.iter().map(|s| s.to_string()).collect();
                 self.chrome_menu = Some(ChromeMenu {
                     items: names,
                     checked: None,
@@ -1570,7 +1757,8 @@ impl EditorApp {
                 self.dirty = true;
             }
             EditorHit::MoodDropdown => {
-                let moods: Vec<&'static str> = hwh_host::editor_ui::MOODS.to_vec();
+                let moods: Vec<String> =
+                    hwh_host::editor_ui::MOODS.iter().map(|s| s.to_string()).collect();
                 let checked = self
                     .selected
                     .and_then(|s| self.doc.cast.iter().find(|m| m.slot == s))
@@ -1604,6 +1792,20 @@ impl EditorApp {
                                 self.status = format!("mood → {}", hwh_host::editor_ui::MOODS[i]);
                             }
                         }
+                    }
+                } else if items.len() == self.voice_names.len() && !self.voice_names.is_empty() {
+                    // GUI-9: the Voice picker's row select — the 26-entry
+                    // vt table IS the picker's data; the member's voice
+                    // type indexes VOX (0..=25, the round-40/41 law). The
+                    // same plain-field write path `add_cast_member` owns.
+                    if let Some(slot) = self.selected {
+                        if let Some(m) = self.doc.cast.iter_mut().find(|m| m.slot == slot) {
+                            m.voice_type = i as u8;
+                            self.status = format!("voice → {}", self.voice_names[i]);
+                            self.dirty = true;
+                        }
+                    } else {
+                        self.status = "voice picker: no staged member to recast".into();
                     }
                 }
             }
@@ -1743,11 +1945,60 @@ impl EditorApp {
                 self.chrome_dialog = ChromeDialog::None;
                 self.dirty = true;
             }
+            EditorHit::DialogSave => {
+                // GUI-7, BLTd 131's Save arm: write the play, then the
+                // queued close lands after dispatch (the ui tail).
+                self.save_play();
+                self.chrome_dialog = ChromeDialog::None;
+                self.dirty = true;
+                self.pending_close = true;
+            }
+            EditorHit::DialogDontSave => {
+                // GUI-7, BLTd 131's Don't Save arm: close without saving
+                // (the queue sends the real ViewportCommand::Close; the
+                // bypass keeps the still-unsaved doc from re-guarding).
+                self.chrome_dialog = ChromeDialog::None;
+                self.dirty = true;
+                self.close_bypass = true;
+                self.pending_close = true;
+            }
+            EditorHit::DialogVoiceWell => {
+                // GUI-9: the kind-26 well opens the picker's popup — the
+                // 26 VOX casting rows (the vt table) at the well.
+                if self.voice_names.is_empty() {
+                    self.status = "voice picker: the VOX table needs the asset store".into();
+                } else {
+                    self.chrome_menu = Some(ChromeMenu {
+                        items: self.voice_names.clone(),
+                        checked: Some(self.voice_sel.min(self.voice_names.len() - 1)),
+                        x: 220,
+                        y: 356,
+                        pitch: hwh_host::editor_ui::CHAR_MENU_PITCH,
+                        bar: false,
+                    });
+                }
+                self.dirty = true;
+            }
             EditorHit::DialogOk => {
                 if self.chrome_dialog == ChromeDialog::Titles {
                     let text = self.title_edit.clone();
                     if let Err(e) = self.doc.set_title(&text) {
                         self.error = Some(e);
+                    }
+                } else if self.chrome_dialog == ChromeDialog::NamePrompt {
+                    // GUI-8: the typed name lands on the staged member
+                    // (the same plain-field write `add_cast_member`
+                    // performs; the Char-stream rename law is a P3 lane).
+                    let text = self.name_prompt_edit.trim().to_string();
+                    if !text.is_empty() {
+                        if let Some(slot) = self.selected {
+                            if let Some(m) = self.doc.cast.iter_mut().find(|m| m.slot == slot) {
+                                m.name = text.clone();
+                                self.status = format!("named slot {slot} {text:?}");
+                            }
+                        } else {
+                            self.status = "name prompt: no staged member to name".into();
+                        }
                     }
                 }
                 self.chrome_dialog = ChromeDialog::None;
