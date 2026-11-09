@@ -3563,3 +3563,40 @@ patches an immediate), API names via the in-tree Win3.1 export tables.
   `--workspace --all-targets --release` **0 warnings**; `hwh-play demo.hhi
   --first-shot-check` **PASS** (rc 0). Not committed (the orchestrator
   integrates).
+
+## 2026-11-08 round 93 — PARITY-4 lands: the recomp corpus cast-art law ports into port/ (corpus-staging lane) — 005 17.85→3.86 (BEATS its 5.10 pin), philned 8.51→6.98, demo holds 3.34, jjfood deferred to PARITY-5
+
+- **THE CAST LAW** (`cel_resolution::resolve_design`, supersedes the
+  identity-tuple cascade): ported law-for-law from recomp @ 3d326120
+  `hwh-host/src/player.rs::cast_body` (decomp MAIN16 FUN_1170_2010
+  @33278 + FUN_1170_1e55 @33213 + FUN_1068_0dfc @12287), split by play
+  header version — **v110**: design = 9 + slot + 1 pure slot arithmetic
+  (005's renamed slots draw Gus 11/Matt 13/Gary 16/Ed 22; body_type is
+  designer-picker junk — the old `body ∈ 1..=22 → body` fallback was the
+  Baby/Gary/Jenny/Ruth bug), out-of-range → the raw 7/8 pair, slot 0 =
+  narrator no sprite; **v100**: the Char castId IS the sprite family
+  (Phil 4 → Alligator 4106, Sid 2 → 2106, Ned 1 → Hippie Rat 1106).
+- **THE STAGE-FILL LAW** (recomp `player.rs::stage_fill`): a REAL op-18
+  feature whose SCNE (feature+24) is absent arms the placeholder GRAY
+  (nearest realized entry to the 005-VM-measured (113,111,111)); the
+  `<<18 68 0>>` explicit clear stays BLACK (SCNE 92 never exists by
+  design). `CelResolver` inventories SCNE ids once (MAIN + SCENES1/2/3);
+  `compose` gained an explicit fill index (default CANVAS_FILL — all
+  direct callers byte-identical).
+- **Verified conforming, no change**: op-8 opener `row×10` NO +24;
+  op-18 scene = feature+24; the wave-5 +0 backdrop (no camera law).
+- **Re-measure (round-87 chain, `*.perframe.head3.*` NEW files)**: demo
+  181 @ **3.3429** (pin 3.4342, pre-P4 3.3421 — holds ±0.05); 005 281 @
+  **3.8626** (pin 5.0950 — below pin; 258/281 rows better, worst band
+  −44.94; t801 = 5.91 with Gus+Matt, t3156 = 0.58 gray-interlude);
+  philned 506 @ **6.9808** (440 better; t6620 = 8.02, left slot Ned 1106
+  NOT Baby); jjfood 435 @ **11.4558** — cast law a near no-op there (its
+  v100 tuples already matched ACTR rows exactly under the old cascade);
+  the residual 11.46 vs pin 7.87 is PARITY-5's per-cel scale/anchor
+  staging (ticketed separately, out of this lane).
+- **Tests updated to the landed law**: bioclass cast = slot arithmetic
+  (Sternwell slot 12 → ACTR 22, the roster top), synthetic 005/mouth
+  rigs pinned to header 110, 005 slot 2 → design 12.
+- Gates: `cargo test --workspace --release` **1004 passed / 0 failed**
+  (29 ignored); clippy **0 warnings**; `--first-shot-check` **PASS**
+  (rc 0). Not committed (the orchestrator integrates).

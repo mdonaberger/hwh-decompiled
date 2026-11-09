@@ -8,7 +8,7 @@ mod common;
 
 use hwh_host::{
     draw_caption, draw_title, compose, ActorLayer, Framebuffer, TextLayer, CAPTION_BAND_TOP,
-    CAPTION_SLOT, TITLE_SLOT,
+    CAPTION_SLOT, TITLE_SLOT, CANVAS_FILL,
 };
 
 fn assets() -> hwh_assets::Assets {
@@ -235,6 +235,7 @@ fn caption_composes_over_chrome_under_the_title() {
     };
     compose(
         &mut fb,
+        CANVAS_FILL,
         Some(&solid(500, 250, 7)),
         &[ActorLayer::new(1, solid(10, 10, 9), 200, 200, 0)],
         None,
@@ -276,6 +277,7 @@ fn title_draws_topmost_over_actors() {
     let mut fb = Framebuffer::new();
     compose(
         &mut fb,
+        CANVAS_FILL,
         Some(&solid(500, 250, 7)),
         &[ActorLayer::new(1, solid(480, 60, 9), 70, 110, 0)],
         None,

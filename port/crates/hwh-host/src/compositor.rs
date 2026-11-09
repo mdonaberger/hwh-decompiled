@@ -177,7 +177,9 @@ impl TheaterChrome {
 /// Compose the theater frame (readout 000 §4 draw order, bottom → top,
 /// text surfaces per the OWNER RULING 2026-11-05 — see step 7):
 ///
-/// 1. near-black canvas fill ([`CANVAS_FILL`]) over the whole plane;
+/// 1. the caller's canvas fill index over the whole plane (the near-black
+///    [`CANVAS_FILL`] default; the missing-backdrop placeholder gray —
+///    recomp `player.rs::stage_fill` — rides the same slot);
 /// 2. the opaque backdrop at the stage origin (skipped for no-backdrop
 ///    scenes — scene 68 composes over the fill, f00112);
 /// 3. actor layers in ascending z (stable), skip-255 clipped;
@@ -206,13 +208,14 @@ impl TheaterChrome {
 /// FUN_10f0_3ef8 for the actor band).
 pub fn compose(
     fb: &mut Framebuffer,
+    fill: u8,
     backdrop: Option<&Im08Image>,
     actors: &[ActorLayer],
     dressing: Option<(&Im08Image, (i32, i32))>,
     chrome: Option<&TheaterChrome>,
     text: Option<(&crate::text::TextLayer, Option<&GlyphAtlas>)>,
 ) -> bool {
-    fb.clear(CANVAS_FILL);
+    fb.clear(fill);
     if let Some(bg) = backdrop {
         blit_indices(
             fb,

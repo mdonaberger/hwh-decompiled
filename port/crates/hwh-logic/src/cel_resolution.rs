@@ -360,63 +360,56 @@ pub fn scene_stem(id: u32) -> Option<&'static str> {
     }
 }
 
-/// THE DESIGN LAW (scout-cast §1/§5 + round 42's role correction): a
-/// play's `Char:` block resolves to its ACTR design by IDENTITY TUPLE.
-/// The .hhi words are [gender, body, voice, poseGroup, reserved, ROLE]
-/// — the last word is the ROLE id (jjfood Larry 11 = "slacker", the
-/// round-8 golden pin), NOT a costume; the ACTR row carries no role,
-/// so the old (…, costume) arms matched role against ACTR costume —
-/// wrong data, deleted in round 42. Cascade (deterministic; lowest
-/// design wins a tie):
-///   1. exact (body, voice, poseGroup) == the ACTR row;
-///   2. (body, voice) — a poseGroup edit (bioclass Gus pG 7→4);
-///   3. the decoded name == the ACTR name (bioclass Susan/Gary/Stella
-///      are edited beyond fields; the name is the remaining carrier);
-///   4. body ∈ 1..=22 → body — the 005-era convention: the play's own
-///      bodyType field names the design (the golden 005 cast records
-///      6→14/3→19/1→16/12→4 all carry bodyType = design, readout 000
-///      §3.3); demo/bioclass rows resolve earlier and never reach it;
-///   5. `None` — the honest miss (the demo narrator row (26,2,6) and
-///      bioclass's renamed Mr. Sternwell (26,24,11): no row, no art).
+/// THE DESIGN LAW (the recomp wave-35 CASTLAW — the VM-verified corpus
+/// cast-art law, `git show 3d326120:recomp/crates/hwh-host/src/player.rs`
+/// `cast_body`, decomp MAIN16 FUN_1170_2010 @33278 + FUN_1170_1e55 @33213
+/// + FUN_1068_0dfc @12287), split by play header version:
 ///
-/// The engine's cel law then keys `charId×1000 + variant×100 + pose(+50)`
-/// (MAIN16 `1050:1e3b`) on THAT design. The .hhi bodyType is the kid's DB
-/// body field (the identity tuple), not the selector: demo Lilly body 23
-/// renders design-12 art (frame-exact), HHI_FORMAT.md:90-95's "bodyType →
-/// sprite set" is refuted (readout scout-cast §1).
-///
-/// The name-vs-tuple question is CAPTURE/dataset-grade (round 82
-/// re-classification): tuple and name readings agree on every staged
-/// demo/bioclass char (scout-cast §1 — corpus-indistinguishable), and
-/// the engine-side matcher that would decide which fields bind is not
-/// in the rendered decomp (ActorTokenInit FUN_1058_025c only fills the
-/// token FROM the bound DB row; no Char→row matcher body is rendered
-/// in src2/app or decomp). The cascade order below is the working law.
-pub fn resolve_design(db: &hwh_assets::cast::CastDb, char: &hwh_hhi::Character) -> Option<u32> {
-    let body = char.body_type.max(0) as u16;
-    let voice = char.voice_type.max(0) as u16;
-    let pose_group = char.pose_group.max(0) as u16;
-    // char.role names the ROLE table — the ACTR row has no role field,
-    // so the identity tuple carries no 4th term (round 42).
-    let exact = db
-        .actrs
-        .values()
-        .find(|a| (a.body(), a.voice(), a.pose_group()) == (body, voice, pose_group))
-        .map(|a| a.id);
-    let bv = db
-        .actrs
-        .values()
-        .find(|a| (a.body(), a.voice()) == (body, voice))
-        .map(|a| a.id);
-    let name = db
-        .actrs
-        .values()
-        .find(|a| a.name == char.name)
-        .map(|a| a.id);
-    exact
-        .or(bv)
-        .or(name)
-        .or_else(|| (1..=22).contains(&body).then_some(u32::from(body)))
+/// * **v110 plays** (demo/bioclass/005): family = `base(9) + slot + 1` —
+///   PURE SLOT ARITHMETIC (the DB key `*(cast+0x18) + slot + 1`; the ACTR
+///   record's +8 field IS its own id, so family == the ACTR resource id ==
+///   key: slot 1 → ACTR 11 Gus … slot 12 → ACTR 22 Ed). The Char line's
+///   NAME is never consulted (005 renames slots 1/3/6/12 and still draws
+///   Gus 11/Matt 13/Gary 16/Ed 22 — golden head cel 13104 zNCC 0.865,
+///   recomp/target/w34-cast/READOUT.md), and the body_type column is
+///   designer-picker junk in ALL plays (005 slot-3 body 19 — the value the
+///   port's former `body ∈ 1..=22 → body` fallback mis-read as design 19 =
+///   Baby). Out-of-range key (the FUN_1170_2101 count-1 < key guard) draws
+///   the engine's raw constant sprite pair 7/8 — design 7. Slot 0 is the
+///   narrator: no stage sprite (ACTR 0 is the MAIN.RF voice record; the
+///   engine's sprite creator runs only for staged cast members).
+/// * **v100 plays** (philned/jjfood/…): the play's cast sheet carries its
+///   own art — the Char line's castId (displayId) column IS the sprite
+///   family (ACTR 0 "Narrator" + ACTR 1-10 ACTORS1 customs make the v100
+///   roster contiguous: philned Phil 4 → Alligator 4106, Sid 2 → 2106,
+///   Ned 1 → Hippie Rat 1106 — golden-verified 2026-10-13). [INFERENCE]
+///   the +0x18 base seeding site is stack-garbled in the decomp; the split
+///   is arbitrated by the golden captures, which show the customs where
+///   the v110 roster law renders humans.
+pub fn resolve_design(
+    db: &hwh_assets::cast::CastDb,
+    char: &hwh_hhi::Character,
+    play_version: i32,
+) -> Option<u32> {
+    if play_version >= 110 {
+        match char.slot {
+            // Narrator: no stage sprite (ACTR 0 is the voice roster).
+            0 => None,
+            slot => {
+                let key = 9 + slot + 1; // FUN_1170_2010: *(cast+0x18)=9 + slot + 1
+                if key > 0 && db.actrs.contains_key(&u32::try_from(key).ok()?) {
+                    Some(key as u32)
+                } else {
+                    // FUN_1170_1e55's else arm: the raw constant 7/8 pair.
+                    Some(7)
+                }
+            }
+        }
+    } else {
+        // v100: the castId column IS the sprite family; 0 = the narrator
+        // (no stage sprite, the play_hhi cast loop skips body 0).
+        u32::try_from(char.display_id).ok().filter(|id| *id > 0)
+    }
 }
 
 /// Resolve a play's whole `Char:` cast into (slot → design). `None`
@@ -440,7 +433,7 @@ pub fn resolve_cast(
                 continue;
             }
         };
-        match resolve_design(db, char) {
+        match resolve_design(db, char, play.header.version) {
             Some(design) => {
                 cast.insert(slot, design);
             }
@@ -503,6 +496,30 @@ pub struct CelResolver<'a> {
     pub font: Option<hwh_assets::GlyphAtlas>,
     /// True when the font atlas failed to load (walk stats line).
     pub font_miss: Option<String>,
+    /// The SCNE-record id inventory (the shot stage-fill law): every
+    /// `SCNE` resource id in MAIN.RF + SCENES1/2/3, loaded once at
+    /// construction (the same read-once law as the ACTN table). The
+    /// corpus id space is 9 + 11..29 + 35..52 + 53..66; scene = feature+24
+    /// beyond it (67→91, 68→92) holds no SCNE.
+    scne_ids: std::collections::BTreeSet<i16>,
+}
+
+/// Load the SCNE id inventory once: walk MAIN.RF + SCENES1/2/3, collect
+/// every `SCNE` resource id (open/parse failures contribute nothing — a
+/// missing file simply carries no rows, the same tolerant law as
+/// `load_actns`).
+fn load_scne_ids(assets: &Assets) -> std::collections::BTreeSet<i16> {
+    let mut ids = std::collections::BTreeSet::new();
+    for stem in ["MAIN", "SCENES1", "SCENES2", "SCENES3"] {
+        if let Ok(file) = assets.rf(stem) {
+            for res in &file.resources {
+                if res.type_code == "SCNE" {
+                    ids.insert(res.id);
+                }
+            }
+        }
+    }
+    ids
 }
 
 /// Load the ACTN table once: walk the four ACTORS RFs, decode every ACTN
@@ -556,6 +573,7 @@ impl<'a> CelResolver<'a> {
 
         let (actns, action_misses) = load_actns(assets);
         let cast = hwh_assets::cast::load(assets);
+        let scne_ids = load_scne_ids(assets);
         CelResolver {
             assets,
             misses: Vec::new(),
@@ -565,7 +583,37 @@ impl<'a> CelResolver<'a> {
             chrome: hwh_host::TheaterChrome::load(assets),
             font,
             font_miss,
+            scne_ids,
         }
+    }
+
+    /// The SCNE-record existence test (the shot stage-fill law, recomp
+    /// `player.rs::stage_fill`): a REAL shot feature whose SCNE record
+    /// (scene = feature + 24) is absent from the RF corpus arms the
+    /// engine's flat placeholder gray fill; the explicit `<<18 68 0>>`
+    /// stage clear (SCNE 92 never exists by design) is BLACK, not gray.
+    pub fn scne_exists(&self, scene: i16) -> bool {
+        self.scne_ids.contains(&scene)
+    }
+
+    /// The missing-backdrop placeholder gray: nearest realized palette
+    /// entry to the 005-VM-measured fill (113, 111, 111) — recomp
+    /// `missing_fill_idx` (measured dominant-bucket mean through the sips
+    /// BMP chain; nearest entry 127 (111,110,113), Manhattan d=5).
+    pub fn missing_fill_index(&self) -> u8 {
+        let pal = self.assets.realized();
+        let mut best = 0u8;
+        let mut best_d = i32::MAX;
+        for (i, c) in pal.iter().enumerate() {
+            let d = (c.r as i32 - 113).abs()
+                + (c.g as i32 - 111).abs()
+                + (c.b as i32 - 111).abs();
+            if d < best_d {
+                best_d = d;
+                best = i as u8;
+            }
+        }
+        best
     }
 
     /// The scene backdrop cel (clut-999 realized, composed opaquely).

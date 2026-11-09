@@ -99,37 +99,38 @@ fn the_design_law_resolves_the_demo_cast_11_to_22() {
     assert_eq!(misses.len(), 1, "no other demo slot misses: {:?}", misses);
 }
 
-/// THE BIOCLASS GAIN: the edited cast resolves through the cascade —
-/// poseGroup edits fall to (body, voice, costume), costume/voice edits to
-/// (body, voice), deeper edits to the name, and the renamed Mr. Sternwell
-/// (26, 24, 11, 0 — no ACTR row) honestly misses (he never stages).
+/// THE BIOCLASS CAST under the recomp wave-35 CASTLAW (v110): design =
+/// 9 + slot + 1 pure slot arithmetic — the edited tuple/body/name fields
+/// are designer-picker junk, never consulted). Mr. Sternwell (slot 12)
+/// now resolves to ACTR 22 (Ed) — key 22 is the roster top, in range.
 #[test]
 fn the_design_law_resolves_the_bioclass_cast() {
     let (_host, cels) = rig();
     let play = load_play("bioclass.hhi");
     let (cast, misses) = hwh_logic::resolve_cast(&play, &cels.cast);
-    let want: [(i16, u32, &str); 11] = [
-        (1, 11, "Gus: poseGroup edited 7→4 → (11,8,9) hits ACTR 11"),
-        (2, 12, "Lilly: body 21 edited → name"),
-        (3, 13, "Matt: verbatim exact tuple"),
-        (4, 14, "Jenny: poseGroup edited → (9,23,3)"),
-        (5, 15, "Susan: (9,14,·,8) → name"),
-        (6, 16, "Gary: (23,21,·,7) → name"),
-        (7, 17, "Ruth: poseGroup edited → (1,10,0)"),
-        (8, 18, "Glenn: poseGroup edited → (14,17,3)"),
-        (9, 19, "Baby: verbatim exact tuple"),
-        (10, 20, "Stella: (18,22,·,0) → name"),
-        (11, 21, "Anna: voice edited → name"),
+    let want: [(i16, u32, &str); 12] = [
+        (1, 11, "Gus: slot arithmetic — 9+1+1"),
+        (2, 12, "Lilly: 9+2+1"),
+        (3, 13, "Matt: 9+3+1"),
+        (4, 14, "Jenny: 9+4+1"),
+        (5, 15, "Susan: 9+5+1"),
+        (6, 16, "Gary: 9+6+1"),
+        (7, 17, "Ruth: 9+7+1"),
+        (8, 18, "Glenn: 9+8+1"),
+        (9, 19, "Baby: 9+9+1"),
+        (10, 20, "Stella: 9+10+1"),
+        (11, 21, "Anna: 9+11+1"),
+        (12, 22, "Mr. Sternwell: 9+12+1 = the roster top (ACTR 22, Ed's art)"),
     ];
     for (slot, design, why) in want {
         assert_eq!(cast.get(&slot), Some(&design), "bioclass {}", why);
     }
+    assert_eq!(cast.get(&0), None, "slot 0 is the narrator (no stage sprite)");
     assert!(
-        misses.iter().any(|m| m.contains("slot 12")),
-        "the renamed Mr. Sternwell honestly misses: {:?}",
+        misses.len() == 1 && misses[0].contains("slot 0"),
+        "the only miss is the narrator: {:?}",
         misses
     );
-    assert_eq!(misses.len(), 1, "no other bioclass slot misses: {:?}", misses);
 }
 
 // ---------------------------------------------------------------------------
@@ -297,11 +298,11 @@ fn the_restored_stance_persists_between_action_bursts() {
 /// Gus's real band art; the gate itself is design-generic.)
 #[test]
 fn mouths_fire_on_speak_windows_for_resolved_designs() {
-    // Gus's REAL demo/bioclass Char row (slot 1, tuple (11, 8, 7, 9) →
-    // ACTR 11 through the exact-tuple law).
+    // Gus's REAL demo/bioclass Char row (slot 1 — the recomp CASTLAW v110:
+    // design = 9 + slot + 1 = ACTR 11 through pure slot arithmetic).
     let text = "I'm not sure I like the sound of that.";
     let mut bytes = Vec::new();
-    bytes.extend_from_slice(b"Header: 1 2 3 4 5 6 7 8 9 \r\n");
+    bytes.extend_from_slice(b"Header: 110 2 3 4 5 6 7 8 9 \r\n");
     bytes.extend_from_slice(b"Char: 1 1 Gus\\0 1 11 8 7 0 9\r\n");
     bytes.extend_from_slice(b"Chunk: 0 << 18 36 1 1 100 40 1 0 1 >><< 7 1 >>");
     bytes.extend_from_slice(text.as_bytes());

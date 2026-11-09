@@ -475,6 +475,16 @@ pub struct EngineState {
     /// resolution time (cel-exists law, readout 000 §2) — a missing cel
     /// resolves to no dressing, never an invented blit.
     pub dressing_cel: Option<u32>,
+    /// The missing-backdrop placeholder-fill arm (the recomp shot law,
+    /// `player.rs::stage_fill`): true when the current op-18's REAL
+    /// feature (≠ the 68 stage clear) addresses a SCNE record absent from
+    /// the RF corpus — the stage composes over the flat placeholder GRAY
+    /// (the realized nearest entry to (113,111,111),
+    /// `CelResolver::missing_fill_index`) instead of the near-black canvas
+    /// fill. `false` = backdrop present or the explicit 68 clear (BLACK —
+    /// demo 3135..3227, 005 1845/2430/3930 agree). Set by the dispatch
+    /// op-18 arm; never set by direct-apply callers (default false).
+    pub stage_fill_gray: bool,
     /// Actor table keyed by slot (op-18 rebuild + actionset mutation).
     pub actors: BTreeMap<i16, ActorState>,
     /// The play's cast (scout-cast §5): slot → ACTR design, resolved ONCE

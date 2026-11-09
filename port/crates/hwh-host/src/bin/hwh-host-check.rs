@@ -30,7 +30,7 @@
 use hwh_assets::{png, Assets};
 use hwh_hhi::Play;
 use hwh_host::{
-    compose, stage_to_window, ActorLayer, HeadlessHost, Palette,
+    compose, stage_to_window, CANVAS_FILL, ActorLayer, HeadlessHost, Palette,
     STAGE_H, STAGE_ORIGIN, STAGE_W,
 };
 use std::path::{Path, PathBuf};
@@ -148,6 +148,7 @@ fn run(root: &Path, screenshot: Option<&Path>) -> Result<(), String> {
         )];
         compose(
             frame,
+            CANVAS_FILL,
             Some(&backdrop),
             &layers,
             None, // no dressing: the P0 oracle stand-in composes the stage band only

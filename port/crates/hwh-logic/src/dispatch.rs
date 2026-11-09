@@ -99,6 +99,12 @@ pub fn apply(
         18 => {
             let shot = hwh_host::shot_of(cmd).ok_or(ApplyError::Malformed { op: 18 })?;
             state.restage(&shot);
+            // The recomp shot stage-fill law (`player.rs::stage_fill`):
+            // armed by shot() when a REAL feature's SCNE record is absent
+            // from the RF corpus (feature 67 → absent SCNE 91 — the 005
+            // gray interlude, ticks 2781..3921). The explicit `<<18 68 0>>`
+            // stage clear (SCNE 92 never exists BY DESIGN) stays BLACK.
+            state.stage_fill_gray = shot.scene_id != 68 && !cels.scne_exists(shot.scene_id + 24);
             recompose(state, cels, host);
             queue_stage_rect(host)?;
         }
@@ -656,8 +662,17 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
         .into_iter()
         .map(|(z, slot, wx, wy, image)| ActorLayer::new(slot, image, wx, wy, z))
         .collect();
+    // The canvas fill: the missing-backdrop placeholder gray when the
+    // shot law armed it (real feature, absent SCNE — recomp
+    // `player.rs::stage_fill`), else the near-black canvas fill.
+    let fill = if state.stage_fill_gray && backdrop.is_none() {
+        cels.missing_fill_index()
+    } else {
+        hwh_host::compositor::CANVAS_FILL
+    };
     compose(
         frame,
+        fill,
         backdrop.as_ref(),
         &actors,
         dressing.as_ref().map(|d| (&d.image, d.offset)),

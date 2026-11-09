@@ -140,6 +140,7 @@ pub fn render_stage_index(doc: &PlayDoc, assets: &Assets) -> (Framebuffer, Palet
     let frame = host.frame_mut();
     hwh_host::compose(
         frame,
+        hwh_host::compositor::CANVAS_FILL,
         backdrop.as_ref(),
         &layers,
         dressing.as_ref().map(|d| (&d.image, d.offset)),

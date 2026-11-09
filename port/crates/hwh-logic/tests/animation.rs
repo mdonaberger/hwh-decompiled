@@ -488,9 +488,10 @@ fn the_005_discriminator_fires_inline_cycles_then_restores() {
     // sweep — no op ever touches slot 6 again in this synthetic).
     let p19 = "Gary's parents just left for the evening and he thought this might be the perfect time to take care of some important business. The school dance was in two days and he still hadn't gotten up the nerve to ask Lilly to be his date. This is the phone call he had been dreading for days.";
     let mut bytes = Vec::new();
-    bytes.extend_from_slice(b"Header: 1 2 3 4 5 6 7 8 9 \r\n");
-    // Gary's Char row (slot 6, Gary's ACTR identity tuple → design 16 —
-    // the RF-driven design law; scout-cast §5).
+    bytes.extend_from_slice(b"Header: 110 2 3 4 5 6 7 8 9 \r\n");
+    // Gary's Char row (slot 6 — the recomp wave-35 CASTLAW: v110 design =
+    // 9 + slot + 1 = 16, the pure slot arithmetic; the tuple/body fields
+    // are designer-picker junk, never consulted).
     bytes.extend_from_slice(b"Char: 6 6 Gary\\0 1 8 7 4 0 7\r\n");
     bytes.extend_from_slice(b"Chunk: 0 << 18 14 1 6 57 42 1 3 7 >><< 7 6 >>");
     bytes.extend_from_slice(p19.as_bytes());
@@ -890,11 +891,10 @@ fn the_l4_evidence_renderer_writes_readout_frames() {
     println!("005-lut ActionPlays: {:?}", plays);
     assert_eq!(plays.len(), 2, "the corpus op-1 pair");
     let (fire1, slot1, act1) = plays[0];
-    let (cast005, cast_misses005) = hwh_logic::cel_resolution::resolve_cast(&play005, &r.cels.cast);
-    assert!(
-        cast_misses005.iter().any(|m| m.contains("slot 2")),
-        "005's edited Lilly (body 23) honestly misses"
-    );
+    let (cast005, _cast_misses005) = hwh_logic::cel_resolution::resolve_cast(&play005, &r.cels.cast);
+    // The recomp wave-35 CASTLAW (v110): 005 slot 2 → design 12 (Lilly's
+    // art) — pure slot arithmetic; the edited body 23 is never consulted.
+    assert_eq!(cast005.get(&2), Some(&12), "005 slot 2 → ACTR 12");
     let design1 = cast005[&slot1];
     let total1 = {
         let mut c = CelResolver::new(&ASSETS);

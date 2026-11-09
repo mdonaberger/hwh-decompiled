@@ -1,3 +1,47 @@
+# Hollywood High (1996) — decompilation & Rust port
+
+Reverse-engineering the 1996 Theatrix CD-ROM (HH16.EXE, MAIN16.DLL, UNMAIN16.DLL, UNLOCK.EXE).
+On this branch (`attempt2`) **`port/` is the only non-frozen tree** (Rust workspace);
+`decomp/`, `extracted/`, `iso_extract/`, `golden/`, `keygen/`, `scripts/`,
+`hollywood-asset-dumper/` are read-only inputs.
+
+## Commands
+
+```bash
+cd port
+cargo build --workspace --release
+cargo test --workspace --release   # 1004 tests, 0 fail (2026-11-08)
+./hwh.sh                          # editor GUI (default); ./hwh.sh <bin> [args…] launches any workspace binary
+cargo run -p hwh-logic --release --bin hwh-play -- demo.hhi --first-shot-check
+
+python3 keygen/keygen.py "6 K 7 B"   # → "M C B"
+```
+
+Binaries/assets locate the repo root via `HWH_ROOT` (or walking up from cwd).
+
+## Key files
+
+- `port/README.md` — **authoritative**: workspace layout, provenance law, full command list
+- `port/PROGRESS.md` — per-function porting ledger, single source of truth (row format: root `PLAN.md:49`)
+- `port/docs/` — evidence docs: FONT-LAW, INTRO-LANE, OVERLAY-LANE, SRC2-PORT, UNLOCK-HANDSHAKE, readouts/
+- `HHI_FORMAT.md` — the `.hhi` play-file format law
+- `decomp/*_raw.c` — raw Ghidra output (~173K lines, ground truth); `decomp/src/` — annotated C++ by subsystem
+- `golden/baselines/*.meta.json` — frozen goldendiff baselines
+
+## Hard rules
+
+- std-only by policy; GUI/audio deps confined to `hwh-app` (winit/softbuffer/cpal), `hwh-editor-gui`/`rustvoicetts` (eframe/cpal)
+- No floats in game/render path; deterministic 30 Hz tick (WM_TIMER analogue); actors never scaled
+- Every ported module opens with `// law: <carrier path>:<lines>` citing Ghidra FUN ids; never fabricate RE claims — mark `[INFERENCE]`/`[VERIFY]` or `deferred`
+- goldendiff **measures, never tunes**; baseline changes require re-freeze + AMENDMENT
+- Error strings are behavior — preserve verbatim (e.g. `"Too_many_rects_in_one_time_slice"`)
+
+## Gotchas
+
+- **`AGENTS.md` and `RUN.md` are stale** (pre-`attempt2`): they say `recomp/` (now `port/`), `app/`/`.taskloom/` (deleted), `play_hhi` (now `hwh-play`/`hwh-scene`), MAE 12.90 (re-frozen to 8.5206 @ 1689 pairs). Trust `port/README.md` + `port/PROGRESS.md`.
+- `/tmp/hh/` RE tooling (ne3.py, fixparse2.py, engine_api_table.json) is volatile — regenerable, never cited as permanent evidence
+- Root `README.md` is a showcase, not a dev guide
+
 <!-- OMC:START -->
 <!-- OMC:VERSION:4.13.0 -->
 

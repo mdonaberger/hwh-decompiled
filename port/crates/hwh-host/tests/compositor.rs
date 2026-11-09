@@ -78,7 +78,7 @@ fn dots(w: u32, h: u32, at: &[(u32, u32, u8)]) -> Im08Image {
 fn backdrop_lands_at_the_stage_origin_opaquely() {
     let mut fb = Framebuffer::sized(640, 455);
     let bg = cel(500, 250, 33);
-    assert!(!compose(&mut fb, Some(&bg), &[], None, None, None)); // no actors: the actor band is empty
+    assert!(!compose(&mut fb, CANVAS_FILL, Some(&bg), &[], None, None, None)); // no actors: the actor band is empty
     // Backdrop corner and center carry its index verbatim (opaque blit).
     assert_eq!(fb.index(STAGE_ORIGIN.0, STAGE_ORIGIN.1), Some(33));
     assert_eq!(fb.index(STAGE_ORIGIN.0 + 499, STAGE_ORIGIN.1 + 249), Some(33));
@@ -99,7 +99,7 @@ fn z_order_overlap_resolves_to_the_higher_z_cel() {
         ActorLayer::new(1, low, 100, 100, 3),
         ActorLayer::new(2, high, 100, 100, 9),
     ];
-    assert!(compose(&mut fb, Some(&bg), &actors, None, None, None));
+    assert!(compose(&mut fb, CANVAS_FILL, Some(&bg), &actors, None, None, None));
     let (wx, wy) = (STAGE_ORIGIN.0 + 100, STAGE_ORIGIN.1 + 100);
     assert_eq!(fb.index(wx, wy), Some(20), "higher z wins the overlap");
     assert_eq!(fb.index(wx + 1, wy + 1), Some(21));
@@ -118,7 +118,7 @@ fn z_ties_keep_staging_order() {
         ActorLayer::new(1, first, 50, 50, 7),
         ActorLayer::new(2, second, 50, 50, 7),
     ];
-    compose(&mut fb, Some(&bg), &actors, None, None, None);
+    compose(&mut fb, CANVAS_FILL, Some(&bg), &actors, None, None, None);
     let (wx, wy) = (STAGE_ORIGIN.0 + 50, STAGE_ORIGIN.1 + 50);
     assert_eq!(fb.index(wx, wy), Some(20), "later staging wins the tie (stable order)");
 }
@@ -131,7 +131,7 @@ fn invisible_layers_and_offstage_layers_are_skipped() {
     hidden.visible = false;
     let mut offstage = ActorLayer::new(2, cel(4, 4, 11), -5000, -5000, 6);
     offstage.visible = true; // legal — blit clips every pixel away
-    assert!(!compose(&mut fb, Some(&bg), &[hidden, offstage], None, None, None));
+    assert!(!compose(&mut fb, CANVAS_FILL, Some(&bg), &[hidden, offstage], None, None, None));
     let (wx, wy) = (STAGE_ORIGIN.0 + 100, STAGE_ORIGIN.1 + 100);
     assert_eq!(fb.index(wx, wy), Some(1), "invisible layer must not paint");
 }
@@ -144,7 +144,7 @@ fn stage_coords_reach_the_window_through_the_origin_law() {
     let bg = cel(500, 250, 1);
     let actor = dots(2, 2, &[(0, 0, 44)]);
     let actors = vec![ActorLayer::new(6, actor, 57, 42, 7)];
-    compose(&mut fb, Some(&bg), &actors, None, None, None);
+    compose(&mut fb, CANVAS_FILL, Some(&bg), &actors, None, None, None);
     assert_eq!(fb.index(STAGE_ORIGIN.0 + 57, STAGE_ORIGIN.1 + 42), Some(44));
     // The anchor stays inside the backdrop rect — bg exclusion logic in the
     // self-check composes with this.
@@ -161,7 +161,7 @@ fn chrome_strips_land_at_their_law_dests_and_lines() {
     // at plane row 20 / row 271 / col 69 / col 570 (readout 000 §1).
     let mut fb = Framebuffer::sized(640, 455);
     let chrome = chrome_set();
-    compose(&mut fb, None, &[], None, Some(&chrome), None);
+    compose(&mut fb, CANVAS_FILL, None, &[], None, Some(&chrome), None);
     // Fill indexes prove each strip's dest rect (creation-order draw: top →
     // left → right → subtitle → bottom; they tile around the stage).
     assert_eq!(fb.index(0, 0), Some(7), "top strip at (0,-2): its row 2 lands on row 0");
@@ -223,12 +223,12 @@ fn dressing_draws_in_front_of_actors_at_origin_plus_anchor() {
     let actor = dots(2, 2, &[(0, 0, 44)]);
     let dressing = cel(30, 20, 77);
     let actors = vec![ActorLayer::new(6, actor, dx - STAGE_ORIGIN.0, dy - STAGE_ORIGIN.1, 7)];
-    compose(&mut fb, Some(&bg), &actors, Some((&dressing, (20, 10))), None, None);
+    compose(&mut fb, CANVAS_FILL, Some(&bg), &actors, Some((&dressing, (20, 10))), None, None);
     assert_eq!(fb.index(dx, dy), Some(77), "dressing paints over the actor");
     // Skip-255 law: a transparent dressing pixel shows the actor beneath.
     let mut hole = cel(30, 20, 77);
     hole.pixels[0] = 255;
-    compose(&mut fb, Some(&bg), &actors, Some((&hole, (20, 10))), None, None);
+    compose(&mut fb, CANVAS_FILL, Some(&bg), &actors, Some((&hole, (20, 10))), None, None);
     assert_eq!(fb.index(dx, dy), Some(44), "dressing 255 is a hole: actor shows");
 }
 
@@ -281,7 +281,7 @@ fn action_legs_underlay_draws_beneath_the_body_at_equal_z() {
         ActorLayer::new(3, legs, 60, 60, 7), // pushed FIRST (underlay)
         ActorLayer::new(3, body, 60, 60, 7), // the action body
     ];
-    assert!(compose(&mut fb, Some(&bg), &actors, None, None, None));
+    assert!(compose(&mut fb, CANVAS_FILL, Some(&bg), &actors, None, None, None));
     let (wx, wy) = (STAGE_ORIGIN.0 + 60, STAGE_ORIGIN.1 + 60);
     assert_eq!(fb.index(wx + 1, wy + 1), Some(40), "the body wins the overlap (later push)");
     assert_eq!(fb.index(wx, wy), Some(30), "the legs' non-overlapped pixel shows beneath");
