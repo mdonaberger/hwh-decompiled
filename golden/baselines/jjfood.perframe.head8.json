@@ -1,0 +1,10 @@
+{
+ "play": "jjfood",
+ "date": "2026-11-09",
+ "ticket": "TALKCEL (the talkcel lane migrated law-for-law from the recomp at 3d326120: the W43 census facing records (bodies 3/6/7/8/10) driving the SPEAKING twin probe (355/355 body+mouth lock), the SPEC B fam arms (the op-4 k+1 record-fam tier: jjfood talking-gated (0,MAX) per body), the W50 band-B delivery fam-band (body 3 [4341,4590)) + the W55 JJ fam-pin timeline (body 8 [966,4590)) as the delivery tier (body art + mouth-strip fam override), all keyed per play (profile_for; demo/005/bioclass byte-frozen — the demo falsifier 0/4831, 005 0/4192, bioclass-vm 0/5851 differing frames). Holds bands moved hard toward the pin: 3876..4041 12.95->10.59, 4071..4566 12.59->10.80, 4971..5556 12.05->10.55; the pinned walk span 4596..4671 byte-holds 10.0464 (the delivery terminal at 4590 ends coverage per the byte-safety proof). Rows: 273 better / 8 worse / 154 hold; worst worsers ~+0.5 at 1101-1131 (the W55 lead span), +0.36 at 4941/4957",
+ "render_flags": "--video <dir> --video-end 6501 --lut golden/macos9/sessions/user-corpus-captures/jjfood/jjfood-pages.json --quiet (render port/target/gd-tl-jjfood; goldendiff --crop-golden 316,84,957,539 --pairing asof --cache port/target/gd-cache-corpus)",
+ "pairs": 435,
+ "mean": 8.9031,
+ "prior_head7_mean": 10.2438,
+ "delta": -1.3407
+}

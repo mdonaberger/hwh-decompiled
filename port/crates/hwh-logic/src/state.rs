@@ -921,6 +921,13 @@ pub struct EngineState {
     /// set, the census law OWNS the mouth lane for covered bodies (the
     /// viseme band never draws there). `None` = the frozen paths.
     pub mouth_census: Option<&'static [crate::mouth::MouthStream]>,
+    /// THE TALKCEL LAW (the W43 facing records + the SPEC B fam arms +
+    /// the W50 delivery fam-band — recomp `Player::talkcel_law` :925,
+    /// wired by [`crate::talkcel::TalkCelProfile`] selection,
+    /// play_hhi.rs:491-497): the play-keyed profile; the body-art twin,
+    /// record-fam and delivery tiers read it per draw. `None` = the
+    /// frozen paths byte-exact (every non-census play).
+    pub talk_cel: Option<&'static crate::talkcel::TalkCelProfile>,
 }
 
 /// The stage pane width the ring's boundary-crossing predicate keys on

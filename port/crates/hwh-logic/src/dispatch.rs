@@ -751,25 +751,37 @@ fn push_overlays(
     // event — the observed first census row); covered = the play keyed a
     // stream for this design. class = the cached class (the change cache;
     // silent actors HOLD — never reset by a close). fam = the op-4 k+1
-    // record re-read per draw (recomp :2278-2284; the W50 delivery-fam
-    // override leg rides the talkcel lane the port does not carry, so the
-    // op-4 record is the live leg; default 1). mirror = the SAME facing
-    // probe the body twin drew with (one probe feeds twin + K=50 half —
+    // record re-read per draw (recomp :2278-2284, with the W50
+    // delivery-fam override leg — the talkcel lane, wired below; default
+    // 1). mirror = the SAME facing probe the body twin drew with (one
+    // probe feeds twin + K=50 half —
     // the census locked twin + decade 355/355; the key's arm/mirror IS
     // that probe). Position = the overlay seam's own anchor law: the
     // patch rides the body's record origin with its OWN Im08 anchor
     // (window_offset_of), the G3 net-TL law (body_TL − body_anchor +
     // mouth_anchor, ±0 on the w40-twin strict rows). RF-absent id → no
     // patch, never a substitute (mouth_sprite_id's law). The recomp's
-    // body-4 idle-overlay yield and the W47 body-5 fox-eye ride carried
-    // lanes the port does not carry (the body-4 overlay law is absent
-    // here; the fox-eye keys the W43 facing record) — structurally inert.
+    // body-4 idle-overlay yield (the W55 Phil double-snout guard) rides
+    // the body-4 overlay law the port does not carry — structurally
+    // inert here; the W47 body-5 fox-eye (this lane) draws under the
+    // same staging below.
     let census = state
         .mouth_census
         .is_some_and(|s| s.iter().any(|st| st.body == a.design))
         && a.mouth_class.is_some();
-    let mouth = if census {
-        let fam = a.mouth_fam.map(i32::from).unwrap_or(1);
+    if census {
+        // THE W50 BAND-B FAM OVERRIDE (SPEC §2 consumer 2, recomp
+        // :2272-2282; this lane): the delivery timeline fam overrides the
+        // op-4 record at covered ticks — read-side/stateless, so the
+        // 4488 `face 3 2` op write is never fought (fam 3 both sides).
+        // Coverage ends at the release row, so the tail keeps its op-
+        // record feed byte-today.
+        let fam = state
+            .talk_cel
+            .and_then(|l| l.delivery_fam_at(a.design, u64::from(state.last_tick)))
+            .map(|(f, _)| f as i32)
+            .or_else(|| a.mouth_fam.map(i32::from))
+            .unwrap_or(1);
         let mirror = match key {
             OverlayKey::Pose { arm, .. } => arm,
             OverlayKey::Family { mirror, .. } => mirror,
@@ -781,20 +793,48 @@ fn push_overlays(
             a.mouth_v20,
             a.mouth_class.unwrap_or(0),
         );
-        cels.census_mouth_cel(id)
+        if let Some(mouth) = cels.census_mouth_cel(id) {
+            let (mx, my) = crate::cel_resolution::window_offset_of(&mouth);
+            layers.push((a.ring_seq, a.slot, gx + mx, gy + my, mouth.image));
+        }
+        // THE W47-FOXLAND EYE OVERLAY (SPEC A, recomp :2326-2360 —
+        // target/w46-foxphil FINDINGS §1.4; census G1 locks on 116/117
+        // span rows): body 5's talking-eyes/cap patch is its own thing
+        // at the body's record+K under the same G3 anchor law
+        // (window_offset_of — ±0 measured on every locked row), drawn
+        // at the mouth law's own staging (the fox's stream arms at 5840
+        // and holds through capture end, so the patch covers exactly
+        // the span rows and never fires pre-join). id = body*1000 +
+        // fam*100 + (mirrored?60:10) + the STATIC class 0 (the drawn
+        // eye class never leaves 0 — speech, gap or tail): exactly 5160
+        // M / 5110 U, the M/U twin riding the body-5 facing record via
+        // the twin probe (the key's mirror IS that probe — 355/355).
+        // The near-twins (5171/5121) and the base byte-crops
+        // (5155/5105) are census-proven zero-draw (FINDINGS §1.2/§1.3)
+        // and stay undrawn. Gate: body 5 under the mouth law is
+        // philned-only by construction (bioclass legacy toggle path,
+        // demo face-thing streams, jjfood's body set — structurally
+        // unreachable).
+        if a.design == 5 {
+            let eye_id = 1000 * a.design + 100 * fam as u32 + 10 + u32::from(mirror) * 50;
+            if let Some(eye) = cels.census_mouth_cel(eye_id) {
+                let (ex, ey) = crate::cel_resolution::window_offset_of(&eye);
+                layers.push((a.ring_seq, a.slot, gx + ex, gy + ey, eye.image));
+            }
+        }
     } else {
-        match key {
+        let mouth = match key {
             OverlayKey::Pose { pose, arm } => {
                 cels.actor_mouth_cel_set(a.design, pose, arm, a.mood, si, speech_set)
             }
             OverlayKey::Family { family, mirror } => {
                 cels.actor_commit_mouth_cel_set(a.design, family, mirror, a.mood, si, speech_set)
             }
+        };
+        if let Some(mouth) = mouth {
+            let (mx, my) = crate::cel_resolution::window_offset_of(&mouth);
+            layers.push((a.ring_seq, a.slot, gx + mx, gy + my, mouth.image));
         }
-    };
-    if let Some(mouth) = mouth {
-        let (mx, my) = crate::cel_resolution::window_offset_of(&mouth);
-        layers.push((a.ring_seq, a.slot, gx + mx, gy + my, mouth.image));
     }
 }
 
@@ -950,6 +990,86 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
             }
             continue;
         }
+        // ===== THE TALKCEL TIERS (the W43 facing record + the SPEC B fam
+        // arms + the W50 delivery fam-band — recomp select_actor_art
+        // :524-703, law-for-law; profile None = every non-census play
+        // byte-frozen) =====
+        let law = state.talk_cel;
+        let tick64 = u64::from(state.last_tick);
+        // THE SPEAK-SPAN PROBE: the recomp's `speaking` spans exactly the
+        // bound para's first-page start → last-page end (`set_speak_state`
+        // player.rs:2653-2702 ← `speak_pages` :2572-2582; `speak_stop`
+        // play_hhi.rs:1032 at the para's last page end) — the port's
+        // armed MouthArm window verbatim (the same window law
+        // [`crate::mouth::mouth_viseme_at`] keys).
+        let speaking = state.mouth.as_ref().is_some_and(|m| {
+            m.slot == a.slot && state.last_tick >= m.start && state.last_tick < m.end
+        });
+        // THE W43 TWIN PROBE (the single facing probe: the body twin and
+        // the mouth decade 30↔80 MUST move together, census 355/355;
+        // recomp `actor_mirrored` :733-747): while a covered body SPEAKS
+        // the record selects the drawn FILE — never `speaking` itself,
+        // never the op-12 applied-latch timeline (w42-talkcel SPEC §2
+        // failures 1/2). SILENT draws keep the port's landed laws
+        // verbatim (the applied-latch probe for the family tiers, the
+        // landed +50 arm for the base law — the recomp's silent fallback
+        // arm; PARITY-8's measured refutation of its v110 expression
+        // stands).
+        let record_mirror = law
+            .filter(|l| l.covers(a.design))
+            .map(|l| l.facing_record_at(a.design, tick64));
+        let twin = |landed: bool| match record_mirror {
+            Some(record) if speaking => record,
+            _ => landed,
+        };
+        // THE W50 DELIVERY TIER (w50-bandb SPEC §2 consumer 1, recomp
+        // :605-617): the (family, base_frame) band sits between the
+        // record fam and the slot commits, fed directly — NOT gated on
+        // `talking` (the golden flips pre-speech — that is the whole
+        // defect). The mirror/frame laws apply as landed (Tiffanie
+        // unmirrored through the window: 3304 stays 3304). Uncovered
+        // ticks (pre-4341; the 4590 release onward — the terminal row
+        // ends coverage) run the frozen path byte-exact.
+        if let Some((df, dfr)) = law.and_then(|l| l.delivery_fam_at(a.design, tick64)) {
+            let mirror = twin(a.op12_mirrored().unwrap_or(a.armed()));
+            if let Some(resolved) = cels.actor_commit_cel(a.design, df as i32, dfr, mirror) {
+                let (ox, oy) = crate::cel_resolution::window_offset_of(&resolved);
+                layers.push((a.ring_seq, a.slot, gx + ox, gy + oy, resolved.image));
+                push_overlays(
+                    state, cels, a, &mut layers, gx, gy,
+                    OverlayKey::Family { family: df as i32, mirror },
+                );
+                continue;
+            }
+            // RF-absent band id: the lower tiers run (the landed RF-absent
+            // commit convention — the recomp's `.or_else` family fallback
+            // stays the caller's law).
+        }
+        // THE W43 RECORD-FAM TIER (SPEC B Lane 2, recomp :617-624): while
+        // the per-body arm is armed, the fam = the op-4 k+1 record
+        // ([`ActorState::mouth_fam`]) re-read per draw — the static
+        // slot/db commits are the SILENT-park fallback only (their own
+        // "silent post-speech" comments; the golden fam timeline moves
+        // through the speech spans). The FRAME law is untouched: the
+        // fired commit's frame pin (the recomp `a.op_frame.unwrap_or(2)`
+        // — op_frame pairs into the port's fired-form talk_commit) else
+        // the frozen 2.
+        if let Some(rf) =
+            law.and_then(|l| l.record_fam_at(a.design, speaking, tick64, a.mouth_fam))
+        {
+            let frame = a.talk_commit.map(|c| c.1).unwrap_or(2);
+            let mirror = twin(a.op12_mirrored().unwrap_or(a.armed()));
+            if let Some(resolved) = cels.actor_commit_cel(a.design, rf, frame, mirror) {
+                let (ox, oy) = crate::cel_resolution::window_offset_of(&resolved);
+                layers.push((a.ring_seq, a.slot, gx + ox, gy + oy, resolved.image));
+                push_overlays(
+                    state, cels, a, &mut layers, gx, gy,
+                    OverlayKey::Family { family: rf, mirror },
+                );
+                continue;
+            }
+            // RF-absent id: the lower tiers run (the landed convention).
+        }
         // THE 33e COMMIT TIER (PARITY-7): the pose-family commit replaces
         // the body art (the recomp's slot_pose/talk_family draw — the
         // golden park holds it through every later speech for the
@@ -972,14 +1092,19 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
             // docs/readouts/MIRROR-INIT.md.
             // No commit: the landed base law — the POSE-variant +
             // mood-re-select + +50 arm, with the composite overlays.
-            if let Some(resolved) = cels.actor_cel(a.design, a.resolved_pose(), a.armed()) {
+            // The arm rides the W43 twin probe while a covered body
+            // speaks (the single facing probe — the census decade and
+            // the twin lock 355/355; the recomp draws ONE mirrored
+            // frame law for the whole body art).
+            let arm = twin(a.armed());
+            if let Some(resolved) = cels.actor_cel(a.design, a.resolved_pose(), arm) {
                 let (ox, oy) = crate::cel_resolution::window_offset_of(&resolved);
                 layers.push((a.ring_seq, a.slot, gx + ox, gy + oy, resolved.image));
                 push_overlays(
                     state, cels, a, &mut layers, gx, gy,
                     OverlayKey::Pose {
                         pose: a.resolved_pose(),
-                        arm: a.armed(),
+                        arm,
                     },
                 );
             }
@@ -991,13 +1116,15 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
         }
         let (fam, frame) = commit.take().expect("commit checked above");
         // The commit mirror (PARITY-7): the op-12 applied-latch law vs the
-        // authored base side, falling back to the landed +50 arm. PARITY-8
+        // authored base side, falling back to the landed +50 arm — under
+        // the W43 twin probe while a covered body speaks (the single
+        // facing probe, census 355/355). PARITY-8
         // measured the v110-expression fallback (the recomp 0563 window +
         // the 13/15/16 mirror_init exception) on the bioclass slice and
         // REFUTED it (+1.11 with the binding consumption; the mirror alone
         // moves no landed row) — see docs/readouts/MIRROR-INIT.md. The
         // landed fallback stands.
-        let mirror = a.op12_mirrored().unwrap_or(a.armed());
+        let mirror = twin(a.op12_mirrored().unwrap_or(a.armed()));
         if let Some(resolved) = cels.actor_commit_cel(a.design, fam, frame, mirror) {
             let (ox, oy) = crate::cel_resolution::window_offset_of(&resolved);
             layers.push((a.ring_seq, a.slot, gx + ox, gy + oy, resolved.image));
@@ -1008,15 +1135,18 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
         } else {
             // RF-absent commit id: the landed base law draws (the recomp's
             // family fallback chain collapses to its frame-2/52 base — the
-            // loader's silent skip keeps the corpus-id honesty).
-            if let Some(resolved) = cels.actor_cel(a.design, a.resolved_pose(), a.armed()) {
+            // loader's silent skip keeps the corpus-id honesty). The arm
+            // rides the W43 twin probe (one facing probe per draw — the
+            // census decade follows).
+            let arm = twin(a.armed());
+            if let Some(resolved) = cels.actor_cel(a.design, a.resolved_pose(), arm) {
                 let (ox, oy) = crate::cel_resolution::window_offset_of(&resolved);
                 layers.push((a.ring_seq, a.slot, gx + ox, gy + oy, resolved.image));
                 push_overlays(
                     state, cels, a, &mut layers, gx, gy,
                     OverlayKey::Pose {
                         pose: a.resolved_pose(),
-                        arm: a.armed(),
+                        arm,
                     },
                 );
             }
@@ -1319,8 +1449,13 @@ pub fn walk_play_opt(
     // per-body event streams ride the same selection (the recomp census
     // profiles key the same names). The record surface (v20/class/fam
     // per actor + the op-4 fam writes) is live; the draw-seam
-    // consumption lands with the next lane's re-measure.
+    // consumption landed with the MOUTH-DRAW round.
     state.mouth_census = crate::walk::active_census_streams();
+    // THE TALKCEL LAW (this lane — recomp play_hhi.rs:491-497): the W43
+    // facing records + the SPEC B fam arms + the W50 delivery fam-band,
+    // keyed by the same play names. None keeps every other play
+    // byte-frozen.
+    state.talk_cel = crate::walk::active_talkcel();
     // The play's cast (scout-cast §5): every Char block resolves to its
     // ACTR design BEFORE the first op-18 — staging stamps actors from this
     // table. Unresolved slots land in stats.cast_misses (honest report).

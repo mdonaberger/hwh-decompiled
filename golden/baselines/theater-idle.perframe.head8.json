@@ -1,0 +1,10 @@
+{
+ "play": "theater-idle",
+ "date": "2026-11-09",
+ "ticket": "TALKCEL (byte-stable re-render — the lane keys per play and demo.hhi carries no profile; row-identical to head7. CHAIN NOTE: the idle chain renders demo.hhi with NO --lut (the theater capture has no durations LUT) — the head7 record's flags omitted the no-LUT flag; gd-tl-idle2 byte-matches gd-md-idle on all 710 overlapping frames with --video-end 709 and no --lut)",
+ "render_flags": "--video <dir> --video-end 709 --quiet (NO --lut — the theater-idle chain law; render port/target/gd-tl-idle2; goldendiff --crop-golden 316,84,957,539 --pairing asof --cache port/target/gd-cache-vm)",
+ "pairs": 34,
+ "mean": 3.2668,
+ "prior_head7_mean": 3.2668,
+ "delta": 0.0
+}

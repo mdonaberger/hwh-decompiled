@@ -357,6 +357,19 @@ pub fn active_census_streams() -> Option<&'static [crate::mouth::MouthStream]> {
     }
 }
 
+/// The active play's TALKCEL profile (the W43 facing records + the SPEC B
+/// fam arms + the W50 delivery fam-band — recomp
+/// `talkcel::profile_for`, play_hhi.rs:491-497; `None` = the frozen
+/// talk-cel paths byte-exact for every non-census play; the recomp's
+/// demo profile is the demo-pres lane the port does not carry).
+pub fn active_talkcel() -> Option<&'static crate::talkcel::TalkCelProfile> {
+    match ACTIVE_PROFILE.load(std::sync::atomic::Ordering::Relaxed) {
+        1 => Some(&crate::talkcel::JJFOOD_PROFILE),
+        2 => Some(&crate::talkcel::PHILNED_PROFILE),
+        _ => None,
+    }
+}
+
 /// Whether the TTS-anchored flip-window scope is active for this play.
 pub fn mouth_flip_windows_active() -> bool {
     MOUTH_FLIP_SCOPE.load(std::sync::atomic::Ordering::Relaxed)
