@@ -186,6 +186,62 @@ fn chrome_compose_lands_the_cels() {
 }
 
 #[test]
+fn sidebar_bake_keeps_the_mode_top_oval() {
+    // GUI-1: the SIDEBAR_TOP bake's master is a script-pane capture, so
+    // its baked top oval reads "Add Scene" in both modes. The pane law
+    // (editor-01 golden "Script" in Setup, editor-03 "Add Scene" in
+    // Script) is kept by band stamp: Setup's oval pixels equal the
+    // golden-baked SCRIPT_OVAL band verbatim; Script's equal the
+    // SIDEBAR_TOP master's own (Add Scene) pixels there.
+    let st_setup = EditorState::default(); // Setup
+    let lines = [ScriptLine::Scene("in the bathroom.")];
+    let st_script = EditorState { pane: Pane::Script, script_lines: &lines, ..Default::default() };
+    if !common::repo_root().join("iso_extract/MAIN.RF").exists() {
+        return;
+    }
+    let root = common::repo_root();
+    let a = assets();
+    let ui = EditorUi::new(&a).expect("editor ui");
+    let (sans, serif, mini) = fonts(&root);
+    let blank = hwh_host::Framebuffer::sized(EDITOR_W, EDITOR_H);
+    let x = hwh_host::chrome_bands::SCRIPT_OVAL_X as usize;
+    let y = hwh_host::chrome_bands::SCRIPT_OVAL_Y as usize;
+    {
+        let mut fb = hwh_host::Framebuffer::sized(EDITOR_W, EDITOR_H);
+        fb.plane_mut().fill(7);
+        ui.draw(&mut fb, &blank, &st_setup, &sans, &serif, &mini);
+        for (r, row) in hwh_host::chrome_bands::SCRIPT_OVAL.iter().enumerate() {
+            let py = (y + r) * EDITOR_W as usize + x;
+            assert_eq!(
+                &fb.plane()[py..py + 90],
+                row,
+                "Setup oval row {r} must carry the golden Script band verbatim"
+            );
+        }
+    }
+    {
+        let mut fb = hwh_host::Framebuffer::sized(EDITOR_W, EDITOR_H);
+        fb.plane_mut().fill(7);
+        ui.draw(&mut fb, &blank, &st_script, &sans, &serif, &mini);
+        for (r, row) in hwh_host::chrome_bands::SIDEBAR_TOP
+            .iter()
+            .enumerate()
+            .take(y + 43)
+            .skip(y + 3) // rows 0..2 sit under the TOP_BEVEL full-width stamp
+        {
+            let py = r * EDITOR_W as usize + x;
+            let band = &row[x - hwh_host::chrome_bands::SIDEBAR_X as usize
+                ..x - hwh_host::chrome_bands::SIDEBAR_X as usize + 90];
+            assert_eq!(
+                &fb.plane()[py..py + 90],
+                band,
+                "Script oval row must carry the master's own Add Scene pixels"
+            );
+        }
+    }
+}
+
+#[test]
 fn dialogs_draw_the_art_and_the_white_boxes() {
     if !common::repo_root().join("iso_extract/MAIN.RF").exists() {
         return;

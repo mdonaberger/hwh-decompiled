@@ -312,6 +312,416 @@ pub fn mouth_open_at(arm: &MouthArm, tick: u16) -> Option<bool> {
     mouth_viseme_at(arm, tick).map(|si| si != 0)
 }
 
+// ---------------------------------------------------------------------------
+// THE W42 CENSUS MOUTH LAW (REMEASURE-WAVES — the corpus plays'
+// TTS-anchored mouth/flip windows; recomp `hwh-host/src/mouth.rs` +
+// `mouth/mouth_data.rs` at 3d326120, verbatim).
+//
+// Law (recomp mouth.rs module header, raw-verified w41-api §3.3 /
+// w41-lawfit §0/§3, position w40-twin G3):
+//
+//   id    = body*1000 + fam*100 + (30|80) + v20*5 + class
+//   class = the census Class event (the observed piece change; a draw
+//           happens only on a class CHANGE — the change-cache `cb2+0x99`
+//           suppresses no-change redraws and is NEVER reset by a close:
+//           silent actors HOLD, the census's 99.1% silent-hold law)
+//   v20   = the per-utterance openness (a V20 event writes it and resets
+//           the class to 0 — the lawfit §3 rest law)
+//   K     = 50 iff the actor is mirrored (the same facing probe the body
+//           twin draws with — the census locked the twin + the 30↔80
+//           decade together 355/355)
+//
+// The face patch draws at the body's position (the G3 anchor law: net
+// bitmap TL = body_TL − body_anchor + mouth_anchor — the port's overlay
+// seam [`cel_resolution::window_offset_of`] places it identically). A
+// covered body draws NOTHING before its stream's first event (the
+// observed first census row — the golden shows no piece before it), and
+// the census law OWNS the mouth lane for covered bodies: the viseme-band
+// fallback never draws there.
+//
+// SCOPING: the census profiles key by play (jjfood, philned — the recomp
+// `profile_for` play-keyed corpus-data shape); every other play keeps
+// the port's landed viseme/flip-window paths byte-for-byte.
+// ---------------------------------------------------------------------------
+
+/// One generated census stream event `(tick, is_v20, value)` — `is_v20`
+/// events write the per-utterance openness and reset the cached class to
+/// 0; the rest are Class events (the observed piece class changes at the
+/// first census frame showing them). Tick-sorted per body.
+pub type MouthEvT = (u64, bool, u8);
+
+/// One census body's mouth stream: the authored rest v20 plus the sorted
+/// event slice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MouthStream {
+    pub body: u32,
+    pub init_v20: u8,
+    pub evs: &'static [MouthEvT],
+}
+
+/// The census mouth selector id (recomp `mouth::selector_id`, w41-api
+/// §3.3 — the census grammar `body*1000 + fam*100 + (30|80) + v` with
+/// v = v20*5 + class; worked rows 6130/6131/6132/8130/8389).
+pub fn selector_id(body: u32, fam: i32, mirrored: bool, v20: u8, class: u8) -> u32 {
+    let half: u32 = if mirrored { 80 } else { 30 };
+    body * 1000 + fam.clamp(1, 4) as u32 * 100 + half + u32::from(v20) * 5 + u32::from(class)
+}
+
+/// jjfood census streams (the w40 mouth census bar rows, NCC ≥ 0.90 &
+/// match24 ≥ 0.95 joined by tick; bodies 3/6/7/8/10). Body 3's delivery
+/// viseme beats @4371/4416/4446 are the W50 band-B hand-appends (the
+/// documented GATE EXCEPTION — regenerating under the plain G1 gate
+/// drops them). (recomp `mouth_data.rs::JJFOOD` — verbatim.)
+pub static JJFOOD_STREAMS: &[MouthStream] = &[
+    MouthStream {
+        body: 3,
+        init_v20: 2,
+        evs: &[(666, true, 2), (4371, false, 1), (4416, false, 2), (4446, false, 0)],
+    },
+    MouthStream {
+        body: 6,
+        init_v20: 0,
+        evs: &[
+            (126, true, 0),
+            (3111, false, 4),
+            (3126, false, 1),
+            (3141, false, 0),
+            (3261, false, 1),
+            (3276, false, 4),
+            (3291, false, 0),
+            (3306, false, 2),
+            (3321, false, 0),
+            (3336, false, 4),
+            (3351, false, 2),
+            (3366, false, 0),
+            (3381, false, 1),
+            (3411, false, 0),
+            (3426, false, 1),
+            (3441, false, 0),
+            (3456, false, 2),
+            (3486, false, 0),
+        ],
+    },
+    MouthStream {
+        body: 7,
+        init_v20: 2,
+        evs: &[
+            (336, true, 2),
+            (546, true, 0),
+            (756, false, 1),
+            (1116, false, 0),
+            (1911, true, 2),
+            (1911, false, 1),
+            (1926, false, 0),
+            (1941, false, 3),
+            (1986, false, 0),
+            (2406, false, 3),
+            (2421, false, 2),
+            (2436, false, 1),
+            (2451, false, 4),
+            (2466, false, 3),
+            (2481, false, 0),
+            (2736, false, 2),
+            (2766, false, 0),
+            (2781, false, 1),
+            (2796, false, 2),
+            (2811, false, 1),
+            (2826, false, 2),
+            (2841, false, 0),
+            (2871, false, 3),
+            (2886, false, 1),
+            (2916, false, 3),
+            (2931, false, 0),
+            (2991, false, 1),
+            (3936, false, 0),
+            (3966, false, 1),
+            (3981, false, 0),
+            (4011, false, 3),
+            (4026, false, 2),
+            (4041, false, 0),
+            (4716, true, 0),
+            (4746, true, 2),
+            (4746, false, 1),
+            (4791, false, 0),
+            (4911, false, 2),
+            (4926, false, 0),
+            (5766, true, 1),
+        ],
+    },
+    MouthStream {
+        body: 8,
+        init_v20: 0,
+        evs: &[
+            (126, true, 0),
+            (681, false, 4),
+            (711, false, 3),
+            (726, false, 0),
+            (1026, true, 1),
+            (1026, false, 4),
+            (1041, false, 3),
+            (1193, false, 1),
+            (1251, false, 3),
+            (1266, false, 4),
+            (1281, false, 3),
+            (1311, false, 1),
+            (1326, false, 3),
+            (1356, false, 2),
+            (1371, false, 1),
+            (1386, false, 3),
+            (1401, false, 4),
+            (1431, false, 1),
+            (1446, false, 3),
+            (1461, false, 2),
+            (1566, false, 3),
+            (1731, false, 1),
+            (1746, false, 4),
+            (1791, false, 2),
+            (1806, false, 3),
+            (1821, false, 1),
+            (1836, false, 4),
+            (1881, false, 2),
+            (2211, false, 3),
+            (2226, false, 2),
+            (2256, false, 3),
+            (2271, false, 1),
+            (2631, false, 3),
+            (2646, false, 2),
+            (2661, false, 4),
+            (3036, false, 2),
+            (3051, false, 3),
+            (3066, false, 4),
+            (3561, true, 0),
+            (3561, false, 2),
+            (3576, false, 1),
+            (3606, false, 3),
+            (3621, false, 1),
+            (3636, false, 3),
+            (3651, false, 2),
+            (3666, false, 0),
+            (3786, false, 3),
+            (3846, false, 0),
+            (3876, true, 1),
+            (3876, false, 3),
+            (3891, false, 1),
+            (4071, false, 4),
+            (4116, false, 1),
+            (4131, false, 2),
+            (4146, false, 3),
+            (4161, false, 1),
+            (4176, false, 3),
+            (4476, false, 4),
+            (4491, false, 2),
+            (4536, false, 3),
+            (4551, false, 1),
+            (4566, false, 3),
+            (4971, false, 1),
+            (5001, false, 3),
+            (5016, false, 1),
+            (5031, false, 2),
+            (5061, false, 1),
+            (5106, false, 2),
+            (5181, false, 3),
+            (5196, false, 1),
+            (5211, false, 2),
+            (5301, false, 3),
+            (5316, false, 2),
+            (5331, false, 4),
+            (5346, false, 1),
+            (5361, false, 2),
+            (5391, false, 1),
+            (5481, false, 2),
+        ],
+    },
+    MouthStream {
+        body: 10,
+        init_v20: 2,
+        evs: &[
+            (1566, true, 2),
+            (1596, false, 1),
+            (1611, false, 0),
+            (1626, false, 2),
+            (1641, false, 1),
+            (1656, false, 4),
+            (1686, false, 0),
+            (2001, false, 1),
+            (2016, false, 2),
+            (2031, false, 0),
+            (2046, false, 2),
+            (2061, false, 1),
+            (2091, false, 0),
+            (2121, false, 2),
+            (2136, false, 3),
+            (2151, false, 1),
+            (2166, false, 0),
+        ],
+    },
+];
+
+/// philned census streams (the w40 census + the w45-foxmouth body-5
+/// extension; bodies 1/4/5 — body 2 ABSENT, documented). Body 1's
+/// (35,true,2) epoch arm is the W55 PHILMOUTH prepend (the golden locks
+/// Ned's 1140 from the title-epoch start). (recomp
+/// `mouth_data.rs::PHILNED` — verbatim.)
+pub static PHILNED_STREAMS: &[MouthStream] = &[
+    MouthStream {
+        body: 1,
+        init_v20: 2,
+        evs: &[
+            (35, true, 2),
+            (155, true, 2),
+            (905, true, 1),
+            (905, false, 1),
+            (920, false, 4),
+            (950, false, 0),
+            (980, false, 3),
+            (1025, false, 0),
+            (1190, false, 2),
+            (1205, false, 0),
+            (1235, false, 3),
+            (1250, false, 2),
+            (1265, false, 0),
+            (1295, false, 2),
+            (1310, false, 3),
+            (1325, false, 1),
+            (1355, false, 3),
+            (1370, false, 0),
+            (1475, false, 2),
+            (1490, false, 0),
+            (1505, false, 1),
+            (1520, false, 0),
+            (1535, false, 2),
+            (1550, false, 0),
+            (1835, false, 2),
+            (1850, false, 4),
+            (1865, false, 0),
+            (1880, false, 2),
+            (1910, false, 3),
+            (1925, false, 0),
+            (1955, false, 3),
+            (1970, false, 4),
+            (1985, false, 0),
+            (2000, false, 4),
+            (2015, false, 0),
+            (2360, true, 2),
+            (2360, false, 3),
+            (2375, false, 0),
+            (2420, false, 2),
+            (2435, false, 3),
+            (2450, false, 4),
+            (2465, false, 0),
+            (2900, true, 1),
+            (2900, false, 1),
+            (2915, false, 0),
+            (2960, false, 3),
+            (2975, false, 2),
+            (2990, false, 1),
+            (3005, false, 0),
+            (3020, false, 1),
+            (3035, false, 2),
+            (3050, false, 3),
+            (3065, false, 0),
+            (3080, false, 1),
+            (3095, false, 4),
+            (3110, false, 1),
+            (3125, false, 0),
+            (3140, false, 3),
+            (3170, false, 2),
+            (3185, false, 4),
+            (3200, false, 3),
+            (3215, false, 0),
+            (3455, false, 4),
+            (3470, false, 0),
+        ],
+    },
+    MouthStream {
+        body: 4,
+        init_v20: 0,
+        evs: &[
+            (155, true, 0),
+            (1055, false, 1),
+            (1070, false, 3),
+            (1085, false, 4),
+            (1130, false, 3),
+            (1145, false, 1),
+            (1385, true, 2),
+            (1385, false, 3),
+            (1430, false, 1),
+            (1460, false, 0),
+            (1595, false, 2),
+            (1610, false, 3),
+            (1625, false, 2),
+            (1655, false, 0),
+            (1685, true, 1),
+            (1790, false, 4),
+            (1940, true, 2),
+            (2135, false, 1),
+            (2150, false, 0),
+            (2165, false, 2),
+            (2180, false, 1),
+            (2195, false, 3),
+            (2225, false, 2),
+            (2240, false, 1),
+            (2255, false, 4),
+            (2270, false, 0),
+            (2480, false, 3),
+            (2495, false, 1),
+            (2510, false, 3),
+            (2555, false, 1),
+            (2930, false, 3),
+            (3230, true, 0),
+            (3260, false, 1),
+            (3275, false, 2),
+            (3305, false, 3),
+            (3320, false, 2),
+            (3350, false, 3),
+            (3380, false, 4),
+            (3395, false, 3),
+        ],
+    },
+    MouthStream {
+        body: 5,
+        init_v20: 0,
+        evs: &[
+            (5840, true, 1),
+            (5840, false, 3),
+            (5855, false, 2),
+            (5870, false, 1),
+            (5885, false, 0),
+            (5900, false, 1),
+            (5915, false, 0),
+            (5930, false, 2),
+            (5945, false, 3),
+            (5960, false, 1),
+            (5975, false, 0),
+            (5990, false, 1),
+            (6005, false, 0),
+            (6035, false, 1),
+            (6050, false, 4),
+            (6065, false, 3),
+            (6095, false, 2),
+            (6140, false, 0),
+            (6260, false, 2),
+            (6275, false, 4),
+            (6290, false, 1),
+            (6305, false, 0),
+            (6320, false, 2),
+            (6335, false, 0),
+        ],
+    },
+];
+
+/// The play-keyed census stream selection (the recomp `profile_for`
+/// play-keyed shape; `None` = the frozen paths byte-exact).
+pub fn census_streams(name: &str) -> Option<&'static [MouthStream]> {
+    if name.contains("jjfood") {
+        Some(JJFOOD_STREAMS)
+    } else if name.contains("philned") {
+        Some(PHILNED_STREAMS)
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

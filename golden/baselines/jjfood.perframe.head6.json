@@ -1,0 +1,17 @@
+{
+ "play": "jjfood",
+ "date": "2026-11-09",
+ "ticket": "REMEASURE-WAVES (the recomp RE-MEASURE wave classes migrated: the \u00a71 walk-art bank pacer \u2014 WALK_SLOT_HOLD holds + the measured jjfood/philned windows at the port-traced dispatches + the collapse law + the walk-cel precedence \u2014 and the TTS-anchored mouth flip windows \u2014 the demo audio-window override on the mouth arm; the W42 census mouth record surface landed render-inert)",
+ "render_flags": "--video <dir> --video-end 6501 --lut golden/macos9/sessions/user-corpus-captures/jjfood/jjfood-pages.json --quiet (render target/gd-rw-jjfood)",
+ "pairs": 435,
+ "mean": 10.5488,
+ "prior_head5_mean": 10.7409,
+ "delta": -0.1921,
+ "holds_3876_5556_mean": 12.3777,
+ "band_spans": {
+  "3876..4041": 13.2247,
+  "4071..4566": 12.9904,
+  "4596..4671": 10.435,
+  "4971..5556": 12.7002
+ }
+}

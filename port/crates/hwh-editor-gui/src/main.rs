@@ -14,6 +14,7 @@
 
 mod app;
 mod model;
+mod os9;
 mod preview;
 mod stage;
 mod theater;
@@ -29,6 +30,9 @@ fn main() {
     }
     if args.first().map(String::as_str) == Some("--theater-smoke") {
         std::process::exit(theater_smoke(&args[1..]));
+    }
+    if args.first().map(String::as_str) == Some("--facade-probe") {
+        std::process::exit(facade_probe(&args[1..]));
     }
     // --open FILE: start the GUI with that play loaded (the smoke/demo path).
     let open_path = args
@@ -97,13 +101,24 @@ fn theater_smoke(args: &[String]) -> i32 {
             return 1;
         }
     };
-    let (mut t, worker) = theater::start(play, assets, root, false);
+    let (mut t, worker) = theater::start(play, assets, root, false, None);
     let _ = worker;
     // Drain exactly like the GUI does: pump per pass (recv-then-pump
     // would consume-and-drop every other message).
     let mut last_status = t.status.clone();
+    let started = std::time::Instant::now();
+    let mut first_frame_at: Option<std::time::Duration> = None;
     loop {
         t.pump();
+        if first_frame_at.is_none() && !t.frames.is_empty() {
+            first_frame_at = Some(started.elapsed());
+            eprintln!(
+                "  first frame (tick {}) at {:.1}s — audio lane {} landed",
+                t.frames[0].0,
+                first_frame_at.unwrap().as_secs_f32(),
+                if t.ready { "Ready" } else { "pending" }
+            );
+        }
         if t.status != last_status && !t.status.is_empty() {
             eprintln!("  {}", t.status);
             last_status = t.status.clone();
@@ -117,6 +132,11 @@ fn theater_smoke(args: &[String]) -> i32 {
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
+    eprintln!(
+        "  stream complete at {:.1}s ({} frames)",
+        started.elapsed().as_secs_f32(),
+        t.frames.len()
+    );
     // The gate: frames cover ticks 0..=total monotonically; the walk
     // legitimately emits a tick twice (the surface snapshot pre-apply,
     // the command arm post-apply — the --video law's last-write-wins),
@@ -163,6 +183,119 @@ fn theater_smoke(args: &[String]) -> i32 {
         ink
     );
     0
+}
+
+/// `--facade-probe STAGE.ppm OUT.ppm [TITLE_WIDTH]`: the OS9 facade's
+/// headless seam (VIS-4) — embeds a 640×455 P6 stage through the REAL
+/// `os9::facade` law and writes the 653×489 facade as P6 (the golden
+/// side-by-side feed; the GUI wraps this call in `paint_theater`).
+/// TITLE_WIDTH is the title ink width in 1× px (default 58, the golden's
+/// measured DEMO.HHI ink). rc 0 = written.
+fn facade_probe(args: &[String]) -> i32 {
+    let [stage_path, out_path] = match (args.first(), args.get(1)) {
+        (Some(a), Some(b)) => [a, b],
+        _ => {
+            eprintln!("usage: hwh-editor-gui --facade-probe STAGE.ppm OUT.ppm [TITLE_WIDTH]");
+            return 2;
+        }
+    };
+    let title_w: f32 = match args.get(2).map(|s| s.parse::<f32>()) {
+        None => crate::os9::GOLDEN_TITLE_WIDTH,
+        Some(Ok(w)) => w,
+        Some(Err(e)) => {
+            eprintln!("TITLE_WIDTH: {e}");
+            return 2;
+        }
+    };
+
+    let bytes = match std::fs::read(stage_path) {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("cannot read {stage_path}: {e}");
+            return 1;
+        }
+    };
+    let (w, h, rgb) = match parse_p6(&bytes) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("{stage_path}: {e}");
+            return 1;
+        }
+    };
+    if w != 640 || h != 455 {
+        eprintln!("{stage_path}: need a 640x455 stage, got {w}x{h}");
+        return 1;
+    }
+    let mut pixels = Vec::with_capacity(640 * 455);
+    for p in rgb.as_chunks::<3>().0 {
+        pixels.push(egui::Color32::from_rgb(p[0], p[1], p[2]));
+    }
+    let stage = egui::ColorImage {
+        size: [640, 455],
+        source_size: egui::Vec2::new(640.0, 455.0),
+        pixels,
+    };
+    let facade = crate::os9::facade(&stage, title_w);
+    let mut out = format!("P6\n{} {}\n255\n", facade.width(), facade.height()).into_bytes();
+    for c in &facade.pixels {
+        out.extend_from_slice(&[c.r(), c.g(), c.b()]);
+    }
+    if let Err(e) = std::fs::write(out_path, &out) {
+        eprintln!("cannot write {out_path}: {e}");
+        return 1;
+    }
+    eprintln!(
+        "facade probe PASS: {out_path} ({}x{}, title width {title_w})",
+        facade.width(),
+        facade.height()
+    );
+    0
+}
+
+/// Minimal P6 (binary PPM) parser — header tokens with `#` comments,
+/// then maxval 255 RGB triples.
+fn parse_p6(bytes: &[u8]) -> Result<(u32, u32, &[u8]), String> {
+    let token = |bytes: &[u8], pos: &mut usize| -> Result<u32, String> {
+        loop {
+            while *pos < bytes.len() && bytes[*pos].is_ascii_whitespace() {
+                *pos += 1;
+            }
+            if *pos < bytes.len() && bytes[*pos] == b'#' {
+                while *pos < bytes.len() && bytes[*pos] != b'\n' {
+                    *pos += 1;
+                }
+                continue;
+            }
+            break;
+        }
+        let start = *pos;
+        while *pos < bytes.len() && bytes[*pos].is_ascii_digit() {
+            *pos += 1;
+        }
+        if start == *pos {
+            return Err(format!("bad PPM header at byte {start}"));
+        }
+        bytes[start..*pos]
+            .iter()
+            .try_fold(0u32, |acc, &b| acc.checked_mul(10).and_then(|a| a.checked_add(u32::from(b - b'0'))))
+            .ok_or_else(|| "PPM header value overflow".to_string())
+    };
+    if !bytes.starts_with(b"P6") {
+        return Err("not a P6 PPM".into());
+    }
+    let mut pos = 2usize;
+    let w = token(bytes, &mut pos)?;
+    let h = token(bytes, &mut pos)?;
+    let maxval = token(bytes, &mut pos)?;
+    if maxval != 255 {
+        return Err(format!("maxval {maxval} != 255"));
+    }
+    pos += 1; // the single whitespace after maxval
+    let need = (w as usize) * (h as usize) * 3;
+    if bytes.len() < pos + need {
+        return Err(format!("raster needs {need} bytes, file has {}", bytes.len() - pos));
+    }
+    Ok((w, h, &bytes[pos..pos + need]))
 }
 
 /// `--nogui`: the model-wiring smoke. rc 2 = usage; rc 1 = any failed

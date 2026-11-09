@@ -177,24 +177,113 @@ pub struct Glide {
     /// the recomp's `job.x0` offstage test is its own start-law's
     /// equivalent).
     pub entered: bool,
+    /// THE WALK-V2 PIN PHASE (REMEASURE-WAVES — recomp `WalkState::
+    /// hold_until`, play_hhi.rs:1462-1468 + `WalkDriver::arm` :1626-1660):
+    /// the position stays PINNED at `from` (the START rec) while elapsed
+    /// < `hold`; the translation releases at `start + hold`. 0 = no pin
+    /// (the v1 shape and every dispatch-anchored window).
+    pub hold: u16,
+    /// The pre-advanced steps of a dispatch-anchored tabled window
+    /// (recomp `arm()` :1636-1643: skip = floor((dispatch−release)/2)
+    /// capped at N — the golden walk already ran them; they count
+    /// toward the schedule/completion only, the drawn position stays at
+    /// `from` until the first post-arm step lands, the recomp `cur`
+    /// law play_hhi.rs:1449-1460).
+    pub skip: u16,
+    /// The τ=2 half-rate step pacing (recomp `vm.set_timescale(profile.
+    /// timescale)` :1656-1657 — one step per 2 ticks, the measured
+    /// golden 4.07px/t; `ticks` then carries hold + 2·(N−skip)). False
+    /// = the frozen one-step-per-tick drain verbatim.
+    pub pace2: bool,
+}
+
+/// One armed walk's §1 bank-pacer state (REMEASURE-WAVES — recomp
+/// `WalkState`'s pacer fields, play_hhi.rs:1470-1490: `bank`, `pace_ix`,
+/// `pace_next`, `paced`, `cleared`; the deferred art stop = the release
+/// pin `art_stop()` :1492-1501). Keyed by walk slot; leaves with its
+/// glide ([`EngineState::drain_walk_ends`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WalkBank {
+    pub slot: i16,
+    /// The window's §1 walk-family bank, census draw order (empty banks
+    /// never arm — they draw nothing and the family law renders).
+    pub bank: &'static [i16],
+    /// The next tick the pacer draws (armed+1 — recomp :1652).
+    pub pace_next: u16,
+    pub pace_ix: usize,
+    /// Whether the pacer has drawn at all (only then does the release
+    /// crossing carry a clear).
+    pub paced: bool,
+    /// The release crossing emitted (once).
+    pub cleared: bool,
+    /// True when the arm came from a release > dispatch window (the
+    /// deferred class: the pacer draws IN PLACE at the START rec and
+    /// stops at the release).
+    pub deferred: bool,
+    /// The last tick the pacer may draw: the release pin for the
+    /// deferred class, unbounded for dispatch-anchored walks (the art
+    /// rides the moving window to the walk end, where the restage
+    /// clears it — recomp `art_stop` :1492-1501).
+    pub art_stop: u16,
+}
+
+/// The v2 DRAWN step index at `elapsed` ticks past `start` (recomp
+/// `WalkDriver::tick` :1698-1745 — the VM drains one record group per
+/// tick past the release pin, the trailing wait(−1) scaled by the τ=2
+/// profile timescale: post-arm step `skip+j` lands at `hold + 2j − 1`).
+/// Until the first post-arm step lands (elapsed ≤ hold) the drawn
+/// position is `from` — the START rec — even for a pre-advanced arm:
+/// "a pre-advanced arm reports its from-point until a real step lands"
+/// (the recomp `cur` law, play_hhi.rs:1449-1460 — the golden-past
+/// steps never wrote the stage). `n` = the full step count (the v1
+/// stepper N), `skip` the pre-advanced steps.
+fn paced_step_index(elapsed: u32, hold: u16, skip: u16, n: u32) -> u32 {
+    let hold = u32::from(hold);
+    let landed = if elapsed > hold {
+        (elapsed - hold).div_ceil(2)
+    } else {
+        0
+    };
+    if landed == 0 {
+        0
+    } else {
+        u32::from(skip) + landed.min(n.saturating_sub(u32::from(skip)))
+    }
 }
 
 impl Glide {
     /// The drawn stage position at `tick` — the stepper's i-th step
     /// (16-bit-safe elapsed; the integer schedule IS the engine's
     /// per-step truncation, LAW #7). ticks = 0 lands instantly.
+    /// The v2 shape (`pace2`): the position pins at `from` through the
+    /// hold phase, then steps at the half rate — step `skip+j` lands at
+    /// elapsed `hold + 2j − 1` (the recomp VM's τ=2 wait law), so
+    /// `ticks` carries `hold + 2·(N−skip)` and the drawn step index is
+    /// [`paced_step_index`]. The v1 shape evaluates the same integer
+    /// schedule one step per tick, byte-identical.
     pub fn position_at(&self, tick: u16) -> (i32, i32) {
         let elapsed = tick.wrapping_sub(self.start) as i32;
         if elapsed >= self.ticks as i32 {
             return (self.to.0 as i32, self.to.1 as i32);
         }
-        let e = elapsed.max(0);
+        let e = elapsed.max(0) as u32;
+        // The interpolation denominator = the FULL step count N (the v1
+        // `ticks`; v2 derives it: ticks = hold + 2·(N−skip)).
+        let (step_i, denom): (u32, i32) = if self.pace2 {
+            let full = (self.ticks.saturating_sub(self.hold)) as u32 / 2 + u32::from(self.skip);
+            (
+                paced_step_index(e, self.hold, self.skip, full),
+                full.max(1) as i32,
+            )
+        } else {
+            (e, i32::from(self.ticks.max(1)))
+        };
         let dx = self.to.0 as i32 - self.from.0 as i32;
         let dy = self.to.1 as i32 - self.from.1 as i32;
-        let n = self.ticks.max(1) as i32;
+        let step = step_i as i32;
         (
-            self.from.0 as i32 + dx * e / n,
-            self.from.1 as i32 + dy * e / n,
+            self.from.0 as i32 + dx * step / denom,
+            self.from.1 as i32 + dy * step / denom,
         )
     }
 }
@@ -464,6 +553,33 @@ pub struct ActorState {
     /// `(design, -1)` consult) can move art, and only where the DB-residue
     /// table binds.
     pub has_spoken: bool,
+    /// THE WALK-CEL SLOT (REMEASURE-WAVES — recomp `Player::set_walk_cel`
+    /// :1181-1191, the v2 bank pacer's draw): the bank id the §1 pacer
+    /// holds for this actor, drawn through select_actor_art's action_cel
+    /// precedence (:524-531 — the id is ABSOLUTE, no family/frame/mirror
+    /// law applies; an RF-absent id falls through to the family law).
+    /// Last-writer-wins; the release crossing and the walk-end restage
+    /// clear it (wave-26b :1152-1155 — a held act cel does not survive
+    /// the restage; the release clear :1253-1264 — at the release tick
+    /// the pacer STOPS, the family law draws the walk/stand art through
+    /// the translation).
+    pub walk_cel: Option<u32>,
+    /// THE W42 CENSUS MOUTH STATE (REMEASURE-WAVES — recomp
+    /// `StageActor::mouth_v20`/`mouth_class` :258-262): the per-utterance
+    /// openness and the cached viseme class for a census-covered body.
+    /// `class = None` = unstaged — NOTHING draws before the stream's
+    /// first event (the observed first census row). The cache HOLDS
+    /// across silence (never reset by a close — the census's 99.1%
+    /// silent-hold law) and survives restages (record state; the
+    /// [`Persisted`] tuple carries it).
+    pub mouth_v20: u8,
+    pub mouth_class: Option<u8>,
+    /// The op-4 fam timeline the census selector re-reads per draw
+    /// (recomp `mouth_fam` :267 + `mouth_fam_write` :1276-1281: the
+    /// script op `<< 4 actor k >>` sets the record's mood field; the
+    /// mouth fam = k+1, census-proven at the embedded fires — `<< 4 8 3
+    /// >>` flips JJ to the fam-4 twin at census 1431). Default fam 1.
+    pub mouth_fam: Option<u8>,
 }
 
 /// The unset walk-marker facing: an op-15/op-3 walk materialization stores
@@ -500,6 +616,10 @@ impl ActorState {
             talk_commit: None,
             mirror_init: true,
             has_spoken: false,
+            walk_cel: None,
+            mouth_v20: 0,
+            mouth_class: None,
+            mouth_fam: None,
         }
     }
 
@@ -780,6 +900,27 @@ pub struct EngineState {
     /// landed immediate behavior (every non-LUT walk and every
     /// unbound/silent line — byte-identical).
     pub fire_sched: Vec<FireCue>,
+    /// THE WALK-V2 SCHEDULING DATA (REMEASURE-WAVES — recomp
+    /// `WalkDriver::profile`, play_hhi.rs:1503-1521): the per-play
+    /// measured windows + the half-rate timescale; the frozen default
+    /// keeps the port's landed one-step-per-tick stepper verbatim. Set
+    /// once at walk start from the play-keyed selection
+    /// ([`crate::walk::active_profile`]).
+    pub walk_profile: crate::walk::WalkProfile,
+    /// The active §1 bank pacers (one per walking actor with a non-empty
+    /// census bank — see [`WalkBank`]).
+    pub walk_banks: Vec<WalkBank>,
+    /// THE TTS-ANCHORED FLIP-WINDOW SCOPE (REMEASURE-WAVES): the
+    /// demo-measured audio windows ([`crate::walk::flip_window`]) are
+    /// active for this play — the mouth arm overrides its window per
+    /// speaker. The recomp's census mouth plays (jjfood/philned)
+    /// intercept before the generic path; the port keys the same set.
+    pub mouth_flip_windows: bool,
+    /// THE W42 CENSUS MOUTH STREAMS (REMEASURE-WAVES — recomp
+    /// `Player::mouth_law`): the play-keyed per-body event streams; when
+    /// set, the census law OWNS the mouth lane for covered bodies (the
+    /// viseme band never draws there). `None` = the frozen paths.
+    pub mouth_census: Option<&'static [crate::mouth::MouthStream]>,
 }
 
 /// The stage pane width the ring's boundary-crossing predicate keys on
@@ -790,7 +931,8 @@ pub const RING_STAGE_W: i32 = 640;
 
 /// The record fields an op-18/op-8 rebuild preserves (recomp `shot`
 /// rewrites the staging fields only — the ring seq, the op-12 latch set,
-/// the applied facing and the pose-family commits ride across).
+/// the applied facing, the pose-family commits and the W42 census mouth
+/// state ride across; the class cache is thing state, it survives).
 type Persisted = (
     u64,
     Option<bool>,
@@ -799,7 +941,26 @@ type Persisted = (
     Option<(i32, u32)>,
     Option<(i32, u32)>,
     bool,
+    u8,
+    Option<u8>,
+    Option<u8>,
 );
+
+/// The W42 census mouth init for a staged actor (recomp
+/// `MouthProfile::stage_all` :152-166 + the StageActor defaults): a
+/// census-covered body takes its stream's authored rest v20 with the
+/// class UNSTAGED (nothing draws before the stream's first event — the
+/// golden shows no piece before a body's first row); uncovered bodies
+/// default to the closed rest, also unstaged.
+fn census_mouth_init(
+    streams: Option<&[crate::mouth::MouthStream]>,
+    design: u32,
+) -> (u8, Option<u8>) {
+    match streams.and_then(|s| s.iter().find(|st| st.body == design)) {
+        Some(st) => (st.init_v20, None),
+        None => (0, None),
+    }
+}
 
 impl EngineState {
     pub fn new() -> EngineState {
@@ -868,6 +1029,10 @@ impl EngineState {
                     a.facing_applied = Some(right);
                 }
             }
+            // wave-26b (recomp `walk_end_restage` :1152-1155): the restage
+            // repaints the sprite-table id slot — a held walk/act cel does
+            // not survive it (last writer wins; the family law returns).
+            a.walk_cel = None;
         }
         if entered {
             self.ring_restage();
@@ -879,6 +1044,8 @@ impl EngineState {
     /// leaves the table (the engine's job drop — both the translation and
     /// the runner done, play_hhi.rs:1748-1760). `entered` = the glide's
     /// SOURCE x offstage (recomp `slot.job.x0 < 0 || x0 >= STAGE_W`).
+    /// The slot's bank pacer leaves with its walk (the active vec drop,
+    /// recomp `walks.active.retain` :1763).
     pub fn drain_walk_ends(&mut self, now: u16) {
         let mut done = Vec::new();
         self.glides.retain(|g| {
@@ -890,8 +1057,60 @@ impl EngineState {
                 true
             }
         });
+        if !done.is_empty() {
+            self.walk_banks
+                .retain(|b| !done.iter().any(|(s, _)| *s == b.slot));
+        }
         for (slot, entered) in done {
             self.walk_end_restage(slot, entered);
+        }
+    }
+
+    /// THE §1 BANK PACER DRAIN (REMEASURE-WAVES — recomp
+    /// `WalkDriver::tick` :1698-1745, the caller seam play_hhi.rs:2998-3010):
+    /// per active walk, one bank draw per [`crate::walk::WALK_SLOT_HOLD`]
+    /// ticks while the pacer is due and inside its art window — IN PLACE
+    /// at the START rec during a deferred release pin, on the moving
+    /// window for dispatch-anchored walks. The draw lands directly on the
+    /// actor's [`ActorState::walk_cel`] slot (the recomp
+    /// `set_walk_cel` :1181-1191); an RF-absent id falls through at the
+    /// recompose seam (the loader's silent skip). The release crossing
+    /// (deferred, once): the pacer stops — its held id drops so the
+    /// family law draws the walk/stand art through the translation
+    /// (recomp `clear_walk_cel` :1253-1264; golden JJ@4701 = family
+    /// stand 8354 mid-corridor).
+    pub fn tick_walk_bank(&mut self, now: u16) {
+        for b in &mut self.walk_banks {
+            let slot = b.slot;
+            // Due: past the next pace tick (inclusive) and inside the art
+            // window `now <= art_stop` (u16::MAX = the unbounded
+            // dispatch-anchored window). Comparisons are wrap-aware.
+            let due = !b.bank.is_empty()
+                && now.wrapping_sub(b.pace_next) < 0x8000
+                && (b.art_stop == u16::MAX || b.art_stop.wrapping_sub(now) < 0x8000);
+            if due {
+                let cel = b.bank[b.pace_ix % b.bank.len()];
+                b.pace_ix += 1;
+                b.pace_next = b.pace_next.wrapping_add(crate::walk::WALK_SLOT_HOLD as u16);
+                b.paced = true;
+                if let Some(a) = self.actors.get_mut(&slot) {
+                    a.walk_cel = Some(cel as u32);
+                }
+            }
+            // The release crossing: `now > art_stop`, once.
+            let clear = b.deferred
+                && !b.cleared
+                && b.art_stop != u16::MAX
+                && now != b.art_stop
+                && now.wrapping_sub(b.art_stop) < 0x8000;
+            if clear {
+                b.cleared = true;
+                if b.paced {
+                    if let Some(a) = self.actors.get_mut(&slot) {
+                        a.walk_cel = None;
+                    }
+                }
+            }
         }
     }
 
@@ -959,9 +1178,12 @@ impl EngineState {
                     // The fired op-4 ("Facing" — a pose in disguise) writes
                     // the landed facing field at the FIRE tick (the port's
                     // +50 arm law keeps its timing, now boundary-true) and
-                    // never clears the pose commit.
+                    // never clears the pose commit. The W42 census fam
+                    // rides the same fire (recomp `fire_state_op`
+                    // :1481-1487 — the mouth fam = k+1 re-read per draw).
                     4 => {
                         a.facing = op.payload;
+                        a.mouth_fam = Some(op.payload.saturating_add(1).clamp(1, 4) as u8);
                     }
                     _ => {}
                 }
@@ -1037,6 +1259,9 @@ impl EngineState {
                             a.pose_commit,
                             a.talk_commit,
                             a.has_spoken,
+                            a.mouth_v20,
+                            a.mouth_class,
+                            a.mouth_fam,
                         ),
                     )
                 })
@@ -1054,14 +1279,26 @@ impl EngineState {
         // convention — their later re-creation re-takes the mirrored
         // default). `opening_staged` is set AFTER the decision.
         let rewrite_facing = self.opening_staged;
+        let census = self.mouth_census;
         for rec in &shot.actors {
             let design = self.cast.get(&rec.slot).copied().unwrap_or(0);
             let mut a = ActorState::from_placement(*rec, design);
             if rewrite_facing {
                 a.mirror_init = false;
             }
-            if let Some(&(ring_seq, op12_facing, op12_at, facing_applied, pose_commit, talk_commit, has_spoken)) =
-                prior.get(&rec.slot)
+            (a.mouth_v20, a.mouth_class) = census_mouth_init(census, design);
+            if let Some(&(
+                ring_seq,
+                op12_facing,
+                op12_at,
+                facing_applied,
+                pose_commit,
+                talk_commit,
+                has_spoken,
+                mouth_v20,
+                mouth_class,
+                mouth_fam,
+            )) = prior.get(&rec.slot)
             {
                 a.ring_seq = ring_seq;
                 a.op12_facing = op12_facing;
@@ -1070,6 +1307,9 @@ impl EngineState {
                 a.pose_commit = pose_commit;
                 a.talk_commit = talk_commit;
                 a.has_spoken = has_spoken;
+                a.mouth_v20 = mouth_v20;
+                a.mouth_class = mouth_class;
+                a.mouth_fam = mouth_fam;
             }
             self.actors.insert(rec.slot, a);
         }
@@ -1123,6 +1363,9 @@ impl EngineState {
                             a.pose_commit,
                             a.talk_commit,
                             a.has_spoken,
+                            a.mouth_v20,
+                            a.mouth_class,
+                            a.mouth_fam,
                         ),
                     )
                 })
@@ -1136,12 +1379,24 @@ impl EngineState {
         // [`EngineState::restage`]. The v110 plays carry no op-8 (their
         // first staging is the pre-Speak shot), so this arm is v100-only
         // by construction.
+        let census = self.mouth_census;
         for rec in &opener.actors {
             let design = self.cast.get(&rec.slot).copied().unwrap_or(0);
             let mut a = ActorState::from_placement(*rec, design);
             a.mirror_init = false;
-            if let Some(&(ring_seq, op12_facing, op12_at, facing_applied, pose_commit, talk_commit, has_spoken)) =
-                prior.get(&rec.slot)
+            (a.mouth_v20, a.mouth_class) = census_mouth_init(census, design);
+            if let Some(&(
+                ring_seq,
+                op12_facing,
+                op12_at,
+                facing_applied,
+                pose_commit,
+                talk_commit,
+                has_spoken,
+                mouth_v20,
+                mouth_class,
+                mouth_fam,
+            )) = prior.get(&rec.slot)
             {
                 a.ring_seq = ring_seq;
                 a.op12_facing = op12_facing;
@@ -1150,6 +1405,9 @@ impl EngineState {
                 a.pose_commit = pose_commit;
                 a.talk_commit = talk_commit;
                 a.has_spoken = has_spoken;
+                a.mouth_v20 = mouth_v20;
+                a.mouth_class = mouth_class;
+                a.mouth_fam = mouth_fam;
             }
             self.actors.insert(rec.slot, a);
             // W43-RING: the opening placement CREATES the thing —
@@ -1185,6 +1443,7 @@ impl EngineState {
     pub fn actor_mut(&mut self, slot: i16, create_at: (i16, i16)) -> &mut ActorState {
         let now = self.last_tick;
         let design = self.cast.get(&slot).copied().unwrap_or(0);
+        let (mv20, mclass) = census_mouth_init(self.mouth_census, design);
         let entry = self.actors.entry(slot).or_insert_with(|| ActorState {
             slot,
             x: create_at.0,
@@ -1208,6 +1467,10 @@ impl EngineState {
             talk_commit: None,
             mirror_init: true,
             has_spoken: false,
+            walk_cel: None,
+            mouth_v20: mv20,
+            mouth_class: mclass,
+            mouth_fam: None,
         });
         entry.expire_due_action(now);
         if create_at == (0, 0) {
@@ -1266,6 +1529,168 @@ impl EngineState {
             });
         }
         block
+    }
+}
+
+#[cfg(test)]
+mod walk_v2_tests {
+    use super::*;
+
+    /// The v2 schedule law (recomp `WalkDriver::tick` :1698-1745 at the
+    /// τ=2 profile timescale): the pin phase holds `from` (the START
+    /// rec), step j lands at elapsed hold+2j−1, the end drain fires at
+    /// hold+2(N−skip). JJ's census entrance: arm 451, release 631
+    /// (hold 180), N=23 → steps at 632/634/…, arrival 677.
+    #[test]
+    fn deferred_window_pins_then_halfrate_walks() {
+        let g = Glide {
+            slot: 8,
+            from: (379, 13),
+            to: (192, 41),
+            start: 451,
+            ticks: 180 + 2 * 23,
+            entered: false,
+            hold: 180,
+            skip: 0,
+            pace2: true,
+        };
+        // Pin phase: the START rec verbatim (dx negative → step 1 moves
+        // −8 px); the drawn position sits at `from` through 631.
+        assert_eq!(g.position_at(451), (379, 13));
+        assert_eq!(g.position_at(631), (379, 13));
+        // Step 1 at 632 = from + Δ·1/23 (trunc): Δx = −187.
+        assert_eq!(g.position_at(632), (379 - 187 / 23, 13 + 28 / 23));
+        // The hold between steps: still step 1 at 633.
+        assert_eq!(g.position_at(633), g.position_at(632));
+        // Step 2 at 634.
+        assert_eq!(g.position_at(634), (379 - 2 * 187 / 23, 13 + 2 * 28 / 23));
+        // Arrival: step N lands at hold+2N−1, the endpoint exact from
+        // start+ticks (the drain tick).
+        assert_eq!(g.position_at(676), (192, 41));
+        assert_eq!(g.position_at(677), (192, 41));
+    }
+
+    /// The dispatch-anchored pre-advance (recomp `arm()` :1636-1643):
+    /// skip counts the golden-past steps toward the schedule only; the
+    /// drawn position starts at `from` and the walk ends after 2(N−skip)
+    /// ticks (the recomp `cur` law play_hhi.rs:1449-1460).
+    #[test]
+    fn preadvanced_window_starts_drawn_at_from() {
+        let g = Glide {
+            slot: 8,
+            from: (100, 50),
+            to: (284, 50),
+            start: 675,
+            ticks: 2 * (23 - 20),
+            entered: false,
+            hold: 0,
+            skip: 20,
+            pace2: true,
+        };
+        assert_eq!(g.position_at(675), (100, 50), "the golden-past steps never wrote the stage");
+        // Step 21 (the first post-arm step) at 676, held at 677.
+        assert_eq!(g.position_at(676), (100 + 184 * 21 / 23, 50));
+        assert_eq!(g.position_at(677), g.position_at(676));
+        // Step 22 at 678, step 23 (the endpoint) at 680; the drain at 681.
+        assert_eq!(g.position_at(678), (100 + 184 * 22 / 23, 50));
+        assert_eq!(g.position_at(680), (284, 50));
+        assert_eq!(g.position_at(681), (284, 50));
+    }
+
+    /// The v1 shape is byte-exact through the same position_at (the
+    /// frozen falsifier): one step per tick, no pin.
+    #[test]
+    fn v1_glide_is_byte_identical_under_default_fields() {
+        let g = Glide {
+            slot: 1,
+            from: (0, 0),
+            to: (100, 0),
+            start: 10,
+            ticks: 12,
+            entered: false,
+            hold: 0,
+            skip: 0,
+            pace2: false,
+        };
+        assert_eq!(g.position_at(10), (0, 0));
+        assert_eq!(g.position_at(16), (50, 0));
+        assert_eq!(g.position_at(21), (91, 0));
+        assert_eq!(g.position_at(22), (100, 0));
+    }
+
+    /// The §1 bank pacer (recomp `WalkDriver::tick` :1698-1745): draws
+    /// every 45 ticks from arm+1 inside the art window (the deferred
+    /// release pin stops it), the release crossing drops the held cel
+    /// once (only if the pacer drew), and the walk-end restage clears
+    /// the slot.
+    #[test]
+    fn bank_pacer_draws_holds_and_clears_at_release() {
+        let mut st = EngineState::new();
+        let a = st.actor_mut(8, (192, 41));
+        a.visible = true;
+        let bank: &'static [i16] = &[8519, 8104];
+        st.walk_banks.push(WalkBank {
+            slot: 8,
+            bank,
+            pace_next: 4641,
+            pace_ix: 0,
+            paced: false,
+            cleared: false,
+            deferred: true,
+            art_stop: 4690,
+        });
+        st.tick_walk_bank(4640); // before pace_next: nothing
+        assert_eq!(st.actors[&8].walk_cel, None);
+        st.tick_walk_bank(4641); // draw 1: 8519
+        assert_eq!(st.actors[&8].walk_cel, Some(8519));
+        st.tick_walk_bank(4685); // not due (next 4686)
+        assert_eq!(st.actors[&8].walk_cel, Some(8519));
+        st.tick_walk_bank(4686); // draw 2: 8104
+        assert_eq!(st.actors[&8].walk_cel, Some(8104));
+        st.tick_walk_bank(4690); // the art window's last tick (hold)
+        assert_eq!(st.actors[&8].walk_cel, Some(8104));
+        st.tick_walk_bank(4691); // the release crossing: the held id drops
+        assert_eq!(st.actors[&8].walk_cel, None);
+        st.tick_walk_bank(4692); // once
+        assert_eq!(st.actors[&8].walk_cel, None);
+        // The walk-end restage clears (wave-26b) and drops the pacer.
+        st.glides.push(Glide {
+            slot: 8,
+            from: (192, 41),
+            to: (262, 39),
+            start: 4691,
+            ticks: 16,
+            entered: false,
+            hold: 0,
+            skip: 0,
+            pace2: true,
+        });
+        st.last_tick = 4707;
+        st.drain_walk_ends(4707);
+        assert!(st.walk_banks.is_empty());
+        assert_eq!(st.actors[&8].walk_cel, None);
+    }
+
+    /// An unpaced release crossing drops nothing (the recomp
+    /// `if slot.paced` guard :1727-1736 — the family law already drew).
+    #[test]
+    fn unpaced_release_clears_nothing() {
+        let mut st = EngineState::new();
+        st.actor_mut(3, (339, 29));
+        let bank: &'static [i16] = &[3135, 3144, 3154];
+        st.walk_banks.push(WalkBank {
+            slot: 3,
+            bank,
+            pace_next: 4591,
+            pace_ix: 0,
+            paced: false,
+            cleared: false,
+            deferred: true,
+            art_stop: 4616,
+        });
+        st.tick_walk_bank(4700); // past art_stop, never drew
+        assert_eq!(st.actors[&3].walk_cel, None);
+        assert!(st.walk_banks[0].cleared, "the crossing fired once");
     }
 }
 

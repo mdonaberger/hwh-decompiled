@@ -179,6 +179,18 @@ fn main() {
         root.join(&play_path)
     };
 
+    // THE PER-PLAY LAW SELECTION (REMEASURE-WAVES — the recomp
+    // play_hhi.rs:461-484 convention, keyed by the script FILE NAME):
+    // the walk-v2 profile (jjfood/philned) + the TTS-anchored
+    // flip-window scope (every non-census play). Frozen/inert defaults
+    // keep every other entry point byte-frozen.
+    hwh_logic::walk::select_play(
+        &play_file
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+    );
+
     match run(
         &root,
         &play_file,

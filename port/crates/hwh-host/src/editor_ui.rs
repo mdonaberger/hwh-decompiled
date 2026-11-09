@@ -947,6 +947,22 @@ impl EditorUi {
                 plane[y..y + 640].copy_from_slice(row);
             }
         }
+        // THE MODE OVAL (GUI-1 law): the SIDEBAR_TOP bake's master was a
+        // script-pane capture, so its baked top oval reads "Add Scene" in
+        // BOTH modes. The master pixels win everywhere static; in Setup the
+        // golden's own "Script" oval band (chrome_bands::SCRIPT_OVAL, the
+        // round-13c bake law) stamps over it — Script mode keeps the
+        // master's "Add Scene" (editor-01 vs editor-03 goldens).
+        if state.pane == Pane::Setup {
+            let stride = fb.width() as usize;
+            let plane = fb.plane_mut();
+            let x = crate::chrome_bands::SCRIPT_OVAL_X as usize;
+            for (r, row) in crate::chrome_bands::SCRIPT_OVAL.iter().enumerate() {
+                let y = (crate::chrome_bands::SCRIPT_OVAL_Y as usize + r) * stride;
+                plane[y + x..y + x + crate::chrome_bands::SCRIPT_OVAL_W as usize]
+                    .copy_from_slice(row);
+            }
+        }
         self.draw_character_strip(fb, state, sans, mini);
         match state.pane {
             Pane::Setup => self.draw_setup_panel(fb, state),
@@ -994,6 +1010,15 @@ impl EditorUi {
             for (r, row) in crate::chrome_bands::TOP_BEVEL.iter().enumerate() {
                 let y = r * stride;
                 plane[y..y + 640].copy_from_slice(row);
+            }
+            // The same Setup oval law over the re-applied bake (GUI-1).
+            if state.pane == Pane::Setup {
+                let x = crate::chrome_bands::SCRIPT_OVAL_X as usize;
+                for (r, row) in crate::chrome_bands::SCRIPT_OVAL.iter().enumerate() {
+                    let y = (crate::chrome_bands::SCRIPT_OVAL_Y as usize + r) * stride;
+                    plane[y + x..y + x + crate::chrome_bands::SCRIPT_OVAL_W as usize]
+                        .copy_from_slice(row);
+                }
             }
         }
         if let Some(menu) = &state.menu {

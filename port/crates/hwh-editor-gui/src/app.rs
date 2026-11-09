@@ -48,6 +48,9 @@ pub struct ChromeMenu {
     pub x: i32,
     pub y: i32,
     pub pitch: f32,
+    /// Draw the chrome menu bar above the popup (the File-menu seam's
+    /// state; the dropdowns ride the editor chrome without a bar).
+    pub bar: bool,
 }
 
 pub struct EditorApp {
@@ -95,10 +98,6 @@ pub struct EditorApp {
     pub pose_ids: Vec<i16>,
     /// The char strip's Actions… well: opens the design's pose list.
     pub action_open: bool,
-    /// The rebuild keys: the picker rows re-resolve when their subject
-    /// moves (scene row decade / palette / the SELECTED member's design).
-    pub scene_key: Option<u32>,
-    pub char_key: Option<Vec<u32>>,
     /// (design, facing, current pose) — flipping re-resolves the wells
     /// (mirrored art) and a pose/mood change moves the +57 red band.
     pub pose_key: Option<(u32, i16, Option<i16>)>,
@@ -128,6 +127,19 @@ pub struct EditorApp {
     /// first frame — the GUI smoke seam (the `--nogui` gate cannot see
     /// egui widgets; this gives the capture path a click-free open).
     pub picker_probe: Option<usize>,
+    /// `HWH_EDITOR_SCENE_PROBE=<slot>` (GUI-6 seam): the setting strip's
+    /// red selection frame on that slot (a click-free scene-cell state).
+    pub scene_probe: Option<usize>,
+    /// `HWH_EDITOR_SCRIPT_PROBE=1` (GUI-6 seam): the script pane with
+    /// para 0 selected + its edit zone focused (a click-free script
+    /// state; binds only when the doc has script lines).
+    pub script_probe: bool,
+    /// `HWH_EDITOR_FILEMENU_PROBE=1` (GUI-6 seam): the chrome menu bar
+    /// with the File menu popup open (MENU 129 items verbatim).
+    pub filemenu_probe: bool,
+    /// `HWH_EDITOR_THEATER_PROBE=1` (GUI-6 seam): enter the theater on
+    /// the first frame (a click-free 🎬 state for the capture path).
+    pub theater_probe: bool,
     /// The script pane's selected cue (an index into `doc.script`) —
     /// the line whose block the edit zone binds (click a line to select).
     pub script_sel: Option<usize>,
@@ -176,8 +188,6 @@ impl EditorApp {
             pose_thumbs: Vec::new(),
             pose_ids: Vec::new(),
             action_open: false,
-            scene_key: None,
-            char_key: None,
             pose_key: None,
             portrait_cache: std::collections::HashMap::new(),
             chrome_scroll: 0,
@@ -190,6 +200,18 @@ impl EditorApp {
             picker_probe: std::env::var("HWH_EDITOR_PICKER_PROBE")
                 .ok()
                 .and_then(|v| v.trim().parse::<usize>().ok()),
+            scene_probe: std::env::var("HWH_EDITOR_SCENE_PROBE")
+                .ok()
+                .and_then(|v| v.trim().parse::<usize>().ok()),
+            script_probe: std::env::var("HWH_EDITOR_SCRIPT_PROBE")
+                .ok()
+                .is_some_and(|v| v.trim() == "1"),
+            filemenu_probe: std::env::var("HWH_EDITOR_FILEMENU_PROBE")
+                .ok()
+                .is_some_and(|v| v.trim() == "1"),
+            theater_probe: std::env::var("HWH_EDITOR_THEATER_PROBE")
+                .ok()
+                .is_some_and(|v| v.trim() == "1"),
             script_sel: None,
             script_edit: String::new(),
             script_focus: false,
@@ -341,7 +363,15 @@ impl EditorApp {
         };
         self.error = None;
         self.status = "theater: orchestrating…".into();
-        let (t, _worker) = crate::theater::start(play, assets, root, audio);
+        // GUI-5: paint the doc's own stage compose immediately (the
+        // ticket's "paint the first composed frame" law) — the theater
+        // pane is never black while the synth + schedule walk prepare.
+        let placeholder = {
+            let a = self.assets.as_ref().expect("assets resolved above");
+            let (stage, _) = hwh_editor::render_stage_index(&self.doc, a);
+            stage.plane().to_vec()
+        };
+        let (t, _worker) = crate::theater::start(play, assets, root, audio, Some(placeholder));
         self.mode = Mode::Theater(Box::new(t));
     }
 
@@ -665,6 +695,43 @@ impl eframe::App for EditorApp {
             self.ensure_assets();
             self.open_design_picker(slot.min(6), self.design_anchor);
         }
+        // GUI-6 seams: the same first-frame pattern for the states the
+        // sweep could only reach with brittle System-Events clicks.
+        if let Some(slot) = self.scene_probe.take() {
+            self.chrome_scene_sel = Some(slot.min(5));
+            self.dirty = true;
+        }
+        if self.script_probe {
+            self.script_probe = false;
+            self.chrome_pane = ChromePane::Script;
+            if !self.doc.script.is_empty() {
+                // The ScriptPane click's own binding (select para 0, load
+                // the edit buffer, focus the zone).
+                self.script_sel = Some(0);
+                self.script_edit = self.doc.script[0].text.clone();
+                self.script_focus = true;
+            }
+            self.dirty = true;
+        }
+        if self.filemenu_probe {
+            self.filemenu_probe = false;
+            self.chrome_menu = Some(ChromeMenu {
+                items: hwh_host::editor_ui::FILE_MENU_ITEMS
+                    .iter()
+                    .map(|(item, _, _)| *item)
+                    .collect(),
+                checked: None,
+                x: 26,
+                y: hwh_host::editor_ui::MENU_BAR_H as i32,
+                pitch: hwh_host::editor_ui::CHAR_MENU_PITCH,
+                bar: true,
+            });
+            self.dirty = true;
+        }
+        if self.theater_probe {
+            self.theater_probe = false;
+            self.run_theater(true);
+        }
 
         // ---- top bar -----------------------------------------------------
         egui::Panel::top("bar")
@@ -842,16 +909,20 @@ impl eframe::App for EditorApp {
                     self.dirty = true;
                     return;
                 }
-                let tick = t.display_tick();
+                let tick = if t.ready { t.display_tick() } else { t.frontier_tick() };
                 t.sync_head(tick);
-                let view = t.frames.get(t.head).map(|(_, plane)| plane.clone());
-                let (total, buffered, head, done, status) =
-                    (t.total_ticks, t.frames.len(), t.head, t.done, t.status.clone());
+                let view = t
+                    .frames
+                    .get(t.head)
+                    .map(|(_, plane)| plane.clone())
+                    .or_else(|| t.placeholder.clone());
+                let (total, buffered, head, done, ready, status) =
+                    (t.total_ticks, t.frames.len(), t.head, t.done, t.ready, t.status.clone());
                 if let Some(plane) = view {
                     let mut fb =
                         hwh_host::Framebuffer::sized(hwh_host::STAGE_W, hwh_host::STAGE_H);
                     fb.plane_mut().copy_from_slice(&plane);
-                    self.paint_frame(ui, &fb);
+                    self.paint_theater(ui, &fb);
                 } else {
                     ui.spinner();
                     ui.weak(&status);
@@ -865,7 +936,7 @@ impl eframe::App for EditorApp {
                         if done { "· buffered" } else { "· streaming" }
                     )),
                 );
-                if !done || tick < total {
+                if !done || tick < total || !ready {
                     ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
                 } else {
                     ui.weak("🎬 end of movie — ⏹ Stop returns to the editor");
@@ -875,7 +946,7 @@ impl eframe::App for EditorApp {
             if let Mode::Preview(p) = &self.mode {
                 let fb = p.fb.clone();
                 let stats = p.stats.clone();
-                self.paint_frame(ui, &fb);
+                self.paint_theater(ui, &fb);
                 ui.weak(format!(
                     "PREVIEW — walked first frame @ tick 0 · {} commands · cast misses: {}",
                     stats.commands,
@@ -1362,7 +1433,7 @@ impl EditorApp {
             x: m.x,
             y: m.y,
             pitch: m.pitch,
-            with_menu_bar: false,
+            with_menu_bar: m.bar,
         });
         EditorState {
             pane: self.chrome_pane,
@@ -1464,6 +1535,7 @@ impl EditorApp {
                     x: 3,
                     y: 307,
                     pitch: hwh_host::editor_ui::CHAR_MENU_PITCH,
+                    bar: false,
                 });
                 self.dirty = true;
             }
@@ -1479,6 +1551,7 @@ impl EditorApp {
                     x: 168,
                     y: 307,
                     pitch: hwh_host::editor_ui::MOOD_MENU_PITCH,
+                    bar: false,
                 });
                 self.dirty = true;
             }
@@ -1670,30 +1743,28 @@ impl EditorApp {
         let Some(assets) = self.assets.as_ref() else { return };
         let Some(ui) = self.editor_ui.as_ref() else { return };
         let (sans, serif, mini) = (self.font_sans, self.font_serif, self.font_mini);
-        // Thumbnails: the picker rows re-resolve when their SUBJECT moves
-        // (the scene row's decade, the palette's seven portrait slots, the
-        // SELECTED member's four poses) — never frozen on stale art.
+        // Thumbnails: the picker strips are the DB's own CONSTANT palette
+        // pages (GUI-2/GUI-3 law, the editor-01 golden) — never a doc view:
+        //   • the setting strip shows DEFAULT_SCENE_PICKER's six finished
+        //     thumbs (rows 35..40) whether the play is Untitled or loaded;
+        //   • the character strip shows the seven default-cast portraits
+        //     (ACTR 11..17 — Gus, Lilly, Matt, Jenny, Susan, Gary, Ruth,
+        //     the demo cast's first seven designs; golden slot order).
+        // The pose wells below stay the SELECTED member's live poses.
         {
             let mut resolver = hwh_logic::CelResolver::new(assets);
-            let base = (self.doc.scene_row.max(0) as u32) / 10 * 10;
-            if self.scene_key != Some(base) {
-                self.scene_key = Some(base);
-                self.scene_thumbs.clear();
-                for k in 0..6u32 {
+            if self.scene_thumbs.is_empty() {
+                for &id in hwh_host::editor_ui::DEFAULT_SCENE_PICKER.iter() {
                     // The RF's own finished thumbs (cel row*10+2, 94x48).
-                    self.scene_thumbs.push(resolver.scene_thumb((base / 10 + k) as i16));
+                    self.scene_thumbs.push(resolver.scene_thumb((id / 10) as i16));
                 }
             }
-            // The character picker is the PALETTE law (editor-01 golden:
-            // ACTR 11..=17 head composites — face+eye+mouth at the anchor
-            // pin), not the doc's cast.
-            let palette: Vec<u32> = self.thumbs.iter().map(|t| t.design).take(7).collect();
-            if self.char_key.as_ref() != Some(&palette) {
-                self.char_key = Some(palette.clone());
-                self.char_thumbs = palette
-                    .iter()
-                    .map(|&d| resolver.portrait_cel(d))
-                    .collect();
+            if self.char_thumbs.is_empty() {
+                for d in 11..=17u32 {
+                    // The RF's own finished portrait icon (cel +0, 80x48 —
+                    // the picker slot's 1:1 art).
+                    self.char_thumbs.push(resolver.portrait_cel(d));
+                }
             }
             // Pose wells: the SELECTED member's design, mirrored when the
             // member faces the other way (the mirrored thumbs are the
@@ -1851,8 +1922,14 @@ impl EditorApp {
 
 
 impl EditorApp {
-    /// Paint a frozen 640×455 index framebuffer (preview mode).
-    fn paint_frame(&mut self, ui: &mut egui::Ui, fb: &hwh_host::Framebuffer) {
+    /// Paint the PLAY VIEW (theater playback + the frozen preview) inside
+    /// the OS9 window facade (VIS-4): the 640×455 stage embeds at facade
+    /// (6,24) — the golden registration, canvas row 21 = the stage
+    /// frame-line interior edge at raw 105 — with the .hhi file name as
+    /// the title string. Presentational only: no hit targets change (the
+    /// play modes take no clicks), the canvas pixels pass through
+    /// untouched, and the close/zoom widgets are the captured static art.
+    fn paint_theater(&mut self, ui: &mut egui::Ui, fb: &hwh_host::Framebuffer) {
         // Owned RGBA first (Assets is not Clone; scoped borrow).
         let rgba = {
             let Some(assets) = self.assets.as_ref() else { return };
@@ -1866,18 +1943,39 @@ impl EditorApp {
                 })
                 .collect::<Vec<u8>>()
         };
-        let image = ColorImage::from_rgba_unmultiplied(
+        let stage = ColorImage::from_rgba_unmultiplied(
             [STAGE_W as usize, STAGE_H as usize],
             &rgba,
         );
+        // The title: the play file's name (the original's window shows
+        // DEMO.HHI), measured at 1× for the stripe clearing, painted at
+        // the facade zoom on top of the facade image.
+        let title = window_title(&self.path);
+        let title_w = ui.ctx().fonts_mut(|f| {
+            f.layout_no_wrap(
+                title.clone(),
+                egui::FontId::proportional(crate::os9::TITLE_FONT_SIZE),
+                Color32::BLACK,
+            )
+            .size()
+            .x
+        });
+        let image = crate::os9::facade(&stage, title_w);
         match self.stage_tex.as_mut() {
             Some(tex) => tex.set(image, TextureOptions::default()),
             None => {
                 self.stage_tex = Some(ui.ctx().load_texture("stage", image, TextureOptions::default()));
             }
         }
-        let zoom = fit_zoom(ui);
-        let size = egui::vec2(f32::from(STAGE_W) * zoom, f32::from(STAGE_H) * zoom);
+        let zoom = fit_zoom_dims(
+            ui,
+            crate::os9::FACADE_W as f32,
+            crate::os9::FACADE_H as f32,
+        );
+        let size = egui::vec2(
+            crate::os9::FACADE_W as f32 * zoom,
+            crate::os9::FACADE_H as f32 * zoom,
+        );
         let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
         if let Some(tex) = &self.stage_tex {
             ui.painter().image(
@@ -1887,6 +1985,16 @@ impl EditorApp {
                 Color32::WHITE,
             );
         }
+        ui.painter().text(
+            egui::pos2(
+                rect.left() + crate::os9::TITLE_CENTER_X * zoom,
+                rect.top() + crate::os9::TITLE_CENTER_Y * zoom,
+            ),
+            egui::Align2::CENTER_CENTER,
+            title,
+            egui::FontId::proportional(crate::os9::TITLE_FONT_SIZE * zoom),
+            Color32::BLACK,
+        );
     }
 }
 
@@ -1926,12 +2034,26 @@ fn window_rect_to_widget(rect: egui::Rect, zoom: f32, h: &ActorHit) -> egui::Rec
     )
 }
 
+/// Fit zoom for a `w`×`h` image inside the available rect.
+fn fit_zoom_dims(ui: &egui::Ui, w: f32, h: f32) -> f32 {
+    let avail = ui.available_size();
+    (avail.x / w).min(avail.y / h).clamp(0.5, 2.5)
+}
+
 /// Fit zoom for the 640×455 stage inside the available rect.
 fn fit_zoom(ui: &egui::Ui) -> f32 {
-    let avail = ui.available_size();
-    (avail.x / f32::from(STAGE_W))
-        .min(avail.y / f32::from(STAGE_H))
-        .clamp(0.5, 2.5)
+    fit_zoom_dims(ui, f32::from(STAGE_W), f32::from(STAGE_H))
+}
+
+/// The OS9 window title: the play file's name (the original shows the
+/// .hhi file name — golden DEMO.HHI). An empty path is the Mac
+/// "untitled" convention.
+fn window_title(path: &str) -> String {
+    std::path::Path::new(path)
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "untitled".to_string())
 }
 
 /// The repo root: HWH_ROOT, else walk up from cwd for `iso_extract/`.

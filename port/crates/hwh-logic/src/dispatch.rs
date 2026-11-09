@@ -150,17 +150,104 @@ pub fn apply(
                     ((drawn.0 as i16, drawn.1 as i16), tick)
                 }
             };
+            // THE WALK-V2 SCHEDULER (REMEASURE-WAVES — recomp
+            // `WalkDriver::arm` play_hhi.rs:1613-1688 + `walk_instant`
+            // :1774-1800): a tabled window arms with the measured release
+            // pin (deferred), the §1 bank, the dispatch-anchored
+            // pre-advance skip = floor((dispatch−release)/2) capped at N,
+            // and the profile's τ=2 half rate; a tabled window whose
+            // measured translation has fully elapsed by dispatch
+            // (release + 2N ≤ dispatch) collapses to the instant delta.
+            // Within a tabled profile an untabled walk NEVER collapses —
+            // it spreads dispatch-anchored at the half rate (spec §3).
+            // The FROZEN profile (every play but jjfood/philned — and the
+            // test binaries) keeps the exact v1 shape: hold 0, no skip,
+            // no bank, one step per tick.
+            let n = crate::state::stepper_ticks(from, (x, y));
+            let profile = state.walk_profile;
+            let dispatch = u64::from(tick);
+            let (hold, skip, pace2, bank, collapsed) = if profile.is_frozen() || n == 0 {
+                (0u16, 0u16, false, &[] as &[i16], false)
+            } else {
+                let body = state
+                    .actors
+                    .get(&slot)
+                    .map(|a| a.design)
+                    .or_else(|| state.cast.get(&slot).copied())
+                    .unwrap_or(0);
+                match profile.move_for(body, dispatch) {
+                    Some(m) => {
+                        let skip = if m.release < dispatch {
+                            ((dispatch - m.release) / 2).min(u64::from(n)) as u16
+                        } else {
+                            0
+                        };
+                        let collapsed = m.release + 2 * u64::from(n) <= dispatch;
+                        let hold = if m.release > dispatch {
+                            (m.release as u16).wrapping_sub(start)
+                        } else {
+                            0
+                        };
+                        (hold, skip, !collapsed, m.bank, collapsed)
+                    }
+                    // An untabled dispatch within a tabled profile: the
+                    // PORT ADAPTATION (REMEASURE-WAVES) — the recomp
+                    // spreads these dispatch-anchored at the profile τ=2
+                    // (`walk_instant` play_hhi.rs:1791-1799) under ITS
+                    // invariant that every traced jjfood/philned dispatch
+                    // is tabled ("every traced dispatch MUST be tabled",
+                    // recomp `move_for` doc walk.rs:395-401). The port's
+                    // walk-in stamps arrive earlier than the census keys
+                    // (the exact-bound sequential-arrival law — e.g.
+                    // JJ's entrance dispatches at 451, not 675), so the
+                    // port's untabled walks are its measured-validated
+                    // v1 staging: byte-exact v1 shape, no half rate, no
+                    // collapse.
+                    None => (0, 0, false, &[] as &[i16], false),
+                }
+            };
             let glide = crate::state::Glide {
                 slot,
                 from,
                 to: (x, y),
                 start,
-                ticks: crate::state::stepper_ticks(from, (x, y)),
+                // v2: `ticks` carries hold + 2·(N−skip) — the half-rate
+                // schedule length (the step interpolation derives the full
+                // N inside [`crate::state::Glide::position_at`]). The
+                // collapse instant-lands (`ticks = 0`, the v1 law).
+                ticks: if collapsed {
+                    0
+                } else if pace2 {
+                    hold + 2 * (n - skip)
+                } else {
+                    n
+                },
                 // W46-RINGPRIM: a paired op-15 carries its own entering
                 // state (the walk-in joined from offstage); a lone op-3
                 // keys the actor's state at THIS dispatch.
                 entered: pending.as_ref().map_or(entering, |p| p.entered),
+                hold,
+                skip,
+                pace2: pace2 && !collapsed,
             };
+            // The §1 bank pacer arms with its walk (recomp `arm()`
+            // :1644-1687: the bank, pace from the tick AFTER the dispatch,
+            // the deferred art stop = the release pin). A re-target
+            // replaces the slot's pacer (the recomp's slot field reset).
+            state.walk_banks.retain(|b| b.slot != slot);
+            if pace2 && !collapsed && !bank.is_empty() {
+                let deferred = hold > 0;
+                state.walk_banks.push(crate::state::WalkBank {
+                    slot,
+                    bank,
+                    pace_next: tick.wrapping_add(1),
+                    pace_ix: 0,
+                    paced: false,
+                    cleared: false,
+                    deferred,
+                    art_stop: if deferred { start.wrapping_add(hold) } else { u16::MAX },
+                });
+            }
             {
                 let a = state.actor_mut(slot, (x, y));
                 a.x = x;
@@ -375,6 +462,10 @@ pub fn apply(
                 let a = state.actor_mut(slot, (0, 0));
                 a.facing = facing;
                 a.action = None; // state op clears the action (ticket 001)
+                // The W42 census fam rides the op-4 arrival too (the
+                // recomp `commit_slot_pose` :1295 — the write precedes the
+                // payload-0 guard; every op-4 feeds the selector).
+                a.mouth_fam = Some(facing.saturating_add(1).clamp(1, 4) as u8);
                 // The silent-para pose-family commit (the recomp
                 // `commit_slot_pose`): the fired machinery structurally
                 // cannot reach this line, so the commit is the PERSISTENT
@@ -775,6 +866,19 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
             Some(g) => g.position_at(state.last_tick),
             None => (a.x as i32, a.y as i32),
         };
+        // THE WALK-CEL PRECEDENCE (REMEASURE-WAVES — recomp
+        // `select_actor_art` :524-531): the §1 bank pacer's held id is
+        // ABSOLUTE — drawn verbatim, no family/frame/mirror law applies;
+        // an RF-absent id falls through to the family law (the loader's
+        // silent skip). No overlays ride it (the recomp arm returns
+        // `(cel, None)`).
+        if let Some(id) = a.walk_cel {
+            if let Some(body) = cels.actor_action_cel(id) {
+                let (bx, by) = crate::cel_resolution::window_offset_of(&body);
+                layers.push((a.ring_seq, a.slot, gx + bx, gy + by, body.image));
+                continue;
+            }
+        }
         if let Some(act) = a.action.as_ref() {
             // THE ACTION LAW (readout 000 §3.3/§4, ticket 001 + A2's
             // cycling unfreeze): legs underlay (the cel's own Im08 anchor
@@ -949,14 +1053,24 @@ fn arm_after_text_crossing(
     // fallback — byte-identical, scout-h-face-gov §6.4).
     if !direction {
         if let (Some(w), Some(slot)) = (timeline.line_display_window(), timeline.line_speaker()) {
+            // THE TTS-ANCHORED FLIP WINDOW (REMEASURE-WAVES — recomp
+            // `flip_window(cid)` play_hhi.rs:3028-3036 +
+            // `reanchor_events` :3039-3063): the speaker's measured
+            // AUDIO window overrides the mouth arm's window (the
+            // timeline re-anchors proportionally onto it); the para
+            // window below stays the timing channel (the Δ3 split,
+            // recomp `player.rs:299-308`).
+            let mw = crate::walk::arm_window(state.mouth_flip_windows, slot, w);
             let phonemes = if injected {
-                crate::mouth::phoneme_timeline(text, w.1 - w.0)
+                crate::mouth::phoneme_timeline(text, mw.1 - mw.0)
             } else {
                 None
             };
             // The evidence table: injected paras record the per-phoneme
             // slices; LUT-bound/floored paras record the uniform word-slot
-            // fallback slices the drawer will actually show.
+            // fallback slices the drawer will actually show (over the
+            // arm's window — the flip-window override when the law has a
+            // measured window for this speaker).
             let slices = match &phonemes {
                 Some(ph) => {
                     let mut s: Vec<(u16, u16, u8)> = ph
@@ -964,18 +1078,18 @@ fn arm_after_text_crossing(
                         .map(|p| (p[0].offset, p[1].offset, p[0].si))
                         .collect();
                     if let Some(last) = ph.last() {
-                        s.push((last.offset, w.1 - w.0, last.si));
+                        s.push((last.offset, mw.1 - mw.0, last.si));
                     }
                     s
                 }
                 None => {
                     let words = text.split_whitespace().count().max(1) as u32;
-                    let span = (((w.1 - w.0) as u32) / words).max(1);
+                    let span = (((mw.1 - mw.0) as u32) / words).max(1);
                     let mut s = Vec::new();
                     let mut off = 0u32;
                     let mut slot_i = 0u32;
-                    while (off as u16) < w.1 - w.0 {
-                        let to = (off + span).min((w.1 - w.0) as u32);
+                    while (off as u16) < mw.1 - mw.0 {
+                        let to = (off + span).min((mw.1 - mw.0) as u32);
                         s.push((
                             off as u16,
                             to as u16,
@@ -997,14 +1111,14 @@ fn arm_after_text_crossing(
                         .chars()
                         .take(64)
                         .collect(),
-                    window: w,
+                    window: mw,
                     slices,
                 });
             }
             state.mouth = Some(crate::mouth::MouthArm {
                 slot,
-                start: w.0,
-                end: w.1,
+                start: mw.0,
+                end: mw.1,
                 phonemes,
                 text: text.chars().filter(|c| !c.is_control()).collect(),
             });
@@ -1152,6 +1266,19 @@ pub fn walk_play_opt(
     // THE V100 CORPUS GATE (PARITY-7 — see the field doc): the 33e
     // pose-family commits and boundary fires are the corpus v100 slice.
     state.corpus_v100 = play.header.version == 100;
+    // THE WALK-V2 + FLIP-WINDOW SELECTION (REMEASURE-WAVES): the
+    // per-play laws hwh-play selected by file name
+    // ([`crate::walk::select_play`] — the recomp play_hhi.rs:461-484
+    // convention). Defaults frozen/scope-off for every other entry
+    // point.
+    state.walk_profile = crate::walk::active_profile();
+    state.mouth_flip_windows = crate::walk::mouth_flip_windows_active();
+    // THE W42 CENSUS MOUTH STREAMS (REMEASURE-WAVES): the play-keyed
+    // per-body event streams ride the same selection (the recomp census
+    // profiles key the same names). The record surface (v20/class/fam
+    // per actor + the op-4 fam writes) is live; the draw-seam
+    // consumption lands with the next lane's re-measure.
+    state.mouth_census = crate::walk::active_census_streams();
     // The play's cast (scout-cast §5): every Char block resolves to its
     // ACTR design BEFORE the first op-18 — staging stamps actors from this
     // table. Unresolved slots land in stats.cast_misses (honest report).
@@ -1694,12 +1821,16 @@ pub fn walk_play_opt(
                     // last stance + mood (the composite-writer resume law,
                     // readout L4 §2 — the stance store is the actor table).
                     state.expire_due_actions();
-                    // THE 33e/W46 DRAINS (PARITY-7): state ops whose
-                    // caption boundary crossed fire once (the armed-slot
-                    // fire-once); glides whose stepper ran out restage
-                    // their slot (the walk-end notify — the op-12 latch
-                    // consume + the boundary-crossing ring re-stamp).
+                    // THE 33e/W46/V2 DRAINS (PARITY-7 + REMEASURE-WAVES):
+                    // state ops whose caption boundary crossed fire once
+                    // (the armed-slot fire-once); the §1 bank pacers draw
+                    // their window's walk art on the 45-tick holds (and
+                    // drop it at the release crossing); glides whose
+                    // stepper ran out restage their slot (the walk-end
+                    // notify — the op-12 latch consume + the
+                    // boundary-crossing ring re-stamp).
                     state.drain_due_state_ops(s);
+                    state.tick_walk_bank(s);
                     state.drain_walk_ends(s);
                     recompose(&state, cels, host);
                     progress(WalkProgress::Surface { tick: s }, host.frame());
@@ -1707,13 +1838,15 @@ pub fn walk_play_opt(
                 // pump the host up to the stamp (integer ticks; u16 wrap law)
                 let delta = tick.wrapping_sub(host.now_tick());
                 host.pump_mut().run(delta as u32);
-                // THE 33e/W46 DRAINS at the apply stamp (PARITY-7): fires
-                // and walk-end restages whose boundary crossed by this
-                // tick land BEFORE the command applies (the engine's pump
-                // order — the armed-slot drain runs at the tick crossing,
-                // the dispatch pass after it).
+                // THE 33e/W46/V2 DRAINS at the apply stamp (PARITY-7 +
+                // REMEASURE-WAVES): fires, bank-pacer draws and walk-end
+                // restages whose boundary crossed by this tick land
+                // BEFORE the command applies (the engine's pump order —
+                // the armed-slot drain runs at the tick crossing, the
+                // dispatch pass after it).
                 state.last_tick = tick;
                 state.drain_due_state_ops(tick);
+                state.tick_walk_bank(tick);
                 state.drain_walk_ends(tick);
                 let ev_len = events.len();
                 apply(cmd, tick, &mut state, events, cels, host)?;
@@ -1755,8 +1888,17 @@ pub fn walk_play_opt(
                             .and_then(|a| a.parse::<i16>().ok())
                             .unwrap_or(0);
                         state.para_window = Some((start, end));
-                        let mut arm =
-                            crate::mouth::MouthArm::uniform(slot, start, end);
+                        // THE TTS-ANCHORED FLIP WINDOW (REMEASURE-WAVES —
+                        // recomp `flip_window(cid)` play_hhi.rs:3028-3036 +
+                        // `reanchor_events` :3039-3063): the mouth follows
+                        // the AUDIO's golden windows, not the caption
+                        // binds; the para window stays the timing channel.
+                        let mw = crate::walk::arm_window(
+                            state.mouth_flip_windows,
+                            slot,
+                            (start, end),
+                        );
+                        let mut arm = crate::mouth::MouthArm::uniform(slot, mw.0, mw.1);
                         // THE LUT-PACED MOUTH'S TEXT (scout-h-face-gov
                         // §6.4): the line's own text — the fallback word
                         // count never consults the demo oracle (the
@@ -1796,7 +1938,10 @@ pub fn walk_play_opt(
                             }
                         }
                         if std::env::var_os("HWH_PROBE_GLIDE").is_some() {
-                            eprintln!("armed glide start {} mid {} end {} at tick {}", g.start, mid, end, tick);
+                            eprintln!(
+                                "armed glide slot {} start {} mid {} end {} at tick {} from {:?} to {:?} hold {} skip {} pace2 {}",
+                                g.slot, g.start, mid, end, tick, g.from, g.to, g.hold, g.skip, g.pace2
+                            );
                         }
                     }
                 }
@@ -1888,8 +2033,10 @@ pub fn walk_play_opt(
         // keep drawing its body; ticket A2 extends the sweep to the drain,
         // the one remaining pre-recompose gap).
         state.expire_due_actions();
-        // THE 33e/W46 DRAINS (PARITY-7) — same as the in-loop surface arm.
+        // THE 33e/W46/V2 DRAINS (PARITY-7 + REMEASURE-WAVES) — same as
+        // the in-loop surface arm.
         state.drain_due_state_ops(s);
+        state.tick_walk_bank(s);
         state.drain_walk_ends(s);
         recompose(&state, cels, host);
         progress(WalkProgress::Surface { tick: s }, host.frame());

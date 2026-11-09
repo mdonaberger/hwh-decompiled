@@ -39,6 +39,7 @@ pub mod state_ops;
 pub mod thing_vm;
 pub mod textlist;
 pub mod timeline;
+pub mod walk;
 pub mod world;
 
 pub use captions::{all_pages, page_at};

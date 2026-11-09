@@ -60,12 +60,16 @@ pub enum TheaterMsg {
     Failed(String),
 }
 
-/// The GUI-side theater state.
+    /// The GUI-side theater state.
 pub struct Theater {
     pub rx: Receiver<TheaterMsg>,
     /// Kept alive: dropping stops the audio.
     pub playing: Option<Playing>,
     pub total_ticks: u16,
+    /// The doc's own stage compose at entry (GUI-5): painted while the
+    /// frame stream is still empty, so the stage is never black during
+    /// the synth + schedule walk.
+    pub placeholder: Option<Vec<u8>>,
     /// Buffered frames in walk order (append-only; the GUI advances a
     /// head index — frames stay so scrub-back works).
     pub frames: Vec<(u16, Vec<u8>)>,
@@ -73,12 +77,22 @@ pub struct Theater {
     pub head: usize,
     /// The wall clock start (t₀ for the silent fallback).
     pub wall: Instant,
+    /// The audio lane's Ready landed (the cursor — live stream or the
+    /// silent wall clock — is the display's master from here). Until
+    /// then the display holds the frame frontier (GUI-5: no fake
+    /// progress while the mix still renders).
+    pub ready: bool,
     pub status: String,
     pub done: bool,
     pub failed: Option<String>,
 }
 
 impl Theater {
+    /// The newest buffered frame's tick (the walk's live frontier).
+    pub fn frontier_tick(&self) -> u16 {
+        self.frames.last().map_or(0, |(tick, _)| *tick)
+    }
+
     /// The currently displayed tick: the audio cursor when the stream
     /// is live, else the wall clock at the master rate.
     pub fn display_tick(&self) -> u16 {
@@ -125,6 +139,7 @@ impl Theater {
                     self.total_ticks = total_ticks;
                     self.playing = playing;
                     self.wall = Instant::now();
+                    self.ready = true;
                     if self.status.starts_with("synth") {
                         self.status.clear();
                     }
@@ -171,7 +186,6 @@ fn run_inner(
     audio: bool,
 ) -> Result<(), String> {
     let iso = root.join("iso_extract");
-    let clock = SoundClock::open(&iso);
     let palette = Palette::from_realized(assets.realized());
 
     // 1. SYNTH — every scripted line in its own voice (the product
@@ -240,24 +254,53 @@ fn run_inner(
         });
     }
 
-    // 3. MIX — the serialized cue schedule + speech at the master rate.
+    // 3+4. THE AUDIO LANE (GUI-5): the mixdown + stream start ran INLINE
+    // before the frame walk, so Ready (and every frame) waited on the
+    // full synth → schedule-walk → mix chain (>20 s on demo.hhi) while
+    // the GUI spun black. The mix renders on its own thread now and
+    // reports Ready/Failed itself the moment it finishes — the audio
+    // cursor never waits on the frame walk. The lane opens its own
+    // asset/clock handles (Assets is not Clone) and speaks through the
+    // same channel.
     let audio_cues = timeline.audio_cues().to_vec();
-    let md = mix::render_with_speech(&audio_cues, &speech, assets, &clock, last_tick)
-        .map_err(|e| format!("mixdown: {}", e))?;
-
-    // 4. PLAY — tracked cpal stream (or the silent wall-clock path).
-    let playing = if audio {
-        match playback::play_tracked(&md.wav, None) {
-            Ok(p) => Some(p),
-            Err(_) => {
-                let _ = tx.send(TheaterMsg::Progress { phase: "no-audio", i: 0, n: 0 });
-                None
-            }
+    if audio {
+        let root = root.to_path_buf();
+        let speech_mix = speech;
+        let lane_tx = tx.clone();
+        let lane = std::thread::Builder::new()
+            .name("theater-audio".into())
+            .spawn(move || {
+                let mix = (|| -> Result<Option<playback::Playing>, String> {
+                    let assets = Assets::open(&root).map_err(|e| format!("mixdown assets: {e}"))?;
+                    let clock = SoundClock::open(&root.join("iso_extract"));
+                    let md = mix::render_with_speech(&audio_cues, &speech_mix, &assets, &clock, last_tick)
+                        .map_err(|e| format!("mixdown: {e}"))?;
+                    Ok(match playback::play_tracked(&md.wav, None) {
+                        Ok(p) => Some(p),
+                        Err(_) => {
+                            let _ = lane_tx.send(TheaterMsg::Progress { phase: "no-audio", i: 0, n: 0 });
+                            None
+                        }
+                    })
+                })();
+                match mix {
+                    Ok(playing) => {
+                        let _ = lane_tx.send(TheaterMsg::Ready { total_ticks: last_tick, playing });
+                    }
+                    Err(e) => {
+                        let _ = lane_tx.send(TheaterMsg::Failed(e));
+                    }
+                }
+            });
+        match lane {
+            Ok(_) => {}
+            Err(e) => return Err(format!("audio lane: {e}")),
         }
     } else {
-        None
-    };
-    let _ = tx.send(TheaterMsg::Ready { total_ticks: last_tick, playing });
+        // The silent lane (audio=false): Ready now — the wall clock is
+        // the display's master from here (the GUI's no-device law).
+        let _ = tx.send(TheaterMsg::Ready { total_ticks: last_tick, playing: None });
+    }
 
     // 5. WALK B — stream every tick's frame (bounded channel paces the
     // walker: if the GUI stops reading, send blocks — bounded memory).
@@ -267,7 +310,7 @@ fn run_inner(
     timeline.set_duration_injections(rw.injection_map());
     let mut events = hwh_logic::EventLog::new();
     let surface: Vec<u16> = (0..=last_tick).collect();
-    walk_play_opt(
+    let frame_walk = walk_play_opt(
         play,
         &mut cels,
         &mut host,
@@ -286,7 +329,13 @@ fn run_inner(
         },
         Some(rw),
     )
-    .map_err(|e| format!("frame walk: {}", e))?;
+    .map_err(|e| format!("frame walk: {e}"));
+    if let Err(e) = frame_walk {
+        let _ = tx.send(TheaterMsg::Failed(e));
+        return Ok(());
+    }
+    // The frame stream is complete. The audio lane's Ready/Failed lands
+    // whenever its mixdown finishes (the lane owns that report).
     let _ = tx.send(TheaterMsg::Done);
     Ok(())
 }
@@ -297,6 +346,7 @@ pub fn start(
     assets: Assets,
     root: std::path::PathBuf,
     audio: bool,
+    placeholder: Option<Vec<u8>>,
 ) -> (Theater, std::thread::JoinHandle<()>) {
     let (tx, rx) = mpsc::sync_channel::<TheaterMsg>(90);
     let handle = std::thread::Builder::new()
@@ -308,9 +358,11 @@ pub fn start(
             rx,
             playing: None,
             total_ticks: 0,
+            placeholder,
             frames: Vec::new(),
             head: 0,
             wall: Instant::now(),
+            ready: false,
             status: "orchestrating…".to_string(),
             done: false,
             failed: None,
