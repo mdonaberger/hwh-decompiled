@@ -1,0 +1,10 @@
+{
+ "play": "theater-idle",
+ "date": "2026-11-09",
+ "ticket": "MOUTH-DRAW (re-rendered at HEAD \u2014 the prior head4 render was the round-89 build; the census seam is inert on demo.hhi (byte-stable demo falsifier); the \u22120.0016 movement is the round-99/102 demo-path rounds the stale render never saw)",
+ "render_flags": "--video <dir> --video-end 682 --quiet (render port/target/gd-md-idle; goldendiff --crop-golden 316,84,957,539 --pairing asof --cache port/target/gd-cache-corpus)",
+ "pairs": 34,
+ "mean": 3.2668,
+ "prior_head4_mean": 3.2684,
+ "delta": -0.0016
+}

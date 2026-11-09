@@ -782,6 +782,15 @@ impl<'a> CelResolver<'a> {
         resolved
     }
 
+    /// THE W42 CENSUS MOUTH PATCH (REMEASURE-WAVES draw seam): resolves an
+    /// absolute selector id through the actor-band law, silently — an
+    /// RF-absent id is the recomp `mouth_sprite_id` law's honest no-patch
+    /// (the draw skips, never a substitute; the loader's silent skip), NOT
+    /// a decode drift, so it must not pollute `action_misses`.
+    pub fn census_mouth_cel(&mut self, id: u32) -> Option<ResolvedCel> {
+        self.resolve_actor_id(id)
+    }
+
     /// The action LEGS underlay cel: [`action_legs_id`] decoded (readout
     /// 000 §4 — every design carries exactly the five X=0 cels; the legs
     /// anchor sits ~168 px below the body anchor, the same-figure bottom

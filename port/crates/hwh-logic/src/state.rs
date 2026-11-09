@@ -1114,6 +1114,42 @@ impl EngineState {
         }
     }
 
+    /// THE W42 CENSUS MOUTH EVENT DRAIN (REMEASURE-WAVES — recomp
+    /// `MouthProfile::advance` :150-167, driven by `apply_mouth_updates`
+    /// play_hhi.rs:3068-3087 "after the step INTO the tick and before the
+    /// render that shows it — the frame at tick carries the state"): per
+    /// covered actor, the event prefix ≤ `now` folds in stream order — a
+    /// V20 event writes the per-utterance openness and resets the cached
+    /// class to 0 (the lawfit §3 rest law); a Class event is the
+    /// change-cache write (`cb2+0x99`, 1050:07ab — a draw happens only on
+    /// a class CHANGE; holds are silent and the cache is NEVER reset by a
+    /// close, the census's 99.1% silent-hold law). The recomp pumps
+    /// tick-by-tick and consumes exact-tick events; the port's snapshot
+    /// surface jumps between crossings, so the drain consumes the whole
+    /// ≤-now prefix — the fold is prefix-idempotent (piecewise-constant
+    /// hold), so every rendered tick reads the same state the recomp's
+    /// pump would hold there. Inert on plays without census streams.
+    pub fn tick_mouth_census(&mut self, now: u16) {
+        let Some(streams) = self.mouth_census else {
+            return;
+        };
+        let now = u64::from(now);
+        for a in self.actors.values_mut() {
+            let Some(st) = streams.iter().find(|st| st.body == a.design) else {
+                continue;
+            };
+            let upto = st.evs.partition_point(|e| e.0 <= now);
+            for &(_t, is_v20, val) in &st.evs[..upto] {
+                if is_v20 {
+                    a.mouth_v20 = val;
+                    a.mouth_class = Some(0);
+                } else if a.mouth_class != Some(val) {
+                    a.mouth_class = Some(val);
+                }
+            }
+        }
+    }
+
     /// The wave-21 op-12 latch promotion at a speech stop/start (recomp
     /// `speak_stop` :3084-3102 + `set_speak_state`'s funnel :2681-2701):
     /// EVERY pending latch dispatched strictly before `now` renders.

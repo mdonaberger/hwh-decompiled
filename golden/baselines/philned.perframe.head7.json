@@ -1,0 +1,17 @@
+{
+ "play": "philned",
+ "date": "2026-11-09",
+ "ticket": "MOUTH-DRAW (the W42 census mouth draw consumer wired \u2014 see jjfood head7; philned net improved with the documented mixed tail: the port's mouth draws ride the op-4 fam record + the port mirror probe, the recomp's tail fam classes (W50 delivery-fam override + W43 facing records) remain carried-class residuals)",
+ "render_flags": "--video <dir> --video-end 7580 --lut golden/macos9/sessions/user-corpus-captures/philned/philned-pages.json --quiet (render port/target/gd-md-philned; goldendiff --crop-golden 316,84,957,539 --pairing asof --cache port/target/gd-cache-corpus)",
+ "pairs": 506,
+ "mean": 6.7902,
+ "prior_head6_mean": 6.8312,
+ "delta": -0.041,
+ "rows_changed": 502,
+ "rows_better": 280,
+ "rows_worse": 222,
+ "band_spans": {
+  "fox 5840..6515": 8.192,
+  "tail 6515..7565": 8.0385
+ }
+}

@@ -1,0 +1,20 @@
+{
+ "play": "jjfood",
+ "date": "2026-11-09",
+ "ticket": "MOUTH-DRAW (the W42 census mouth record's draw consumer wired: the per-tick event drain (v20 write + class reset / the change-cache hold law) + the selector patch draw at the overlay seam (selector_id(design, fam, mirror, v20, class) via census_mouth_cel) preempting the viseme band for staged covered bodies; the demo falsifier byte-stable (0 differing frames vs gd-rw-demo))",
+ "render_flags": "--video <dir> --video-end 6501 --lut golden/macos9/sessions/user-corpus-captures/jjfood/jjfood-pages.json --quiet (render port/target/gd-md-jjfood; goldendiff --crop-golden 316,84,957,539 --pairing asof --cache port/target/gd-cache-corpus)",
+ "pairs": 435,
+ "mean": 10.2438,
+ "prior_head6_mean": 10.5488,
+ "delta": -0.305,
+ "holds_3876_5556_mean": 11.8804,
+ "band_spans": {
+  "3876..4041": 12.9544,
+  "4071..4566": 12.5883,
+  "4596..4671": 10.0464,
+  "4971..5556": 12.0521
+ },
+ "rows_changed": 396,
+ "rows_better": 379,
+ "rows_worse": 17
+}

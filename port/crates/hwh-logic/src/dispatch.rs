@@ -742,12 +742,54 @@ fn push_overlays(
         }
         _ => (0, false),
     };
-    let mouth = match key {
-        OverlayKey::Pose { pose, arm } => {
-            cels.actor_mouth_cel_set(a.design, pose, arm, a.mood, si, speech_set)
-        }
-        OverlayKey::Family { family, mirror } => {
-            cels.actor_commit_mouth_cel_set(a.design, family, mirror, a.mood, si, speech_set)
+    // THE W42 CENSUS MOUTH PATCH (REMEASURE-WAVES — the draw seam the
+    // round-99 readout named; recomp player.rs :2257-2322, the
+    // `law.draws_for(body, mouth_class.is_some())` branch): for a STAGED
+    // covered body the selector patch PREEMPTS the viseme band — the
+    // census law owns the mouth lane (mouth.rs module header). Staged =
+    // `mouth_class.is_some()` (nothing draws before the stream's first
+    // event — the observed first census row); covered = the play keyed a
+    // stream for this design. class = the cached class (the change cache;
+    // silent actors HOLD — never reset by a close). fam = the op-4 k+1
+    // record re-read per draw (recomp :2278-2284; the W50 delivery-fam
+    // override leg rides the talkcel lane the port does not carry, so the
+    // op-4 record is the live leg; default 1). mirror = the SAME facing
+    // probe the body twin drew with (one probe feeds twin + K=50 half —
+    // the census locked twin + decade 355/355; the key's arm/mirror IS
+    // that probe). Position = the overlay seam's own anchor law: the
+    // patch rides the body's record origin with its OWN Im08 anchor
+    // (window_offset_of), the G3 net-TL law (body_TL − body_anchor +
+    // mouth_anchor, ±0 on the w40-twin strict rows). RF-absent id → no
+    // patch, never a substitute (mouth_sprite_id's law). The recomp's
+    // body-4 idle-overlay yield and the W47 body-5 fox-eye ride carried
+    // lanes the port does not carry (the body-4 overlay law is absent
+    // here; the fox-eye keys the W43 facing record) — structurally inert.
+    let census = state
+        .mouth_census
+        .is_some_and(|s| s.iter().any(|st| st.body == a.design))
+        && a.mouth_class.is_some();
+    let mouth = if census {
+        let fam = a.mouth_fam.map(i32::from).unwrap_or(1);
+        let mirror = match key {
+            OverlayKey::Pose { arm, .. } => arm,
+            OverlayKey::Family { mirror, .. } => mirror,
+        };
+        let id = crate::mouth::selector_id(
+            a.design,
+            fam,
+            mirror,
+            a.mouth_v20,
+            a.mouth_class.unwrap_or(0),
+        );
+        cels.census_mouth_cel(id)
+    } else {
+        match key {
+            OverlayKey::Pose { pose, arm } => {
+                cels.actor_mouth_cel_set(a.design, pose, arm, a.mood, si, speech_set)
+            }
+            OverlayKey::Family { family, mirror } => {
+                cels.actor_commit_mouth_cel_set(a.design, family, mirror, a.mood, si, speech_set)
+            }
         }
     };
     if let Some(mouth) = mouth {
@@ -1831,6 +1873,7 @@ pub fn walk_play_opt(
                     // boundary-crossing ring re-stamp).
                     state.drain_due_state_ops(s);
                     state.tick_walk_bank(s);
+                    state.tick_mouth_census(s);
                     state.drain_walk_ends(s);
                     recompose(&state, cels, host);
                     progress(WalkProgress::Surface { tick: s }, host.frame());
@@ -1847,6 +1890,7 @@ pub fn walk_play_opt(
                 state.last_tick = tick;
                 state.drain_due_state_ops(tick);
                 state.tick_walk_bank(tick);
+                state.tick_mouth_census(tick);
                 state.drain_walk_ends(tick);
                 let ev_len = events.len();
                 apply(cmd, tick, &mut state, events, cels, host)?;
@@ -2037,6 +2081,7 @@ pub fn walk_play_opt(
         // the in-loop surface arm.
         state.drain_due_state_ops(s);
         state.tick_walk_bank(s);
+        state.tick_mouth_census(s);
         state.drain_walk_ends(s);
         recompose(&state, cels, host);
         progress(WalkProgress::Surface { tick: s }, host.frame());
