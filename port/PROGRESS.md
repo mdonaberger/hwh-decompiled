@@ -3425,3 +3425,141 @@ patches an immediate), API names via the in-tree Win3.1 export tables.
   0 failed** (29 ignored); clippy `--workspace --all-targets
   --release` **0 warnings**; `hwh-play demo.hhi --first-shot-check`
   **PASS** (rc 0). Not committed (the orchestrator integrates).
+
+## 2026-11-08 round 88 — the visual sweep: port render vs golden captures, 4 VIS tickets (VISUAL ANALYST)
+- **Method**: tick-aligned demo.hhi comparison — port `/tmp/vs_demo` (5235 frames, `hwh-play --video`) vs `golden/macos9/sessions/demo-vm-capture` (`frames_map.tsv` epoch 1791780677.467 = tick 0, ~2 fps). Golden window content 642×462 ≈ port 640×455 canvas → window-relative 1:1 measures. States compared: t0 (title card), tick 600, tick 3990, end; plus theater-idle and OS9 UI stills. All measurements numeric (PIL/numpy), composites + glyph zooms on disk (/tmp/comp_*.png, /tmp/*_line2.png, /tmp/apos_*.png, /tmp/exit_*.png).
+- **Parity confirmed (numerically, no ticket)**: caption line width 302 vs 303 px, glyph h 13 both, caption top 0.688 vs 0.684 frame height, line start 0.188 vs 0.187 frame width; caption text content identical; scene staging/palette/beam/EXIT/reel art match per composite; desktop/menu-bar in captures = capture artifact, out of port scope.
+- **Tickets opened** (`port/docs/tickets/`): **VIS-1** apostrophe glyph wrong (curly hook vs straight tick; High, engine); **VIS-2** play-screen rect ~2.6% wider / ~6.8% taller window-relative, screen bottom 0.657 vs 0.621 frame height (Normal, engine); **VIS-3** caption fill flat (203,217,163) vs golden core (220,222,168), flat vs AA halo (Low, engine, JPEG-bias flagged); **VIS-4** OS9 window furniture facade for the GUI (title bar metrics pinned; coordinates with the theater-idle Im08 strip lane) (Normal, GUI).
+- **Readout**: `port/docs/readouts/VIS-88.md`. Read-only lane — no port source touched; gates untouched by this lane (fix lanes own the re-run).
+
+## 2026-11-08 round 92 — VIS-3 closed: caption fill is palette byte law, golden "warm core" is capture bias; halo = no AA in the bytes (executor)
+- **Fill verdict — port matches the bytes, ticket retired**: `MAIN.RF clut 999` entry 61 = **(203,217,163)** raw (2,056 B resource, 256×8-B entries decoded from the RF map; `pltt 999` entry-for-entry identical, tolerance-10 PaletteManager wrapper) — byte-exact the port's `CAPTION_SLOT` law and its rendered pixels (851 ink px exactly (203,217,163) in f03990 rows 310-330). The golden "core" (220,222,168) matches **no palette entry** (nearest [42] L1 23) — a color the indexed original could not display. All six RFs share clut 999 verbatim; `palette::realize`'s 18 swaps never touch slot 61.
+- **Capture-bias proof**: golden caption ink is never palette-exact (0 exact pixels for [61]/[42]/[50]) while the same crop's flats ARE palette-exact — bg (24,24,24) = clut[223] modal (7,227 px), (9,0,3) = clut[241]. Every ink pixel is edge-only (13 px glyphs, 1-2 px strokes, interior count 0). Two-ink smear consistency: title palette[53] (217,231,65) → captured (216,223,87) = L1 31, caption palette[61] → (220,222,168) = L1 27 — same capture chain, same ~30 smear on both inks. Port→JPEG control (q60-90) scatters ink COOL (toward [50]/[78], never warm [42]) — the warm shift is the video-encode stage [INFERENCE on mechanism; the off-palette core is byte-proven].
+- **Halo verdict — no AA law, do not implement**: MAIN16.DLL imports KERNEL/USER/WIN87EM only (no GDI); HH16's GDI surface is the DIB/printer blit band (`heatdib.c` error strings, DISPLAY device); **no text API strings exist in either binary** (TextOut/ExtTextOut/DrawText/SetTextColor/GetGlyphOutline byte-scan empty — the window_manager census "SetTextColor @ 1098:1bb9" [VERIFY] guess is refuted). Text = engine's own pre-rendered glyph cache (FontPreRender `1018:1bf0` / FontGetGlyph `1018:1c51`) + indexed mask blit (the port's law, "writes only slot 61" test green). Palette has no AA ramp at the ink↔bg edge (corridor nearest entries = scattered art colors L1 2-36); golden halo spreads continuously (1,920 distinct colors, median off-palette L1 13) exactly like the port→JPEG control (1,424 / L1 11) — capture smear, not source AA.
+- **New finding — per-play caption ink (ticketed VIS-5, not fixed)**: bioclass captions draw olive ≈ (157,170,68) (3,098 px in p00420.jpg; stable across all 30 capline strips) — L1 ≈ 180 from the demo sage, not capture bias (cross-session shared art agrees: title yellow L1 20), and **off-palette** (nearest entry L1 51). Ruled out: .hhi color fields/attribute bytes, per-RF palettes, MOD 128 (1 byte), `mov al,0x3d`-family code immediates. Port impact: `CAPTION_SLOT=61` draws for every play → bioclass caption band structurally wrong; the 8.5206 bioclass pin absorbs it via resample blur. No fix without a byte law.
+- **Files**: readout `port/docs/readouts/VIS-3.md`; ticket `port/docs/tickets/VIS-5-bioclass-caption-ink.md`; this ledger. **No port source/test/asset changed** (the byte law already matched the port).
+- **Gates at landing** (this lane's single run): `cargo test --workspace --release` **1004 passed / 0 failed** (29 ignored); clippy `--workspace --all-targets --release` **0 warnings**; `hwh-play demo.hhi --first-shot-check` **PASS**. Not committed.
+
+## 2026-11-08 round 91 — VIS-2 play-screen rect: measurement artifact, parity already exact (executor)
+- **Finding**: no port bug. The chrome frame-line rect (slot-108 color 139,143,49, |Δ|<90 probe) is **502×252 at identical columns** in golden (f00006 / f00050=tick600 / f00136=tick3990: rows 23..274, cols 70..571 in the (315,81) crop = engine rows 22..273, cols 69..570) and the port renders (f00000/f00600/f03990: rows 20..271, cols 69..570) — the row delta is exactly the documented −2 registration shift (readout 000 §5). Screen bottom 274/462 = 0.593 golden vs 271/455 = 0.596 port (1.2 px-equiv; ticket's ±3 px acceptance met). Static across scenes confirmed.
+- **Root cause of the VIS-88 numbers**: a low-threshold bright-pixel bbox swept in beam glow / EXIT sign / bottom film-reel art, which extend differently relative to the two frame heights (462 vs 455) — fabricated the ~16 px "offset".
+- **Law cite** (already pinned): five MAIN.RF chrome strips 640×23 / 70×250 / 70×250 / 640×72 / 640×117, anchors (0,0)(0,23)(570,23)(0,273)(0,344) (`MAIN16 11a8:03fb..04bb`, `HH16 10f0:3e52`) → stage gap 500×250 at engine (70,23); editor composes through the same `hwh_host::compose`/`STAGE_ORIGIN` (no divergent rect).
+- **Files**: readout `port/docs/readouts/VIS-2.md`; no port source changed. Composites `/tmp/vis2_full.png`, `/tmp/vis2_lowerband.png`.
+- **Gates at landing**: `cargo test --workspace --release` **1002 passed / 0 failed** (29 ignored — +1 test from a sibling lane); clippy `--workspace --all-targets --release` **0 warnings**; `hwh-play demo.hhi --first-shot-check` **PASS**. Not committed.
+
+## 2026-11-08 round 90 — VIS-1 closed: the caption apostrophe was a METRICS bug (executor lane)
+- **Ticket**: VIS-1 (round 88) — captions rendered "'" as a curly hook ("I˘m", "didn˘t"). Root cause NOT the bitmap: every atlas's 0x27 glyph is a straight 1px tick (dumped from font.bin, comic, font-times14 alike). The generated atlas stored x-TIGHT cells and the pen blitted cells AT the pen — the tick's natural 1px LEFT BEARING was lost, so the tick inked ON the preceding "I"'s serif (old: I ink 227–230, tick 231, fused at cap height = the hook look).
+- **Fix — the LEFT-BEARING LAW** (`gen_times14_atlas.py`): each glyph cell carries `max(bearing, 0)` blank leading columns (negatives clamp tight — only 'j'), so ink lands at pen + bearing, the original engine's cache-cell behavior. `fonts/font-times14.bin` regenerated deterministically (toolchain first reproduced the committed bin byte-identically): 95 glyphs, 11,374 B, sha256 55ca2c782a956aea… (FONT-LAW §5 v4 updated).
+- **Verification**: golden f00136 runs map the ticks to cols 232/320 window-relative; the re-rendered f03990 inks them at exactly 232/320, each one straight 4-row cap-height column; the "I'm" tick now has blanks on both sides (col 231, the old fused position, blank); line width 302→303 = VIS-88's golden measure. Zooms `/tmp/vis1b/after_hey_im.png`, `after_didnt.png` vs golden `/tmp/apos_g.png`. Residual on record: port 'n' rasterizes 7px vs golden's apparent 6, so the didn't tick's left side is edge-adjacent (1 shared row) where golden shows a full blank — JPEG-threshold ambiguity, not chased.
+- **Tests**: +`the_apostrophe_cell_carries_its_left_bearing_tick` (cell law + adjacent quote glyphs ` / ,), +`caption_ticks_ink_one_straight_column_at_the_golden_columns` (gold-exact tick columns, 303px line); extent pin (254,386)→(254,387). Files: font-times14.bin, gen_times14_atlas.py, FONT-LAW.md, hwh-host/tests/text.rs, hwh-assets/tests/glyph_atlas.rs; readout `port/docs/readouts/VIS-1.md`.
+- **Gates at landing** (this lane's run): `cargo test --workspace --release` **1004 passed / 0 failed** (29 ignored); clippy `--workspace --all-targets --release` **0 warnings**; `hwh-play demo.hhi --first-shot-check` **PASS**. Not committed.
+
+## 2026-11-08 round 87 — the four corpus pins re-measured at HEAD (PARITY-REMEASURE): demo IMPROVED 3.4342→3.3421, but 005/jjfood/philned REGRESSED +250%/+45%/+75% on ONE root cause — the port never carried the recomp's corpus cast-art law (ticket PARITY-4)
+
+- **The chain**: meta render_flags adapted per the bioclass law (only
+  `--lut` survives), `hwh-play --video` pruned to each pin's frozen pair
+  set (video-end = the pin's last paired tick → skipped rows reproduce the
+  pins EXACTLY: 6/72/0/0 = the beyond-end manifest rows), diffed with
+  `port/tools/goldendiff --pairing asof` (whose doc law IS the pin shape),
+  crop 316,84,957,539 (all four VM captures 1280×768). Deliverables
+  `golden/baselines/<play>.perframe.head.{txt,json}`; baselines untouched.
+- **THE TABLE**: demo 181 rows 3.4342→**3.3421** (134/47 IMPROVED; best
+  3135 −2.72, 300 −2.13, 3660, 4830, 0; residual caption pocket
+  2880–3075 +1.15..+1.81 = the page-flip class); 005 281 rows
+  5.0950→**17.8467** (245 worse; +31..+43.5 on the 2620–4191 confrontation
+  era, worst +44.94); jjfood 435 rows 7.8665→**11.4030** (402 worse; flat
+  0–812 while the opener title covers the stage, then +2.2..+5.6 as actors
+  show); philned 506 rows 4.8723→**8.5077** (503 worse, +2.6..+6.1
+  everywhere).
+- **THE ROOT CAUSE (pixel-proven, timeline exonerated)**: the 005 walk's
+  LUT windows match durations.json VERBATIM through the whole tail
+  (walk.tsv 3180..3225/…/3930..4200 = the segments) — the deltas are the
+  STAGED ACTORS. `resolve_design`'s fallback `design = body_type` maps
+  corpus bodies onto the demo ACTR row-id space: body 19 → design 19 =
+  **Baby** (005 DblO5, philned Ned, jjfood Billie), 16 → Gary (DblO4),
+  14 → Jenny (John-Luke/Larry), 17 → Ruth (Phil). Philned t6620: golden
+  croc/fox/woman trio vs port **BABY**/fox/creature; 005 t2775–3606: golden
+  lit-GRAY confrontation stage (mean 56.3) vs port black fill (12.4) —
+  the no-backdrop fill is per-scene (scene 67 gray, scene 68 black; cels
+  910/920 exist nowhere, inventory tops at 663). The wave-20..27 recomp
+  carried ALL of this VM-verified (db.rs family bindings, hh16 renderer,
+  SCNE-addressed op-8 opener with NCC over every corpus frame, shot
+  variant digits) — intact in git @ 3d326120, absent from port/ (no db.rs,
+  `family_binding` grep empty). → **`PARITY-4-corpus-cast-art.md`** (High,
+  with the mechanism table, pixel evidence, recovery sources, acceptance
+  probes). Not fixed in-lane (the fix = the recomp→port migration of the
+  corpus staging lane, not a byte-decidable one-liner).
+- Instruments left under `port/target/` (gitignored, ticket-cited):
+  `rm_triage.py` (pin↔head tick join + spans), `rm_probe.py` (block
+  localization on the goldendiff cache), `rm_match.py` (cel template
+  match), renders `gd-rm-{demo,005,jjfood,philned}/`; warm cache
+  `gd-cache-corpus`.
+- Gates at landing (workspace untouched by this lane): `cargo test
+  --workspace --release` **1004 passed / 0 failed / 29 ignored** (97
+  suites; sibling lanes landed +3 tests since round 86's 1001); clippy
+  `--workspace --all-targets --release` **0 warnings**; `hwh-play demo.hhi
+  --first-shot-check` **PASS** (rc 0). Not committed (the orchestrator
+  integrates).
+
+## 2026-11-08 round 89 — the golden-tree sessions inventoried and the five measurable VM sessions measured at HEAD (PARITY-SESSIONS): bioclass-vm/theater-idle manifests built, the corpus sessions re-chained on the port tool, 005's gray-interlude divergence found (77 rows @ 46.5), PARITY-4/5/6 ticketed
+
+- **THE ENABLER (goldendiff)**: `scan_port_frames` now also accepts
+  `--video` frames (`fTTTTT.png`, tick-only, idx 0; `parse_frame_name`
+  factored + unit-tested) — the 2 fps VM manifests (15-tick stride) cannot
+  asof-pair against shot-boundary snapshots. In-tree tool, no behavior
+  change for the shot layout.
+- **MANIFESTS**: bioclass-vm-capture + theater-idle-capture had none —
+  `tools/session_vm_manifests.py` builds them from their own
+  timestamps.tsv + play_click*.tsv (tick = (epoch − click) × 30; 8
+  pre-click rows skipped on bioclass-vm; theater-idle keeps ONLY the play
+  rows f21..f54 = ticks 15..603 — theater idle/post-play is app chrome no
+  play render can produce). philned/jjfood/005 already carry in-tree
+  manifests (005's lives in 005-lut/ and points ../005/frames). Window-rect
+  landmark probe: bioclass-vm + theater-idle crop_applies=True (61..119 /
+  104); corpus title-bar chrome differs on that boot but the crop is
+  gate-validated by the wave-15 RESID chain gates.
+- **THE FIVE TABLES** (full-res 640×455 luma MAE — NOT the frozen 250×125
+  chain's scale; `golden/baselines/<session>.perframe.head.{txt,json}` × 5,
+  commit 24a6f0aa, all commands in the metas): theater-idle (demo.hhi, 34
+  pairs, **3.2684** — the chain's floor proof), bioclass-vm (bioclass.hhi,
+  392, **7.8935**, flat 6-11), 005-vm (353, **15.7600**), jjfood-vm (435,
+  **11.4030**), philned-vm (506, **8.5570**). Renders:
+  `hwh-play --video … --lut <session LUT>`; diffs: `--crop-golden
+  316,84,957,539 --pairing asof --cache port/target/gd-cache-vm`. Census:
+  `tools/session_span_census.py` (new; VM self-MAE quartiles — 0.0-0.9
+  across sessions, capture noise is not the driver). Registration ±36 px
+  best-shift at every worst row: **(0,0) everywhere** — all residual is
+  content realization, never placement.
+- **THE 005 DIVERGENCE (→ PARITY-4, High)**: golden ticks 2781..3921 hold a
+  gray empty-stage inter-scene interlude (slacker standing, frame luma
+  56.3); the port plays the baby/high-chair scene there (luma 14.3, stage
+  MAE 108.7, caption diff 0.0). 77 rows @ mean 46.54 (max 47.30) dominate
+  005-vm's mean; elsewhere the table is ≈7.1 (tick 3966 whole MAE 1.12).
+  The run's edges are the wave-14 fire-lag probe's op fires 2745/3930 —
+  that probe's open "lead" question, now pixel-evidenced.
+- **jjfood CEL CLASS (→ PARITY-5, Normal)**: static holds 3876..5556 at
+  ~15 (rest 5.5-12.4). Frame pair tick 4161: same cafeteria scene + same
+  caption, port art larger/higher (menu board cut by the stage frame,
+  dither band over rows ~20..64); counter row-peak agrees (262/260) →
+  per-cel scale/anchor law (the corpus analogue of the 33g VERBATIM-anchor
+  law), not a shift.
+- **STATIC FLOOR (→ PARITY-6, Low)**: philned tail + bioclass-vm holds at
+  9-11 vs theater-idle's 3-4 proof; decompose at HEAD (RESID format)
+  before any code change. The philned pre-play rows (tick 5/20 = 34.05,
+  self-MAE 36.74 between them) are the documented capture-transient class,
+  excluded from floor claims.
+- **NOT MEASURABLE (inventory verdicts in the readout)**: user-recording-
+  1108 = a live EDITOR session of an unsaved ad-hoc skit (custom characters
+  Melody / Mabel Pabel in no HH data bank) — its parity value is already
+  banked as the round-36 caption-duration law; demo-original = LUT-seed
+  session, no frames (the demo golden side is demo-vm-capture, the
+  ReMeasure lane's sweep); v100-unlock-gate = the ORIGINAL's gate dialogs
+  (the port plays everything by design — the recorded faithfulness
+  divergence); svwin = the Windows SVTTS audio reference, not a screen
+  session.
+- Gates at landing: `cargo test --workspace --release` **1004 passed /
+  0 failed** (29 ignored; the total includes goldendiff's 13, among them
+  the new frame-name test); clippy
+  `--workspace --all-targets --release` **0 warnings**; `hwh-play demo.hhi
+  --first-shot-check` **PASS** (rc 0). Not committed (the orchestrator
+  integrates).

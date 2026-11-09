@@ -76,29 +76,48 @@ pub struct PortFrame {
     pub name: String,
 }
 
-/// Scan a `hwh-play --frames` directory; sorted by (tick, idx).
+/// One port frame name -> (tick, idx). Two layouts:
+///   * `shotNN_tickTTTTT.png` — `--frames` shot-boundary snapshots
+///   * `fTTTTT.png` — `--video` frames (1 tick = 1 frame, the 30-tps law;
+///     idx 0). The VM-capture manifests (2 fps, 15-tick stride) need these
+///     — shot frames alone are far too sparse to asof-pair them
+///     (PARITY-SESSIONS measurement lane).
+pub fn parse_frame_name(name: &str) -> Result<(u32, u32), String> {
+    if let Some(rest) = name.strip_prefix("shot") {
+        let us = rest.find("_tick").ok_or(format!("bad frame name: {}", name))?;
+        let idx: u32 = rest[..us]
+            .parse()
+            .map_err(|_| format!("bad shot index in {}", name))?;
+        let tick_s = rest[us + 5..]
+            .strip_suffix(".png")
+            .ok_or(format!("bad frame extension: {}", name))?;
+        let tick: u32 = tick_s
+            .parse()
+            .map_err(|_| format!("bad tick in {}", name))?;
+        return Ok((tick, idx));
+    }
+    let tick_s = name
+        .strip_prefix('f')
+        .and_then(|r| r.strip_suffix(".png"))
+        .filter(|t| !t.is_empty() && t.chars().all(|c| c.is_ascii_digit()))
+        .ok_or(format!(
+            "unexpected file in frames dir (want shotNN_tickTTTTT.png or fTTTTT.png): {}",
+            name
+        ))?;
+    let tick: u32 = tick_s
+        .parse()
+        .map_err(|_| format!("bad tick in {}", name))?;
+    Ok((tick, 0))
+}
+
+/// Scan a `hwh-play --frames`/`--video` directory; sorted by (tick, idx).
 pub fn scan_port_frames(dir: &Path) -> Result<Vec<PortFrame>, String> {
     let mut frames = Vec::new();
     let entries = std::fs::read_dir(dir).map_err(|e| format!("frames dir {}: {}", dir.display(), e))?;
     for e in entries {
         let e = e.map_err(|er| format!("frames dir {}: {}", dir.display(), er))?;
         let name = e.file_name().to_string_lossy().to_string();
-        // shotNN_tickTTTTT.png
-        let rest = name.strip_prefix("shot").ok_or(format!(
-            "unexpected file in frames dir (want shotNN_tickTTTTT.png): {}",
-            name
-        ))?;
-        let us = rest.find("_tick").ok_or(format!("bad frame name: {}", name))?;
-        let idx: u32 = rest[..us]
-            .parse()
-            .map_err(|_| format!("bad shot index in {}", name))?;
-        let tick_s = &rest[us + 5..];
-        let tick_s = tick_s
-            .strip_suffix(".png")
-            .ok_or(format!("bad frame extension: {}", name))?;
-        let tick: u32 = tick_s
-            .parse()
-            .map_err(|_| format!("bad tick in {}", name))?;
+        let (tick, idx) = parse_frame_name(&name)?;
         frames.push(PortFrame {
             tick,
             idx,
@@ -107,7 +126,10 @@ pub fn scan_port_frames(dir: &Path) -> Result<Vec<PortFrame>, String> {
         });
     }
     if frames.is_empty() {
-        return Err(format!("frames dir {} has no shotNN_tickTTTTT.png", dir.display()));
+        return Err(format!(
+            "frames dir {} has no shotNN_tickTTTTT.png / fTTTTT.png",
+            dir.display()
+        ));
     }
     frames.sort_by_key(|f| (f.tick, f.idx));
     Ok(frames)
@@ -240,6 +262,20 @@ mod tests {
         );
         assert!(pair(243, &frames, &Pairing::Same).is_none());
         assert_eq!(pair(242, &frames, &Pairing::Same).unwrap().idx, 2);
+    }
+
+    #[test]
+    fn frame_names_shot_and_video_layouts() {
+        // --frames shot snapshots keep (tick, idx)
+        assert_eq!(parse_frame_name("shot07_tick01234.png").unwrap(), (1234, 7));
+        // --video per-tick frames: tick-only, idx 0 (the VM-capture lane)
+        assert_eq!(parse_frame_name("f00000.png").unwrap(), (0, 0));
+        assert_eq!(parse_frame_name("f01688.png").unwrap(), (1688, 0));
+        // rejects non-frame names and non-numeric ticks
+        assert!(parse_frame_name("frame.png").is_err());
+        assert!(parse_frame_name("f00x00.png").is_err());
+        assert!(parse_frame_name("f.png").is_err());
+        assert!(parse_frame_name("shot07_tick.png").is_err());
     }
 
     #[test]

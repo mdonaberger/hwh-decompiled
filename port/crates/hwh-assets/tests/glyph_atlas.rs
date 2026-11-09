@@ -106,6 +106,44 @@ fn font_atlas_loads_the_serif_caption_face() {
     assert_eq!(marker.count(), 95, "the text-overlay face decodes beside them");
 }
 
+/// THE APOSTROPHE CELL LAW (VIS-1, round 90): the tick glyph's cell
+/// carries its natural 1 px left bearing (blank col 0, ink col 1, band
+/// rows 1..4 — top-aligned at cap height, a STRAIGHT vertical tick).
+/// Without the pad the tick lands ON the preceding "I"'s serif ("I˘m"
+/// collision; the golden f00136 shows a 1 px gap on each side of the
+/// tick). Eyeball-adjacent quote glyphs pinned beside it.
+#[test]
+fn the_apostrophe_cell_carries_its_left_bearing_tick() {
+    let assets = hwh_assets::Assets::open(&common::repo_root()).expect("assets");
+    let atlas = assets.font_atlas().expect("the caption atlas loads");
+    let apos = atlas.glyph(b'\'').expect("the tick glyph");
+    assert_eq!((apos.width, apos.height), (2, 15), "1 px bearing + 1 px tick");
+    let ink_cols: Vec<u32> = (0..apos.width)
+        .filter(|&c| (0..apos.height).any(|r| apos.bit(c, r)))
+        .collect();
+    assert_eq!(ink_cols, vec![1], "col 0 blank (the bearing), the tick on col 1");
+    let ink_rows: Vec<u32> = (0..apos.height)
+        .filter(|&r| (0..apos.width).any(|c| apos.bit(c, r)))
+        .collect();
+    assert_eq!(ink_rows, vec![1, 2, 3, 4], "cap-height tick, band rows 1..4");
+    // One straight column: every inked row inks exactly the same col.
+    for r in ink_rows {
+        assert!(
+            (0..apos.width).all(|c| apos.bit(c, r) == (c == 1)),
+            "the tick stays a single straight column"
+        );
+    }
+    // Eyeball-adjacent quote glyphs: '"' (2 px ink + bearing), '`' and
+    // ',' keep their bearing too; the draw's collision partners 'I'/'n'
+    // carry bearing 0 so only the tick moves.
+    for (ch, w, first_ink) in [(b'"', 5, 1), (b'`', 3, 1), (b',', 3, 1), (b'I', 4, 0), (b'n', 7, 0)] {
+        let g = atlas.glyph(ch).expect("glyph present");
+        assert_eq!(g.width, w, "{:?} cell width", ch as char);
+        let got = (0..g.width).find(|&c| (0..g.height).any(|r| g.bit(c, r)));
+        assert_eq!(got, Some(first_ink), "{:?}: ink sits right of the bearing pad", ch as char);
+    }
+}
+
 #[test]
 fn frozen_file_decodes_to_95_band_glyphs() {
     let atlas = GlyphAtlas::decode(&frozen()).expect("the frozen file satisfies the format law");

@@ -165,11 +165,17 @@ untouched as the historical artifact.
     font.bin 'a' (single-story — NOT the original's captions):
     .####..../ #..#..../ ....#..../ ...##..../ #..#..../ .##.##...
 
-LANDED: `fonts/font-times14.bin` (95 glyphs, 10,984 B, sha256
-9bf460de…1c1064e; gen_times14_atlas.py — Times New Roman 14,
+LANDED: `fonts/font-times14.bin` (95 glyphs, 11,374 B, sha256
+55ca2c78…a956aea; gen_times14_atlas.py — Times New Roman 14,
 threshold >100, 15-row band baseline 11, trailing advances = the SAME
 natural law as tnr14_adv so pen and atlas can never disagree) loaded
-through `Assets::font_atlas`. Widths vs the strips: 318.7/54.3/360 px
+through `Assets::font_atlas`. **LEFT-BEARING LAW (VIS-1, round 90):**
+each glyph's cell carries its natural PIL left bearing (pad blank
+columns before the ink; negative bearings clamp tight), so ink lands at
+pen + bearing — the engine's cache-cell behavior. Without it the "'"
+tick fused with the preceding "I" serif ("I˘m"); the golden f00136
+zoom shows the tick as a straight cap-height bar with a clear gap.
+Widths vs the strips: 318.7/54.3/360 px
 against 317/53/356. Verification: readouts/caption-face-ab.png — the
 three pairs match family, widths and x-heights. OWNER CONFIRMED
 2026-11-07: "that's the exact font!" — Times New Roman 14 is THE

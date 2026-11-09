@@ -1,6 +1,7 @@
 //! goldendiff — the port's own parity measurement harness (P2 opener,
 //! ticket 010 §1). Compares the port's rendered frames (`hwh-play <play>
-//! --frames DIR`, 640x455 indexed PNGs) against the golden VM-capture
+//! --frames DIR` shotNN_tickTTTTT.png, or `--video DIR` fTTTTT.png
+//! per-tick frames) against the golden VM-capture
 //! session frames (manifest `jpg_path<TAB>tick`), over a crop window, in
 //! 8-bit BT.601 luma, and emits the frozen baseline's perframe shape:
 //!

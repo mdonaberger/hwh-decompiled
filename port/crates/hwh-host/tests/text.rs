@@ -79,6 +79,48 @@ fn title2_geometry_and_invisible_cr_prefix() {
     );
 }
 
+/// THE CAPTION GAP LAW (VIS-1, round 90): on the demo's tick-3990 caption
+/// line both apostrophe ticks ink ONE straight 4-row column (313..316,
+/// cap-height top-aligned) at the GOLDEN tick columns — the golden
+/// f00136 runs map 545→232 and 635→320 (window-relative 1.013 scale) —
+/// and each tick's column carries ONLY tick ink (no hook below the
+/// x-height: the "I˘m"/"didn˘t" breve look is void). The "I'm" tick
+/// keeps a blank column on BOTH sides (the old draw fused it to the I
+/// serif at col 231; that column now stays blank).
+#[test]
+fn caption_ticks_ink_one_straight_column_at_the_golden_columns() {
+    let assets = assets();
+    let atlas = assets.font_atlas().expect("the caption atlas loads");
+    let mut fb = Framebuffer::new();
+    let text = "Hey man, I'm sorry.  I didn't know it was so important.";
+    let ext = draw_caption(&mut fb, &atlas, text);
+    let w = fb.width() as usize;
+    let band = CAPTION_BAND_TOP..CAPTION_BAND_TOP + 15;
+    let col_ink = |x: i32| -> Vec<i32> {
+        band.clone()
+            .filter(|&y| fb.plane()[y as usize * w + x as usize] == CAPTION_SLOT)
+            .collect()
+    };
+    // The two tick columns, pen+bearing computed (gold-mapped 232/320).
+    for &t in &[232, 320] {
+        let rows = col_ink(t);
+        assert_eq!(
+            rows,
+            vec![313, 314, 315, 316],
+            "tick column {}: one straight cap-height tick, nothing else",
+            t
+        );
+    }
+    // The old collision column (the tick used to fuse with the I serif
+    // at 231) is now blank across the band.
+    assert!(col_ink(231).is_empty(), "col 231 (the old fused tick) stays blank");
+    // The "I'm" tick: blank columns on both sides (the golden zoom's gap).
+    assert!(col_ink(233).is_empty(), "blank right of the I'm tick");
+    // Line width: the golden measures 303 px on this page (VIS-88); the
+    // trailing '.''s 1 px bearing closes the old 302 vs 303 delta.
+    assert_eq!(ext.last_col - ext.first_col + 1, 303, "the golden line width");
+}
+
 /// Caption law (owner rulings 2026-11-05 + 2026-11-07): the caption/text
 /// face is the SERIF font.bin — Times-class, EXTRACTED FROM the
 /// original's session (readout 002 §2) — under the natural TNR-14 pen.
@@ -101,7 +143,7 @@ fn caption_geometry_matches_the_frame_pinned_table() {
         "the 15-row band ends at 326 (got {})",
         ext.last_row
     );
-    assert_eq!((ext.first_col, ext.last_col), (254, 386), "the Times-14 advance law's centered line (gen_times14_atlas.py extent)");
+    assert_eq!((ext.first_col, ext.last_col), (254, 387), "the Times-14 advance+bearing law's centered line (gen_times14_atlas.py extent; the '?' cell carries its 1 px left bearing)");
     // The centering law itself: the ink midpoint sits on the 320 column.
     assert!(
         ((ext.first_col + ext.last_col) / 2 - 320).abs() <= 1,
