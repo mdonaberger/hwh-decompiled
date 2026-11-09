@@ -4,7 +4,10 @@
 // chain: port/docs/OVERLAY-LANE.md. Everything here is transcribed from
 // the shipped DLL's own immediates (iso_extract/MAIN16.DLL, NE segmap
 // `segid = 0x1000 + 8·(segnum−1)`); anything beyond those bytes is
-// [VERIFY].
+// re-domiciled (round 86): the template-field SEMANTICS and the felt
+// consumers' arming ride the runtime-linked `[0x4f0c]` APIV surface
+// (the DGROUP cell is ZERO at build — the link is execution-time), so
+// those questions live in the VM-CAPTURE census, not here.
 //
 // The face census (exhaustive): MAIN16 creates fonts ONLY through the
 // engine API vtable `[0x4f0c]+0x138` (CreateFont — face-name FAR ptr,
@@ -20,7 +23,9 @@
 // style 0) postlude. Both MarkerFelt consumers are statically
 // unreferenced inside the shipped DLL (no far/near call sites, no
 // stored seg:off pointers — exhaustive byte scans cited in the doc), so
-// their arming path is runtime-computed [VERIFY].
+// their arming path is runtime-computed — VM-CAPTURE round 86 (the
+// bytes DECIDE no static arming exists; the arming itself is an
+// execution question on the runtime-linked `[0x4f0c]` surface).
 #![allow(dead_code)]
 
 use hwh_assets::faces::Face;
@@ -97,7 +102,11 @@ pub const CREATEFONT_SITES: [CreateFontSite; 12] = [
 /// (word[i] = template byte offset 2·i; both fills are instruction
 /// immediates — 1120:03d0..0x0424 and 1190:05b1..0x0648, identical).
 ///
-/// Field map (semantics beyond the call-time SIZE word are [VERIFY]):
+/// Field map (BYTE LAW round 86: the call-time bytes below are pinned;
+/// the fields' SEMANTICS beyond the call-time SIZE word are read by the
+/// engine's font factory behind the runtime-linked `[0x4f0c]+0x138`
+/// slot — the DGROUP cell is zero at build, so the reader is an
+/// execution-time surface → VM-CAPTURE):
 /// `+0x06/+0x08/+0x0a = -1,-1,-1`, `+0x0c = 0`, **`+0x0e` = the font
 /// size passed to CreateFont (9 at call time in ALL three pinned
 /// builds)**, `+0x10..+0x16 = 0`, `+0x18` = style (0 at call time),
@@ -118,8 +127,10 @@ pub const TEMPLATE_CALL_TIME: [i16; 17] = [
 /// `+0x0e = 36`, `+0x12 = 45`, `+0x14 = 1`, `+0x18 |= 0x10`
 /// (1120:043a..0x0449; 1190:065f..0x067d). The decomp's reading of these
 /// as dialog width/height/visible/style (decomp/src/auth/
-/// registration.cpp StateDump) is carried as the working gloss [VERIFY —
-/// the Times twin's (14/0/0/0) postlude fits no simple rect gloss].
+/// registration.cpp StateDump) is carried as the working gloss —
+/// VM-CAPTURE round 86 (what READS +0x0e/+0x12/+0x14/+0x18 after the
+/// create is the runtime-linked font factory; the Times twin's
+/// (14/0/0/0) postlude fits no simple rect gloss).
 pub const POSTLUDE_MARKERFELT: [(usize, i16); 3] = [(7, 36), (9, 45), (10, 1)];
 /// The style-word OR mask of the same postlude (`or word ptr [+0x18],
 /// 0x10` @1120:0449 / 1190:067d).

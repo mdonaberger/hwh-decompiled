@@ -541,7 +541,11 @@ fn dup_src_arm_merges_branchlessly() {
     assert_eq!(m.inst_count, 0); // the alloc arm never ran
     assert_eq!(m.sys.calls, vec!["menu_assign9(0x00000001, 0x00000002)"]);
     assert_eq!(m.heap.menunode(src).unwrap().w48, 0x1234);
-    // The failed-alloc + null-src arm: r = 0:0, the [VERIFY] dead store.
+    // The failed-alloc + null-src arm: r = 0:0 (BYTE LAW round 86: the
+    // C's `mov [bp-4],[bp-6], dx/ax` @seg27 0x089f-0x08a2 always stores
+    // New's return — on failure that IS 0:0, and the merge @0x08cf-0x08d2
+    // READS it into menu_assign9 — the decomp's "dead store" gloss was
+    // wrong, the store is live and load-bearing).
     m.heap.alloc_fails = true;
     let r0 = core::menu_entry_dup(&mut m, node, None);
     assert_eq!(r0, None);

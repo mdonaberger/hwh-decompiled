@@ -24,9 +24,13 @@
 //! fixup; `forms::FormsSys::ptr_table_run`). Row byte offset X = cell
 //! `0x0aa9 + X`; [`GRID_ROW_TARGETS`] pins all 59 targets (33 seg-9
 //! fns — this module — + 26 DI0000 fns, two the census SIB twins
-//! 0x0f94/0x1173). The full vtable DISPATCH call path stays
-//! [INFERENCE] (round-73 law); every row target and every `lcall
-//! es:[bx+off]` site here is byte-resolved.
+//! 0x0f94/0x1173). The vtable DISPATCH call path is BYTE-RESOLVED
+//! (round 86: the dispatcher loads the row ptr from *this then
+//! far-calls the row cell — `les bx,[bp+6]; les bx,es:[bx];
+//! lcall es:[bx+0x3c]` byte-verbatim at 0x02dc-0x02e2, and the row
+//! cells are fixup-pinned, e.g. DI0000 cell 0x0aa9+0xd8 = 0x0b81 →
+//! seg9:0x28a2); every row target and every `lcall es:[bx+off]` site
+//! here is byte-resolved.
 //!
 //! THE 0x11c RECORD (allocated by DI0000 fn 0x0352, FarAlloc(0x11c)):
 //! +0 dword = the vtable row far ptr; +4 dword BE = the seek BASE
@@ -79,10 +83,12 @@
 //! (DI0000 — the direct 0x0ea1/0x0f03 calls and the virtual-di rows
 //! 0x0f68/0x109b/0x1173/0x0997/0x0a26/0x0486/0x0501/0x0581), the
 //! far/huge memory the bytes address, and the record's own +0x110
-//! callback. Import names beyond the ordinal decode are the census
-//! [INFERENCE]; bytes-alone-underdetermined sites carry
-//! [VERIFY-decode] with the address. Porting law (SRC2-PORT.md): same
-//! field offsets, same arithmetic, u16 wrap is behavior.
+//! callback. Import names resolve against the in-tree Win3.1 export
+//! tables (round 86: the `tmp/import_names.py` law decides every
+//! `MODULE.N` gloss — the census [INFERENCE] is retired); residual
+//! [VERIFY-decode] markers carry their address. Porting law
+//! (SRC2-PORT.md): same field offsets, same arithmetic, u16 wrap is
+//! behavior.
 #![allow(dead_code)]
 
 use crate::actor::FarPtr;
@@ -152,8 +158,10 @@ pub const ENTRY_HANDLE: u32 = 0x08; // dword
 
 /// The vtable row, cell-exact. Seg 9 rows are this module's fns; seg 8
 /// rows are the DI0000 band (0x0f94/0x1173 the census SIB twins). The
-/// class dispatches through `*(far*)this` + the offset — the runtime
-/// dispatch path stays [INFERENCE] (round-73 law).
+/// class dispatches through `*(far*)this` + the offset — BYTE-RESOLVED
+/// (round 86: the dispatcher `les bx,[this]; les bx,es:[bx];
+/// lcall es:[bx+off]` byte-verbatim at 0x02dc-0x02e2; the row cells
+/// carry fixups, e.g. cell 0x0aa9+0xd8 = DI0000 0x0b81 → seg9:0x28a2).
 pub const GRID_ROW_TARGETS: &[(u16, u16, u16)] = &[
     (0x00, 8, 0x0bd9),
     (0x04, 8, 0x03da),
@@ -450,7 +458,9 @@ pub fn ord9_ensure<S: GridClassSys>(s: &mut S, this: FarPtr, b: u8) -> u16 {
 /// (0x02cf); this->vt+0x3c (0x02e2 → [`ord9_free_all`]) with the
 /// literal 1 (0x02d4 `6a01`, add sp,6); seg8:0x0f03(this) (0x02ef
 /// fixup, add sp,4). The C is void; the return ax rides the last
-/// callee's [VERIFY-decode 0x02f7] (unmodelled here).
+/// callee's — BYTE LAW round 86: the tail after the 0x02f4 `add sp,4`
+/// is `pop ds; pop bp; dec bp; retf` (0x02f7-0x02fa) with NO ax write
+/// (the [VERIFY-decode 0x02f7] retires; ax unmodelled here is exact).
 pub fn ord9_close_tail<S: GridClassSys>(s: &mut S, this: FarPtr) {
     s.chk(0); // 0x02cf
     ord9_free_all(s, this, 1); // 0x02e2 vt+0x3c, literal 1
@@ -636,8 +646,11 @@ pub fn ord9_id_take<S: GridClassSys>(s: &mut S) -> u16 {
 /// (0x0765 — the file KEY seek); this->vt+0x30 with (this, data,
 /// sizeL) (0x0782) → r2; r2 != 0 → seg37:0x0833(data) (0x07c0), data = 0 (0x07c8), this->+0x10c = 0 (0x0ab7 — the je 0x0ab4 fallthrough) + return; new = seg22:0x054e(0x28L) (0x07dc); delta = size -
 /// be16(word data+0x1a) (0x07ed-0x0812); seg1:0x480f(src = data, dst = new, cx = 0x10) (0x0825 — the head copy, callee-pops); new+0x10 = 0 (0x082d); new+0x14 = word data+0x14 (0x0840); new+0x16 = word
-/// data+0x16 (0x084e); P = data + be16(word data+0x18) (0x0859-0x0878
-/// — the plain word add, no carry form [VERIFY-decode 0x0872]); cnt =
+/// data+0x16 (0x084e); P = data + be16(word data+0x18) (0x0859-0x0878 —
+/// the plain word add, no carry form — BYTE LAW round 86: `add ax,
+/// [bp-0xc]` @0x0872 (`03 46 f4`), the dx segment half passed through
+/// UNCHANGED @0x086f, result stored [bp-0x12]:[bp-0x14] @0x0875/0x0878);
+/// cnt =
 /// be16(word P) (0x087e); items = seg22:0x03dd(((cnt+1) as u32)*0xe + 2) (0x089b); seg37:0x0fd1(items) (0x08b9) → ibase = *(dword)items
 /// (0x08c8); Q = data + be16(word data+0x1a) HUGE (0x08e9-0x08f9 —
 /// the full KERNEL.113 carry form); tail = seg22:0x03dd(deltaL)
@@ -1112,8 +1125,14 @@ pub fn ord9_free_block<S: GridClassSys>(s: &mut S, entry: FarPtr) {
 /// (0x20d7); len = seg37:0x0e33(chunk->+6) (0x20e4); idx = ((linear
 /// of chunk->+0xa base) - (linear of entry)) / 12 — the bytes compute
 /// ((base.seg>>3 - entry.seg):(base.off - entry.off)) then `idiv 0xc`
-/// (0x2102-0x2127) — SIGNED, so the direction rides the caller
-/// [VERIFY-decode 0x2127]; rem = len - idx (0x2129); seg37:0x103c(src = entry, dst = entry + 0xc HUGE (0x2134-0x2148, the AHSHIFT form),
+/// (0x2102-0x2127) — SIGNED, so the direction rides the caller — BYTE
+/// LAW round 86: `cdq; idiv ebx` @0x2122-0x2126 (`66 99 66 f7 fb`),
+/// the [VERIFY-decode 0x2127] retires; rem = len - idx (0x2129 `66 2b d0`);
+/// seg37:0x103c(src = entry, dst = entry + 0xc HUGE (0x2134-0x2148, the
+/// AHSHIFT form — BYTE LAW round 86 byte-exact: `xor ax,ax; mov dx,0xc;
+/// add dx,[bp+0xa]; adc ax,0; mov cx,0xffff; shl ax,cl; add ax,[bp+0xc]`
+/// — the 0xc offset carry captured by adc, hoisted into the segment
+/// half),
 /// size = rem) (0x2149 — THE DELETE shift); seg37:0x0fe6(chunk->+6)
 /// (0x215c); seg37:0x0e6c(chunk->+6, seg37:0x0e33(chunk->+6) - 0xc)
 /// (0x216f-0x2191 — the shrink); seg37:0x0fd1(chunk->+6) (0x21a4) →
@@ -1124,8 +1143,10 @@ pub fn ord9_free_block<S: GridClassSys>(s: &mut S, entry: FarPtr) {
 /// — THE CHUNK FREE). The outer list (this->sub+0x18): len2 =
 /// seg37:0x0e33(sub->+0x18) (0x2218); idx2 = (word sub+0x1c + 2 -
 /// word chunk) / 0xe (0x2233-0x2253 — the plain offsets, `idiv`);
-/// rem2 = len2 - idx2 (0x2258); seg37:0x103c(src = chunk, dst = chunk + 0xe (the plain word add — 0x2266, no carry form
-/// [VERIFY-decode 0x2266]), size = rem2) (0x226d — THE ITEM shift);
+/// rem2 = len2 - idx2 (0x2258); seg37:0x103c(src = chunk, dst = chunk + 0xe (the plain word add — BYTE LAW round 86:
+/// `mov ax,[bp+0xe]; add ax,0xe` @0x2263-0x2268 (`05 0e 00`), no adc,
+/// no carry form — the [VERIFY-decode 0x2266] retires),
+/// size = rem2) (0x226d — THE ITEM shift);
 /// seg37:0x0fe6(sub->+0x18) (0x2285); seg37:0x0e6c(sub->+0x18,
 /// seg37:0x0e33(sub->+0x18) - 0xe) (0x229d-0x22c4); seg37:0x0fd1(sub->+0x18)
 /// (0x22dc) → sub+0x1c = *(dword)(*(dword)sub+0x18) (0x22ec-0x2303 —
@@ -1247,9 +1268,11 @@ pub fn ord9_find_c<S: GridClassSys>(s: &mut S, this: FarPtr, key: u32, w: u16) -
 /// (0x24e1-0x2549); base = be32(dword sub+4) (0x2555-0x25bd); sub+8 =
 /// be32(cur + [bp+0xa]) (0x2625); sub+4 = be32(base + [bp+0xa])
 /// (0x268e); return dx:ax = [bp-4]:[bp-6] — the LOW word is the old
-/// cur; the dx half reads the UNSET frame slot [bp-4]
-/// [VERIFY-decode 0x2693: no store to [bp-4] anywhere in the span —
-/// the port returns the old cur as u32 and docs the quirk].
+/// cur; the dx half reads the UNSET frame slot [bp-4] — BYTE LAW round
+/// 86: a byte scan of the whole fn [0x24c7,0x26a0) finds NO store to
+/// [bp-4] (the [VERIFY-decode 0x2693] retires: the epilogue `mov dx,
+/// [bp-4]` @0x2693 reads the never-written slot; the port returns the
+/// old cur as u32 and docs the quirk).
 pub fn ord9_seek<S: GridClassSys>(s: &mut S, this: FarPtr, delta: u32) -> u32 {
     s.chk(8); // 0x24d4
     let sub = sub_of(s, this);
@@ -1325,9 +1348,12 @@ pub fn ord9_new_item<S: GridClassSys>(s: &mut S, this: FarPtr, key: u32) -> FarP
 
 /// vt+0xd8 — fn [0x28a2,0x29bd) 283B fx1, `ord9_pool_append`: THE BYTE
 /// POOL APPEND. chk(6) (0x28af); src = [bp+0xa]; b = byte *src (0x28b7
-/// `cmp byte ptr es:[bx], 0` — the COUNT byte lives IN the source
-/// data, no separate arg [VERIFY-decode 0x28b7: the vt+0xd8 callers
-/// push 8 bytes = (this, src) only]); b == 0 → return 0xffffffff
+/// `26 80 3f 00` cmp byte ptr es:[bx], 0 — BYTE LAW round 86: the
+/// COUNT byte lives IN the source data, no separate arg — the marker
+/// retires; the frame reads stop at src ([bp+0xa]) and the tail is a
+/// bare `retf` @0x29bc (caller-cleans, dispatch via the vt rows —
+/// the row cell 0x0aa9+0xd8 = DI0000 0x0b81 fixups to 0x28a2));
+/// b == 0 → return 0xffffffff
 /// (0x29a8). oldlen = seg37:0x0e33(sub->+0x20) (0x28cf);
 /// seg37:0x0fe6(sub->+0x20) (0x28f4); seg37:0x0e6c(sub->+0x20, oldlen + b + 1) (0x290a-0x291c — the grow by b+1); h = seg37:0x029c()
 /// (0x2924); seg37:0x0fd1(sub->+0x20) (0x293c) → sub+0x24 = *(dword)(sub->+0x20)

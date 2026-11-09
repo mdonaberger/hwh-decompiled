@@ -3372,3 +3372,56 @@ patches an immediate), API names via the in-tree Win3.1 export tables.
   0 failed / 29 ignored**; clippy `--workspace --all-targets
   --release` **0 warnings**; `hwh-play demo.hhi --first-shot-check`
   **PASS** (rc 0). Not committed (the orchestrator integrates).
+
+## 2026-11-08 round 86 — the markers campaign closes (MarkersE): the DECODABLE-PENDING census emptied — 36 rows resolved (27 retired + 6 VM-CAPTURE + 3 CARRIED), 3 port-vs-bytes bugs fixed, the roll size-gloss cluster + RowRec writer band decoded
+
+- **THE SIZE-GLOSS CLUSTER (round-84 flag, closed)**: every PU025C/PV025C
+  class ctor's REAL alloc is the prologue `push`: fn9 **0x1d**, fn12
+  **0x21**, fn15 **0x31**, PV fn15 **0x4b**, QUARTET **0x19/0x19/0x25/
+  0x19** — the header glosses (0xc9c/0xc8c/0xc7c/0x8df/0x1a1d/0x1a0d/
+  0x19f5/0x19ed) are the +0x00 vt words (or fn33's +2 TWIN target; the
+  stored word is 0x19fd). THE WORD = TWIN+8 LAW holds for all eight
+  classes. `roll.rs` consts renamed to the truth (`SZ_C9C` 0x1d,
+  `SZ_C8C` 0x21, `SZ_C7C` 0x31, `SZ_8DF` 0x4b, `QUARTET` sizes +
+  `QUARTET_VT` words).
+- **BUG 1 (roll)**: `ord52_build15` allocated `new1(0xc7c)` — re-rendered
+  byte-true (new1(0x31); the guarded Ord24Node(list,0L) ctor-arg fetch
+  0x0a85; the in-place shared-ctor call 0x0a9b; Init18(p+0x1d) 0x0aba;
+  the Ord24Node(list,si) loop 0x0ad8 → Ord5Set(n, p+0x1d) 0x0af6; the
+  [p+0x2d] gate 0x0b14/0x0b3d); `tests/roll.rs` re-pinned.
+- **BUG 2 (roll)**: `ord53_cell36` passed `ord42_put(this_)` — the bytes
+  pass the [0x4f50] WORLD PAIR ([bp+6] never read in the body); the
+  call sites were 14-42 B off (trio 0x1a47, concat34 0x1a59,
+  ord42_put 0x1a7e, xfer34 0x1ab2/0x1ae8) — render + trait docs +
+  test corrected; the flagged concat34/xfer34 cite offsets fixed from
+  the fixup census.
+- **BUG 3 (textlist)**: clip_paste block 2's Extract34 start arg is
+  **r+1** (`mov eax,[bp-0x90]; inc eax` @0x17bf-0x17c7 — [bp-0x90] IS
+  r; r2 at [bp-0x94] is never read) — the header prose "q+1" was
+  byte-true, the render "r2+1" the mis-read; fixed (unreachable as
+  modeled, test-pinned).
+- **THE ROWREC WRITER BAND (round-84 open thread, closed)**: the
+  0xc-record class ctor fn [0x17ce,0x183e) stamps +0x00 = **0x1984**
+  (twin 0x197c — the word = twin+8 law), stores +4/+8, self-allocs
+  New(0xc) @0x17e6; the builder fn [0x0d7b,0x126d) near-calls it
+  @0x0df2/@0x1018 and inserts via Ord5Set(rec, p+0x27) @0x0e22.
+  `RowRec::word0` pinned 0x1984 (doc + test).
+- **DP SWEEP**: gridclass 10 retired (0x02f7/0x0872/0x2127/0x2134/
+  0x2266/0x2693/0x28b7 byte-cited + the dispatch-path and import-name
+  [INFERENCE] rows); script_exec 5 retired (the four DGROUP literals
+  "Play"/"Play"/"Silence"/"\\" plain-ASCII; the Help6 myth void — the
+  Script base ctor seg7:0x025c writes +0x0a..+0x12 at construction;
+  the Z1 local = Concat34(0, &local)); textlist 6 retired + the BUG 3
+  render fix (Move1 NUL-inclusive byte law; the 36-B cs-jump table
+  enumerated; the "0xbc layout" gloss void — no such alloc in either
+  binary); thing_vm 1 retired (the SetCel flag setter 1178:05bf
+  decoded) + 3 → VM-CAPTURE; overlay 1 retired + 3 → VM-CAPTURE (the
+  [0x4f0c] cell is zero at build — runtime-linked factory surface);
+  tests 4 retired + 1 stale-census note + 3 → CARRIED.
+- Census: verdict cells re-counted from ROW TRUTH with a counter
+  script (every cell equals its section's actual `| \`` rows):
+  **0 DP / 211 VM / 67 CARRIED / 278 total open** (was 36/205/64/305).
+- Gates at landing: `cargo test --workspace --release` **1001 passed /
+  0 failed** (29 ignored); clippy `--workspace --all-targets
+  --release` **0 warnings**; `hwh-play demo.hhi --first-shot-check`
+  **PASS** (rc 0). Not committed (the orchestrator integrates).

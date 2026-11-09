@@ -48,8 +48,9 @@ pub enum ThingOp {
     /// op 3 — `1020:1709`: Wait(delay) — delay = A ≥ 0 ? A : (−A)×speed
     /// (+0x36); accumulates; ADVANCES (consumes) only when thing+0x32 == 1
     /// and now − thing.clock > acc (`1020:1736-176c`); else blocks the walk
-    /// on this record. [VERIFY] the +0x32 gate's writers (the only traced
-    /// writer is the ctor writing 0 — readout 000 §7 #2).
+    /// on this record. The +0x32 gate's WRITERS are a runtime trace
+    /// question (the only traced writer is the ctor writing 0 — readout
+    /// 000 §7 #2) — VM-CAPTURE round 86.
     Wait { delay: i32 },
     /// op 4 — `1020:16b3` → `10e0:2bdf`: the timed-move/actor-command
     /// executor (run-2009 correction stands): passes (A, B.lo, B.hi, C, D,
@@ -70,11 +71,14 @@ pub enum ThingOp {
     /// op 7 — `1020:1791` → `10f0:5f6a`: PostDraw — allocates a 0x1d node
     /// (`10a8:060b`), links at global-list head `0x88a2`, payload = (x,y
     /// dword@+0x18, current cel). An immediate draw/dirty request.
-    /// [VERIFY] inner semantics (readout 000 §7 #3).
+    /// Inner semantics are capture-readout territory (readout 000 §7 #3)
+    /// — VM-CAPTURE round 86.
     PostDraw,
     /// op 8 — `1020:177f` → `1018:1c51`: VectorCall(A) —
     /// `entry = farTable[0x55ec][A×4]` → `lcall entry` (`1018:1c62-1c78` →
-    /// `1080:065d` dispatch). Table contents [VERIFY].
+    /// `1080:065d` dispatch). Table contents are runtime-built — BYTE SCAN
+    /// round 86: ds:0x55ec lies BEYOND MAIN16's DGROUP image (0x5196 B)
+    /// and no static pointer run exists anywhere in-image — VM-CAPTURE.
     VectorCall { index: u16 },
     /// op 9 — `1020:1813`: NOT an op — the ERROR path itself:
     /// `ReportError("thing->what is bad.", "AnimateIdle.1")` (`1050:19ba`,
@@ -149,9 +153,13 @@ pub enum RunStageFrameOp {
     /// api+0x0c (SetCel + Wait 6 ticks); if not visible, api+0x24(1) =
     /// WaitFor(1×speed) without drawing. THE +250 MIRROR ARM: when
     /// runner+0x11/+0x12 are set, cel += 250 — X=5 → X=7, the mirrored
-    /// action-torso band. The flags' setters (`1178:05bf`) are untraced
-    /// [VERIFY — readout 000 §7 #7]; the port does NOT model the +250 arm
-    /// (no runtime selector law).
+    /// action-torso band. BYTE LAW round 86: the setter fn `1178:05bf` is
+    /// DECODED — it stamps the record's +0xf (word arg4), +0x11 (byte
+    /// arg2), +0x12 (byte arg5), +0x13 (dword arg1), +0x17 = 0
+    /// (0x05d0-0x0601) — the +0x11/+0x12 mirror-arm flags' writer is
+    /// byte-pinned; the flags' RUNTIME values when the arm fires stay a
+    /// readout-000 §7 #7 capture fact. The port does NOT model the +250
+    /// arm (no runtime selector law).
     SetCel { cel: u32 },
     /// Frame op 1 → thing-record op-4 (`1178:0484`): posts
     /// {op 4, A = arg, +0xc = 1} via api+0x30 — the timed-move/actor-

@@ -1398,51 +1398,16 @@ checks), or human-gloss labels no byte decides.
 
 | Verdict | rows |
 |---|---|
-| DECODABLE-PENDING | 36 |
-| VM-CAPTURE | 205 |
-| CARRIED | 64 |
-| **total open** | **305** |
+| DECODABLE-PENDING | 0 |
+| VM-CAPTURE | 211 |
+| CARRIED | 67 |
+| **total open** | **278** |
 
-### DECODABLE-PENDING (36)
+### DECODABLE-PENDING (0)
 
-| site | marker text (trimmed) |
-|---|---|
-| `hwh-logic/src/gridclass.rs:28` | //! [INFERENCE] (round-73 law); every row target and every `lcall |
-| `hwh-logic/src/gridclass.rs:83` | //! [INFERENCE]; bytes-alone-underdetermined sites carry |
-| `hwh-logic/src/gridclass.rs:84` | //! [VERIFY-decode] with the address. Porting law (SRC2-PORT.md): same |
-| `hwh-logic/src/gridclass.rs:156` | /// dispatch path stays [INFERENCE] (round-73 law). |
-| `hwh-logic/src/gridclass.rs:453` | /// callee's [VERIFY-decode 0x02f7] (unmodelled here). |
-| `hwh-logic/src/gridclass.rs:640` | /// — the plain word add, no carry form [VERIFY-decode 0x0872]); cnt = |
-| `hwh-logic/src/gridclass.rs:1116` | /// [VERIFY-decode 0x2127]; rem = len - idx (0x2129); seg37:0x103c(src = entry, dst = entry + 0xc HUGE (0x2134-0x21… |
-| `hwh-logic/src/gridclass.rs:1128` | /// [VERIFY-decode 0x2266]), size = rem2) (0x226d — THE ITEM shift); |
-| `hwh-logic/src/gridclass.rs:1251` | /// [VERIFY-decode 0x2693: no store to [bp-4] anywhere in the span — |
-| `hwh-logic/src/gridclass.rs:1329` | /// data, no separate arg [VERIFY-decode 0x28b7: the vt+0xd8 callers |
-| `hwh-logic/src/overlay.rs:7` | // [VERIFY]. |
-| `hwh-logic/src/overlay.rs:23` | // their arming path is runtime-computed [VERIFY]. |
-| `hwh-logic/src/overlay.rs:100` | /// Field map (semantics beyond the call-time SIZE word are [VERIFY]): |
-| `hwh-logic/src/overlay.rs:121` | /// registration.cpp StateDump) is carried as the working gloss [VERIFY — |
-| `hwh-logic/src/script_exec.rs:29` | /// content is fixup-masked in the target — [VERIFY] the literal bytes). |
-| `hwh-logic/src/script_exec.rs:38` | /// ds:literal — [VERIFY] the bytes). |
-| `hwh-logic/src/script_exec.rs:43` | /// the external Help6 slot — [VERIFY] against the band 0x1128 dispatch |
-| `hwh-logic/src/script_exec.rs:56` | /// GLOBAL [0x4f58] object's pair; set by Help6 — [VERIFY]). |
-| `hwh-logic/src/script_exec.rs:90` | /// 0x10-byte locals; the object's real shape is the ctor cell's — [VERIFY] |
-| `hwh-logic/src/textlist.rs:41` | /// separately because fresh HAlloc memory is not zeroed). [VERIFY seg1 |
-| `hwh-logic/src/textlist.rs:217` | // Move1 copies the source string NUL-inclusive ([VERIFY seg1:0xf26 |
-| `hwh-logic/src/textlist.rs:664` | /// touches; unrendered cells are not carried ([VERIFY] the full 0xbc-byte |
-| `hwh-logic/src/textlist.rs:701` | // [VERIFY] the ctor band (ord45 fns 0-2, no src2 C body) — these |
-| `hwh-logic/src/textlist.rs:862` | /// case. The 13 further table words are DATA ([VERIFY] the 36-B table |
-| `hwh-logic/src/textlist.rs:1024` | /// whole remaining tail once — pinned by test; [VERIFY] the byte |
-| `hwh-logic/src/thing_vm.rs:51` | /// on this record. [VERIFY] the +0x32 gate's writers (the only traced |
-| `hwh-logic/src/thing_vm.rs:73` | /// [VERIFY] inner semantics (readout 000 §7 #3). |
-| `hwh-logic/src/thing_vm.rs:77` | /// `1080:065d` dispatch). Table contents [VERIFY]. |
-| `hwh-logic/src/thing_vm.rs:153` | /// [VERIFY — readout 000 §7 #7]; the port does NOT model the +250 arm |
-| `hwh-logic/tests/actor_realization.rs:245` | assert_eq!(hwh_logic::WALK_SPEED, 8, "the stepper speed [VERIFY per-actor]"); |
-| `hwh-logic/tests/actor_realization.rs:463` | // ([VERIFY] mouth.rs header: golden holds two consecutive OPEN slots, |
-| `hwh-logic/tests/animation.rs:83` | // (readout 000 §5 [VERIFY §7 #1]). action_script returns the DECODED |
-| `hwh-logic/tests/core.rs:544` | // The failed-alloc + null-src arm: r = 0:0, the [VERIFY] dead store. |
-| `hwh-logic/tests/forms.rs:529` | // 0x16]). The record SHAPE is the port's carrier [INFERENCE]; the |
-| `hwh-logic/tests/roll.rs:507` | // law, [VERIFY]); fn5/fn34/fn36 (EhRelease / THE THROW's public |
-| `hwh-logic/tests/textlist_models.rs:348` | assert_eq!(&s.buf[..3], b"Hi\0", "Move1 copies NUL-inclusive ([VERIFY seg1:0xf26])"); |
+**CLOSED round 86** (MarkersE): the last 36 rows — 27 retired with
+byte/data cites, 6 re-domiciled to VM-CAPTURE, 3 to CARRIED (the
+round-86 ledger below). The DP census is empty; the sweep is complete.
 
 ### Round-83 ledger — 53 rows retired (MarkersB, byte-evidenced)
 
@@ -1618,7 +1583,116 @@ test cite; 4 stale census labels fixed in place:
   (cx = the copy word count). The remaining colon-form occurrences are
   marked-retired historical quotes (verified accurate as history).
 
-### VM-CAPTURE (205)
+### Round-86 ledger — the DP census closes: 36 rows resolved (MarkersE, byte-evidenced)
+
+The final DECODABLE-PENDING sweep: 27 retired with byte/data cites,
+6 re-domiciled to VM-CAPTURE, 3 to CARRIED. Three port-vs-bytes BUGS
+fixed (the roll size-gloss cluster proved the decomp invents sizes; a
+stale test render rode one find):
+
+- **THE ROLL SIZE-GLOSS CLUSTER (flagged round 84, now decoded)**: the
+  ctor prologue `push` is the SIZE LAW for every class — fn9 allocs
+  **0x1d** (0x0692; the "New 0xc9c" gloss = the +0x00 vt word @0x06c9,
+  twin fixup 0x06c7 → ord52:0x0c94), fn12 **0x21** (0x078a; 0xc8c =
+  the vt word @0x07ba, twin → 0x0c84), fn15 **0x31** (0x0a5b; 0xc7c =
+  the vt word @0x0aab, twin → 0x0c74), PV fn15 **0x4b** (0x0764; 0x8df
+  = the vt word @0x07a2, twin → ord53:0x08d7), QUARTET **0x19/0x19/
+  0x25/0x19** (0x1404/0x14ff/0x15f2/0x190a; the glosses 0x1a1d/0x1a0d/
+  0x19ed = the +0x00 vt words @0x1440/0x153b/0x1946 and fn33's gloss
+  0x19f5 = the +2 TWIN fixup target — the stored word is **0x19fd**
+  @0x1629, twin → 0x19f5). THE WORD = TWIN+8 LAW holds for all eight.
+  `roll.rs` consts renamed to the truth (`SZ_C9C`=0x1d, `SZ_C8C`=0x21,
+  `SZ_C7C`=0x31, `SZ_8DF`=0x4b, `QUARTET`=[0x19,0x19,0x25,0x19] +
+  the new `QUARTET_VT`); **BUG 1**: `ord52_build15` allocated
+  `new1(0xc7c)` — re-rendered to the byte stream (new1(0x31), the
+  guarded Ord24Node(list,0L) ctor-arg fetch @0x0a85, the in-place
+  shared-ctor call @0x0a9b, Init18(p+0x1d) @0x0aba, the Ord24Node(list,si)
+  loop @0x0ad8 → Ord5Set(n, p+0x1d) @0x0af6, the [p+0x2d] gate @0x0b14/
+  0x0b3d) and the test re-pinned; **BUG 2**: `ord53_cell36` passed
+  `ord42_put(this_)` — the bytes pass the [0x4f50] WORLD PAIR
+  ([bp+6] is never read in the body) and the call sites were 14-42 B
+  off (trio 0x1a47, concat34 0x1a59, ord42_put 0x1a7e, xfer34
+  0x1ab2/0x1ae8) — render + trait docs + test corrected; the flagged
+  concat34/xfer34 trait cites fixed from the fixup census (PU fn19
+  0x0fa7, PV fn15 0x07b5, fn23 0x0eec/0x0f5d, fn27 0x14c6).
+- **THE ROWREC WRITER BAND FOUND (the round-84 open thread)**: the
+  0xc-record class ctor fn [0x17ce,0x183e) stamps +0x00 = **0x1984**
+  (@0x1811, twin fixup 0x180f → seg32:0x197c — the word = twin+8 law
+  again), stores +4/+8 from args @0x181d/0x1829, self-allocs New(0xc)
+  @0x17e6; the builder fn [0x0d7b,0x126d) near-calls it @0x0df2 (args
+  (rec, flags23−0x80, 0x80)) and @0x1018 (the split path), inserting
+  via Ord5Set(rec, p+0x27) @0x0e22 with in-place +4/+8 boundary
+  adjustments @0x0f7b/0x0f8b/0x0fce/0x0fe0. `RowRec::word0` pinned to
+  0x1984 (doc + test cite). **BUG 3** rode the same decode: fn36's
+  "this_" arg was rendered into ord42_put (covered above).
+- **gridclass (10 rows retired)**: the [VERIFY-decode] set closed —
+  0x02f7 (close_tail's tail is `pop ds; pop bp; dec bp; retf`, ax
+  untouched = the callee's return), 0x0872 (the P add is `add ax,
+  [bp-0xc]` — plain word add, dx segment passed through, no carry),
+  0x2127 (the idx idiv is SIGNED — `cdq; idiv ebx` @0x2122), 0x2134
+  (the AHSHIFT carry form byte-exact: adc ax,0 + shl ax,cl(cl=0xffff)
+  + add ax,[bp+0xc]), 0x2266 (the outer shift is the PLAIN `add ax,0xe`
+  — no carry form), 0x2693 (a byte scan of fn [0x24c7,0x26a0) finds NO
+  [bp-4] store — the epilogue reads the never-written slot), 0x28b7
+  (the pool-append count byte = `cmp byte es:[bx],0` on the SOURCE
+  data; bare retf, caller-cleans; the vt row cell 0x0aa9+0xd8 =
+  DI0000 0x0b81 fixups to 0x28a2) — and the two header [INFERENCE]
+  rows retired (the dispatch path is byte-resolved:
+  `les bx,[this]; les bx,es:[bx]; lcall es:[bx+0x3c]` verbatim at
+  0x02dc-0x02e2; import names resolve via tmp/import_names.py).
+- **script_exec (5 rows retired)**: the four DGROUP literals read
+  plain ASCII in the file — 0x2944 "Play", 0x2949 "Play" (the twin),
+  0x294e "Silence", 0x2956 "\\" — every site a RAW imm (@0x026e/
+  0x0387/0x050b/0x065c), no fixup touches the string bytes. THE
+  HELP6 MYTH VOID: the Script ctor's far call seg7:0x025c is the
+  0x16-class BASE ctor — it writes +2/+4/+6/+8=0x32 and **+0x0a=1,
+  +0x0c=2, +0x0e=0xffff, +0x10=1, +0x12 dword=0** (0x05d0-0x0601)
+  before the derived over-stamp; the old "+0x0a..+0x11 written only
+  by the external Help6 slot" claim is void. The Z1 local's ctor cell
+  @0x05cc = Concat34(0, ss:&local) (lcall fixup @0x05d5 → seg34:0x0e42)
+  — the local IS a seg34 concat-string object.
+- **textlist (6 rows retired + 1 render fix)**: Move1 seg1:0x0f26
+  decoded — `repne scasb` + `not cx` + `rep movsb` = the NUL-inclusive
+  len+1 copy (both law rows retired). The disp_id 36-B cs-jump table
+  [0x07eb,0x080f) enumerated: 18 words = 06f5 074b 0720 07d4×8 0780
+  074b 074b 07d4 07d4 07aa — five distinct targets + 0x07d4 ×10 (the
+  shared default). The TextPane "0xbc-byte layout" gloss VOID — zero
+  `push 0xbc`/`mov ax,0xbc` sites in either binary; band fns 0-2 carry
+  no es:[bx] stores. **BUG 3**: clip_paste block 2's Extract34 start
+  arg is **r+1** (`mov eax,[bp-0x90]; inc eax` @0x17bf-0x17c7 —
+  [bp-0x90] IS r, snapshotted to [bp-0x8c] @0x162f; r2 lives at
+  [bp-0x94] and is never read) — the header prose ("q+1") was
+  byte-true, the body render ("r2+1") the mis-read; the render fixed
+  (unreachable as modeled, pinned by test).
+- **thing_vm (1 retired, 3 → VM-CAPTURE)**: the SetCel +250 mirror
+  arm's flag setter `1178:05bf` DECODED (stamps +0xf word/+0x11 byte/
+  +0x12 byte/+0x13 dword/+0x17=0 @0x05d0-0x0601); the Wait +0x32
+  writers, PostDraw inner semantics (both readout-000 capture cites)
+  and the VectorCall table (ds:0x55ec beyond the DGROUP image — no
+  static table) moved to VM-CAPTURE.
+- **overlay (1 retired, 3 → VM-CAPTURE)**: the header policy line
+  retires with the boundary fact (the [0x4f0c] APIV cell is ZERO at
+  build — the font-factory surface is runtime-linked); the felt
+  arming, the template field semantics and the postlude gloss move to
+  VM-CAPTURE on that surface.
+- **tests (4 retired, 1 stale-census note, 3 → CARRIED)**: core 544 —
+  the "dead store" was live: `mov [bp-4],[bp-6], dx/ax` @seg27
+  0x089f-0x08a2 stores New's return and the merge @0x08cf-0x08d2
+  reads it into menu_assign9 (the decomp's "dead store" gloss void);
+  forms 529 (the node-shape [INFERENCE] — the overlap is byte-cited
+  in the same comment); textlist_models 348 (the Move1 law); tests/
+  roll.rs 507 — STALE CENSUS ROW (the in-tree [VERIFY] was already
+  retired by round 84's "the frameless retf carries the prior root"
+  byte law; the census anchor drifted — no in-tree edit needed).
+  CARRIED: the per-actor walk speed, the mouth golden gap, the ACTN
+  arg-n capture law.
+
+Census: DECODABLE-PENDING table −36 rows (27 retired + 6 → VM-CAPTURE +
+3 → CARRIED); verdict cells re-counted from row truth with a counter:
+**0 DP / 211 VM / 67 CARRIED / 278 total** (205+6 VM, 64+3 CARRIED,
+305−27 retired).
+
+### VM-CAPTURE (211)
 
 | site | marker text (trimmed) |
 |---|---|
@@ -1828,7 +1902,18 @@ test cite; 4 stale census labels fixed in place:
 | `hwh-tts/tests/silence_capture_gate.rs:614` | #[ignore = "staged: [VERIFY-seal-anchor-b] - the capture-anchored cc/d0/d4/d8 rows beyond slot 3 await the stage-D-… |
 | `hwh-tts/tests/sv_engine.rs:8` | // visibility extended by script timing (the captions.rs [VERIFY] paging |
 
-### CARRIED (64)
+Round-86 additions (6, re-domiciled from DECODABLE-PENDING by MarkersE):
+
+| site | marker text (trimmed) |
+|---|---|
+| `hwh-logic/src/overlay.rs:23` | the felt consumers' arming path — the bytes DECIDE no static arming exists (exhaustive far/near/seg:off scans); the arming is an execution question on the runtime-linked [0x4f0c] surface |
+| `hwh-logic/src/overlay.rs:100` | the 17-word font-template field SEMANTICS beyond the call-time SIZE word — the reader is the runtime-linked [0x4f0c]+0x138 font factory (the DGROUP cell is zero at build) |
+| `hwh-logic/src/overlay.rs:121` | the MarkerFelt postlude (36/45/1/style 0x10) gloss — what reads +0x0e/+0x12/+0x14/+0x18 after the create is the runtime-linked factory |
+| `hwh-logic/src/thing_vm.rs:51` | the Wait op's +0x32 gate's writers — trace question (the only traced writer is the ctor writing 0; readout 000 §7 #2) |
+| `hwh-logic/src/thing_vm.rs:73` | the PostDraw node's inner semantics — capture-readout territory (readout 000 §7 #3) |
+| `hwh-logic/src/thing_vm.rs:77` | the VectorCall dispatch-table contents — ds:0x55ec lies beyond MAIN16's DGROUP image (0x5196 B); no static pointer run exists in-image (runtime-built surface) |
+
+### CARRIED (67)
 
 | site | marker text (trimmed) |
 |---|---|
@@ -1896,6 +1981,16 @@ test cite; 4 stale census labels fixed in place:
 | `hwh-tts/src/sv/streams.rs:72` | /// [VERIFY-param-5a-personality] CLOSED 20261104-0116 (the p19 ring Σ |
 | `hwh-tts/tests/b10_event_parity_gate.rs:352` | // captures). [VERIFY-0x1c-av-zero-law] CLOSED. |
 | `hwh-tts/tests/sentence_capture_gate.rs:185` | /// CLOSED (was [VERIFY-pangram-fn04-pad-window]): the two deltas were |
+
+
+Round-86 additions (3, re-domiciled from DECODABLE-PENDING by MarkersE —
+golden/capture authority, doc-grade accepted):
+
+| site | marker text (trimmed) |
+|---|---|
+| `hwh-logic/tests/actor_realization.rs:245` | WALK_SPEED 8 — the per-actor stepper-speed variation is golden-session ground truth (the uniform 7-word × 15-tick split is the port law; per-actor deltas never fit bytes) |
+| `hwh-logic/tests/actor_realization.rs:463` | the mouth law diverges at 1005/1020 — golden holds two consecutive OPEN slots, which no uniform binary per-word law can produce |
+| `hwh-logic/tests/animation.rs:83` | the ACTN arg-n = 1-based law — readout 000 §5 capture readout is the authority |
 
 ### Retirement ledger (round 77)
 

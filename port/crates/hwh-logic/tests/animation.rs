@@ -80,7 +80,8 @@ fn the_resolver_loads_the_183_script_actn_table_once() {
         cels.action_misses
     );
     // The design's action list = its ACTN ids ascending; arg n = 1-based
-    // (readout 000 §5 [VERIFY §7 #1]). action_script returns the DECODED
+    // (readout 000 §5 — CARRIED round 86: the capture readout is the
+    // authority). action_script returns the DECODED
     // queue — the op-0 cels remapped + the op-3 waits as timed frames —
     // and the END law's Δ: 1301 'sulk' = cel 13500 first, 22 frames
     // (19 timed: cel × 6 + wait × 6, 3 snds = 0) = 114 ticks; 1101 = 96;

@@ -149,14 +149,25 @@ pub const TRIO_PV_2: (u16, u16, [u16; 3]) = (EH_CELL_PV_A, 0x09b8, [0x09e2, 0x0a
 /// (cell 0x3cfc — the shared cell).
 pub const TRIO_PV_3: (u16, u16, [u16; 3]) = (EH_CELL_SHARED_PV_PW, 0x16ea, [0x1714, 0x17ee, 0x18ad]);
 
-/// The 0xc9c-class vtable stamp target (PU025C fn9: `New 0xc9c; Ord52Vt
-/// 0x0691 (ord52:0x0c94)` — header; the fn9 ctor is not rendered).
-pub const SZ_C9C: u16 = 0xc9c;
-/// The 0xc8c class (PU025C fn12 header: `ctor (New 0xc8c; Ord52Vt2 0x0789
-/// (ord52:0x0c84); 0x1d/0x21 fields)`).
-pub const SZ_C8C: u16 = 0xc8c;
-/// The list-builder object (PU025C fn15 0x0a51: `New(0xc7c)`).
-pub const SZ_C7C: u16 = 0xc7c;
+/// The 0xc9c-vt list class (PU025C fn9 ctor — BYTE LAW round 86: the
+/// decomp's "New 0xc9c" gloss was the +0x00 vt-table word the body stores
+/// at 0x06c9 (`26 c7 07 9c 0c`); the class allocs **0x1d** (`6a 1d` at
+/// 0x0692 + New at 0x0694); the +2 twin word is the loader patch to
+/// ord52:0x0c94 at fixup 0x06c7, the word being twin+8; the ctor also
+/// stores the +0x19 far arg and the +0x10 cwde'd fn9-path result and
+/// zeroes the +0x14 byte).
+pub const SZ_C9C: u16 = 0x1d;
+/// The 0xc8c-vt class (PU025C fn12 ctor — BYTE LAW round 86: "New 0xc8c"
+/// = the +0x00 vt word @0x07ba, +2 twin loader patch to ord52:0x0c84
+/// @fixup 0x07b8; the class allocs **0x21** (`6a 21` @0x078a); ctor
+/// stores +0x1d (far arg), passes (p, 4 words) to the shared ctor).
+pub const SZ_C8C: u16 = 0x21;
+/// The 0xc7c-vt list-builder class (PU025C fn15 — BYTE LAW round 86: the
+/// decomp's "New(0xc7c)" gloss was the +0x00 vt word the body stores
+/// @0x0aab, +2 twin loader patch to ord52:0x0c74 @fixup 0x0aa9; the class
+/// allocs **0x31** (`6a 31` @0x0a5b + New @0x0a5d); +0x1d = the Init18
+/// list member, +0x2d = the dword the builder gates to −1).
+pub const SZ_C7C: u16 = 0x31;
 /// THE CELL LOADER's block (PU025C fn19 0x0f49: `push 0x2b` + New —
 /// BYTE LAW round 84: the decomp's "New(0x1187)" gloss was the +0x00
 /// vt-table word the body stores at 0x0f94; the +2 twin word is the
@@ -176,18 +187,35 @@ pub const SZ_94F: u16 = 0x94f;
 /// The 0x8ef sprite class (PV025C fn11 header: `ctor (ord53:0x08e7; 0x8ef
 /// vt)`).
 pub const SZ_8EF: u16 = 0x8ef;
-/// The 0x8df buffer class (PV025C fn15 header: THE BUFFER CTOR — `0x8df vt
-/// run [0x08d7,0x0a00) … = THE 0x8df-CLASS VTABLE`).
-pub const SZ_8DF: u16 = 0x8df;
+/// The 0x8df-vt buffer class (PV025C fn15 THE BUFFER CTOR — BYTE LAW
+/// round 86: the class allocs **0x4b** (`6a 4b` @0x0764 + New @0x0766);
+/// the 0x8df gloss is the +0x00 vt word @0x07a2, +2 twin loader patch to
+/// ord53:0x08d7 @fixup 0x07a0 (the [0x08d7,0x0a00) run); +0x19 = the tail
+/// member (concat34 seg34:0x0e42 @fixup 0x07b5 / xfer34 seg34:0x10a6
+/// @fixup 0x07da ride it), the ord1:0x47c9 fill @fixup 0x07f5 runs cx =
+/// 0x22 from +0x29, result dword → +0x10).
+pub const SZ_8DF: u16 = 0x4b;
 /// The 0x57 record (PV025C fn20 0x0c2c: `push 0x57` + New — the
 /// MarkersA `actor::SZ_BUF57` law, re-decoded here round 84; the decomp's
 /// "New(0x54)" gloss read the +0x54 FIELD offset, not the size; the +0x00
 /// vt word is 0x167e raw with the +2 twin loader-patched to ord53:0x1676).
 pub const SZ_BUF57: u16 = 0x57;
-/// The object quartet (PU025C header): fn27 `New 0x1a1d`, fn30 `New
-/// 0x1a0d`, fn33 `New 0x19f5`, fn36 `New 0x19ed` — the four header-only
-/// classes (ctor/dtor/CHK, no rendered bodies).
-pub const QUARTET: [u16; 4] = [0x1a1d, 0x1a0d, 0x19f5, 0x19ed];
+/// The object quartet (PU025C fns 27/30/33/36 — BYTE LAW round 86: the
+/// header's "New 0x1a1d/0x1a0d/0x19f5/0x19ed" glosses are the class vt
+/// stamps, not sizes). TRUE ALLOC SIZES: fn27 **0x19** (`6a 19` @0x1404,
+/// vt word 0x1a1d @0x1440, twin loader patch → seg52:0x1a15 @fixup
+/// 0x143e, +0x14 byte = 1), fn30 **0x19** (`6a 19` @0x14ff, vt 0x1a0d
+/// @0x153b, twin → seg52:0x1a05 @fixup 0x1539), fn33 **0x25** (`6a 25`
+/// @0x15f2, vt word **0x19fd** @0x1629 — the decomp glossed the +2 TWIN
+/// target seg52:0x19f5 @fixup 0x1627, not the word; stores dwords
+/// +0x19/+0x1d/+0x21), fn36 **0x19** (`6a 19` @0x190a, vt 0x19ed @0x1946,
+/// twin → seg52:0x19e5 @fixup 0x1944). The word = twin+8 law holds for
+/// all four. The vt words themselves: fn27 0x1a1d, fn30 0x1a0d, fn33
+/// 0x19fd, fn36 0x19ed (`QUARTET_VT`).
+pub const QUARTET: [u16; 4] = [0x19, 0x19, 0x25, 0x19];
+/// The quartet's +0x00 vt words (round 86 decode — fn33's corrected from
+/// the header's 0x19f5 twin gloss to the stored word 0x19fd).
+pub const QUARTET_VT: [u16; 4] = [0x1a1d, 0x1a0d, 0x19fd, 0x19ed];
 
 // DGROUP cells (the C's `#define DG_…` accessors and the header cites).
 /// ds:[0x4f4c] — the first world-pair slot (`DG_4f4c`, a far pointer;
@@ -434,20 +462,25 @@ pub trait RollSys {
     fn ord50_cmd1657(&mut self, p: Far);
 
     // -- seg24/18/5: the list bands (PU025C declarations) ------------------
-    /// seg24:0x0ec1 `Ord24Node(lst, idx)` — the node fetch (PU025C fn15
-    /// 0x0a5d; the header cites a second call the body elides).
+    /// seg24:0x0ec1 `Ord24Node(lst, idx)` — the node fetch (BYTE LAW
+    /// round 86: PU025C fn15 calls it TWICE — 0x0a85 the guarded
+    /// ctor-arg fetch (only when *(list+4) > 0) and 0x0ad8 the loop
+    /// fetch (idx = si); 0x0a5d is the New call, not this import).
     fn ord24_node(&mut self, lst: Far, idx: i32) -> Far;
-    /// seg18:0x0315 `Init18(buf)` — `ListNew2` (PU025C fn15 0x0a85).
+    /// seg18:0x0315 `Init18(buf)` — `ListNew2` (PU025C fn15 0x0aba; buf
+    /// = p+0x1d, round 86 decode).
     fn init18(&mut self, buf: Far);
     /// seg18:0x0039 `Cmp18(buf, mode)` — `Release2` (PU025C fn16b 0x0b6e
     /// header — the 0xc7c dtor).
     fn cmp18(&mut self, buf: Far, mode: u16);
-    /// seg5:0x095b `Ord5Set(a, b)` — `OrdPut` (PU025C fn15 0x0ab1).
+    /// seg5:0x095b `Ord5Set(a, b)` — `OrdPut` (PU025C fn15 0x0af6; b =
+    /// p+0x1d, round 86 decode).
     fn ord5_set(&mut self, a: Far, b: Far);
 
     // -- seg34: the string family (the two TUs' shared declarations) -------
-    /// seg34 concat (PU025C fn19 0x0f65; PV025C fn15/fn23/fn27/fn36 0x1a4c
-    /// headers/bodies — the C declares one `Concat34(b, s)` for all).
+    /// seg34 concat (fixup census, round 86: PU025C fn19 0x0fa7; PV025C
+    /// fn15 0x07b5, fn23 0x0eec/0x0f5d, fn27 0x14c6, fn36 0x1a5a — the C
+    /// declares one `Concat34(b, s)` for all).
     fn concat34(&mut self, b: Far, s: i32);
     /// seg34:0x0fa8 `Assign34(b, s)` (PV025C fn20 0x0c6c; fn21/fn23
     /// headers).
@@ -525,7 +558,9 @@ pub trait RollSys {
     fn ord7_get(&mut self, p: Far) -> u16;
     /// ord7:0x06ab `Ord7Get2(p) -> WORD` (PV025C fn38 0x1bcc header).
     fn ord7_get2(&mut self, p: Far) -> u16;
-    /// ord42:0x3df9 `Ord42Put(p)` (PV025C fn36 0x1a54 — THE CELL WRITER).
+    /// ord42:0x3df9 `Ord42Put(p)` (PV025C fn36 0x1a7e — THE CELL WRITER;
+    /// round 86 decode: the arg is the [0x4f52]:[0x4f50] world pair, and
+    /// [bp+6] is never read in the body).
     fn ord42_put(&mut self, p: Far);
     /// ord42:0x3205 `Ord42Put2(p)` (PV025C fn38 0x1bdc header — THE TAIL
     /// ENGINE).
@@ -578,23 +613,30 @@ pub fn ord52_scene14<H: RollSys>(m: &mut Machine<H>, this_: Far) {
     m.sys.ord50_get2(this_); // 0x08cb ord50:0x1ec4
 }
 
-/// PU025C fn15 `Ord52Build15` @ 0x0a41 [0x0a41,0x0b5a) — THE LIST BUILDER:
-/// `New(0xc7c)`; `Ord24Node(0L, 0L)` (ord24:0x0ec1) fetches the node the
-/// builder OWNS; `Ord52Vt3` (ord52:0x0c74) stamps the new 0xc7c object;
-/// `Init18` (ord18:0x0315) the local list; `Ord5Set(n, 0L)` (ord5:0x095b)
-/// appends through the fetched node. THE THREADING LAW: the node `Ord24Node`
-/// returns is the handle `Ord5Set` writes — the builder's return is the
-/// 0xc7c object, not the node. Header cites a second `Ord24Node` and the
-/// 0x2d/0x31 consts (span-pinned, body elided); the 0xc7c dtor (fn16b)
-/// releases through `Cmp18` (ord18:0x0039).
-pub fn ord52_build15<H: RollSys>(m: &mut Machine<H>) -> Far {
-    let p = m.sys.new1(SZ_C7C); // 0x0a51 New(0xc7c)
-    let n = m.sys.ord24_node(0, 0); // 0x0a5d ord24:0x0ec1 (lst = 0L, idx = 0L)
-    // 0x0a71: the vt stamp — BYTE LAW round 84: the seg52 fixup census
-    // has NO span-4 call to ord52:0x0c74; the decomp's `Ord52Vt3` site is
-    // the +0x00 vt word the body stores inline (Machine keeps no fields).
-    m.sys.init18(0); // 0x0a85 ord18:0x0315 (buf = 0L)
-    m.sys.ord5_set(n, 0); // 0x0ab1 ord5:0x095b
+/// PU025C fn15 `Ord52Build15` @ 0x0a41 [0x0a41,0x0b5a) — THE LIST BUILDER
+/// (BYTE LAW round 86, full body decode): null handle → New(**0x31**,
+/// `6a 31` @0x0a5b + New @0x0a5d — the decomp's "New(0xc7c)" gloss was the
+/// +0x00 vt word @0x0aab); the guarded `Ord24Node(list, 0L)` fetch
+/// (0x0a85, only when *(list+4) > 0) feeds the SHARED CTOR's dword arg
+/// (0x0a9b `push cs; call 0x025c` on p — the ctor honors a nonnull p,
+/// round 84); the vt stamp [p+2] = loader patch to ord52:0x0c74 (fixup
+/// 0x0aa9), [p+0] = 0xc7c raw (0x0aa5/0x0aab); `Init18(p+0x1d)` (0x0aba,
+/// seg18:0x0315); then the `for (si = 0; si < *(list+4); si++)` loop —
+/// `Ord24Node(list, si)` (0x0ad8) → `Ord5Set(n, p+0x1d)` (0x0af6);
+/// [p+0x2d] = d (0x0b14), gated to −1 (0x0b3d) when count > 1 && d > 0
+/// && d != 0x12. THE THREADING LAW: the loop-fetched node is the handle
+/// `Ord5Set` writes — the builder's return is the 0x31 object, not the
+/// node. The 0xc7c dtor (fn16b) releases through `Cmp18` (ord18:0x0039).
+pub fn ord52_build15<H: RollSys>(m: &mut Machine<H>, _p: Far, _list: Far, _d: i32) -> Far {
+    let p = m.sys.new1(SZ_C7C); // 0x0a5d New — `push 0x31` @0x0a5b
+    m.sys.ord24_node(_list, 0); // 0x0a85 — the guarded fetch; result → the ctor dword arg
+    m.sys.ord52_ctor3(p); // 0x0a9b push cs; call 0x025c — the in-place init
+    // 0x0aa5/0x0aab: the vt stamp — [p+2] = ord52:0x0c74 (fixup 0x0aa9),
+    // [p+0] = 0xc7c raw (Machine keeps no fields).
+    m.sys.init18(p); // 0x0aba seg18:0x0315 (buf = p+0x1d)
+    let n = m.sys.ord24_node(_list, 0); // 0x0ad8 — the loop fetch, idx = si (first si = 0)
+    m.sys.ord5_set(n, p); // 0x0af6 seg5:0x095b (b = p+0x1d)
+    // 0x0b14: [p+0x2d] = d; the −1 gate (0x0b3d) — Machine keeps no fields.
     p
 }
 
@@ -725,20 +767,28 @@ pub fn ord53_ctor20<H: RollSys>(m: &mut Machine<H>) -> Far {
     p
 }
 
-/// PV025C fn36 `Ord53Cell36` @ 0x1a2e [0x1a2e,0x1b08) — THE CELL WRITER:
-/// trio registration FIRST (0x1a44, cell 0x3cfc — THE SHARED CELL with
-/// the ord54 TUs), `Concat34`, `Ord42Put` (ord42:0x3df9), `Xfer34` ×2.
-/// BYTE LAW (round 77): the fn36 header's trailing "[0x2c8c]/[0x2c8e]
-/// singleton dword stores" claim is a decomp mis-summary — the byte
-/// span contains only READS of the pair (0x1ac8/0x1acb/0x1af0); the
-/// pair's writers are seg47's selector ctor/dtor (see [`DG_2C8C`]).
-/// The 0x24..0x3a offsets are the fn36 header's write map.
-pub fn ord53_cell36<H: RollSys>(m: &mut Machine<H>, this_: Far) {
-    m.sys.trio_reg55(); // 0x1a44 cell 0x3cfc — the shared cell
-    m.sys.concat34(0, 0); // 0x1a4c
-    m.sys.ord42_put(this_); // 0x1a54 ord42:0x3df9
-    m.sys.xfer34(0, 0); // 0x1a60
-    m.sys.xfer34(0, 0); // 0x1a6e
+/// PV025C fn36 `Ord53Cell36` @ 0x1a2e [0x1a2e,0x1b08) — THE CELL WRITER
+/// (BYTE LAW round 86, full body decode): trio registration (0x1a47,
+/// cell 0x3cfc — THE SHARED CELL with the ord54 TUs); local [bp−0x24] = 6
+/// (0x1a4c); `Concat34(0L, ss:[bp−0x12] buf)` @0x1a59 (fixup 0x1a5a,
+/// seg34:0x0e42); then the switch on `[[0x4f4c]]+0x14` (0x1a61-0x1a73):
+/// `== 2` → `Ord42Put([0x4f52]:[0x4f50])` @0x1a7e (fixup 0x1a7f,
+/// ord42:0x3df9 — THE WORLD PAIR, not `this_`; [bp+6] is never read in
+/// the body) → result+0x44's [+8..+0xc] → `Xfer34(→ ss buf)` @0x1ab2
+/// (fixup 0x1ab3); `== 1` → the [0x2c8e]:[0x2c8c] singleton +0x1c cell's
+/// [+8..+0xc] → `Xfer34` @0x1ae8 (fixup 0x1ae9), si = [bx+0x2c];
+/// default → si/2 → [bp−0x36]. BYTE LAW (round 77, re-verified round 86):
+/// the fn36 header's trailing "[0x2c8c]/[0x2c8e] singleton dword stores"
+/// claim is a decomp mis-summary — the byte span contains only READS of
+/// the pair (0x1ac8/0x1acb/0x1af0); the pair's writers are seg47's
+/// selector ctor/dtor (see [`DG_2C8C`]). The 0x24..0x3a offsets are the
+/// fn36 header's write map.
+pub fn ord53_cell36<H: RollSys>(m: &mut Machine<H>, _this_: Far) {
+    m.sys.trio_reg55(); // 0x1a47 cell 0x3cfc — the shared cell
+    m.sys.concat34(0, 0); // 0x1a59 seg34:0x0e42 (b = 0L, s = ss:[bp−0x12] buf)
+    m.sys.ord42_put(m.world_pair.0); // 0x1a7e ord42:0x3df9 — the [0x4f50] world pair (== 2 arm)
+    m.sys.xfer34(0, 0); // 0x1ab2 seg34:0x10a6 (== 2 arm: result+0x44's [+8..+0xc] → ss buf)
+    m.sys.xfer34(0, 0); // 0x1ae8 seg34:0x10a6 (== 1 arm: [0x2c8c]+0x1c cell → ss buf)
 }
 
 // ---------------------------------------------------------------------------

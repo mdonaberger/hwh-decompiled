@@ -473,18 +473,29 @@ pub struct CastList {
     /// The row records the cells point at (the C's `ListFetch24b` =
     /// seg24:0x0f0e targets — CastDump's reads are BYTE-PINNED (round
     /// 84): +0x04 LENGTH and +0x08 START dwords pushed at 0x09cb/0x09d3
-    /// with start+len−1 composed at 0x09db-0x09e0; the +0x00 word has NO
-    /// reader or writer in any decoded span of the band — the port's
-    /// placeholder stands, unobserved by the bytes).
+    /// with start+len−1 composed at 0x09db-0x09e0. BYTE LAW round 86: the
+    /// +0x00 word IS WRITTEN — every record is born through the 0xc-class
+    /// ctor fn [0x17ce,0x183e) which stamps it **0x1984** (see
+    /// [`RowRec::word0`]); the builder fn [0x0d7b,0x126d) fills the list
+    /// from the cell table + the +0x23 flags dword).
     pub row_recs: BTreeMap<u32, RowRec>,
 }
 
 /// `HO0978` fn14's row record (the C reads +4 (len) / +8 (start)).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RowRec {
-    /// +0x00 — unobserved by the band's bytes (no reader/writer in any
-    /// decoded MAIN16 0x10f8 span; the +4/+8 LENGTH/START cites live on
-    /// [`CastList::row_recs`]).
+    /// +0x00 — THE CLASS VT WORD **0x1984** (BYTE LAW round 86: THE WRITER
+    /// BAND FOUND — the 0xc-record class ctor fn [0x17ce,0x183e) stores it
+    /// @0x1811 (`26 c7 07 84 19`), the +2 twin is the loader patch to
+    /// seg32:0x197c @fixup 0x180f — the word = twin+8; the ctor also
+    /// self-allocs New(0xc) @0x17e6 on the null arm and stores [+4] =
+    /// arg2 / [+8] = arg3 @0x181d/0x1829. EVERY row record is born
+    /// through this ctor: the builder fn [0x0d7b,0x126d) near-calls it
+    /// @0x0df2 (after its own New(0xc) @0x0dbd — args (rec, flags23 −
+    /// 0x80, 0x80)) and @0x1018 (the split path, args (rec, end−x, x+1)),
+    /// inserting via `Ord5Set(rec, p+0x27)` @0x0e22 and adjusting +4/+
+    /// 8 in place on the cell-boundary walks @0x0f7b/0x0f8b/0x0fce/0xfe0.
+    /// The +4/+8 LENGTH/START cites live on [`CastList::row_recs`].
     pub word0: u16,
     /// +0x04 — the row LENGTH.
     pub len: i32,
@@ -3119,7 +3130,10 @@ mod tests {
         let mut cast = CastList::default();
         cast.rows.count = 1;
         cast.rows.cells.push(7);
-        cast.row_recs.insert(7, RowRec { word0: 0, len: 4, start: 10 });
+        // word0 = 0x1984 — the 0xc-record class's vt word (round 86: the
+        // ctor fn [0x17ce,0x183e) @0x1811 stamps it on EVERY row record;
+        // +2 twin = seg32:0x197c, the word = twin+8 law).
+        cast.row_recs.insert(7, RowRec { word0: 0x1984, len: 4, start: 10 });
         assert_eq!(
             picker_rows(&cast),
             vec![PickerRow { index: 0, start: 10, len: 4, end: 13 }]

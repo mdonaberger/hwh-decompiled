@@ -284,25 +284,29 @@ fn the_scene_driver_walks_the_five_ord50_entries_in_span_order() {
 
 #[test]
 fn the_list_builder_threads_the_fetched_node_into_the_ord5_cell() {
-    // PU025C fn15 @ 0x0a41: New(0xc7c); the node Ord24Node (0x0a5d,
-    // ord24:0x0ec1, lst = 0L idx = 0L) FETCHES is the handle Ord5Set
-    // (0x0ab1, ord5:0x095b) writes; the vt stamp at 0x0a71 is the +0x00
-    // vt word stored INLINE (round 84: no span-4 call to ord52:0x0c74 —
-    // the decomp's Ord52Vt3 site is the store), and the builder returns
-    // the 0xc7c object — not the node.
+    // PU025C fn15 @ 0x0a41 (round 86 decode): `push 0x31` @0x0a5b + New
+    // @0x0a5d — the decomp's "New(0xc7c)" gloss was the +0x00 vt word
+    // @0x0aab (twin fixup 0x0aa9 → ord52:0x0c74); the guarded
+    // Ord24Node(list, 0L) fetch (0x0a85) feeds the SHARED CTOR's dword
+    // arg (0x0a9b in-place init on p); Init18(p+0x1d) (0x0aba); the
+    // `for (si = 0; si < *(list+4); si++)` loop: Ord24Node(list, si)
+    // (0x0ad8) → Ord5Set(n, p+0x1d) (0x0af6); [p+0x2d] = d (0x0b14),
+    // gated to −1 (0x0b3d). The builder returns the 0x31 object.
     let mut m = MockRoll::machine();
-    m.sys.rets = [2, 0x5555].into(); // new1 → 2; Ord24Node → 0x5555
-    let p = ord52_build15(&mut m);
-    assert_eq!(p, 2, "the builder returns the 0xc7c allocation");
+    m.sys.rets = [1, 0, 0x5555].into(); // new1 → 1; the ctor-arg fetch → 0L (the C's default); the loop fetch → 0x5555
+    let p = ord52_build15(&mut m, 0, 0x0042, 7);
+    assert_eq!(p, 1, "the builder returns the 0x31 allocation");
     assert_eq!(
         m.sys.calls,
         [
-            "new1(0xc7c)",
-            "ord24_node(0x00000000, 0)",
-            "init18(0x00000000)",
-            "ord5_set(0x00005555, 0x00000000)",
+            "new1(0x31)",
+            "ord24_node(0x00000042, 0)",
+            "ord52_ctor3(0x00000001)",
+            "init18(0x00000001)",
+            "ord24_node(0x00000042, 0)",
+            "ord5_set(0x00005555, 0x00000001)",
         ],
-        "the node fetched at 0x0a5d is the cell Ord5Set writes at 0x0ab1"
+        "0x0a85 the ctor-arg fetch, 0x0ad8 the loop fetch — Ord5Set writes it into p+0x1d (0x0af6)"
     );
 }
 
@@ -443,12 +447,15 @@ fn the_54_ctor_runs_the_three_relay_shape_around_the_ord21_find() {
 
 #[test]
 fn the_cell_writer_registers_the_shared_cell_then_writes() {
-    // PV025C fn36 @ 0x1a2e: TrioReg55 FIRST (0x1a44, cell 0x3cfc — THE
-    // SHARED CELL with the ord54 TUs); Concat34 (0x1a4c); Ord42Put
-    // (0x1a54, ord42:0x3df9); Xfer34 ×2 (0x1a60/0x1a6e). The
-    // [0x2c8c]/[0x2c8e] singleton stores: round-77 byte law — PV025C has
-    // NO stores (readers only); the pair is seg47's selector ctor/dtor
-    // write, so the module-scope zero init is the whole law here.
+    // PV025C fn36 @ 0x1a2e (round 86 decode): TrioReg55 (0x1a47, cell
+    // 0x3cfc — THE SHARED CELL with the ord54 TUs); Concat34 (0x1a59,
+    // seg34:0x0e42, s = the ss:[bp−0x12] buf); Ord42Put (0x1a7e,
+    // ord42:0x3df9) on THE WORLD PAIR ([bp+6] is never read in the body);
+    // Xfer34 ×2 (0x1ab2 the ==2 arm via result+0x44, 0x1ae8 the ==1 arm
+    // via [0x2c8c]+0x1c). The [0x2c8c]/[0x2c8e] singleton stores:
+    // round-77 byte law — PV025C has NO stores (readers only); the pair
+    // is seg47's selector ctor/dtor write, so the module-scope zero init
+    // is the whole law here.
     let mut m = MockRoll::machine();
     ord53_cell36(&mut m, 0x9af1);
     assert_eq!(
@@ -456,7 +463,7 @@ fn the_cell_writer_registers_the_shared_cell_then_writes() {
         [
             "trio_reg55()",
             "concat34(0x00000000, 0)",
-            "ord42_put(0x00009af1)",
+            "ord42_put(0x4f524f50)",
             "xfer34(0x00000000, 0)",
             "xfer34(0x00000000, 0)",
         ]
@@ -549,7 +556,12 @@ fn three_of_the_four_rolls_open_at_the_shared_ctor_site_with_one_trio_stamp() {
     // fn16-18 trio carries the 0x416-vt-window ctor entry:
     assert_eq!((TRIO_PU_2.0, TRIO_PU_3.0, TRIO_PU_4.0), (EH_CELL_PU_A, EH_CELL_PU_B, EH_CELL_PU_B));
     assert!((0x040e..0x0466).contains(&TRIO_PU_2.1), "ax = ord52:0x041e ∈ the 0x416 vt run");
-    assert_eq!(QUARTET, [0x1a1d, 0x1a0d, 0x19f5, 0x19ed]);
+    // Round 86 size law: the header's "New 0x1a1d/0x1a0d/0x19f5/0x19ed"
+    // glosses were the class vt stamps — the true alloc sizes are
+    // 0x19/0x19/0x25/0x19 (0x1404/0x14ff/0x15f2/0x190a `push`es), and
+    // fn33's stored +0x00 word is 0x19fd (0x19f5 was the +2 twin target).
+    assert_eq!(QUARTET, [0x19, 0x19, 0x25, 0x19], "the true alloc sizes (0x1404/0x14ff/0x15f2/0x190a)");
+    assert_eq!(QUARTET_VT, [0x1a1d, 0x1a0d, 0x19fd, 0x19ed], "the +0x00 vt words (twin+8 law)");
 }
 
 #[test]

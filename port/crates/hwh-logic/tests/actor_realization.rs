@@ -242,7 +242,7 @@ fn walk_in_glides_from_the_absolute_start_to_the_landing() {
         (g.slot, g.from, g.to, g.start, g.ticks),
         (3, (237, 54), (115, 50), 3615, 15)
     );
-    assert_eq!(hwh_logic::WALK_SPEED, 8, "the stepper speed [VERIFY per-actor]");
+    assert_eq!(hwh_logic::WALK_SPEED, 8, "the stepper speed 8 — per-actor variation is golden-session ground truth (CARRIED round 86)");
     assert_eq!(hwh_logic::stepper_ticks((237, 54), (115, 50)), 15);
     assert_eq!(
         hwh_logic::stepper_ticks((326, 30), (247, 9)),
@@ -460,7 +460,7 @@ fn mouth_table_at_the_discriminating_ticks() {
     // THE LAW TABLE (port): open on even word slots of the page-anchored
     // uniform split (7 words × 15 ticks). Golden §2.2 measured
     // o c o c o o c — the law diverges at 1005/1020, the audio-viseme gap
-    // ([VERIFY] mouth.rs header: golden holds two consecutive OPEN slots,
+    // (CARRIED round 86: golden holds two consecutive OPEN slots,
     // which no uniform binary per-word law can produce; never fit ticks).
     // CLOSED slots draw the si0 closed-lips cel — the SAME cel the idle
     // rest shows (Gary unarmed here, so no +50 twins) — hence the closed

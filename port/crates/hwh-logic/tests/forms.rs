@@ -561,8 +561,9 @@ fn dde_record_grid_and_the_overlapping_pair_dwords() {
     // pair [bp+8], the LONG key [bp+0xc] (the render's "dwKey"), the
     // range words [bp+0x10]/[bp+0x12] (the render's "dwLo"/"dwHi"), the
     // CB slot ahead of them (0x1298's pair-guard arms ride [bp+0x14/
-    // 0x16]). The record SHAPE is the port's carrier [INFERENCE]; the
-    // field ORDER is the C's. The NODE the walk reads is 0x14 bytes and
+    // 0x16]). The record SHAPE (the port's carrier) rides the C's byte
+    // law (round 86 note): the field ORDER is the C's. The NODE the walk
+    // reads is 0x14 bytes and
     // its +0x08/+0x0a dwords OVERLAP — 0x1298 passes `p->+0x8` AND
     // `p->+0xa` to the near call 0x11a4, so b's LOWORD IS a's HIWORD.
     let mut d = Host::default();

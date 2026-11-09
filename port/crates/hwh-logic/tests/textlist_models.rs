@@ -345,7 +345,7 @@ fn text_list_init_counts_one_per_construction() {
     let s = TextList::init(None, Some(b"Hi"), &mut t);
     assert_eq!(t.0, 2, "the src arm's +1 — ONE per construction (0x0e93..0x0f2c)");
     assert_eq!((s.len, s.cap), (2, 3), "len = Len1(src) = 2, cap = len + 1 (0x0e93/0x0eb0)");
-    assert_eq!(&s.buf[..3], b"Hi\0", "Move1 copies NUL-inclusive ([VERIFY seg1:0xf26])");
+    assert_eq!(&s.buf[..3], b"Hi\0", "Move1 copies NUL-inclusive (BYTE LAW round 86: seg1:0x0f26 = repne scasb + not cx + rep movsb, len+1)");
 }
 
 /// KB12CC 0x1108:0x12cc `TextAlloc2` fn32: cap = n+1 when n > 0 (0x1320 jle

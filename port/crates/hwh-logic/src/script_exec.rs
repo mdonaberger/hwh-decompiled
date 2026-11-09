@@ -25,23 +25,34 @@ use crate::textlist::Tally;
 /// release re-stamp 0x0332).
 pub const SCRIPT_VT: u16 = 0x798;
 
-/// ds:0x2944 — the ScriptStop api string literal (ST025C 0x026d; the ds
-/// content is fixup-masked in the target — [VERIFY] the literal bytes).
+/// ds:0x2944 — the ScriptStop api string literal (ST025C 0x026d — BYTE
+/// LAW round 86: DGROUP 0x2944 carries `50 6c 61 79 00` = "Play" plain
+/// ASCII in the file; the site's `push ds; push 0x2944` @0x026d-0x0270
+/// is a RAW imm, no fixup touches the string bytes).
 pub const STR_2944: u16 = 0x2944;
-/// ds:0x2949 — the ScriptArm api string literal (SB0360 0x0386).
+/// ds:0x2949 — the ScriptArm api string literal (SB0360 fn06 0x0386 —
+/// BYTE LAW round 86: DGROUP 0x2949 = `50 6c 61 79 00` = "Play" (the
+/// twin literal); the site's raw imm @0x0386-0x0389).
 pub const STR_2949: u16 = 0x2949;
 /// ds:0x294e — the ScriptCmdExec done-path api string literal (SX0454
-/// 0x050a).
+/// 0x050a — BYTE LAW round 86: DGROUP 0x294e = `53 69 6c 65 6e 63 65
+/// 00` = "Silence"; the site's raw imm @0x050a-0x050d).
 pub const STR_294E: u16 = 0x294e;
 /// ds:0x2956 — the staged-block literal string stepStage receives each
-/// iteration (SO05A8 0x065b; the twin-lcall staged-block family's
-/// ds:literal — [VERIFY] the bytes).
+/// iteration (SO05A8 0x065b — BYTE LAW round 86: DGROUP 0x2956 = `5c
+/// 00` = the single BACKSLASH "\\"; the site's raw imm @0x065b-0x065e;
+/// 0x2958 = the adjacent empty-string twin the DynArray band cites).
 pub const STR_2956: u16 = 0x2956;
 
 /// THE SCRIPT OBJECT (0x1c bytes; FarAlloc(0x1c) in fn04 0x02ac). Fields
-/// carry the C's exact offsets. Cells +0x0a..+0x11 are written only by
-/// the external Help6 slot — [VERIFY] against the band 0x1128 dispatch
-/// body; the ctor pins +0/+2/+6/+8 only.
+/// carry the C's exact offsets. BYTE LAW round 86: the ctor's far call
+/// seg7:0x025c (the 0x16-class BASE ctor — args (p, fn04's arg2, 1, 2,
+/// −1), 0x029d-0x02d4) writes +2=0, +4=arg2, +6=+8=0x32, **+0x0a=1,
+/// +0x0c=2, +0x0e=0xffff, +0x10=1, +0x12 dword=0** — the derived ctor
+/// then over-stamps +0=0x798, +2=0, +6=0xf, +8=0xd (0x02d7-0x02f6). The
+/// old "written only by the external Help6 slot" claim is void — the
+/// [VERIFY] rows retire; the port leaves the base cells unmodeled
+/// (nothing in-band reads them; the release re-stamp 0x0332 rides +0).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Script {
     /// +0x00 — the class tag (SCRIPT_VT after ctor/release re-stamp).
@@ -52,8 +63,9 @@ pub struct Script {
     pub f6: u16,
     /// +0x08 — 0xd (ctor 0x02ed).
     pub f8: u16,
-    /// +0x12 — the script handle pair word 1 (ScriptStop reads the
-    /// GLOBAL [0x4f58] object's pair; set by Help6 — [VERIFY]).
+    /// +0x12 — the handle pair word 1 (BYTE LAW round 86: ZEROED by the
+    /// base ctor `mov dword es:[bx+0x12], 0` @seg7:0x02ea; ScriptStop
+    /// reads the GLOBAL [0x4f58] object's pair, not this field's writer).
     pub h12: u16,
     /// +0x14 — the handle pair word 2.
     pub h14: u16,
@@ -85,10 +97,13 @@ pub struct ExprRef(pub u32);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ItemRef(pub u32);
 
-/// The Z1-class local object ([bp-0x12]; the (0, ss:&local) add-sp,8 ctor
-/// cell 0x05cc) and its staged buffer ([bp-0x22]). The C declares both as
-/// 0x10-byte locals; the object's real shape is the ctor cell's — [VERIFY]
-/// the class layout; the port carries the 16 opaque bytes.
+/// The Z1-class local object ([bp-0x12]; the (0, ss:&local) add-sp,8
+/// ctor cell 0x05cc) and its staged buffer ([bp-0x22]). BYTE LAW round
+/// 86: the ctor cell's target (lcall fixup @0x05d5) is **seg34:0x0e42 =
+/// Concat34** — the local IS a seg34 concat-string object (the shared
+/// string primitive the roll band's TUs import); the C declares the
+/// local frame slots as 0x10 bytes; the port carries the 16 opaque
+/// bytes (the layout question retires).
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[derive(Default)]
 pub struct Local {

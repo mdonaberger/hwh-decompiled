@@ -37,10 +37,11 @@ pub const TXT_VT: u32 = 0x1de3;
 
 /// The seg1 string-lib external cells the text object leans on (JW0E42):
 /// `Len1` seg1:0x0f52 (WORD strlen, movzx'd) and `Move1` seg1:0x0f26 (the
-/// string copy; NUL-inclusive per use — the null-src arm writes *h = 0
-/// separately because fresh HAlloc memory is not zeroed). [VERIFY seg1
-/// bodies — band 0x1000, not lane A; the NUL-inclusive copy-tail law is
-/// inferred from the ctor/append sites].
+/// string copy; NUL-inclusive — BYTE LAW round 86: Move1's body is
+/// `xor al,al; mov cx,0xffff; repne scasb` (0x0f32-0x0f37) + `not cx`
+/// (0x0f39) + `rep movsb` (0x0f43) — the scasb/not-cx yields len+1, so
+/// the copy includes the NUL; the null-src arm writes *h = 0 separately
+/// because fresh HAlloc memory is not zeroed).
 pub const SEG1_LEN: u16 = 0x0f52;
 pub const SEG1_MOVE: u16 = 0x0f26;
 
@@ -214,8 +215,8 @@ impl TextList {
         let off = (self.len & 0xffff) as usize; // 0x014d4 (WORD)+4
         let src_str = src.buf.as_slice();
         let src_len = len1(src_str) as usize;
-        // Move1 copies the source string NUL-inclusive ([VERIFY seg1:0xf26
-        // copy-tail law — inferred from the ctor sites]).
+        // Move1 copies the source string NUL-inclusive (BYTE LAW round
+        // 86: seg1:0x0f26 = repne scasb + not cx + rep movsb, len+1).
         let avail = self.buf.len().saturating_sub(off + 1);
         let n = src_len.min(avail);
         self.buf[off..off + n].copy_from_slice(&src_str[..n]);
@@ -661,8 +662,11 @@ pub trait PaneHost {
 }
 
 /// THE TEXT-LIST PANE (ord45 object). Field offsets per NT025C/NU05A9/NX133D
-/// touches; unrendered cells are not carried ([VERIFY] the full 0xbc-byte
-/// layout against the ctor band — fns 0-2 have no src2 C body).
+/// touches; unrendered cells are not carried (BYTE LAW round 86: NO
+/// 0xbc alloc exists in either binary — zero `push 0xbc`/`mov ax,0xbc`
+/// sites in HH16.EXE + MAIN16.DLL, so the decomp's "full 0xbc-byte
+/// layout" gloss is void; the port carries exactly the byte-pinned walk
+/// targets below).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TextPane {
     /// +0x08 — the item array handle (Ord24Get'd by disp_id/relink).
@@ -698,9 +702,10 @@ pub struct TextPane {
 
 impl Default for TextPane {
     fn default() -> Self {
-        // [VERIFY] the ctor band (ord45 fns 0-2, no src2 C body) — these
-        // zero/idle values are the port's inert starting state, NOT the
-        // C's ctor output; the gate cell's armed value is observed only
+        // BYTE LAW round 86: the band's fns 0-2 ([0x0048,0x025c) of gid
+        // 0x1160) contain NO es:[bx] field stores at all (linear scan) —
+        // no ctor-output law exists in-band to contradict these values;
+        // they stay the port's inert starting state, exercised only
         // through Gate45's negative-armed law.
         TextPane {
             items_h8: 0,
@@ -859,8 +864,11 @@ impl TextPane {
     /// query. Then bx = di − 2 (WORD wrap); bx > 0x11 (ja — unsigned) →
     /// Assert29(0x2c3a) and return; the 18-case cs-jump table routes onto
     /// the five rendered heads (0-4); item = Ord24Get(+8, si) INSIDE each
-    /// case. The 13 further table words are DATA ([VERIFY] the 36-B table
-    /// bytes [0x07eb,0x080f) — no src2 render).
+    /// case. The 13 further table words are DATA (BYTE LAW round 86: the
+    /// 36-B table [0x07eb,0x080f) reads `06f5 074b 0720 07d4×8 0780 074b
+    /// 074b 07d4 07d4 07aa` — 18 words, five distinct targets
+    /// {0x06f5, 0x0720, 0x074b, 0x0780, 0x07aa} + 0x07d4 ×10 = the shared
+    /// default arm; the next fn starts at 0x080f).
     pub fn disp_id(&mut self, a: u32, b: u32, c: u16, d: u16, host: &mut dyn PaneHost) {
         let si = c;
         let di = d;
@@ -1017,13 +1025,19 @@ impl TextPane {
     /// q = the 0x3e find + ladder (q == −1 → r = −1); block 1 (r == −1 ||
     /// r > lastIdx): idx = r == −1 ? len : r; Extract34(lastIdx, idx);
     /// Ord33Build; Ord33Release(2); Ord10Show; Ord2Insert(−1, −1, 0, 0,
-    /// 0); Delete1; lastIdx = idx; block 2 (r != −1): Extract34(r2+1, q);
+    /// 0); Delete1; lastIdx = idx; block 2 (r != −1): Extract34(r+1, q);
     /// Ord8Add; Ord33Release(2); lastIdx = q + 1. NOTE (render law): with
     /// fn38's single-position FindChar the ladders admit ONE step, so
     /// block 2 is unreachable through this path and ARM C inserts the
-    /// whole remaining tail once — pinned by test; [VERIFY] the byte
-    /// re-walk at 0x1638/0x16ac/0x17d6 (the header's own prose at 0x17d6
-    /// ("q+1") disagrees with the body render ("r2+1")).
+    /// whole remaining tail once — pinned by test. BYTE LAW round 86 (the
+    /// [VERIFY] re-walk retires): 0x1638 = `cmp [bp−0x8c],−1; jne` (the
+    /// outer r-snapshot guard); 0x16ac = the inner q-ladder's break; and
+    /// 0x17d6's start arg = `mov eax,[bp−0x90]; inc eax` @0x17bf-0x17c7 —
+    /// **r + 1**, NOT r2 + 1 ([bp−0x90] IS r — written @0x1468/0x1618,
+    /// snapshotted to [bp−0x8c] @0x162f; r2 lives at [bp−0x94] set
+    /// @0x16a0 — never read by the Extract34 push). The header's "q+1"
+    /// prose named the same slot; the body render's "r2+1" was the
+    /// mis-read — the port's render is corrected below.
     ///
     /// EPILOGUE: +0x60->+0x14 = 1 (the dirty byte); Ord42Extents x2
     /// (park74 = the OPENING r0; park78 = the second r1); Ord42Sync;
@@ -1104,13 +1118,11 @@ impl TextPane {
             }
             // 0x15d8 the 0x3c find + the one-step ladder
             let mut r = l7c.find_char(0x3c, last_idx); // 0x15e8 add sp,0xa
-            let mut r2: i32;
             loop {
                 if r == -1 {
-                    r2 = -1; // the loop never ran — the C's r2 stays [-0x90]
-                    break;
+                    break; // the C's r2 [-0x94] stays uninitialized (round 86: nothing reads it — block 2 rides r+1)
                 }
-                r2 = l7c.find_char(0x3c, r.wrapping_add(1)); // 0x160d
+                let r2 = l7c.find_char(0x3c, r.wrapping_add(1)); // 0x160d
                 if r.wrapping_add(1) == r2 {
                     break; // 0x1636
                 }
@@ -1156,7 +1168,7 @@ impl TextPane {
             }
             // block 2 (0x17b5..0x17f8) — unreachable as rendered (see the
             // clip_paste header note); ported verbatim.
-            let mut l4e = host.line_extract_1d6a(&l7c, r2.wrapping_add(1), q); // 0x17d6
+            let mut l4e = host.line_extract_1d6a(&l7c, r.wrapping_add(1), q); // 0x17d6 (BYTE LAW round 86: `mov eax,[bp-0x90]; inc eax` = r+1, not r2+1)
             host.ord8_add(self.sel66, &l4e); // 0x17e2 add sp,8
             host.ord33_release(&mut l4e, 2); // 0x17f1 add sp,6
             last_idx = q.wrapping_add(1); // 0x17f8
