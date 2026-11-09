@@ -950,11 +950,12 @@ fn run(root: &Path, opts: &Opts) -> Result<i32, String> {
         if id < 0 { "voice".to_string() } else { id.to_string() }
     };
     for r in &gate.rows {
-        let (d, v) = match (&r.matched, r.masked_by) {
-            (Some(o), _) if r.delta.abs() <= 1 => (o.to_string(), "ok".to_string()),
-            (Some(o), _) => (o.to_string(), format!("DELTA>1 ({})", r.delta)),
-            (None, Some(by)) => ("-".to_string(), format!("masked by {}", id_disp(by))),
-            (None, None) => ("-".to_string(), "UNMATCHED".to_string()),
+        let (d, v) = match (&r.matched, r.masked_by, r.inside_run_from) {
+            (Some(o), _, _) if r.delta.abs() <= 1 => (o.to_string(), "ok".to_string()),
+            (Some(o), _, _) => (o.to_string(), format!("DELTA>1 ({})", r.delta)),
+            (None, Some(by), _) => ("-".to_string(), format!("masked by {}", id_disp(by))),
+            (None, None, Some(run)) => ("-".to_string(), format!("inside run from {}", run)),
+            (None, None, None) => ("-".to_string(), "UNMATCHED".to_string()),
         };
         println!(
             "  {:>6} {:>6} {:>10} {:>6} {:>24}",

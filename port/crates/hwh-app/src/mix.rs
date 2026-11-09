@@ -71,6 +71,11 @@ pub struct CuePlacement {
     pub soundtrack: bool,
     pub src_rate: u32,
     pub start_sample: usize,
+    /// The first NONZERO sample offset from `start_sample` — the audible
+    /// onset. The SVTTS voice buffers carry a ~2-tick silent head (the
+    /// engine's lead-in frames), so the audible onset is what an onset
+    /// detector can ever see; the gate matches against this.
+    pub audible_start_sample: usize,
     pub samples: usize,
     /// Notes attached to this cue (stem collisions, channel widening, truncation).
     pub notes: Vec<String>,
@@ -382,6 +387,7 @@ pub fn render_with_speech(
                 soundtrack: b.soundtrack,
                 src_rate: b.src_rate,
                 start_sample: start as usize,
+                audible_start_sample: start as usize,
                 samples: 0,
                 notes: b.notes.clone(),
                 speech: b.speech,
@@ -393,6 +399,11 @@ pub fn render_with_speech(
             b.notes.push("tail truncated at the mix window (video-faithful)".to_string());
         }
         buf[start as usize..start as usize + samples].copy_from_slice(&b.at_master[..samples]);
+        let audible = b
+            .at_master[..samples]
+            .iter()
+            .position(|&s| s != 0)
+            .unwrap_or(samples);
         placements.push(CuePlacement {
             tick: b.tick,
             sound_id: b.sound_id,
@@ -400,6 +411,7 @@ pub fn render_with_speech(
             soundtrack: b.soundtrack,
             src_rate: b.src_rate,
             start_sample: start as usize,
+            audible_start_sample: start as usize + audible,
             samples,
             notes: b.notes.clone(),
             speech: b.speech,
@@ -496,6 +508,11 @@ pub struct OnsetRow {
     pub matched: Option<u16>,
     pub delta: i64,
     pub masked_by: Option<i16>,
+    /// The cue's onset tick is sounding, but inside a detected run that
+    /// started earlier — merged energies (a still-sounding voice tail +
+    /// an overlapping ring), which no onset detector can split. The value
+    /// is the enclosing run's start tick.
+    pub inside_run_from: Option<u16>,
 }
 
 pub struct OnsetGate {
@@ -506,15 +523,20 @@ pub struct OnsetGate {
 
 pub fn onset_gate(mix: &Mixdown, detected: &[u16]) -> OnsetGate {
     const RUN_GAP_TICKS: u64 = 2;
+    let energies = tick_energies(&wav_samples_i16(&mix.wav), SAMPLES_PER_TICK);
     let mut rows: Vec<OnsetRow> = Vec::new();
     let mut used: Vec<usize> = vec![usize::MAX; detected.len()];
     for p in &mix.placements {
         let row = if p.samples == 0 {
-            OnsetRow { tick: p.tick, sound_id: p.sound_id, matched: None, delta: 0, masked_by: None }
+            OnsetRow { tick: p.tick, sound_id: p.sound_id, matched: None, delta: 0, masked_by: None, inside_run_from: None }
         } else {
             let mut best: Option<(usize, i64)> = None;
+            // The audible onset: the placement's own first nonzero sample
+            // (SVTTS voice buffers carry a silent engine lead-in), compared
+            // in tick units against the detected run starts.
+            let audible_tick = (p.audible_start_sample as u64 / SAMPLES_PER_TICK) as i64;
             for (di, &d) in detected.iter().enumerate() {
-                let delta = (d as i64 - p.tick as i64).abs();
+                let delta = (d as i64 - audible_tick).abs();
                 if delta <= 1 && best.map(|(_, bd)| delta < bd).unwrap_or(true) {
                     best = Some((di, delta));
                 }
@@ -522,7 +544,7 @@ pub fn onset_gate(mix: &Mixdown, detected: &[u16]) -> OnsetGate {
             match best {
                 Some((di, delta)) => {
                     used[di] = rows.len();
-                    OnsetRow { tick: p.tick, sound_id: p.sound_id, matched: Some(detected[di]), delta, masked_by: None }
+                    OnsetRow { tick: p.tick, sound_id: p.sound_id, matched: Some(detected[di]), delta, masked_by: None, inside_run_from: None }
                 }
                 None => {
                     // Masked? The cue's onset lies inside (or within the run
@@ -540,7 +562,24 @@ pub fn onset_gate(mix: &Mixdown, detected: &[u16]) -> OnsetGate {
                                 && start <= p2.start_sample as u64 + p2.samples as u64 + gap
                         })
                         .map(|p2| p2.sound_id);
-                    OnsetRow { tick: p.tick, sound_id: p.sound_id, matched: None, delta: 0, masked_by }
+                    // Inside a run? The onset tick is sounding but its run
+                    // started earlier (a still-sounding voice tail merged
+                    // with the cue's head) — the detector cannot split the
+                    // energies, and no single placement owns the run.
+                    let inside_run_from = masked_by.is_none().then(|| {
+                        let t = audible_tick as usize;
+                        let sounding =
+                            t < energies.len() && energies[t] > 0 && (t == 0 || energies[t - 1] > 0);
+                        sounding
+                            .then(|| {
+                                let mut run = t;
+                                while run > 0 && energies[run - 1] > 0 {
+                                    run -= 1;
+                                }
+                                run as u16
+                            })
+                    }).flatten();
+                    OnsetRow { tick: p.tick, sound_id: p.sound_id, matched: None, delta: 0, masked_by, inside_run_from }
                 }
             }
         };
@@ -560,7 +599,9 @@ pub fn onset_gate(mix: &Mixdown, detected: &[u16]) -> OnsetGate {
             })
         })
         .collect();
-    let pass = rows.iter().all(|r| r.matched.is_some() || r.masked_by.is_some())
+    let pass = rows
+        .iter()
+        .all(|r| r.matched.is_some() || r.masked_by.is_some() || r.inside_run_from.is_some())
         && unexplained.is_empty();
     OnsetGate { rows, unexplained, pass }
 }

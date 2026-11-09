@@ -3952,3 +3952,32 @@ Gates: `cargo test --workspace --release` **1042 passed / 0 failed / 29 ignored*
 
 Gates: `cargo test --workspace --release` **1045 passed / 0 failed / 29 ignored**; `cargo clippy --workspace --all-targets --release` **0 warnings**; `hwh-play demo.hhi --first-shot-check` **PASS** (rc 0). Not committed (the orchestrator integrates).
 - Readout: `port/docs/readouts/AUDIO-PARITY.md` (tables A/B/C, the golden-audio inventory, the drift decomposition, the fix + [VERIFY] ledger).
+
+## 2026-11-09 round 110 — the onset gate hears the audible onset; VOX rates
+
+**Landed (two audio-law fixes from the round-109 campaign's leftovers).** (round 109's law) was sitting in
+   the tree while the rc-1 defect it exposed was still open: bioclass's
+   tick-4389 voice cue reported UNMATCHED. Root cause chain: the SVTTS
+   voice buffers carry a ~2-tick silent head (the engine's lead-in
+   frames), so the audible onset lands at 4391 — outside the gate's ±1
+   tolerance around the scheduled tick 4389. THE AUDIBLE-ONSET LAW: each
+   placement now records `audible_start_sample` (its own first nonzero
+   sample), and the onset gate matches detected runs against that, not
+   the schedule tick — with an `inside run from <tick>` verdict for
+   onsets merged into a still-sounding neighbor's run (no detector can
+   split those energies; counted as explained, the PARITY-8 pattern
+   applied to the gate). `hwh-play-audio bioclass.hhi` now exits rc 0:
+   the 4389 voice rows "4391 ok".
+2. The rustvoicetts CAST doc comment updated to the round-109 binary-truth
+   map (Gary vt21 → Female, Stella vt22 → Large Male, Sternwell vt24 →
+   The Fly) with the vox_personality law cite.
+
+**Gates.** `cargo build --release`: 0 warnings. `cargo test --workspace
+--release`: 1045 passed / 0 failed / 29 ignored (the hwh-app mix suite's
+onset-gate fixtures run under the audible-onset matcher). clippy: 0.
+`hwh-play demo.hhi --first-shot-check`: PASS.
+
+**Next.** Nothing decodable from in-tree evidence: the remaining census is
+VM-CAPTURE (211) + CARRIED (67) + the owner forks (WINDOW-GEOM-2, the 131
+ring, the 202 prompt adoption, GUI-10's trigger). Reopens on new golden
+captures or play-test findings.

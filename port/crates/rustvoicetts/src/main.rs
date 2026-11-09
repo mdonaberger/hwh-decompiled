@@ -6,7 +6,11 @@
 //! waveform + spectrum strip of the last render, Save WAV, and a
 //! `--nogui <text>` headless smoke gate.
 //!
-//! Cast law (decomp-verified, demo.hhi voiceType → SVSETPERSONALITY row):
+//! Cast law (decomp-verified, demo.hhi voiceType → SVSETPERSONALITY row
+//! via `hwh_tts::voice::vox_personality` — the MAIN.RF VOX table's
+//! sv_PERS_* constants, rounds 40-41; the round-109 AUDIO-PARITY census
+//! extended the binary-truth map to the corpus cast: Gary vt21 → Female,
+//! Stella vt22 → Large Male, Sternwell vt24 → The Fly):
 //! Narrator vt 2 → Large Male, Gary vt 7 → Crisp Male, Lilly vt 11 →
 //! Colossus, Matt vt 5 → Mellow Female, Dr X vt 18 → Tipsy.
 
