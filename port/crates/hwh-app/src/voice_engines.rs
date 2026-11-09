@@ -681,6 +681,20 @@ impl VoiceEngine for SvVoiceEngine {
             if next != eng.params().personality {
                 let _ = eng.set_param(hwh_tts::sv::ParamId::Personality, next);
             }
+            // (1b) THE VOX RATE OVERRIDE (AUDIO-PARITY round 109): the
+            // game's voice object carried a per-voice SVSetRate word
+            // (MAIN16 seg 1130 pushes block+0x10 → SVSetRate at every
+            // speak, unchecked like the rest) filled from the VOX record
+            // — the casting's duration percent ("fast talking" 65,
+            // "husky male" 150). `rate == 0` is the play path's unset
+            // value: the VOX word applies; a caller-set rate wins (the
+            // unchanged passthrough below). Out of the VOX domain: no
+            // write, the same retention law as the personality.
+            if voice.rate == 0 {
+                if let Some(rate) = hwh_tts::voice::vox_rate_engine_units(voice.voice) {
+                    let _ = eng.set_param(hwh_tts::sv::ParamId::Rate, rate);
+                }
+            }
             // (2) rate/pitch: SVSet* semantics, unchecked like the
             // original's callsites.
             if voice.rate != 0 {
@@ -937,6 +951,42 @@ mod tests {
     }
 
     // --- voice model -------------------------------------------------------
+
+    /// THE VOX RATE OVERRIDE AT THE ADAPTER (round 109): two voiceTypes on
+    /// the SAME personality row but different VOX rate words (vt 6
+    /// "whispering" 100 % vs vt 9 "teen" 125 %, both sv_PERS_MELLOWMALE
+    /// row 6) render 1.25× duration apart on fresh adapters — the voice
+    /// object's rate word rides the speak exactly as MAIN16 seg 1130's
+    /// unchecked push did. An explicit `rate` wins over the VOX word (the
+    /// caller's SVSetRate passthrough).
+    #[test]
+    fn sv_adapter_applies_the_vox_rate_override() {
+        let speak_dur = |vt: u8, rate: i32| {
+            let eng = SvVoiceEngine::new();
+            let audio = eng
+                .speak("Hello there, class.", &VoiceSpec { voice: vt, rate, pitch: 0 })
+                .expect("speak");
+            audio.samples.len() as f64 / f64::from(audio.sample_rate)
+        };
+        let natural = speak_dur(6, 0);
+        let teen = speak_dur(9, 0);
+        // The final-sentence 0x2000-byte pump pad (8192 B = 4096 samples at
+        // 11025) does NOT scale with rate; the voiced body does. Compare
+        // pad-stripped.
+        let pad = 4096.0 / 11025.0;
+        assert!(
+            ((teen - pad) / (natural - pad) - 1.25).abs() < 0.05,
+            "teen 125 % vs whispering 100 % on the same row: {teen:.3}/{natural:.3} pad-stripped = {:.3}",
+            (teen - pad) / (natural - pad)
+        );
+        // explicit rate beats the VOX word: rate 300 halves the duration
+        // (sv_synth.cpp's own probe), nothing VOX-shaped about it.
+        let fast = speak_dur(6, 300);
+        assert!(
+            fast < natural * 0.75,
+            "explicit rate 300: {fast:.3} vs natural {natural:.3}"
+        );
+    }
 
     #[test]
     fn say_voice_table_covers_the_voice_type_surface() {

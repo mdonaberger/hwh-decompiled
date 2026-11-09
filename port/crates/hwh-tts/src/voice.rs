@@ -103,6 +103,39 @@ pub fn vox_personality(vt: u8) -> Option<u8> {
     vt.checked_sub(1)
         .and_then(|i| VOX_PERSONALITY.get(usize::from(i)).copied())
 }
+
+/// THE VOX RATE WORDS (AUDIO-PARITY round 109, decoded straight from the
+/// 26 `VOX ` records' word w1 — `hwh-assets::tables::voices`, bridge-gated
+/// in hwh-editor/tests/voice_vox.rs so the const can never drift from
+/// MAIN.RF): the per-voiceType DURATION percent, 100 = the personality
+/// row's own speed. The reading is the only one self-consistent with all
+/// 26 display names — "fast talking" carries 65 (0.65× duration, fast),
+/// "husky male" 150 (1.5× duration, big and slow), "teen" 125 — and the
+/// HH16 callsite law (voice block +0x10 → SVSetRate at every speak,
+/// MAIN16 seg 1130 0x642/0x651/0x660) says a rate override rode every
+/// utterance. The word→field order is range-corroborated, not
+/// byte-pinned (tables.rs header) — [VERIFY] against a live engine probe
+/// before treating the conversion below as byte law.
+#[rustfmt::skip]
+pub const VOX_RATE_PERCENT: [u16; 26] = [
+//  vt:   1   2   3   4   5   6   7   8   9  10  11  12  13  14  15  16  17  18  19  20  21  22  23  24  25  26
+        110,110,100,100,125,100,100,150,125, 65,160,150,200,100,160,100,100,100,100,100,100,150,160,180,150,180,
+];
+
+/// The VOX rate word → the SVSetRate engine argument. The engine's rate
+/// domain is 20..500 with 150 the engine's own speed and duration ∝
+/// 150/rate (param.rs; sv_synth.cpp's rate-300 probe: duration halves at
+/// rate 300), so a duration percent `w1` lands at `15000 / w1` engine
+/// units (truncated integer division): 100 → 150 (the natural, a no-op
+/// write), 65 → 230 (0.65× duration), 150 → 100 (1.5× duration).
+/// `None` = out of the VOX domain (no voice object, no write — the same
+/// retention law as [`vox_personality`]).
+#[must_use]
+pub fn vox_rate_engine_units(vt: u8) -> Option<i32> {
+    let idx = usize::from(vt.checked_sub(1)?);
+    let w1 = i32::from(*VOX_RATE_PERCENT.get(idx)?);
+    (w1 > 0).then(|| 15_000 / w1)
+}
 pub fn personality_index(name: &str) -> Option<u16> {
     PERSONALITIES
         .iter()
@@ -187,6 +220,26 @@ mod tests {
         // out of the shipped domain: retain
         assert_eq!(vox_personality(0), None);
         assert_eq!(vox_personality(27), None);
+    }
+
+    /// THE VOX RATE LAW (round 109): the duration-percent words land at
+    /// `15000 / w1` SVSetRate engine units (duration ∝ 150/rate), the
+    /// reading the 26 display names force ("fast talking" 65 → fast;
+    /// "husky male" 150 → slow). Domain-safe and None out of the VOX
+    /// table.
+    #[test]
+    fn vox_rate_words_convert_to_engine_units() {
+        assert_eq!(vox_rate_engine_units(1), Some(136)); // female 1: 110 %
+        assert_eq!(vox_rate_engine_units(8), Some(100)); // husky male: 150 %
+        assert_eq!(vox_rate_engine_units(10), Some(230)); // fast talking: 65 %
+        assert_eq!(vox_rate_engine_units(26), Some(83)); // weird 4: 180 %
+        for vt in 5u8..=22 {
+            if VOX_RATE_PERCENT[usize::from(vt) - 1] == 100 {
+                assert_eq!(vox_rate_engine_units(vt), Some(150), "vt {vt}: 100 % is the natural write");
+            }
+        }
+        assert_eq!(vox_rate_engine_units(0), None);
+        assert_eq!(vox_rate_engine_units(27), None);
     }
     #[test]
     fn spot_check_ground_truth_words() {

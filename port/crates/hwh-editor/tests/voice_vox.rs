@@ -59,6 +59,28 @@ fn vox_personality_rows_match_the_constant_names() {
     }
 }
 
+/// THE VOX RATE BRIDGE (round 109): `VOX_RATE_PERCENT` is the decoded w1
+/// of every VOX record — this gate re-decodes MAIN.RF so the const can
+/// never drift from the bytes.
+#[test]
+fn vox_rate_percent_matches_the_vox_words() {
+    let root = repo_root();
+    let assets = Assets::open(&root).expect("assets");
+    let rf = assets.rf("MAIN").expect("MAIN.RF");
+    let voices = hwh_assets::tables::voices(&rf).expect("VOX decodes");
+    assert_eq!(voices.len(), 26);
+    for v in &voices {
+        let vt = (v.id + 1) as u8;
+        assert_eq!(
+            hwh_tts::voice::VOX_RATE_PERCENT[usize::from(vt) - 1],
+            v.params[1],
+            "vt {vt} (VOX {}, {:?}): rate word",
+            v.id,
+            v.name
+        );
+    }
+}
+
 #[test]
 fn the_demo_cast_binds_the_law() {
     // The corpus pins: vt 1..=26, no zeros (demo Baby = 26), and the
