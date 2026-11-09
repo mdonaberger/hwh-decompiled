@@ -3955,7 +3955,7 @@ Gates: `cargo test --workspace --release` **1045 passed / 0 failed / 29 ignored*
 
 ## 2026-11-09 round 110 — the onset gate hears the audible onset; VOX rates
 
-**Landed (two audio-law fixes from the round-109 campaign's leftovers).** (round 109's law) was sitting in
+**Landed (two audio-law fixes from the round-109 campaign's leftovers).** The VOX per-voice SVSetRate override (round 109's law) was sitting in
    the tree while the rc-1 defect it exposed was still open: bioclass's
    tick-4389 voice cue reported UNMATCHED. Root cause chain: the SVTTS
    voice buffers carry a ~2-tick silent head (the engine's lead-in
@@ -3981,3 +3981,16 @@ onset-gate fixtures run under the audible-onset matcher). clippy: 0.
 VM-CAPTURE (211) + CARRIED (67) + the owner forks (WINDOW-GEOM-2, the 131
 ring, the 202 prompt adoption, GUI-10's trigger). Reopens on new golden
 captures or play-test findings.
+
+## 2026-11-09 round 111 — every binary smoke-tested; roster-probe's root law
+
+The workspace's six self-check binaries had never been run as a set:
+hwh-hhi-verify (7/7 round-trips), hwh-assets-verify (0 mismatches),
+hwh-host-check (P1 PASS), hwh-scene --self-check (P0 PASS), goldendiff
+(usage ok) — all green. **roster-probe panicked** (rc 101): it hardcoded
+`../../iso_extract/MAIN.RF` and ignored HWH_ROOT, unlike every other
+binary. Landed the repo-root law (hwh-editor-gui's resolve_root: HWH_ROOT
+wins, else walk up from cwd for iso_extract/MAIN.RF); verified from the
+repo cwd (full census table) and from a foreign cwd (honest error).
+Gates: `cargo build --release` 0 warnings; `cargo test --workspace
+--release` 1045/0/29; clippy 0; hwh-play demo.hhi --first-shot-check PASS.
