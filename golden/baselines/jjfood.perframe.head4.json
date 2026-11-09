@@ -1,0 +1,16 @@
+{
+ "play": "jjfood",
+ "date": "2026-11-08",
+ "ticket": "PARITY-5b (the --bg 600 decode + verdict: the pin lead falsified, the board adjudicated a MAC-side art variant, the holds band re-localized to the staged-actor band)",
+ "render_flags": "--video <dir> --video-end 6501 --lut golden/macos9/sessions/user-corpus-captures/jjfood/jjfood-pages.json --quiet (meta flags internalized at HEAD; the pin's --bg 600 has no HEAD equivalent and is inert for jjfood — overwritten by the tick-0 opener, pin events.jsonl lines 1/13)",
+ "pairs": 435,
+ "mean_mae": 11.4043,
+ "pin_mean_mae": 7.8665,
+ "head_mean_mae_pre_parity5b": 11.4558,
+ "delta_vs_pin": 3.5378,
+ "delta_vs_head3": -0.0515,
+ "measurement_tool": "port/tools/goldendiff @ HEAD (--pairing asof)",
+ "crop": "316,84,957,539",
+ "pairing": "asof",
+ "verdict": "HOLD vs head3 (11.4558 -> 11.4043, row 0 byte-identical 12.4476). The board is NOT closable from corpus bytes: the golden's board = a different authoring of SCENES1 Im08 170 carried by the Mac CD's RFs (same-index-two-colors proof at cel col 122; port realizes idx 60 navy, golden renders the same positions near-white, and the golden's own board text ink class diverges while actor eye-whites stay white). The 3.54 residual vs the pin is the staged-actor band in the holds 3876..5556 (actor-band MAE at 4161: port 60.94 vs pin 24.45) — the recomp waves-20-27 pose/ring/restage staging class, handed to the PARITY-4 umbrella lane with the pin traces (slot_trace.tsv ticks 3915/4110/4185)."
+}

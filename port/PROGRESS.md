@@ -3663,3 +3663,57 @@ patches an immediate), API names via the in-tree Win3.1 export tables.
   **PARITY-7** (`port/docs/tickets/PARITY-7-corpus-stage-detail-floor.md`,
   Low — recomp 33e pose-family decode; jjfood's slice stays PARITY-5);
   readout `port/docs/readouts/PARITY-6.md`.
+
+## 2026-11-08 round 96 (PARITY-5b) — the jjfood `--bg 600` lead falsified by experiment (pin rebuilt @3d326120 and re-rendered: its board is the SAME dither, flag inert — overwritten by the tick-0 opener); the golden board adjudicated a MAC-side art variant of SCENES1 Im08 170 (same-index-two-colors proof) — not implementable from corpus bytes, no code lands; the pin→HEAD residual re-localized to the staged-actor band in the holds (port 60.94 vs pin 24.45 actor-band MAE @4161); head4 frozen 435 @ 11.4043, gates green
+
+- **THE DECODE** (`git show 3d326120`): `--bg <i16>` → one startup
+  `player.set_bg_id(600)` (play_hhi.rs:141-146/321-324; player.rs:1695-1721 —
+  bg + spots + family+1 overlay; 600 = SCENES3 row 60 "classroom", the DEMO
+  pin's pre-shot backdrop per the W54 comment). jjfood is v100: the opener
+  cluster dispatches at tick 0 and `opening_scene(17)` re-sets 170 with NO
+  guard — the rebuilt pin's own `events.jsonl` lines 1/13: `bg Im08 600
+  (override)` then `opening scene_key 17: bg Im08 170`, SAME tick 0, and the
+  title card covers the stage through ~812. The port has no `--bg` (HEAD
+  usage); the internalized equivalents (opener `row×10`, op-18 `feature+24`)
+  verified conforming round 93.
+- **THE EXPERIMENT**: worktree @3d326120 rebuilt clean; jjfood rendered with
+  the meta's exact render_flags (6501 frames rc 0, `/tmp/pin-jjfood/`).
+  Board rect (193..447 × 21..110) pin↔port MAE **1.03** (actor-free tick-336
+  pair); pin 51.49 / port 51.95 vs golden — the white board is in NEITHER
+  chain, so the 7.87-pin never had it. FINDINGS' "unexplained delta" = nothing.
+- **THE BOARD VERDICT** (byte probe through `hwh_assets::im08`, index map
+  `/tmp/cel170_idx.raw`): the Win cel's dither specks + text ink = idx 60
+  (11.84% of the rect; port realizes (0,15,61) navy); the golden renders the
+  SAME cel-60 positions NEAR-WHITE (14 samples at cel col 122 → window col
+  192: golden ~(240,250,240) vs pin (0,15,61)) — while the golden's board
+  TEXT is dark at Win-ink-80-family positions whose port realization is the
+  off-white eye-whites slot, and the golden's ACTORS keep white eyes. One
+  palette cannot render one slot two ways in one frame → the golden board is
+  a DIFFERENT AUTHORING of Im08 170 (same layout/strings re-baked), carried
+  by the Mac CD's RFs, absent from the repo (no .RF under golden/; menu
+  strings exist nowhere as data; SCNE 17 has no rect fields). CARRIED,
+  VIS-5 class; PARITY-5 ticket updated with the verdict (acceptance
+  re-scoped: criterion 1 is VOID — the port already reproduces the corpus
+  cel exactly).
+- **THE REAL RESIDUAL**: pin→HEAD jjfood delta is the STAGED-ACTOR band in
+  the holds 3876..5556 (whole-frame diff @4161 = 135,771 px in rows
+  65..260; actor band port 60.94 vs pin 24.45 vs golden; pin per-row edge
+  +5.7..+6.5 across the four holds spans). Pin traces: tick 3915 move slot
+  0x22 rec 18 payload 2, tick 4110 pose job slot 0x18 rec 19 payload 0,
+  tick 4185 move rec 20 payload 1; golden/pin stage Chuck BEHIND the pig,
+  the port stages him fully in front; counter band the port BEATS the pin
+  (14.60 vs 29.23 — old chain's reverted W46-PAL overlay law). This is the
+  RE-MEASURE's waves-20-27 staging class (pose-kind 1110:16c8,
+  ring/restage, shot-variant digits), PARITY-4-umbrella material — handed
+  off with traces, not decoded in-lane.
+- **HEAD RE-MEASURE** (`gd-p5b-jjfood` render + goldendiff, round-93 chain,
+  `--lut jjfood-pages.json`): `golden/baselines/jjfood.perframe.head4.{txt,
+  json}` — 435 pairs @ **11.4043** (HOLD vs head3 11.4558; row 0 identical
+  12.4476; median 11.7469; holds 14.87/14.97/14.17/14.26 vs pin
+  8.41/8.59/8.50/8.21; rest 10.42).
+- Gates: `cargo test --workspace --release` **1004 passed / 0 failed / 29
+  ignored**; `cargo clippy --workspace --all-targets --release` **0
+  warnings**; `hwh-play demo.hhi --first-shot-check` **PASS** (rc 0). No
+  code changed (verdict lane); instruments throwaway (worktree removed;
+  `/tmp` + `port/target/gd-p5b-jjfood`); readout
+  `port/docs/readouts/PARITY-5b.md`.
