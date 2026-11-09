@@ -915,8 +915,11 @@ fn the_l4_evidence_renderer_writes_readout_frames() {
         slot1, design1, act1, fire1, total1, end1, end1
     );
     assert_eq!(act1, 5);
-    assert_eq!(design1, 14, "the 005-lut cast: slot 6 = design 14 (Dr X)");
-    assert_eq!(total1, 126, "'get angry and scream' = 13 cels × 6 + 5 waits × 6");
+    // The PARITY-4 cast law (round 93): v110 design = 9 + slot + 1 pure
+    // slot arithmetic (MAIN16 FUN_1170_2010/FUN_1170_1e55) — slot 6 → 16;
+    // the pre-93 "14 (Dr X)" pin rode the deleted body_type fallback.
+    assert_eq!(design1, 16, "the 005-lut cast: slot 6 = design 16 (v110 slot arithmetic)");
+    assert_eq!(total1, 72, "design 16 act 5 = 12 pure-cel frames × 6 (the cycling queue, census-verified)");
     let (fire2, slot2, act2) = plays[1];
     let design2 = cast005[&slot2];
     let total2 = {
@@ -933,8 +936,10 @@ fn the_l4_evidence_renderer_writes_readout_frames() {
         total2,
         fire2 as u32 + total2
     );
-    assert_eq!(design2, 4, "the 005-lut cast: slot 12 = design 4");
-    assert_eq!(total2, 126, "401 'cry' = 21 timed frames × 6");
+    // PARITY-4 slot arithmetic: slot 12 → design 22 (the pre-93 "4" pin
+    // rode the deleted body_type fallback).
+    assert_eq!(design2, 22, "the 005-lut cast: slot 12 = design 22");
+    assert_eq!(total2, 84, "design 22 act 1 (2201) = 13 timed frames + 1 wait × 6 (census-verified)");
 
     // Pass 2: the frame pass — post-materialization, two mid-action ticks
     // (elapsed 40 → the wait window [36,42) holds 14568; elapsed 90 → the

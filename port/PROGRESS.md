@@ -3994,3 +3994,21 @@ wins, else walk up from cwd for iso_extract/MAIN.RF); verified from the
 repo cwd (full census table) and from a foreign cwd (honest error).
 Gates: `cargo build --release` 0 warnings; `cargo test --workspace
 --release` 1045/0/29; clippy 0; hwh-play demo.hhi --first-shot-check PASS.
+
+## 2026-11-09 round 112 — the ignored suite actually run; the L4 pin updated
+
+`cargo test -- --ignored` run for the first time as a set (29 rows).
+Two findings: (1) **the L4 evidence renderer (animation.rs) still pinned
+the pre-PARITY-4 cast law** — slot 6 → design 14 (Dr X) / slot 12 → 4
+rode the deleted body_type fallback, invisible to every default-suite
+run because the test is ignored. Re-pinned to the landed slot arithmetic
+(16 / 22) with the census-verified ACTN totals (design 16 act 5 = 12
+pure-cel frames × 6 = 72; design 22 act 1 (2201) = 13 timed frames + 1
+wait × 6 = 84). (2) the five hwh-tts sv failures are documented
+prerequisites, not defects — they need the real-engine event dumps
+regenerated under wine (/tmp/b7/dump_events.py, per their own panic
+text); the say-dependent trio passes. The ignored run is otherwise
+green (12 passed).
+Gates: `cargo test --workspace --release` 1045/0/29; `-- --ignored`:
+12 passed / 5 prerequisite-failed (dump files absent); clippy 0;
+hwh-play demo.hhi --first-shot-check PASS.
