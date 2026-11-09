@@ -176,7 +176,7 @@ pub const PAGE_MAX_ADV_16: i32 = 7068;
 /// (`end <= start`) binds no pages — the freeze's
 /// `end_tick > start_tick` filter. `next_onset` = the following row's
 /// visual onset (`None` for the last row: its page ends at `end`).
-fn pages_of_row(text: &str, start: u16, end: u16, next_onset: Option<u16>) -> Vec<RuntimePage> {
+pub fn pages_of_row(text: &str, start: u16, end: u16, next_onset: Option<u16>) -> Vec<RuntimePage> {
     // An empty row (a durations segment with no text) binds NO caption —
     // `Some("")` would draw nothing anyway; None is the honest state.
     if text.is_empty() || end <= start {

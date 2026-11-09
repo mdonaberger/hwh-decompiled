@@ -1,0 +1,18 @@
+{
+ "play": "jjfood",
+ "date": "2026-11-09",
+ "ticket": "PARITY-7 (the recomp 33e pose/ring/restage staging laws migrated: ring draw order + entrance restages, op-12 facing latch, family/frame commits, caption-boundary fires, walk-end restage; v100 corpus scope)",
+ "render_flags": "--video <dir> --video-end 6501 --lut golden/macos9/sessions/user-corpus-captures/jjfood/jjfood-pages.json --quiet (round-93 chain; render target/gd-p7-jjfood)",
+ "pairs": 435,
+ "mean": 10.7409,
+ "median": 10.8566,
+ "holds_3876_5556_mean": 12.5259,
+ "band_spans": {
+  "3876..4041": 13.2247,
+  "4071..4566": 12.9904,
+  "4596..4671": 12.5578,
+  "4971..5556": 12.7002
+ },
+ "prior_head4_mean": 11.4043,
+ "delta": -0.6634
+}

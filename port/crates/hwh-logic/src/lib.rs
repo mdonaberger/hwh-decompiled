@@ -35,6 +35,7 @@ pub mod script_exec;
 pub mod selector;
 pub mod speech;
 pub mod state;
+pub mod state_ops;
 pub mod thing_vm;
 pub mod textlist;
 pub mod timeline;

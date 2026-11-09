@@ -1,0 +1,10 @@
+{
+ "play": "philned",
+ "date": "2026-11-09",
+ "ticket": "PARITY-7 (ring entrance restages + the 33e state-op slice: philned's op-12 latches + entrance ring re-stamps land; family commits n/a \u2014 the philned rosters carry no binding rows)",
+ "render_flags": "--video <dir> --video-end 7580 --lut golden/macos9/sessions/user-corpus-captures/philned/philned-pages.json --quiet (round-93 chain; render target/gd-p7-philned)",
+ "pairs": 506,
+ "mean": 6.9157,
+ "prior_head3_mean": 6.9808,
+ "delta": -0.0651
+}

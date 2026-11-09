@@ -133,6 +133,7 @@ pub fn apply(
             // materialization stores the UNSET facing marker in field35 —
             // the +50 arm is ON from materialization and no op-4 facing
             // (0/1/2) ever equals it (readout 002 §2, `1050:1fd7`).
+            let entering = state.actors.get(&slot).is_none_or(|a| !a.visible);
             let pending = state.pending_walk.take().filter(|p| p.slot == slot);
             let (from, start) = match &pending {
                 Some(p) => ((p.x, p.y), p.stamp),
@@ -155,6 +156,10 @@ pub fn apply(
                 to: (x, y),
                 start,
                 ticks: crate::state::stepper_ticks(from, (x, y)),
+                // W46-RINGPRIM: a paired op-15 carries its own entering
+                // state (the walk-in joined from offstage); a lone op-3
+                // keys the actor's state at THIS dispatch.
+                entered: pending.as_ref().map_or(entering, |p| p.entered),
             };
             {
                 let a = state.actor_mut(slot, (x, y));
@@ -163,6 +168,15 @@ pub fn apply(
                 if pending.is_some() {
                     a.mat_facing = crate::state::WALK_MAT_FACING;
                 }
+            }
+            // W43-RING: an op-3 place of an offstage actor CREATES the
+            // thing (demo school: "Matt enters by explicit move",
+            // recomp `move_to` :2750-2761) — tail-append, TOP first. The
+            // op-3 place itself is NOT a restage event (w46-ringprim:
+            // the ring order only changes at boundary-crossing entrance
+            // completions — the glide's end drain).
+            if entering {
+                state.ring_enter(slot);
             }
             state.glides.retain(|g| g.slot != slot);
             state.glides.push(glide);
@@ -182,11 +196,19 @@ pub fn apply(
             // start 3615, at (237,54)). The paired op-3 turns this into the
             // glide; a standalone op-15 (no op-3 before the next para
             // line) leaves a pending record and no glide.
+            let entering = state.actors.get(&slot).is_none_or(|a| !a.visible);
             {
                 let a = state.actor_mut(slot, (x, y));
                 a.x = x;
                 a.y = y;
                 a.pose = pose;
+            }
+            // W43-RING: the walk-in's materialization is the thing's
+            // creation for an offstage/absent actor (recomp `abspos`
+            // :1085-1099 — the first land of a walk-in) — tail-append,
+            // TOP until the next restage (SPEC §1.5/§6.2).
+            if entering {
+                state.ring_enter(slot);
             }
             state.pending_walk = Some(crate::state::PendingWalk {
                 slot,
@@ -194,6 +216,7 @@ pub fn apply(
                 y,
                 pose,
                 stamp: tick,
+                entered: entering,
             });
             events.push(TimelineEvent::WalkStart { tick, slot, x, y, pose });
             recompose(state, cels, host);
@@ -270,10 +293,46 @@ pub fn apply(
             // 2072 / 3920 / 4387). A cleared-nothing op-2 keeps the v0
             // silence (the mood value lands on the next recompose — the
             // golden f077→f079 eye swap, one tick later, unchanged).
+            // 33e FIRE LAW (PARITY-7): a page-bound para line's op-2
+            // arms into the state-op drain and its mood VALUE lands at
+            // the caption-boundary fire (the recomp
+            // `arm_state_op`/`fire_state_op` — the armed-slot fire-once,
+            // FUN_1158_02ea's drain pass). Unbound lines keep the landed
+            // immediate mood write.
             let cleared = state.actor_mut(slot, (0, 0)).action.take().is_some();
-            if state.line_armed_moods.insert(slot) {
+            let armed = state.line_armed_moods.insert(slot);
+            if let Some(fire) = armed
+                .then(|| state.take_scheduled_fire(2, slot))
+                .flatten()
+            {
+                state.enqueue_state_op(crate::state::PendingStateOp {
+                    fire_tick: fire,
+                    op: 2,
+                    slot,
+                    payload: mood,
+                });
+            } else if armed {
                 let a = state.actor_mut(slot, (0, 0));
                 a.mood = mood;
+                // The immediate mood = the newer command: the pose-family
+                // binding commits the PERSISTENT form (recomp `player::
+                // mood` :2714-2743 — the measured applier law; unmapped
+                // payloads change nothing).
+                let fam = (state.corpus_v100)
+                    .then(|| {
+                        state.actors.get(&slot).and_then(|a| {
+                            crate::state_ops::family_binding(a.design, i32::from(mood))
+                        })
+                    })
+                    .flatten();
+                if let (Some(f), Some(a)) = (
+                    fam,
+                    state.actors.get_mut(&slot),
+                ) {
+                    let frame =
+                        crate::state_ops::op_commit_frame(a.design, f).unwrap_or(2);
+                    a.pose_commit = Some((f, frame));
+                }
             }
             if cleared {
                 recompose(state, cels, host);
@@ -288,10 +347,50 @@ pub fn apply(
             // (readout 000 §1.3); facing 0/2 leave the family unchanged
             // for v1 [VERIFY beyond the Matt row]. The reset is why the
             // op recomposes (v0 stored the facing silently).
-            let a = state.actor_mut(slot, (0, 0));
-            a.facing = facing;
-            a.action = None; // state op clears the action (ticket 001)
-            recompose(state, cels, host);
+            // 33e FIRE LAW (PARITY-7): a page-bound para line's op-4 is a
+            // POSE in disguise (the legacy parser misnomer) — it arms into
+            // the state-op drain; its facing write lands at the caption-
+            // boundary fire (the recomp fires the Facing arm at the
+            // measured page). Unbound lines keep the landed immediate law
+            // and commit the pose family in the PERSISTENT form (the
+            // recomp silent-para `commit_slot_pose` :1289-1313 — the
+            // jjfood park: structurally unfireable by the armed
+            // machinery). Payload 0 = the neutral para-clear marker,
+            // ART-INVISIBLE (the pose list is 1-based — the recomp
+            // `commit_slot_pose` guard) as a commit; the facing write
+            // keeps its landed semantics.
+            if let Some(fire) = state.take_scheduled_fire(4, slot) {
+                // The op's ARRIVAL still clears the live action (the
+                // landed state-op clear law, ticket 001) — the recompose
+                // below covers both the clear and the arm.
+                state.actor_mut(slot, (0, 0)).action.take();
+                state.enqueue_state_op(crate::state::PendingStateOp {
+                    fire_tick: fire,
+                    op: 4,
+                    slot,
+                    payload: facing,
+                });
+                recompose(state, cels, host);
+            } else {
+                let a = state.actor_mut(slot, (0, 0));
+                a.facing = facing;
+                a.action = None; // state op clears the action (ticket 001)
+                // The silent-para pose-family commit (the recomp
+                // `commit_slot_pose`): the fired machinery structurally
+                // cannot reach this line, so the commit is the PERSISTENT
+                // form; payload 0 never commits (the pose list is 1-based).
+                if facing != 0 && state.corpus_v100 {
+                    let fam = state.actors.get(&slot).and_then(|a| {
+                        crate::state_ops::family_binding(a.design, i32::from(facing))
+                    });
+                    if let (Some(f), Some(a)) = (fam, state.actors.get_mut(&slot)) {
+                        let frame =
+                            crate::state_ops::op_commit_frame(a.design, f).unwrap_or(2);
+                        a.pose_commit = Some((f, frame));
+                    }
+                }
+                recompose(state, cels, host);
+            }
         }
         13 => {
             let n = num(&cmd.args, 0).ok_or(ApplyError::Malformed { op: 13 })?;
@@ -300,10 +399,40 @@ pub fn apply(
         16 => {
             let slot = num(&cmd.args, 0).ok_or(ApplyError::Malformed { op: 16 })?;
             let vis = num(&cmd.args, 1).ok_or(ApplyError::Malformed { op: 16 })?;
+            // W43-RING: a re-show creates the thing at the TAIL (TOP) —
+            // the recomp visibility drain's entering case
+            // (host_player.rs:1516-1535; [INFERENCE per SPEC §1.5 — the
+            // corpus carries only hide events]).
+            let entering = vis != 0 && state.actors.get(&slot).is_none_or(|a| !a.visible);
             let a = state.actor_mut(slot, (0, 0));
             a.visible = vis != 0;
             a.action = None; // exit/visibility clears the action (ticket 001)
+            if entering {
+                state.ring_enter(slot);
+            }
             recompose(state, cels, host);
+        }
+        12 => {
+            let slot = num(&cmd.args, 0).ok_or(ApplyError::Malformed { op: 12 })?;
+            let st = num(&cmd.args, 1).ok_or(ApplyError::Malformed { op: 12 })?;
+            // wave-21 facing law (recomp `slot_state` :3035-3053):
+            // `<< 12 slot state >>` is an ABSOLUTE STAGE FACING — state 1
+            // = face RIGHT, 2 = face LEFT. The latch is RECORDED here at
+            // dispatch (with the dispatch tick); it renders only when
+            // promoted (the first speech stop/start strictly after this
+            // tick — the strict `<` — or the walk-end restage). No
+            // immediate art effect. The old opaque passthrough read is
+            // gone: the corpus op-12 rosters (jjfood/philned) stage the
+            // latch, and v110 plays carry zero op-12 records (the
+            // passthrough event still rides for the observability law).
+            let a = state.actor_mut(slot, (0, 0));
+            a.op12_facing = Some(st == 1);
+            a.op12_at = tick;
+            events.push(TimelineEvent::Opaque {
+                tick,
+                op: 12,
+                args: cmd.args.clone(),
+            });
         }
         19 => {
             let slot = num(&cmd.args, 0).ok_or(ApplyError::Malformed { op: 19 })?;
@@ -448,6 +577,94 @@ pub fn apply(
     Ok(())
 }
 
+/// The overlay band key for [`push_overlays`]: either the landed POSE
+/// variant law (base = design×1000 + variant_x×100 + arm×50) or the 33e
+/// commit family law (base = design×1000 + family×100 + mirror×50).
+pub enum OverlayKey {
+    Pose { pose: i16, arm: bool },
+    Family { family: i32, mirror: bool },
+}
+
+/// The layered-actor composite's overlays for one staged actor — the FACE
+/// cover piece, the EXPR eye/brow row and the mouth viseme band, pushed at
+/// the body's key (the stable sort keeps each overlay directly over the
+/// body, under the scene dressing). The laws are readout 000 §2/§4 +
+/// scout-mouth-chrome §A.2; the base follows [`OverlayKey`] (the commit
+/// family when a 33e pose-family commit stands — the census joint law: the
+/// face/eye/mouth decade moves with the body twin).
+#[allow(clippy::too_many_arguments)]
+fn push_overlays(
+    state: &EngineState,
+    cels: &mut CelResolver,
+    a: &crate::state::ActorState,
+    layers: &mut Vec<(u64, i16, i32, i32, Im08Image)>,
+    gx: i32,
+    gy: i32,
+    key: OverlayKey,
+) {
+    // THE FACE PIECE (the layered-actor composite's cover law — MAIN16
+    // seg-1050 records +0x46/+0x64/+0x55, SetCels
+    // 1050:20ff/211d/215b/2199/21e8; scout-mouth-chrome §A.2): `{D}{X}04`
+    // is opaque across the whole face and ERASES the body art's baked
+    // closed mouth — the viseme band then draws on clean skin.
+    let face = match key {
+        OverlayKey::Pose { pose, arm } => {
+            cels.actor_face_cel(a.design, pose, arm)
+        }
+        OverlayKey::Family { family, mirror } => {
+            cels.actor_commit_face_cel(a.design, family, mirror)
+        }
+    };
+    if let Some(face) = face {
+        let (fx, fy) = crate::cel_resolution::window_offset_of(&face);
+        layers.push((a.ring_seq, a.slot, gx + fx, gy + fy, face.image));
+    }
+    // THE EYE/BROW overlay (law 9, readout-1653/000 §4): drawn whenever the
+    // actor is on-stage and its (design, mood) has an RF EXPR row — eye cel
+    // = base + 10 + w1(mood) at the cel's OWN Im08 anchor. Unmapped mood →
+    // no overlay, never an invented row. UNDER the scene dressing.
+    let eye = match key {
+        OverlayKey::Pose { pose, arm } => {
+            cels.actor_eye_cel(a.design, pose, arm, a.mood)
+        }
+        OverlayKey::Family { family, mirror } => {
+            cels.actor_commit_eye_cel(a.design, family, mirror, a.mood)
+        }
+    };
+    if let Some(eye) = eye {
+        let (ex, ey) = crate::cel_resolution::window_offset_of(&eye);
+        layers.push((a.ring_seq, a.slot, gx + ex, gy + ey, eye.image));
+    }
+    // THE MOUTH overlay (readout 000 §2 — the paramount law): the band-30
+    // viseme cel at the CURRENT si INCLUDING the reset row si 0; at REST
+    // every staged actor with a resolved design draws the rest cel si0
+    // with the mood's set. THE SET IS SPEECH-SCOPED (scout-h-face-gov).
+    // The body NEVER flips to +50 for speech (golden-falsified) — the base
+    // here follows [`OverlayKey`] (the landed arm, or the commit's own
+    // op-12 mirror law).
+    let (si, speech_set) = match state.mouth.as_ref() {
+        Some(m) if m.slot == a.slot => {
+            match crate::mouth::mouth_viseme_at(m, state.last_tick) {
+                Some(v) => (v, true),
+                None => (0, false),
+            }
+        }
+        _ => (0, false),
+    };
+    let mouth = match key {
+        OverlayKey::Pose { pose, arm } => {
+            cels.actor_mouth_cel_set(a.design, pose, arm, a.mood, si, speech_set)
+        }
+        OverlayKey::Family { family, mirror } => {
+            cels.actor_commit_mouth_cel_set(a.design, family, mirror, a.mood, si, speech_set)
+        }
+    };
+    if let Some(mouth) = mouth {
+        let (mx, my) = crate::cel_resolution::window_offset_of(&mouth);
+        layers.push((a.ring_seq, a.slot, gx + mx, gy + my, mouth.image));
+    }
+}
+
 /// Recompose the host frame from the engine state (v0 full recompose) —
 /// the theater draw order (readout 000 §4): near-black canvas fill
 /// (realized slot 241), opaque backdrop, actors by z (each actor's body,
@@ -533,15 +750,23 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
     };
     // Resolve actor cels first (ownership), then place through the law.
     // Drawn position: the armed glide's lerp when one is running for the
-    // slot (the op-15/op-3 walk-in, readout 002 §1), else the stored
-    // stage position. Cel selection: the POSE-variant law with the mood
+    // slot (the op-15/op-3 walk-in, readout 002 §1), else the stored stage
+    // position. Draw ORDER: the W43-RING seq ascending (recomp
+    // `ring_order` — NO z in the engine draw path; the layers key is the
+    // ring seq, ties keep the slot-ASC push order — the stable sort).
+    // Cel selection, top down: the 33e pose-family COMMIT (persistent
+    // pose_commit, then the fired talk_commit — recomp select_actor_art's
+    // slot_pose > talk_family tiers) drawn at the measured park frame
+    // (op_commit_frame; the mirror window = the op-12 applied-latch law
+    // vs the authored base side, falling back to the landed +50 arm);
+    // then the landed base law — the POSE-variant law with the mood
     // re-select (first-op-2-per-line mood, readout 002 §2) and the +50
     // arm (`facing ≠ materialization facing`, `1050:1fd7`); when an op-1
     // ACTION is active the body is the action's STATIC first cel and the
     // X=0 legs underlay ({design}003/004 by the arm, `1050:12af-12d7`)
-    // draws BENEATH it — pushed FIRST with the same z (the stable sort
+    // draws BENEATH it — pushed FIRST with the same key (the stable sort
     // keeps underlay-then-body order; compositor.rs underlay law).
-    let mut layers: Vec<(i16, i16, i32, i32, Im08Image)> = Vec::new(); // (z, slot, wx, wy, cel)
+    let mut layers: Vec<(u64, i16, i32, i32, Im08Image)> = Vec::new(); // (ring_seq, slot, wx, wy, cel)
     for a in state.actors.values() {
         if !a.visible {
             continue;
@@ -570,93 +795,67 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
                         if let Some(legs) = legs {
                             let (lx, ly) =
                                 crate::cel_resolution::window_offset_of(&legs);
-                            layers.push((a.z, a.slot, gx + lx, gy + ly, legs.image));
+                            layers.push((a.ring_seq, a.slot, gx + lx, gy + ly, legs.image));
                         }
                         let (bx, by) = crate::cel_resolution::window_offset_of(&body);
-                        layers.push((a.z, a.slot, gx + bx, gy + by, body.image));
+                        layers.push((a.ring_seq, a.slot, gx + bx, gy + by, body.image));
                     }
                 }
             }
             continue;
         }
-        if let Some(resolved) = cels.actor_cel(a.design, a.resolved_pose(), a.armed()) {
+        // THE 33e COMMIT TIER (PARITY-7): the pose-family commit replaces
+        // the body art (the recomp's slot_pose/talk_family draw — the
+        // golden park holds it through every later speech for the
+        // persistent form; the fired form clears at the next speak span).
+        // The overlays key the commit family (the census joint law: the
+        // face/eye/mouth decade moves with the body twin).
+        let mut commit = a.pose_commit.or(a.talk_commit);
+        if commit.is_none() {
+            // No commit: the landed base law — the POSE-variant +
+            // mood-re-select + +50 arm, with the composite overlays.
+            if let Some(resolved) = cels.actor_cel(a.design, a.resolved_pose(), a.armed()) {
+                let (ox, oy) = crate::cel_resolution::window_offset_of(&resolved);
+                layers.push((a.ring_seq, a.slot, gx + ox, gy + oy, resolved.image));
+                push_overlays(
+                    state, cels, a, &mut layers, gx, gy,
+                    OverlayKey::Pose {
+                        pose: a.resolved_pose(),
+                        arm: a.armed(),
+                    },
+                );
+            }
+            // No cel row (design 0 = an unresolved cast row): the actor is
+            // skipped this recompose and the miss is visible in resolver
+            // stats — never a panic (v0 keeps the op-18 pose passthrough;
+            // ticket 007).
+            continue;
+        }
+        let (fam, frame) = commit.take().expect("commit checked above");
+        let mirror = a.op12_mirrored().unwrap_or(a.armed());
+        if let Some(resolved) = cels.actor_commit_cel(a.design, fam, frame, mirror) {
             let (ox, oy) = crate::cel_resolution::window_offset_of(&resolved);
-            layers.push((a.z, a.slot, gx + ox, gy + oy, resolved.image));
-            // THE FACE PIECE (the layered-actor composite's cover law —
-            // MAIN16 seg-1050 records +0x46/+0x64/+0x55, SetCels
-            // 1050:20ff/211d/215b/2199/21e8; scout-mouth-chrome §A.2):
-            // pushed IMMEDIATELY after the body at the same z (stable sort
-            // → directly over the body, under the eye/mouth overlays and
-            // the dressing). `{D}{X}04` is opaque across the whole face and
-            // ERASES the body art's baked closed mouth (armed Gary: body
-            // 16152 carries the D at art rows 51..56 × cols 38..43; face
-            // 16154, same anchor (132,12) → same dest, is 100% opaque there
-            // with clean cheeks + baked brows) — the viseme band then draws
-            // on clean skin. The port's former body-only draw left the D
-            // on-screen in every state (the double-mouth defect: the open
-            // viseme landed BESIDE the baked D).
-            if let Some(face) = cels.actor_face_cel(a.design, a.resolved_pose(), a.armed()) {
-                let (fx, fy) = crate::cel_resolution::window_offset_of(&face);
-                layers.push((a.z, a.slot, gx + fx, gy + fy, face.image));
-            }
-            // THE EYE/BROW overlay (law 9, readout-1653/000 §4): drawn
-            // whenever the actor is on-stage and its (design, mood) has an
-            // RF EXPR row — eye cel = base + 10 + w1(mood) at the cel's
-            // OWN Im08 anchor (anchor − pin, the standard law; the anchors
-            // are resource-read, never hard-coded). Unmapped mood → no
-            // overlay, never an invented row. Same z as the body → the
-            // stable sort keeps it adjacent, UNDER the scene dressing.
-            if let Some(eye) = cels.actor_eye_cel(a.design, a.resolved_pose(), a.armed(), a.mood) {
-                let (ex, ey) = crate::cel_resolution::window_offset_of(&eye);
-                layers.push((a.z, a.slot, gx + ex, gy + ey, eye.image));
-            }
-            // THE MOUTH overlay (readout 000 §2 — the paramount law; the
-            // composite's +0x73 record): the band-30 viseme cel draws at the
-            // CURRENT si INCLUDING the reset row si 0. The select
-            // (1050:0774) draws+stores si ∈ {0..4} on change; the reset
-            // (1050:086b) draws base+set×5+30 — si 0, the CLOSED-LIPS cel
-            // (16180/16130: two lips + dark seam, real art) — at speech
-            // end; the stored-si word inits 0xffff so the first select
-            // always draws. The port's former "si 0 draws nothing" skip is
-            // DELETED: it left the rest mouth to the body's baked D — which
-            // only the face piece above covers. At REST (no arm, or the
-            // window over — the reset equivalence) EVERY staged actor with
-            // a resolved design draws the rest cel si0 with the mood's set
-            // (`mouth_set_of`); inside the armed window the si is the
-            // PER-PHONEME stream's row under injection and the uniform
-            // fallback's shape otherwise (MOUTH_SHAPE on even word slots).
-            // The SET is the mood's EXPR w2 (law 9 — Gary mood 7 speaks
-            // set 2's 16442; unmapped mood → set 0). The body NEVER flips
-            // to +50 for speech (golden-falsified, readout §2.2).
-            // THE SET IS SPEECH-SCOPED (scout-h-face-gov): in-window =
-            // the mood's EXPR w2; at rest (no arm / window over / other
-            // slot) set 0 — the exact-cover rest piece (the doubled-nose
-            // law: the mood set's rest cel does NOT cover the baked
-            // snout on every design).
-            let (si, speech_set) = match state.mouth.as_ref() {
-                Some(m) if m.slot == a.slot => {
-                    match crate::mouth::mouth_viseme_at(m, state.last_tick) {
-                        Some(v) => (v, true),
-                        None => (0, false),
-                    }
-                }
-                _ => (0, false),
-            };
-            if let Some(mouth) = cels.actor_mouth_cel_set(
-                a.design,
-                a.resolved_pose(),
-                a.armed(),
-                a.mood,
-                si,
-                speech_set,
-            ) {
-                let (mx, my) = crate::cel_resolution::window_offset_of(&mouth);
-                layers.push((a.z, a.slot, gx + mx, gy + my, mouth.image));
+            layers.push((a.ring_seq, a.slot, gx + ox, gy + oy, resolved.image));
+            push_overlays(
+                state, cels, a, &mut layers, gx, gy,
+                OverlayKey::Family { family: fam, mirror },
+            );
+        } else {
+            // RF-absent commit id: the landed base law draws (the recomp's
+            // family fallback chain collapses to its frame-2/52 base — the
+            // loader's silent skip keeps the corpus-id honesty).
+            if let Some(resolved) = cels.actor_cel(a.design, a.resolved_pose(), a.armed()) {
+                let (ox, oy) = crate::cel_resolution::window_offset_of(&resolved);
+                layers.push((a.ring_seq, a.slot, gx + ox, gy + oy, resolved.image));
+                push_overlays(
+                    state, cels, a, &mut layers, gx, gy,
+                    OverlayKey::Pose {
+                        pose: a.resolved_pose(),
+                        arm: a.armed(),
+                    },
+                );
             }
         }
-        // No cel row (design 0 = an unresolved cast row): the actor is
-        // skipped this recompose and the miss is visible in resolver stats
-        // — never a panic (v0 keeps the op-18 pose passthrough; ticket 007).
     }
     let actors: Vec<ActorLayer> = layers
         .into_iter()
@@ -931,6 +1130,9 @@ pub fn walk_play_opt(
         ..WalkStats::default()
     };
     let mut state = EngineState::new();
+    // THE V100 CORPUS GATE (PARITY-7 — see the field doc): the 33e
+    // pose-family commits and boundary fires are the corpus v100 slice.
+    state.corpus_v100 = play.header.version == 100;
     // The play's cast (scout-cast §5): every Char block resolves to its
     // ACTR design BEFORE the first op-18 — staging stamps actors from this
     // table. Unresolved slots land in stats.cast_misses (honest report).
@@ -1107,6 +1309,11 @@ pub fn walk_play_opt(
                 }
             };
             let para_line = matches!(&segs[ls], Segment::Command(c) if c.op == 7);
+            // The line's run rows (the run-bind resolution below) — the
+            // 33e fire-boundary set's row range (the beat split does NOT
+            // enter it: the recomp's sched_pages paginates the FULL run —
+            // "the 1308 chop split does not drain slots").
+            let mut pre_run_rows: Option<(usize, usize)> = None;
             // PARITY-1 — THE ABSOLUTE-TICK WALK (the freeze law, recomp
             // play_hhi @ 2b0987ef: "bound paras walk absolute golden
             // ticks"): resolve the line's window BEFORE the line begins —
@@ -1124,17 +1331,22 @@ pub fn walk_play_opt(
                 Some((_, text)) => {
                     // (window, was_run_bind, run rows)
                     type RunResolve = (Option<(u16, u16)>, bool, Option<(usize, usize)>);
+                    let mut run_rows: Option<(usize, usize)> = None;
                     let r: RunResolve = match (state.para_lut.as_ref(), lut_used.as_mut()) {
                             (Some(lut), Some(used)) => match lut.find(text) {
                                 Some(w) => (Some(w), false, None),
                                 None => match lut.bind_run_rows(text, used) {
-                                    Some((w, rows)) => (Some(w), true, Some(rows)),
+                                    Some((w, rows)) => {
+                                        run_rows = Some(rows);
+                                        (Some(w), true, Some(rows))
+                                    }
                                     None => (None, false, None),
                                 },
                             },
                             (Some(lut), None) => (lut.find(text), false, None),
                             _ => (None, false, None),
                         };
+                    pre_run_rows = run_rows;
                     // PARITY-REFREEZE: record the run's ROW range for the
                     // caption stream (holds inside the run, clear at the
                     // run tail — `captions::runtime_page_at`). The exact
@@ -1180,6 +1392,79 @@ pub fn walk_play_opt(
             if pre_run {
                 if let Some((w0, _)) = pre_resolved {
                     timeline.advance_to(w0);
+                }
+            }
+            // THE 33e FIRE SCHEDULE (PARITY-7 — the wave-30 arm-timing law,
+            // recomp play_hhi.rs:2040-2068 + :2484-2509): a page-bound
+            // para line's op-2/op-4 records DON'T apply at dispatch; each
+            // arms into the state-op drain with
+            //
+            //   fire = window_start + round_hu(window_len · record_offset
+            //                                    / assembled_text_len)
+            //
+            // snapped UP to the state-boundary set — the para's caption
+            // page starts + the window-end clear (recomp `arm_text_tick` +
+            // `snap_state_fire`; a record at/past the text end clamps to
+            // the window end). The offsets are the recomp
+            // `Para::action_offsets` walk (bind_fragment trim+" ", op-17
+            // appends its surface, records attach at the count; offsets
+            // measure from AFTER the para-opening Speak record). Boundaries
+            // come from the para's own pagination (the run rows when the
+            // line bound a run — the recomp `sched_pages`, "the 1308 chop
+            // split does not drain slots" — else the line's window over its
+            // own text). Unbound lines (no window), injected marker
+            // paras (the rebase owns their clock) and every non-LUT walk
+            // keep the landed immediate behavior — byte-identical.
+            state.fire_sched.clear();
+            // THE V110 GATE (the recomp's own falsifier, play_hhi.rs:2231-
+            // 2236: "Paged paras without a measured row keep the HEAD
+            // no-op for BODY art (demo's Matt band is the falsifier:
+            // committing there = +33 MAE bands)" — the v110 landed art
+            // laws (the op-4 facing flips + mood_pose re-select) hold the
+            // demo/bioclass tables; the fired/silent pose-family commits
+            // and the boundary fires are the corpus v100 slice (the
+            // measured rosters — jjfood/philned/005).
+            let corpus_v100 = state.corpus_v100;
+            if let (true, Some((w0, w1)), Some((_, text))) =
+                (state.para_lut.is_some() && corpus_v100, pre_resolved, &line_text)
+            {
+                let injected = w0 >= crate::paras::MARKER_BASE;
+                if !injected && w1 > w0 {
+                    let boundaries = match pre_run_rows {
+                        Some((lo, hi)) => para_run_boundaries(state.para_lut.as_ref(), lo, hi),
+                        None => {
+                            let mut b = Vec::new();
+                            for p in crate::captions::pages_over_window(text, w0, w1) {
+                                if b.is_empty() {
+                                    b.push(p.start);
+                                }
+                            }
+                            b.push(w1);
+                            b
+                        }
+                    };
+                    let (offsets, text_len) = para_fire_offsets(segs, ls, le);
+                    if text_len > 0 {
+                        for (gi, off) in offsets {
+                            if let Segment::Command(c) = &segs[gi] {
+                                if c.op != 2 && c.op != 4 {
+                                    continue;
+                                }
+                                let arg0 = c
+                                    .args
+                                    .first()
+                                    .and_then(|a| a.parse::<i16>().ok())
+                                    .unwrap_or(0);
+                                let t = arm_text_tick(off, text_len, (w0, w1));
+                                let fire = snap_state_fire(t, (w0, w1), &boundaries);
+                                state.fire_sched.push(crate::state::FireCue {
+                                    op: c.op,
+                                    arg0,
+                                    fire,
+                                });
+                            }
+                        }
+                    }
                 }
             }
             timeline.begin_line(para_line);
@@ -1302,6 +1587,14 @@ pub fn walk_play_opt(
                                 bound_floor,
                                 &mut mouth_tables,
                             );
+                            // THE INJECTED SPEAK START (PARITY-7): the
+                            // rebased window IS the injected para's speech
+                            // span — promote every pending op-12 latch
+                            // dispatched strictly before this tick (the
+                            // recomp start funnel's strict `<`; the fired
+                            // commits are NOT cleared here — the injected
+                            // line's own ops already applied immediately).
+                            state.promote_latches(state.last_tick);
                         }
                         continue;
                     }
@@ -1368,12 +1661,27 @@ pub fn walk_play_opt(
                     // last stance + mood (the composite-writer resume law,
                     // readout L4 §2 — the stance store is the actor table).
                     state.expire_due_actions();
+                    // THE 33e/W46 DRAINS (PARITY-7): state ops whose
+                    // caption boundary crossed fire once (the armed-slot
+                    // fire-once); glides whose stepper ran out restage
+                    // their slot (the walk-end notify — the op-12 latch
+                    // consume + the boundary-crossing ring re-stamp).
+                    state.drain_due_state_ops(s);
+                    state.drain_walk_ends(s);
                     recompose(&state, cels, host);
                     progress(WalkProgress::Surface { tick: s }, host.frame());
                 }
                 // pump the host up to the stamp (integer ticks; u16 wrap law)
                 let delta = tick.wrapping_sub(host.now_tick());
                 host.pump_mut().run(delta as u32);
+                // THE 33e/W46 DRAINS at the apply stamp (PARITY-7): fires
+                // and walk-end restages whose boundary crossed by this
+                // tick land BEFORE the command applies (the engine's pump
+                // order — the armed-slot drain runs at the tick crossing,
+                // the dispatch pass after it).
+                state.last_tick = tick;
+                state.drain_due_state_ops(tick);
+                state.drain_walk_ends(tick);
                 let ev_len = events.len();
                 apply(cmd, tick, &mut state, events, cels, host)?;
                 // THE ACTN SND CUES (scout-iaction-sfx): the apply just
@@ -1397,6 +1705,15 @@ pub fn walk_play_opt(
                 // arm installs the final window + per-phoneme stream.
                 if cmd.op == 7 {
                     state.line_armed_moods.clear();
+                    // THE SPEAK-START TEARDOWN (PARITY-7 — the recomp
+                    // `set_speak_state` funnel :2653-2701): every speak
+                    // span start clears the FIRED pose-family commit (the
+                    // frame pin rides the reset) and promotes every
+                    // pending op-12 latch dispatched strictly before this
+                    // tick (the same strict `<` guard — a same-tick op-12
+                    // stays unpromoted).
+                    state.clear_talk_commits();
+                    state.promote_latches(state.last_tick);
                     let injected = bound_window.is_some_and(|w| w.0 >= crate::paras::MARKER_BASE);
                     if let Some((start, end)) = bound_window.filter(|_| !injected) {
                         let slot = cmd
@@ -1485,6 +1802,12 @@ pub fn walk_play_opt(
                 index += 1;
             }
             timeline.close_line(para_line);
+            // THE SPEECH-STOP PROMOTION (PARITY-7 — the recomp
+            // `speak_stop` :3084-3102): a line's completion is the stop —
+            // EVERY pending op-12 latch dispatched strictly before this
+            // tick renders (the strict `<` keeps a same-tick latch
+            // unpromoted).
+            state.promote_latches(state.last_tick);
             // LAW #1 — THE TITLE'S LIFETIME IS ITS LINE: a text-less title
             // armed the persist sentinel at its op-9; when a LATER line
             // with blocking content exists, the sentinel is replaced with
@@ -1532,6 +1855,9 @@ pub fn walk_play_opt(
         // keep drawing its body; ticket A2 extends the sweep to the drain,
         // the one remaining pre-recompose gap).
         state.expire_due_actions();
+        // THE 33e/W46 DRAINS (PARITY-7) — same as the in-loop surface arm.
+        state.drain_due_state_ops(s);
+        state.drain_walk_ends(s);
         recompose(&state, cels, host);
         progress(WalkProgress::Surface { tick: s }, host.frame());
     }
@@ -1546,6 +1872,124 @@ pub fn walk_play_opt(
     stats.mouth_tables = std::mem::take(&mut mouth_tables);
     stats.cast_misses = cast_misses;
     Ok(stats)
+}
+
+/// THE WAVE-30 ARM-TIMING LAW (recomp `arm_text_tick`, play_hhi.rs:2493-
+/// 2509 verbatim): a para record fires at `window_start + round_hu(
+/// window_len · record_offset / assembled_text_len)` — the para's
+/// thing-stream position mapped onto its speech clock; round-half-up
+/// `floor((2·wlen·off + L) / (2·L))`; a record at/past the text end
+/// (the para-end record) clamps to the window end.
+fn arm_text_tick(offset: u32, text_len: u32, window: (u16, u16)) -> u16 {
+    let (start, end) = window;
+    if text_len == 0 {
+        return start;
+    }
+    let wlen = i32::from(end.saturating_sub(start));
+    let t = i32::from(start)
+        + ((2 * wlen * offset as i32 + text_len as i32) / (2 * text_len as i32));
+    (t.min(i32::from(end))).max(0) as u16
+}
+
+/// The state-boundary snap (recomp `snap_state_fire`, play_hhi.rs:2664-
+/// 2674 verbatim): the law tick snaps UP to the next boundary; at/past
+/// the clear (the window end) it fires AT the clear.
+fn snap_state_fire(law_tick: u16, window: (u16, u16), boundaries: &[u16]) -> u16 {
+    let clear = window.1;
+    if law_tick >= clear {
+        return clear;
+    }
+    for &b in boundaries {
+        if b > law_tick {
+            return b;
+        }
+    }
+    clear
+}
+
+/// The run rows' state-boundary set (the recomp `sched_pages` shape,
+/// arm_timing_law test :4149-4172): each row's FIRST page start + the
+/// last page's END — the interior chop flips do not drain slots.
+fn para_run_boundaries(
+    lut: Option<&crate::paras::RuntimeWindows>,
+    lo: usize,
+    hi: usize,
+) -> Vec<u16> {
+    let mut boundaries = Vec::new();
+    let Some(lut) = lut else { return boundaries };
+    let mut last_end: Option<u16> = None;
+    for i in lo..=hi.min(lut.segs.len().saturating_sub(1)) {
+        let &(_, s, e, ref key) = &lut.segs[i];
+        if s >= crate::paras::ERRATA_BASE || e <= s || key.is_empty() {
+            continue;
+        }
+        let next_onset = (i < hi)
+            .then(|| lut.segs.get(i + 1).map(|&(_, ns, _, _)| ns))
+            .flatten()
+            .filter(|&n| n > e);
+        let pages = crate::captions::pages_of_row(key, s, e, next_onset);
+        if let Some(first) = pages.first() {
+            boundaries.push(first.start);
+        }
+        if let Some(last) = pages.last() {
+            last_end = Some(last.end);
+        }
+    }
+    if let Some(end) = last_end {
+        boundaries.push(end);
+    }
+    boundaries
+}
+
+/// The para's record offsets + assembled text length (the recomp
+/// `Para::action_offsets` / `para_record_text_offsets` walk,
+/// play_hhi.rs:2512-2569): `bind_fragment` binds the raw bytes between
+/// records as `trim(fragment) + " "`, an op-17 appends its SURFACE (no
+/// joiner) to an open text, every other record attaches at the current
+/// count; the OFFSETS measure each record's `<<` byte position from
+/// AFTER the para-opening Speak record (0 from the line start when the
+/// line carries no op-7). Returns `(segment index, offset)` pairs for
+/// the line's command segments plus the assembled text length.
+fn para_fire_offsets(segs: &[Segment], ls: usize, le: usize) -> (Vec<(usize, u32)>, u32) {
+    let op7 = segs[ls..le]
+        .iter()
+        .position(|s| matches!(s, Segment::Command(c) if c.op == 7))
+        .map(|p| p + ls);
+    let start_i = op7.map_or(ls, |i| i + 1);
+    let mut out = Vec::new();
+    let mut acc: usize = 0;
+    let mut consumed: u32 = 0;
+    for (k, seg) in segs[start_i..le].iter().enumerate() {
+        let gi = start_i + k;
+        match seg {
+            Segment::Command(c) => {
+                out.push((gi, acc as u32));
+                if c.op == 17 {
+                    // op-17 contributes its SURFACE form (no joiner) to an
+                    // open text (compile_act's WordReplace arm).
+                    if consumed > 0 {
+                        if let Some(surface) = c.args.first() {
+                            consumed += hwh_hhi::unescape(surface).chars().count() as u32;
+                        }
+                    }
+                }
+                acc += c.raw.len();
+            }
+            Segment::Text(bytes) => {
+                // bind_fragment: the raw bytes since the previous record —
+                // trimmed, +1 joiner when non-empty. The trailing fragment
+                // binds too (compile_act's post-loop bind).
+                let frag: Vec<u8> =
+                    bytes.iter().copied().filter(|&b| b != b'\r' && b != b'\n').collect();
+                let t = std::str::from_utf8(&frag).unwrap_or("").trim();
+                if !t.is_empty() {
+                    consumed += t.len() as u32 + 1;
+                }
+                acc += bytes.len();
+            }
+        }
+    }
+    (out, consumed)
 }
 
 /// Does the line `[ls, le)` carry a TAIL op 9 (a title with no meaningful

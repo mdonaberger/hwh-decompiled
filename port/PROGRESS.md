@@ -3717,3 +3717,57 @@ patches an immediate), API names via the in-tree Win3.1 export tables.
   code changed (verdict lane); instruments throwaway (worktree removed;
   `/tmp` + `port/target/gd-p5b-jjfood`); readout
   `port/docs/readouts/PARITY-5b.md`.
+
+## 2026-11-09 round 97 (PARITY-7) — the recomp's VM-verified pose/ring/restage staging laws migrated into the port (ring draw order + entrance restages, the op-12 facing latch, the 33e pose-family commits + caption-boundary fires, the walk-end restage; the v100 corpus scope gate) — jjfood 11.4043 → 10.7409 (holds band 14.5 → 12.53, the 4161 actor band 60.94 → 52.55), philned 6.9808 → 6.9157, the other four tables hold byte-stable; gates green
+
+- **THE MIGRATION** (`git show 3d326120`, law-for-law; readout
+  `port/docs/readouts/PARITY-7.md`): (1) THE RING LAW — `ring_seq`
+  per actor (tail-append at op-8 list-order placements / op-3 place /
+  op-15 walk-in / op-16 re-show of an absent-or-hidden actor;
+  slot-ASC re-stamp ONLY at boundary-crossing entrance completions;
+  draw order = ring-ASC — the op-18 z is never the draw key, recomp
+  `host_player.rs:874-1134/:2866-2905`); (2) THE OP-12 FACING LATCH —
+  recorded at dispatch, promoted at the first speech stop/start
+  strictly after (strict `<`; sites: op-7 speak start, the injected
+  crossing, close_line, the walk-end restage), the applied latch
+  selects base-vs-+50 via `base_side_is_right` (recomp
+  `state_ops.rs`, verbatim); (3) THE 33e POSE-FAMILY COMMITS —
+  `family_binding`/`op_commit_frame` verbatim (`state_ops.rs` NEW +
+  tests), fired commits speech-scoped / silent commits persistent,
+  drawn `design×1000 + family×100 + (+50) + frame` with the composite
+  overlays keyed on the commit family; (4) THE CAPTION-BOUNDARY
+  FIRES — `arm_text_tick` + `snap_state_fire` + the run-row boundary
+  set (recomp play_hhi.rs:2493-2509/:2664-2674), armed-slot
+  replace + fire-once drain; (5) THE WALK-END RESTAGE — the glide-end
+  drain consumes the latch and re-stamps the ring on entrance joins
+  (`Glide::entered` = the materialization's absent/hidden state —
+  the port's equivalent of the recomp's `job.x0` test under the
+  landed op-15 absolute-start law).
+- **THE SCOPE GATE** (the recomp's own falsifier, play_hhi.rs:2231-2236
+  "demo's Matt band is the falsifier: committing there = +33 MAE
+  bands"): the fired/silent family commits + the boundary fires run
+  ONLY on header-v100 plays (`state.corpus_v100`); the ungated build
+  measured demo 3.5503 (+0.21 — the fired commits pinning v110 school
+  art over the landed facing flips; probe
+  /tmp/demo_school_golden_old_new.png) and jjfood 10.8045; the gate +
+  the `entered`-predicate fix landed the final table. v110
+  (demo/bioclass/005) keeps its landed stamps/art laws byte-stable;
+  the ring law + the dormant op-12 latch apply engine-wide.
+- **THE SIX TABLES** (round-93/96 chain; `golden/baselines/{jjfood,
+  philned}.perframe.head5.*` NEW, git add -f'd): demo 181 @ **3.3464**
+  (head3 3.3429, +0.0035 HOLDS), 005 281 @ **3.8626** (0.0000,
+  byte-stable), jjfood 435 @ **10.7409** (head4 11.4043, **−0.6634**;
+  holds 3876..5556 14.5 → **12.5259**, worst 4656 16.02 → 14.47, the
+  4161 actor band 60.94 → **52.55** vs pin 24.45), philned 506 @
+  **6.9157** (head3 6.9808, −0.0651), bioclass-vm 392 @ **7.8938**
+  (0.0000, byte-stable), theater-idle 34 @ **3.2685** (the chain
+  floor, +0.0001). Every table holds or improves ✓.
+- **RESIDUAL**: jjfood's band keeps ~4 carried points (the Mac board)
+  + the pin's walk-bank pacer cels / TTS-anchored flip windows —
+  RE-MEASURE waves the port never carried, not decodable from
+  3d326120's staging laws; the bioclass 33e bindings wait on the
+  v110 mirror_init reconciliation (open, documented).
+- Gates: `cargo test --workspace --release` **1007 passed / 0 failed /
+  29 ignored** (1004 + 3 new state_ops oracles); clippy **0 warnings**;
+  `--first-shot-check` **PASS** (rc 0). Not committed (the orchestrator
+  integrates).

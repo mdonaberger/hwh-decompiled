@@ -49,26 +49,31 @@ use crate::framebuffer::Framebuffer;
 use crate::placement::{stage_to_window, STAGE_ORIGIN};
 use hwh_assets::{Assets, GlyphAtlas, Im08Image};
 
-/// One drawable actor layer: a decoded cel at a stage position with a
-/// z-order (the op-18 record fields; pose/mood select the cel upstream).
+/// One drawable actor layer: a decoded cel at a stage position with its
+/// ring draw key (the W43-RING seq — recompose passes the actor's
+/// `ring_seq`; the editor stages pass their record z as the key). There is
+/// NO z in the engine draw path: ascending ring seq = draw order
+/// (recomp `ring_order`, host_player.rs:1098-1107).
 pub struct ActorLayer {
     pub slot: i16,
     pub cel: Im08Image,
     /// Raw signed stage pixels (offstage negatives legal — blit clips).
     pub x: i32,
     pub y: i32,
-    pub z: i16,
+    /// The draw-order key (ring seq; ties keep the push order — the
+    /// stable sort, recomp `sort_by_key`).
+    pub ring_seq: u64,
     pub visible: bool,
 }
 
 impl ActorLayer {
-    pub fn new(slot: i16, cel: Im08Image, x: i32, y: i32, z: i16) -> ActorLayer {
+    pub fn new(slot: i16, cel: Im08Image, x: i32, y: i32, ring_seq: u64) -> ActorLayer {
         ActorLayer {
             slot,
             cel,
             x,
             y,
-            z,
+            ring_seq,
             visible: true,
         }
     }
@@ -229,7 +234,7 @@ pub fn compose(
     }
     let mut any = false;
     let mut order: Vec<&ActorLayer> = actors.iter().collect();
-    order.sort_by_key(|a| a.z); // stable: ties keep staging order
+    order.sort_by_key(|a| a.ring_seq); // stable: ties keep staging order
     for actor in order {
         if !actor.visible {
             continue;

@@ -110,7 +110,7 @@ pub fn render_stage_index(doc: &PlayDoc, assets: &Assets) -> (Framebuffer, Palet
         if let Some(resolved) = cels.actor_cel(a.design, pose, arm) {
             let (ox, oy) = hwh_logic::cel_resolution::window_offset_of(&resolved);
             layers.push(hwh_host::ActorLayer::new(
-                a.slot, resolved.image, a.x as i32 + ox, a.y as i32 + oy, a.z,
+                a.slot, resolved.image, a.x as i32 + ox, a.y as i32 + oy, (a.z.max(0)) as u64,
             ));
             // The face piece (erases the baked closed mouth) then the eye
             // overlay then the REST mouth (si 0, set 0 — the exact-cover
@@ -118,19 +118,19 @@ pub fn render_stage_index(doc: &PlayDoc, assets: &Assets) -> (Framebuffer, Palet
             if let Some(face) = cels.actor_face_cel(a.design, pose, arm) {
                 let (fx, fy) = hwh_logic::cel_resolution::window_offset_of(&face);
                 layers.push(hwh_host::ActorLayer::new(
-                    a.slot, face.image, a.x as i32 + fx, a.y as i32 + fy, a.z,
+                    a.slot, face.image, a.x as i32 + fx, a.y as i32 + fy, (a.z.max(0)) as u64,
                 ));
             }
             if let Some(eye) = cels.actor_eye_cel(a.design, pose, arm, a.mood) {
                 let (ex, ey) = hwh_logic::cel_resolution::window_offset_of(&eye);
                 layers.push(hwh_host::ActorLayer::new(
-                    a.slot, eye.image, a.x as i32 + ex, a.y as i32 + ey, a.z,
+                    a.slot, eye.image, a.x as i32 + ex, a.y as i32 + ey, (a.z.max(0)) as u64,
                 ));
             }
             if let Some(mouth) = cels.actor_mouth_cel_set(a.design, pose, arm, a.mood, 0, false) {
                 let (mx, my) = hwh_logic::cel_resolution::window_offset_of(&mouth);
                 layers.push(hwh_host::ActorLayer::new(
-                    a.slot, mouth.image, a.x as i32 + mx, a.y as i32 + my, a.z,
+                    a.slot, mouth.image, a.x as i32 + mx, a.y as i32 + my, (a.z.max(0)) as u64,
                 ));
             }
         }

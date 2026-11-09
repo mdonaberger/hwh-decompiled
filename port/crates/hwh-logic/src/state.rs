@@ -118,6 +118,39 @@ pub struct PendingWalk {
     pub pose: i16,
     /// The op-15's stamp — the glide's t0.
     pub stamp: u16,
+    /// The op-15's entering state (the actor was absent/hidden) — the
+    /// paired op-3's glide carries it as its W46-RINGPRIM `entered`.
+    pub entered: bool,
+}
+
+/// One 33e armed state op awaiting its caption-boundary fire (recomp
+/// `PendingStateOp`, `hwh-logic/src/state_ops.rs:53-66` + the SlotDrain):
+/// the engine arms the op into a per-kind slot of the actor's state
+/// record and fires it ONCE at the guarded boundary crossing. op-2's
+/// payload is both the mood value and the pose-list index; op-4's
+/// ("Facing" in the parser — a legacy misnomer) payload is the pose-list
+/// index only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PendingStateOp {
+    /// Absolute tick of the caption boundary that fires this op.
+    pub fire_tick: u16,
+    /// The HHI opcode (2 = mood, 4 = facing/pose — the armed-slot kinds,
+    /// recomp `JobKind::from_state_op`).
+    pub op: u8,
+    pub slot: i16,
+    pub payload: i16,
+}
+
+/// One line's 33e fire cue (the wave-30 arm-timing law entry): the
+/// `(op, arg0)` record arms at its dispatch and fires at `fire` — the
+/// para's byte-offset law tick snapped up to the caption-page boundary
+/// (recomp `arm_text_tick` + `snap_state_fire`, play_hhi.rs:2493-2509 /
+/// :2664-2674).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FireCue {
+    pub op: u8,
+    pub arg0: i16,
+    pub fire: u16,
 }
 
 /// One armed linear glide — the engine's walk stepper job (LAW #7, MAIN16
@@ -135,6 +168,15 @@ pub struct Glide {
     pub to: (i16, i16),
     pub start: u16,
     pub ticks: u16,
+    /// W46-RINGPRIM: the walk JOINED from offstage — the actor was
+    /// absent/hidden when the walk materialized (the recomp's
+    /// boundary-crossing entrance predicate: the whole-cast restage
+    /// FUN_1170_1d5a runs at this walk's completion). The port keys it
+    /// on the materialization entering state (the landed op-15 absolute
+    /// start law makes the glide's `from` onscreen for corpus walk-ins;
+    /// the recomp's `job.x0` offstage test is its own start-law's
+    /// equivalent).
+    pub entered: bool,
 }
 
 impl Glide {
@@ -348,12 +390,56 @@ pub struct ActorState {
     /// moves (op-3/op-15 pass real coordinates), and a REPLACING op-1
     /// re-stamps (the new script starts from its own stamp).
     pub action_fire: Option<u16>,
-    /// The stance captured at the action's fire — what the END/RESTORE
-    /// law puts back at fire + total. Refreshed only while NO action is
+    /// The stance captured at the action's fire — what the END/RESTORE law
+    /// puts back at fire + total. Refreshed only while NO action is
     /// live (the pre-fire fields; actions never write the stance fields,
     /// so this is stable across the whole action and any same-slot
     /// chained op-1s).
     pub pre_action_stance: Option<StanceSnapshot>,
+    /// W43-RING: the actor's position in the engine's 0x5648
+    /// animation-thing ring (recomp `host_player.rs:101-108`): ascending
+    /// seq = draw order (oldest BOTTOM, newest TOP). Stamped `++counter`
+    /// at every stage entry — the op-8 opener placements in LIST order
+    /// (recomp `opening_place` :3012-3034), an op-3 place / op-15 walk-in
+    /// materialization of an offstage (absent or hidden) actor (recomp
+    /// `move_to` :2744-2762, `abspos` :1083-1100), an op-16 re-show
+    /// (recomp visibility drain :1516-1535) — and re-stamped SLOT-ASC
+    /// ONLY at boundary-crossing entrance completions (the whole-cast
+    /// restage FUN_1170_1d5a; w46-ringprim: parks/places/shots never
+    /// restamp, recomp `shot` :2866-2905). The op-18 record z is never
+    /// read by the engine draw path — NO z exists in it.
+    pub ring_seq: u64,
+    /// wave-21 op-12 facing latch (recomp `slot_state` :3035-3053):
+    /// `<< 12 slot state >>` is an ABSOLUTE STAGE FACING — state 1 = face
+    /// RIGHT, 2 = LEFT — recorded at DISPATCH here; it renders only once
+    /// promoted into [`ActorState::facing_applied`] (the first speech
+    /// stop/start strictly after dispatch — strict `<` — or the walk-end
+    /// restage). v110 plays carry zero op-12 records, so this stays None
+    /// there and the landed +50 arm law runs verbatim.
+    pub op12_facing: Option<bool>,
+    /// The op-12 dispatch tick (the strict-`<` promotion guard).
+    pub op12_at: u16,
+    /// The RENDERED op-12 facing: the latch promoted by the first later
+    /// speech stop/start (recomp `speak_stop` :3084-3102 +
+    /// `set_speak_state` :2653-2702) or the walk-end restage
+    /// (`walk_end_restage` :1148-1187). When Some and the design has a
+    /// measured authored base side ([`crate::state_ops::
+    /// base_side_is_right`]) this — not the +50 arm — selects the drawn
+    /// FILE: base family/frame when the applied side equals the authored
+    /// side, the +50 twin when it contradicts.
+    pub facing_applied: Option<bool>,
+    /// The 33e pose-family commit, PERSISTENT form (the recomp
+    /// immediate-path `pose_family`/`slot_pose` — `player.rs::mood`
+    /// :2714-2743 + `commit_slot_pose` :1289-1313): the (family, frame)
+    /// an UNPAGED line's op-2/op-4 commits; select_actor_art consumes it
+    /// with top commit precedence. Never cleared by speech.
+    pub pose_commit: Option<(i32, u32)>,
+    /// The 33e pose-family commit, FIRED form (the recomp `talk_family` +
+    /// `op_frame` — `fire_state_op` :1466-1510): speech-scoped — the
+    /// fired op's commit, CLEARED at every speak span start (recomp
+    /// `set_speak_state`: `talk_family = None; op_frame = None` for every
+    /// actor).
+    pub talk_commit: Option<(i32, u32)>,
 }
 
 /// The unset walk-marker facing: an op-15/op-3 walk materialization stores
@@ -382,6 +468,12 @@ impl ActorState {
             action: None,
             action_fire: None,
             pre_action_stance: None,
+            ring_seq: 0,
+            op12_facing: None,
+            op12_at: 0,
+            facing_applied: None,
+            pose_commit: None,
+            talk_commit: None,
         }
     }
 
@@ -401,6 +493,19 @@ impl ActorState {
     /// Gary mood) leave the staged pose — never generalized.
     pub fn resolved_pose(&self) -> i16 {
         crate::cel_resolution::mood_pose_of(self.design, self.mood).unwrap_or(self.pose)
+    }
+
+    /// The op-12 mirror law (wave-21, recomp `actor_mirrored` /
+    /// select_actor_art's applied-latch arm): an APPLIED facing latch
+    /// selects the drawn FILE against the body's authored base side —
+    /// `applied != base` draws the +50 twin, `applied == base` the base
+    /// frames. Unlatched actors and unmeasured bodies keep the landed +50
+    /// arm law verbatim (`armed()` — v110 whole-timeline truth, and the
+    /// v100 pre-latch default).
+    pub fn op12_mirrored(&self) -> Option<bool> {
+        self.facing_applied
+            .zip(crate::state_ops::base_side_is_right(self.design))
+            .map(|(right, base_right)| right != base_right)
     }
 
     /// THE END LAW test: has the live action's script run out by `now`?
@@ -599,7 +704,53 @@ pub struct EngineState {
     /// = its crop rows 88..119 + the stage origin 21). See
     /// `hwh_host::text::draw_title`.
     pub title_band_origin: i32,
+    /// The W43-RING monotone stamp counter — the 0x5648 ring position
+    /// source (recomp `Player::ring_counter` :874-878). Tail-appended at
+    /// every stage entry; re-stamped slot-ASC at boundary-crossing
+    /// entrance completions.
+    pub ring_counter: u64,
+    /// The 33e armed state ops awaiting their caption-boundary fires
+    /// (recomp `Player::pending_state_ops` + the SlotDrain, SLICE 33e):
+    /// an op-2/op-4 of a page-bound para line arms here at dispatch and
+    /// fires ONCE at its boundary crossing ([`EngineState::
+    /// drain_due_state_ops`]). A same-(kind, slot) re-arm REPLACES the
+    /// still-pending record (the engine's armed-slot cancel law,
+    /// FUN_1158_02ea's drain pass `1160:0389`).
+    pub pending_state_ops: Vec<PendingStateOp>,
+    /// THE V100 CORPUS GATE (PARITY-7 — the recomp's own falsifier,
+    /// play_hhi.rs:2231-2236 "demo's Matt band is the falsifier:
+    /// committing there = +33 MAE bands"): the 33e pose-family commits
+    /// and the boundary fires are the corpus v100 slice (the measured
+    /// rosters — jjfood/philned/005); the v110 plays (demo/bioclass)
+    /// keep the landed immediate stamps and art laws verbatim. Set once
+    /// at walk start from the play header version.
+    pub corpus_v100: bool,
+    /// The current line's 33e fire schedule (the walk's per-line arm map
+    /// — the wave-30 arm-timing law): `(op, arg0) → fire tick` for the
+    /// line's op-2/op-4 records, set by the walk when the line is a
+    /// page-bound para and consumed by the dispatch arms. Empty = the
+    /// landed immediate behavior (every non-LUT walk and every
+    /// unbound/silent line — byte-identical).
+    pub fire_sched: Vec<FireCue>,
 }
+
+/// The stage pane width the ring's boundary-crossing predicate keys on
+/// (recomp `player.rs::STAGE_W` :21-22): a glide whose SOURCE x lies
+/// outside [0, 640) is a boundary-crossing ENTRANCE — its completion
+/// restages the whole-cast ring slot-ASC (w46-ringprim).
+pub const RING_STAGE_W: i32 = 640;
+
+/// The record fields an op-18/op-8 rebuild preserves (recomp `shot`
+/// rewrites the staging fields only — the ring seq, the op-12 latch set,
+/// the applied facing and the pose-family commits ride across).
+type Persisted = (
+    u64,
+    Option<bool>,
+    u16,
+    Option<bool>,
+    Option<(i32, u32)>,
+    Option<(i32, u32)>,
+);
 
 impl EngineState {
     pub fn new() -> EngineState {
@@ -625,10 +776,185 @@ impl EngineState {
         self.cast_misses = misses;
     }
 
+    /// The W43-RING tail-append (recomp `Player::ring_enter` :1108-1122,
+    /// the ctor's enter path HH16 1020:06c4-071e): a thing created/staged
+    /// mid-scene (op-8 opening placement, op-15 offstage walk-in, op-3
+    /// place of an offstage actor, re-show) becomes the NEWEST — TOP
+    /// until the next restage re-stamps (SPEC §1.5).
+    pub fn ring_enter(&mut self, slot: i16) {
+        self.ring_counter += 1;
+        if let Some(a) = self.actors.get_mut(&slot) {
+            a.ring_seq = self.ring_counter;
+        }
+    }
+
+    /// The restage re-stamp (recomp `Player::ring_restage` :1123-1134 —
+    /// w43-ring SPEC §1.5): at a boundary-crossing entrance completion
+    /// the onstage cast's ring positions re-establish in SLOT-ASC order
+    /// (the BTreeMap IS slot-ASC). The golden stack — Tiffanie(3) bottom
+    /// → Chuck(6) → Billie(7) → JJ(8) → Lucille(10) top — is exactly
+    /// slot-ASC and is stable across restages by construction.
+    pub fn ring_restage(&mut self) {
+        for a in self.actors.values_mut() {
+            if a.visible {
+                self.ring_counter += 1;
+                a.ring_seq = self.ring_counter;
+            }
+        }
+    }
+
+    /// The walk-end restage (recomp `Player::walk_end_restage` :1148-1187,
+    /// wave-26 timing): the walk-job completion notify restages the slot —
+    /// the stored op-12 latch consumes HERE (strict `<` keeps a same-tick
+    /// latch unpromoted), and the W46-RINGPRIM slot-ASC re-stamp fires
+    /// ONLY on boundary-crossing ENTRANCE completions (a walk that JOINED
+    /// from offstage — source x outside the stage pane). An
+    /// onscreen→onscreen walk never re-stamps: the entry order stands;
+    /// parks/places/shots leave the ring untouched.
+    pub fn walk_end_restage(&mut self, slot: i16, entered: bool) {
+        let now = self.last_tick;
+        if let Some(a) = self.actors.get_mut(&slot) {
+            if a.op12_at < now {
+                if let Some(right) = a.op12_facing {
+                    a.facing_applied = Some(right);
+                }
+            }
+        }
+        if entered {
+            self.ring_restage();
+        }
+    }
+
+    /// The glide-completion drain (the port's walk-end notify): every
+    /// armed glide whose stepper ran out by `now` restages its slot and
+    /// leaves the table (the engine's job drop — both the translation and
+    /// the runner done, play_hhi.rs:1748-1760). `entered` = the glide's
+    /// SOURCE x offstage (recomp `slot.job.x0 < 0 || x0 >= STAGE_W`).
+    pub fn drain_walk_ends(&mut self, now: u16) {
+        let mut done = Vec::new();
+        self.glides.retain(|g| {
+            let elapsed = now.wrapping_sub(g.start);
+            if elapsed >= g.ticks {
+                done.push((g.slot, g.entered));
+                false
+            } else {
+                true
+            }
+        });
+        for (slot, entered) in done {
+            self.walk_end_restage(slot, entered);
+        }
+    }
+
+    /// The wave-21 op-12 latch promotion at a speech stop/start (recomp
+    /// `speak_stop` :3084-3102 + `set_speak_state`'s funnel :2681-2701):
+    /// EVERY pending latch dispatched strictly before `now` renders.
+    /// Idempotent; inert on plays with no op-12.
+    pub fn promote_latches(&mut self, now: u16) {
+        for a in self.actors.values_mut() {
+            if a.op12_at < now {
+                if let Some(right) = a.op12_facing {
+                    a.facing_applied = Some(right);
+                }
+            }
+        }
+    }
+
+    /// The fired-commit speech teardown (recomp `set_speak_state`
+    /// :2653-2668): every speak span start clears the FIRED pose-family
+    /// commit (the frame pin rides the reset). The PERSISTENT
+    /// [`ActorState::pose_commit`] is untouched (the golden park holds
+    /// through every later speech).
+    pub fn clear_talk_commits(&mut self) {
+        for a in self.actors.values_mut() {
+            a.talk_commit = None;
+        }
+    }
+
+    /// Arm one state op for its boundary fire (recomp
+    /// `SlotDrain::enqueue` + the armed-slot cancel law): a pending
+    /// same-(op, slot) record is REPLACED.
+    pub fn enqueue_state_op(&mut self, op: PendingStateOp) {
+        self.pending_state_ops
+            .retain(|p| !(p.op == op.op && p.slot == op.slot));
+        self.pending_state_ops.push(op);
+    }
+
+    /// The 33e fire drain (recomp `advance_capped`'s armed-slot fires —
+    /// the FUN_1158_02ea drain pass `1160:03d1`, fire-once): apply every
+    /// op whose boundary has crossed by `now`, in arm order. The fired
+    /// payload goes through the per-roster pose-list map
+    /// ([`crate::state_ops::family_binding`]); op-2 additionally records
+    /// the mood; the commit rides [`ActorState::talk_commit`] with its
+    /// measured park frame ([`crate::state_ops::op_commit_frame`]).
+    pub fn drain_due_state_ops(&mut self, now: u16) {
+        let mut due = Vec::new();
+        self.pending_state_ops.retain(|p| {
+            if now.wrapping_sub(p.fire_tick) < 0x8000 {
+                due.push(*p);
+                false
+            } else {
+                true
+            }
+        });
+        for op in due {
+            let fam = self
+                .actors
+                .get(&op.slot)
+                .and_then(|a| crate::state_ops::family_binding(a.design, i32::from(op.payload)));
+            if let Some(a) = self.actors.get_mut(&op.slot) {
+                match op.op {
+                    2 => {
+                        a.mood = op.payload;
+                    }
+                    // The fired op-4 ("Facing" — a pose in disguise) writes
+                    // the landed facing field at the FIRE tick (the port's
+                    // +50 arm law keeps its timing, now boundary-true) and
+                    // never clears the pose commit.
+                    4 => {
+                        a.facing = op.payload;
+                    }
+                    _ => {}
+                }
+                if let Some(f) = fam {
+                    let frame = crate::state_ops::op_commit_frame(a.design, f).unwrap_or(2);
+                    a.talk_commit = Some((f, frame));
+                }
+            }
+        }
+    }
+
+    /// The line's 33e fire schedule lookup: the fire tick for a
+    /// `(op, arg0)` record, or None when the line is not scheduled (the
+    /// immediate behavior — every non-LUT walk and unbound line).
+    pub fn scheduled_fire(&self, op: u8, arg0: i16) -> Option<u16> {
+        self.fire_sched
+            .iter()
+            .find(|c| c.op == op && c.arg0 == arg0)
+            .map(|c| c.fire)
+    }
+
+    /// Consume the line's first matching fire cue (dispatch-side
+    /// bookkeeping so a duplicate record cannot re-take the same tick).
+    pub fn take_scheduled_fire(&mut self, op: u8, arg0: i16) -> Option<u16> {
+        let ix = self
+            .fire_sched
+            .iter()
+            .position(|c| c.op == op && c.arg0 == arg0)?;
+        Some(self.fire_sched.remove(ix).fire)
+    }
+
     /// Apply an op-18 shot: set the scene, REBUILD the actor table from the
     /// shot's records (the short form `<< 18 68 0 >>` clears the stage),
     /// resolve the backdrop cel. Law: the shot header is the engine's
     /// scene-change + stage-clear+restage primitive (HHI_FORMAT.md:140-146).
+    ///
+    /// The rebuild PRESERVES the record fields the op-18 never rewrites
+    /// (recomp `shot` :2866-2905 rewrites x/y/pose/mood/shot_pose/visible
+    /// only): the ring seq, the op-12 latch set, the applied facing and
+    /// the pose-family commits ride across. A slot FIRST staged here keeps
+    /// the spawn values (seq 0 — the shot never writes ring_seq,
+    /// w46-ringprim).
     pub fn restage(&mut self, shot: &hwh_host::Shot) {
         self.scene = shot.scene_id;
         // A scene change replaces the title overlay (see field doc — the
@@ -636,17 +962,50 @@ impl EngineState {
         self.title_active = None;
         // The composite reset drops the speech mouth + any armed movement
         // (the engine's hide-path band purge `FUN_1050_235e` + composite
-        // reset `1050:2248`, readout 000 §1.2/§1.3).
+        // reset `1050:2248`, readout 000 §1.2/§1.3). The armed 33e state
+        // ops and the line's fire schedule are line-scoped — a restage
+        // clears both (the engine's composite reset).
         self.mouth = None;
         self.pending_walk = None;
         self.glides.clear();
         self.para_window = None;
         self.line_armed_moods.clear();
+        self.pending_state_ops.clear();
+        self.fire_sched.clear();
+        // The record fields the shot never rewrites ride the rebuild (see
+        // the method doc — recomp `shot` rewrites the staging fields only).
+        let prior: std::collections::BTreeMap<i16, Persisted> =
+            self.actors
+                .iter()
+                .map(|(slot, a)| {
+                    (
+                        *slot,
+                        (
+                            a.ring_seq,
+                            a.op12_facing,
+                            a.op12_at,
+                            a.facing_applied,
+                            a.pose_commit,
+                            a.talk_commit,
+                        ),
+                    )
+                })
+                .collect();
         self.actors.clear();
         for rec in &shot.actors {
             let design = self.cast.get(&rec.slot).copied().unwrap_or(0);
-            self.actors
-                .insert(rec.slot, ActorState::from_placement(*rec, design));
+            let mut a = ActorState::from_placement(*rec, design);
+            if let Some(&(ring_seq, op12_facing, op12_at, facing_applied, pose_commit, talk_commit)) =
+                prior.get(&rec.slot)
+            {
+                a.ring_seq = ring_seq;
+                a.op12_facing = op12_facing;
+                a.op12_at = op12_at;
+                a.facing_applied = facing_applied;
+                a.pose_commit = pose_commit;
+                a.talk_commit = talk_commit;
+            }
+            self.actors.insert(rec.slot, a);
         }
         // Scene 68 = the no-backdrop scene (placement::scene_backdrop_cel
         // header law: its cel 920 does not exist; dispatcher special-case).
@@ -681,11 +1040,44 @@ impl EngineState {
         self.glides.clear();
         self.para_window = None;
         self.line_armed_moods.clear();
+        self.pending_state_ops.clear();
+        self.fire_sched.clear();
+        let prior: std::collections::BTreeMap<i16, Persisted> =
+            self.actors
+                .iter()
+                .map(|(slot, a)| {
+                    (
+                        *slot,
+                        (
+                            a.ring_seq,
+                            a.op12_facing,
+                            a.op12_at,
+                            a.facing_applied,
+                            a.pose_commit,
+                            a.talk_commit,
+                        ),
+                    )
+                })
+                .collect();
         self.actors.clear();
         for rec in &opener.actors {
             let design = self.cast.get(&rec.slot).copied().unwrap_or(0);
-            self.actors
-                .insert(rec.slot, ActorState::from_placement(*rec, design));
+            let mut a = ActorState::from_placement(*rec, design);
+            if let Some(&(ring_seq, op12_facing, op12_at, facing_applied, pose_commit, talk_commit)) =
+                prior.get(&rec.slot)
+            {
+                a.ring_seq = ring_seq;
+                a.op12_facing = op12_facing;
+                a.op12_at = op12_at;
+                a.facing_applied = facing_applied;
+                a.pose_commit = pose_commit;
+                a.talk_commit = talk_commit;
+            }
+            self.actors.insert(rec.slot, a);
+            // W43-RING: the opening placement CREATES the thing —
+            // tail-append in op-8 LIST order, TOP until the first restage
+            // (recomp `opening_place` :3030-3033; SPEC §1.5).
+            self.ring_enter(rec.slot);
         }
         let cel = hwh_host::placement::opener_backdrop_cel(opener.row);
         self.backdrop_cel = (cel > 0).then_some(cel as u32);
@@ -729,6 +1121,12 @@ impl EngineState {
             action: None,
             action_fire: None,
             pre_action_stance: None,
+            ring_seq: 0,
+            op12_facing: None,
+            op12_at: 0,
+            facing_applied: None,
+            pose_commit: None,
+            talk_commit: None,
         });
         entry.expire_due_action(now);
         if create_at == (0, 0) {

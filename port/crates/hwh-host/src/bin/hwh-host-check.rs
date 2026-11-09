@@ -144,7 +144,7 @@ fn run(root: &Path, screenshot: Option<&Path>) -> Result<(), String> {
             actor_cel,
             actor.x as i32,
             actor.y as i32,
-            actor.z,
+            actor.z.max(0) as u64,
         )];
         compose(
             frame,

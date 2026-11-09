@@ -664,6 +664,96 @@ impl<'a> CelResolver<'a> {
         resolved
     }
 
+    /// The op-driven pose-family commit BODY cel (the 33e migration, PARITY-7):
+    /// `design×1000 + family×100 + (+50 mirror) + frame` — the recomp
+    /// `sprite_id(body, family, frame)` law (`player.rs:1405-1419`), decoded
+    /// through the same actor-band law with its OWN Im08 anchor − pin. The
+    /// frame digit is the measured park frame ([`crate::state_ops::
+    /// op_commit_frame`]); the mirror window draws its +50 twin (frames
+    /// 51-99 are the pre-mirrored resources). RF-absent ids miss honestly
+    /// (the loader's silent skip — the recomp's `.or_else` family fallback
+    /// stays the caller's law).
+    pub fn actor_commit_cel(
+        &mut self,
+        design: u32,
+        family: i32,
+        frame: u32,
+        mirror: bool,
+    ) -> Option<ResolvedCel> {
+        if design == 0 || !(0..=9).contains(&family) || frame == 0 || frame > 49 {
+            return None;
+        }
+        let id = design * 1000 + family as u32 * 100 + u32::from(mirror) * 50 + frame;
+        self.resolve_actor_id(id)
+    }
+
+    /// The commit base (the composite overlays keyed on the COMMIT family —
+    /// the census joint law: the face/eye/mouth decade moves with the body
+    /// twin): `design×1000 + family×100 + (+50 mirror)`.
+    fn commit_base(design: u32, family: i32, mirror: bool) -> Option<u32> {
+        if design == 0 || !(0..=9).contains(&family) {
+            return None;
+        }
+        Some(design * 1000 + family as u32 * 100 + u32::from(mirror) * 50)
+    }
+
+    /// The commit FACE cover piece: commit base + 4 (the composite's cover
+    /// law — `{D}{X}04` is opaque across the whole face and erases the body
+    /// art's baked closed mouth; the census {X}02..05 band guarantees the
+    /// row).
+    pub fn actor_commit_face_cel(
+        &mut self,
+        design: u32,
+        family: i32,
+        mirror: bool,
+    ) -> Option<ResolvedCel> {
+        let id = Self::commit_base(design, family, mirror)? + 4;
+        self.resolve_actor_id(id)
+    }
+
+    /// The commit EYE/BROW overlay: commit base + 10 + w1(mood) (law 9 —
+    /// the EXPR row rides the family band; unmapped (design, mood) draws
+    /// nothing).
+    pub fn actor_commit_eye_cel(
+        &mut self,
+        design: u32,
+        family: i32,
+        mirror: bool,
+        mood: i16,
+    ) -> Option<ResolvedCel> {
+        let (w1, _) = expr_overlay_of(&self.cast, design, mood)?;
+        let id = Self::commit_base(design, family, mirror)? + 10 + w1;
+        self.resolve_actor_id(id)
+    }
+
+    /// The commit MOUTH overlay: the viseme band at the commit base
+    /// (readout 000 §2 — the set/shape law unchanged; only the base's
+    /// family digit follows the commit).
+    pub fn actor_commit_mouth_cel_set(
+        &mut self,
+        design: u32,
+        family: i32,
+        mirror: bool,
+        mood: i16,
+        shape_si: u8,
+        speech_set: bool,
+    ) -> Option<ResolvedCel> {
+        let set = if speech_set {
+            mouth_set_of(&self.cast, design, mood)
+        } else {
+            0
+        };
+        let base = Self::commit_base(design, family, mirror)?;
+        let id = crate::mouth::mouth_cel_id(base, set, u32::from(shape_si));
+        let stem = actors_stem(id)?;
+        let image = self.assets.im08(stem, id as i16)?;
+        let (ax, ay) = self.anchor_of(stem, id)?;
+        Some(ResolvedCel {
+            image,
+            offset: (ax - PIN_X, ay - PIN_Y),
+        })
+    }
+
     /// The actor FACE overlay cel (the composite's cover law, [`actor_face_id`]):
     /// `base + 4` decoded through the same actor-band law with its OWN Im08
     /// anchor − pin (the anchor rides the art: armed Gary's face anchor
