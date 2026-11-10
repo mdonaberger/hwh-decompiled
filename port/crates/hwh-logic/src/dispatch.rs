@@ -1810,6 +1810,43 @@ pub fn walk_play_opt(
                     }
                 }
             }
+            // THE LISTENING-IDLE RE-COMMIT (round 127): a staged slot
+            // (a fired op-4 wrote its mouth fam) re-commits its ROSTER
+            // IDLE fam at every OTHER actor's para head — payload 0
+            // through `family_binding` is the listening-idle lane
+            // (census: (15,0)→fam4 = 15452 "the cap kid's TALK" — the
+            // bioclass golden's arm-RAISED phone pose rides Susan's
+            // 1664-1731 window while Stella's "I hate to say" para
+            // speaks; her own paras keep the landed word-group lanes).
+            // The cue rides the drain queue at the para window start.
+            {
+                let w0 = match (pre_resolved, &line_text) {
+                    (Some((w0, _)), _) => w0,
+                    (None, Some((_, t))) => state
+                        .para_lut
+                        .as_ref()
+                        .and_then(|l| l.find(t))
+                        .map(|(s, _)| s)
+                        .unwrap_or_else(|| timeline.tick()),
+                    (None, None) => timeline.tick(),
+                };
+                let idle_cues: Vec<(i16, i16)> = state
+                    .actors
+                    .iter()
+                    .filter(|(_slot, a)| {
+                        crate::state_ops::family_binding(a.design, 0).is_some()
+                    })
+                    .map(|(&slot, a)| (slot, a.facing))
+                    .collect();
+                for (slot, facing) in idle_cues {
+                    state.pending_state_ops.push(crate::state::PendingStateOp {
+                        fire_tick: w0,
+                        op: 4,
+                        slot,
+                        payload: facing,
+                    });
+                }
+            }
             timeline.begin_line(para_line);
             // LAW #6 — THE SEQUENTIAL EXECUTOR'S ACTN JOB: a live op-1
             // action is a FINITE stage job (it self-terminates at

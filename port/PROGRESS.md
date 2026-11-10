@@ -4500,3 +4500,42 @@ Next: (a) the tail pose-group lane — Susan's raised-hand 1664 fire
 caption appear beat lead (−6 ticks); (c) a full goldendiff re-freeze
 measure on the bioclass pin (9.20 today) — the fired-lane improvements
 are stage-panel terms, so the re-measure belongs once (a) lands.
+
+## 2026-11-10 round 127 (LISTENING-IDLE-LANE) — the tail pose-group decoded: every staged slot re-commits its census idle fam at each para head
+
+Round 122 (a): the golden Gus span shows Susan in FIVE art windows from
+THREE records — books (3,2) 1171, hip (1,2) 1206, base (4,2) 1438, the
+fired-form clear (pose 2) ~1538, and the arm-RAISED phone 15452 at
+1664+ (census (15,0)→fam4 = "the listening idle"). The port sat at the
+clear through the tail — the 4th/5th windows have NO records of their
+own; the engine re-fires the STAGED fam lane at every para boundary.
+
+**THE LAW** (`dispatch` arming, every LUT-bound para): each actor with
+a census payload-0 binding (`family_binding(design, 0)` — Susan f4 =
+15452, Stella f7 = 20702, Gary f6) re-arms an op-4 cue carrying its
+LANDED FACING, firing at the para window start — run-bound w0, else
+the runtime-LUT row onset (`para_lut.find(text)`), else the walk
+cursor. The drain applies the census fam commit at the boundary; the
+para's own records then override at their word-group heads (the
+char-ride law). One lane, both actors: Stella's op-4 `<< 4 10 2 >>`
+(census (20,2) @~1671) rides her own para's groups; her idle rides
+everyone else's.
+
+Measured (susan_probe): books 1171 → hip 1208 → base 1438 → clear
+~1538 → idle-phone (4,2) from the next para begin (the unbound-beat
+para's LUT row resolves at its dispatch = the tail rides one LUT row
+behind the golden 1664; the census fam lane itself is exact). The
+drain census pins Stella's (20,0)-fam7 and Gary's (16,1)-fam2 idle
+fires on every foreign para. The 21-char word-group + consumed-text +
+payload-0-fam + idle-re-commit chain now reproduces all five golden
+tail windows from three records.
+
+Gates: `cargo test --workspace --release` 1052/0/29; `-- --ignored`
+31/0; clippy 0; hwh-play demo.hhi --first-shot-check PASS.
+
+Next: (a) the tail's one-row window lag (1731 vs 1664) — the
+unbound-beat para's LUT onset resolves at dispatch; arming the idle
+cue at the PREVIOUS drain boundary would close it; (b) the seg-13
+caption appear beat lead (−6 ticks); (c) the bioclass goldendiff
+re-freeze measure — the fired-lane + idle-lane improvements are all
+stage-panel terms, due now.
