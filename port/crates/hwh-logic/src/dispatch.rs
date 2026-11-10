@@ -1859,7 +1859,9 @@ pub fn walk_play_opt(
                 // run (rows 13-14) hands off to "if you had worked…"
                 // at row onset 1670 — Susan's raised-arm phone pose
                 // (15452) rides exactly that onset, while the walk
-                // dispatches the next para only at 1780.
+                // (the −6 caption APPEAR beat lead, round 122, moves
+                // the onset: the golden's pixel pose starts 6 ticks
+                // before the row's LUT onset).
                 if let (Some((lo, hi)), Some((_, w1))) =
                     (pre_run_rows, pre_resolved)
                 {
@@ -1879,7 +1881,7 @@ pub fn walk_play_opt(
                                             .actors
                                             .iter()
                                             .filter(|(_slot, a)| {
-                                                a.mouth_fam.is_some()
+                                                a.talk_commit.is_some()
                                                     && crate::state_ops::family_binding(
                                                         a.design, 0,
                                                     )
@@ -1887,11 +1889,10 @@ pub fn walk_play_opt(
                                             })
                                             .map(|(&slot, a)| (slot, a.facing))
                                             .collect();
-                                    println!("[RUNCUE] i {i} fire {s} slots {row_cues:?}");
                                     for (slot, facing) in row_cues {
                                         state.pending_state_ops.push(
                                             crate::state::PendingStateOp {
-                                                fire_tick: s,
+                                                fire_tick: s.saturating_sub(6),
                                                 op: 4,
                                                 slot,
                                                 payload: facing,

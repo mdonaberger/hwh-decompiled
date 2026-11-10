@@ -4591,3 +4591,50 @@ Gus-span word-group fires (1360–1513, +0.03); (c) the seg-13 caption
 appear beat lead (−6 ticks); (d) re-freeze the bioclass pin at 9.26
 with a fresh perframe capture (the capture drifted golden-side, round
 122 §1 — pin-vs-today is 9.2227 vs 9.23, +0.007, benign).
+
+## 2026-11-10 round 129 (PHONE-ONSET-LAW) — the phone arms on the COMMIT lane at the row onset MINUS the caption appear lead (golden holds the raised arm 1664→1776, no 1731 revert)
+
+Round 128's run-interior cue armed on the `mouth_fam` snapshot and
+never fired: at Stella's arm (walk 1536) Susan's 1438 base-fire has
+not drained, so `mouth_fam` reads None and the cue set is empty
+(`[RUNCUE] fire 1670 slots [] susan Some((None, 15))`). The lane that
+IS live at arm time is the **commit** lane — the head cue armed
+`talk_commit` (the (4,2) the 1438 fire writes at drain 1536). Gate
+the run-interior cue on `talk_commit.is_some()` (+ design-0 fam
+binding), keeping the census-idle fam (the cue commits the design-0
+fam at the slot's facing, unchanged).
+
+THE GOLDEN GROUND TRUTH (JPEG-tolerant pink-zone counts, Susan's
+close-up zone, golden frames every 8 ticks 1664→1784): 2118 = the
+raised-arm phone (4,2) = HELD THROUGH 1776, no (2,2) revert at 1731 —
+round 122's window edge was the caption page chop, not the pose end.
+The 1731-revert item is CLOSED; the port's tail-extent was already
+right.
+
+THE ONSET: the golden's phone pixels appear at 1664 = Stella's
+row-13 LUT onset 1670 MINUS 6 = the seg-13 caption APPEAR beat lead
+(round 122) — the pose rides the caption's appear, not the row
+boundary. The row cue fires at `saturating_sub(6)`. Probe:
+`tick 1664 susan ... talk Some((4,2))` — exact.
+
+Measured (frozen 2b0987ef goldendiff, 1689 pairs, renders
+gd-render-128/129b/129c): 9.2572 → **9.2602**; vs parity1 the worsened
+set LOSES the tail (1664–1671 gone; worsened = 1360–1392/1457–1465/
+1506–1513 only) and the better set (40 rows, −40.45) = the base@1438
+landing golden's hip window — the Gus-span word-group lane swap
+(golden fires base 1360→hip 1393; the port base@1438 = +78 late; the
+33+9+8 residual rows, net +63.33/1689 = +0.038). Determinism check:
+129b/129c byte-identical renders, identical scores.
+
+Gates: `cargo test --workspace --release` 1052/0; susan_probe phone
+windows intact (books 1171, hip 1208); demo.hhi first-shot in gate
+suite.
+
+Next: (b) the Gus-span word-group swap — the golden base onset 1360
+is row 11's ONSET (1371) minus the appear lead = the base record's
+char (global 133) rides the row-HEAD boundary, not a mid-row 21-char
+proportional chop (port 1438); the golden hip2 1393 = row 11's FIRST
+mid-row chop (char ~103). `para_run_boundaries` chops proportional on
+the row window; the golden says the group grid is denser at the row
+heads; (c) seg-13 caption appear lead (−6) generalization; (d) pin
+re-freeze.
