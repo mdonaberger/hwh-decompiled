@@ -170,7 +170,7 @@ Start at [`decomp/README.md`](decomp/README.md). The full campaign log and the l
 
 ### The next stage: Rust Recomp
 
-The verified byte-identical codebase is the foundation for a modern, cross-platform Rust client — and because the baseline is bit-perfect, any behavioral divergence in the port is provably a port bug, never a reconstruction gap.
+The verified byte-identical codebase is the foundation for a modern, cross-platform Rust client — and because the baseline is bit-perfect, any behavioral divergence in the port is provably a port bug, never a reconstruction gap. The `port/` workspace (Rust, std-first) plays `.hhi` screenplay files end-to-end — walk, staging, speech, TTS, audio, captions, the stage-panel compositor — measured frame-by-frame against golden Mac captures (currently **9.08 mean pixel MAE** on the BioClass session, 1689 pairs) and running as an editor GUI on modern macOS. Its per-function porting ledger is `port/PROGRESS.md`; the format law is `HHI_FORMAT.md`.
 
 ---
 
@@ -220,9 +220,12 @@ Custom base-26 alphabet (`2BCD3FGH4JKLMN5PQRST67W8YZ`, excluding vowels and ambi
 
 ```
 hwh-decompiled/
+├── port/                  The Rust recomp workspace (hwh-play, editor GUI;
+│                            PROGRESS.md = per-function porting ledger)
 ├── decomp/                  THE byte-identical reconstruction: readable C++ atlas,
 │                            carrier cells, build tools, battery runners (decomp/README.md)
 ├── src2/                    Campaign archive: REBUILD.md session log + law corpus
+├── golden/                  Golden Mac captures + frozen goldendiff baselines
 ├── hollywood-asset-dumper/  Rust asset extractor (gitignored; build with cargo)
 ├── keygen/                  Web keygen (KEYGEN.html), CLI (keygen.py), writeup (KEYGEN.md)
 ├── scripts/                 ~80 one-off RE scratch scripts (disassemblers, dumpers)
@@ -230,8 +233,8 @@ hwh-decompiled/
 ├── iso_extract/             Original binaries + Mac .RF files (gitignored)
 ├── src/                     Annotated C++ decompilations by subsystem
 ├── product info/            Original box art and docs
+├── HHI_FORMAT.md            The .hhi play-file format law
 └── RUN.md                   Quick command reference
-```
 
 ---
 
