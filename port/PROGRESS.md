@@ -4837,3 +4837,29 @@ edges); move to (a) the pin re-freeze at 9.08 with a fresh perframe
 capture, then (b) play-test the editor GUI on bioclass/demo
 (visual parity sweep: the lane laws are all stage-panel terms);
 (c) seg-13 appear-lead generalization (−6 per-page).
+
+## 2026-11-10 round 137 (PIN RE-FREEZE) — the bioclass pin re-frozen at the round-136 law: 9.2227 → 9.0772
+
+`golden/baselines/bioclass.perframe.parity1.txt` replaced with the
+pruned 1689-pair capture of the round-136 render (`/tmp/gd134f.txt`,
+the deterministic render byte-identical 134f/135/136, frozen
+2b0987ef tool, `--start 396 --crop-golden 16,48,1296,964`). Header
+rewritten `pairs 1689 / mean 9.0772`; self-score delta 0.000000
+over 1689 rows (the pin's own render scores its own mean = the
+gate).
+
+AMENDMENT (folds round 122 §1): the pin era's capture had a
+golden-side drift (pin 9.2227 vs the same render today 9.23,
++0.007, benign). The new pin is the word-group-era baseline: grid
+W16, derived joiner-clock shift, LAST-HEAD snap, lead 0. The 50
+residual rows (33 base onset, 9 + 8 tail edges) are the census
+floor; every future round measures against 9.0772.
+
+Gates: measure-after-commit re-run = 0.0000 delta; suite 1052/0
+(r136 binary); probes hip 1206 / base 1366 / phone 1664 intact.
+
+Next: (a) editor-GUI play-test on bioclass/demo — visual parity
+sweep of the new tail lanes (phone 1664–1776 raised arm, the 447
+better rows are all stage-panel terms); (b) seg-13 appear-lead
+generalization (−6 per-page, golden row-11 page appear 1371−11);
+(c) the next corpus session capture (VM-CAPTURE lane, 211 rows).
