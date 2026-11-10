@@ -4786,3 +4786,30 @@ anchored at the run start (row 9, 17 chars); anchor per-row at each
 row's own onset char (head = row head + k×W) and test W ∈ {16, 21}
 (the base head then rides the row-10 end ≈ 113 = 1368 − lead);
 (c) seg-13 appear-lead generalization; (d) pin re-freeze at 9.08.
+
+## 2026-11-10 round 135 (GROUP-LEAD, REFUTED) — the chop boundaries want NO group lead: 9.0772 at lead-0 beats 20/35/50
+
+Census (direct hwh-play walk, `[OFFS]` print): base (gi 21, off 131,
+shift 2) fires **1356**, drains/commits **1393** — the DRAIN lag is
+one mouth group (37 ticks); par1 golden rows 1360–1392 = 7.90,
+round 134's = 8.85 = one-group-late. hip (off 17, shift 1) fires
+~1190, drains 1206 = golden onset EXACT; Stella's head cues (gi 28
+1640, gi 30 1772) ride her run rows.
+
+Tested the HWH_GLEAD knob (subtract L ticks from every chop-
+boundary t, floor s−12): lead 20 = 9.0995, 35 = 9.1084, 50 = 9.1135
+— every lead trades the base window against the tail lanes
+(1514–1739/1931–2084) and loses. LEAD 0 = 9.0772 stands.
+
+Adjudication: the base's −33 is bound up with the same drain
+schedule that makes hip EXACT at 1206 and the tail lanes exact;
+the residual is one drain group on a single record = the floor of
+the current mouth-group model. Next model lever (round 136): the
+DRAIN quantizer itself — drain at the group containing the fire
+(commit 1356+), not the next group (1393).
+
+Gates: suite 1052/0; clippy 0; first-shot PASS.
+
+Next: (a) drain-at-containing-group: `fire_tick` commits ride the
+mouth group the fire lands IN (quantize down, not up) — hip must
+stay at 1206, books at 1171; (b) pin re-freeze at 9.08.

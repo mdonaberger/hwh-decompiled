@@ -2419,11 +2419,16 @@ fn para_run_boundaries(
                     cum = (b - a) as i64;
                     continue;
                 }
-                let t = if std::env::var("HWH_GRIDC").is_ok() {
+                let lead = std::env::var("HWH_GLEAD")
+                    .ok()
+                    .and_then(|v| v.parse::<i64>().ok())
+                    .unwrap_or(0);
+                let raw = if std::env::var("HWH_GRIDC").is_ok() {
                     s as i64 + (2 * window * cum + total) / (2 * total)
                 } else {
                     s as i64 + (window * cum) / total
                 };
+                let t = (raw - lead).max(s as i64 - 12);
                 boundaries.push((run_char + a as u32, t as u16));
                 cum += (b - a) as i64;
             }
