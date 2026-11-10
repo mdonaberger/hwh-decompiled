@@ -4813,3 +4813,27 @@ Gates: suite 1052/0; clippy 0; first-shot PASS.
 Next: (a) drain-at-containing-group: `fire_tick` commits ride the
 mouth group the fire lands IN (quantize down, not up) — hip must
 stay at 1206, books at 1171; (b) pin re-freeze at 9.08.
+
+## 2026-11-10 round 136 (SMALL LEADS + ONSET MEASURED) — the base commit lands at 1366 (6 ticks late), lead 0 the law
+
+The round-135 census read the base's 1356→1393 as a 37-tick drain
+lag; the probe (ticks 1366/1390 added to susan_probe) refines it:
+the (4,2) commit is LIVE by **1366** — the walk applies the 1356
+boundary within ~10 ticks. The golden base window opens 1360 = a
+6-tick onset miss (6–8 rows), not a group.
+
+Small-lead sweep (every chop boundary, HWH_GLEAD): 0 = **9.0772** |
+4 = 9.0817 | 6 = 9.0839 | 8 = 9.0861 | 20 = 9.0995 | 35 = 9.1084 |
+50 = 9.1135 — monotone. LEAD 0 = the law; the grid+drain combo is
+at its optimum for the whole tail (the lead trades the 6-row base
+onset against the 400+ better rows).
+
+Gates: suite green at r135 (knob no-op); probe ticks 1366/1390 in
+the susan_probe set from this round.
+
+Next: (a) the bioclass census is CLOSED at 9.0772 (worse 50 =
+33+9+8 rows = the word-group floor: base onset 6, hip2/base tail
+edges); move to (a) the pin re-freeze at 9.08 with a fresh perframe
+capture, then (b) play-test the editor GUI on bioclass/demo
+(visual parity sweep: the lane laws are all stage-panel terms);
+(c) seg-13 appear-lead generalization (−6 per-page).

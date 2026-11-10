@@ -43,8 +43,8 @@ fn gus_span_op_timeline() {
     let mut timeline = Timeline::new();
     let mut events = EventLog::new();
     let probe = [
-        1122u16, 1206, 1300, 1450, 1516, 1517, 1523, 1550, 1600, 1664, 1680, 1780, 1800, 1968,
-        2000, 2063,
+        1122u16, 1206, 1300, 1366, 1390, 1450, 1516, 1517, 1523, 1550, 1600, 1664, 1680, 1780,
+        1800, 1968, 2000, 2063,
     ];
     let mut frames: std::collections::BTreeMap<u16, Vec<u8>> = Default::default();
     walk_play_opt(
