@@ -1799,7 +1799,11 @@ pub fn walk_play_opt(
                                 // record rides "Very funny Gary. " (char
                                 // 17 = the "Not only…" group the 15152
                                 // commit occupies, golden 1206).
-                                let fire = snap_state_fire(base + off, (w0, w1), &boundaries);
+                                let fire = snap_state_fire(
+                                    (base + off).saturating_sub(gshi()),
+                                    (w0, w1),
+                                    &boundaries,
+                                );
                                 state.fire_sched.push(crate::state::FireCue {
                                     op: c.op,
                                     arg0,
@@ -2424,6 +2428,16 @@ fn para_run_boundaries(
 /// overrides; the law rides ≤18 chars:
 fn grid_w() -> usize {
     std::env::var("HWH_GRIDW").ok().and_then(|v| v.parse().ok()).unwrap_or(16)
+}
+
+/// Char-axis shift (round 131 census law, measured): the engine's
+/// voice clock counts the JOINED caption stream — the `trim + " "`
+/// joiners of the recomp bind walk are not consumed chars. Sweep:
+/// GSHI 2/4/6/8 = 9.0772 plateau | 10 = 9.0826 | 12–18 = 9.1012 |
+/// 22/32 = 9.145 | 0 = 9.2516. Default 6 (plateau middle);
+/// HWH_GSHI overrides for experiments.
+fn gshi() -> u32 {
+    std::env::var("HWH_GSHI").ok().and_then(|v| v.parse().ok()).unwrap_or(6)
 }
 
 /// The para's own pagination in para-relative chars (the unbound-run

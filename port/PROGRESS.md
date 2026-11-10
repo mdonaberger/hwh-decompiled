@@ -4679,3 +4679,33 @@ mouth-group HEAD containing the record's word (1371−6 lead), i.e.
 drain at the group the word rides, not the one it completes;
 (c) seg-13 appear-lead generalization (−6 = per-page, golden
 row-11 page appear = 1371−11); (d) pin re-freeze at 9.25.
+
+## 2026-11-10 round 131 (JOINER-CLOCK-LAW) — the voice clock does NOT count the bind joiners: records ride the char axis MINUS the joiners, realigning the whole tail (9.2516 → 9.0772)
+
+The round-130 char-axis residual (base +45 late) resolved: the
+engine's consumed-char clock counts the JOINED caption stream,
+while the recomp bind walk counts `trim(fragment) + " "` — the
+joiner is NOT a consumed char. Snapping `base + off − gshi()`
+(HWH_GSHI knob) swept the full 1689-pair chain, one render per
+config:
+
+| GSHI | 0 | 2 | 4 | 6 | 8 | 10 | 12–18 | 22 | 32 |
+|------|---|---|---|---|---|----|-------|----|----|
+| mean | 9.2516 | 9.0772 | 9.0772 | **9.0772** | 9.0772 | 9.0826 | 9.1012 | 9.1453 | 9.1461 |
+
+A 2–8 plateau = one joiner of slack at every record group boundary
+(the grid + drain absorb ±6 chars). Default gshi = 6 (plateau
+middle). THE GAIN: hip lands the golden onset 1206 exactly (was
+1208, r126's +2); the tail 1514–1739 (226 rows) and 1931–2084 (154
+rows) realign = −294.53 total, better set 51 → 407 rows.
+
+Residual vs pin: worse 50 (+43.70) — 1360–1392 (33, base now +35
+late), 1457–1465 (9), 1506–1513 (8).
+
+Gates: suite 1052/0; clippy 0; first-shot PASS (bg_93 run).
+
+Next: (b) base −35: the op-17 SURFACES count shorter than the raw
+record offsets on the voice clock — derive the shift at
+para_fire_offsets from the para's own joiner/surface ledger (the
+constant knob becomes computed); (c) seg-13 appear-lead
+generalization; (d) pin re-freeze at 9.08.
