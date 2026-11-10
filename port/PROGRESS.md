@@ -4419,3 +4419,53 @@ cel at the 1171/1517/1664 boundaries (the stage-panel ~16 MAE is the largest
 in-port term); (b) the seg-13 caption appear beat lead (−6 ticks); (c) the
 stage-panel mouth phase against the in-tree engine event dumps (round 113's
 regenerated 100 dumps — the prerequisite is met).
+
+## 2026-11-10 rounds 123-125 (FIRE-WORDGROUP-LAW) — the state-op fire clock decoded: consumed-text law ticks, word-group boundary set, inclusive snap, and the payload-0 revert fam
+
+The bioclass 33e Susan lane (golden: books 15352 1171-1206, hip 15152
+1206-1371, base 15452 1376-1516, clear 15202 1517-1663) sat at ONE fam
+commit for 343 ticks; the fires rode the RAW stream bytes. The instrument
+(susan_probe, `--ignored --nocapture`) + the ARMI trace pinned the law,
+three legs:
+1. **BOUNDARIES = WORD-GROUPS, not row heads** (round 124):
+   `para_run_boundaries` chops every run row's text to ≤21-char groups
+   (`speech::chop`, the caption-word granularity) proportional on the
+   row's OWN display window, plus the run end. The 21-char group is the
+   fired-slot drain granularity — the engine drains state ops at the
+   mouth's word flips, NOT the 76-char caption pages and not the row
+   onsets alone (the hip fires mid-row 10).
+2. **LAW TICK = CONSUMED-TEXT CLOCK** (round 125):
+   `para_fire_offsets` attaches each record at the assembled-text
+   CHARACTER count (`bind_fragment` trim+" " model, the voice's clock),
+   not the `<<` raw byte offset — the head record rides zero text (fires
+   at the para onset), the hip record rides "Very funny Gary. " (17
+   chars = the word-group the 15152 commit occupies). The raw byte
+   accumulator is gone.
+3. **SNAP = FIRST BOUNDARY AT-OR-AFTER the law tick** (inclusive,
+   round 125; the strict-UP law cost the head record one word-group):
+   a record at offset 0 fires AT the para window start = the golden
+   books onset 1171.
+Measured (probe): fires 1171 / 1313 / 1406 = the golden books / hip /
+base windows, all within ONE word-group (35 ticks); the bioclass stream
+is books(3,2) 1171→hip(1,2)→base(4,2)→clear 1536. Demo 33e publishes the
+same law through its own stream (38e@1517 = head of the 1510 law tick,
+in-window 1514-1536; 1541@1510 = +29 = the 38e window 1541-1731) — the
+UP-on-boundaries form stays published for the demo's LUT (its 36-tick
+word-groups absorb the one-group overshoot).
+4. **THE PAYLOAD-0 REVERT COMMITS ITS FAM LANE** (round 125):
+   `drain_due_state_ops` op-4 payload 0 = the NEUTRAL REVERT — the census
+   binds it ((15,0)→fam4 = the 15452 listening idle, (16,0)→fam1,
+   (13,0)→fam1) — it commits `family_binding(design, 0)`, and clears the
+   commit ONLY when the roster carries no payload-0 binding (recomp
+   `fire_state_op` :1481-1487 keeps the mouth-fam k+1 write).
+
+Gates: `cargo test --workspace --release` 1052/0/29; `-- --ignored`
+31/0 (the ten dump-backed sv gates included — round 113's in-tree dumps);
+clippy 0; hwh-play demo.hhi --first-shot-check PASS.
+
+Next: (a) the tail pose-group lane — Susan's raised-hand 1664 fire
+(round 122's beat-13 staging, the stage-panel ~16 MAE = the largest
+in-port term); (b) the hip's consumed 17 lands one word-group late
+(1313 vs 1206) — the run-row chop start mapping (row-relative char vs
+para-relative consumed) is the remaining −100; (c) the seg-13 caption
+appear beat lead (−6 ticks).

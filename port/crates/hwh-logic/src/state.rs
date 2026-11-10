@@ -1220,13 +1220,21 @@ impl EngineState {
                     }
                     // The fired op-4 ("Facing" — a pose in disguise) writes
                     // the landed facing field at the FIRE tick (the port's
-                    // +50 arm law keeps its timing, now boundary-true) and
-                    // never clears the pose commit. The W42 census fam
-                    // rides the same fire (recomp `fire_state_op`
-                    // :1481-1487 — the mouth fam = k+1 re-read per draw).
+                    // +50 arm law keeps its timing, now boundary-true).
+                    // Payload 0 is the NEUTRAL REVERT: it COMMITS its own
+                    // roster fam (the census: (15,0)→f4 = 15452 "the cap
+                    // kid listening", (8,0)→f1 = 8104, (16,0)→f6) — the
+                    // bioclass 33e base window (1376+) rides this commit,
+                    // not the base pose. Non-zero payloads leave any
+                    // standing commit in place; the W42 census fam rides
+                    // the fire (recomp `fire_state_op` :1481-1487 — the
+                    // mouth fam = k+1 re-read per draw).
                     4 => {
                         a.facing = op.payload;
                         a.mouth_fam = Some(op.payload.saturating_add(1).clamp(1, 4) as u8);
+                        if op.payload == 0 && fam.is_none() {
+                            a.talk_commit = None;
+                        }
                     }
                     _ => {}
                 }

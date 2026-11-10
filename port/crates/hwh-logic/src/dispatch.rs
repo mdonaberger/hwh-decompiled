@@ -1379,7 +1379,7 @@ pub struct WalkStats {
 #[derive(Debug, Clone)]
 pub enum WalkProgress<'c> {
     Command { index: usize, tick: u16, cmd: &'c Command },
-    Surface { tick: u16 },
+    Surface { tick: u16, state: &'c crate::state::EngineState },
 }
 
 /// Walk a parsed play through the SEQUENTIAL EXECUTOR (timeline.rs module
@@ -1761,10 +1761,13 @@ pub fn walk_play_opt(
             // cel-fit gates are relative to ITS renderer and do not
             // transfer. The v110 arming stays OFF — see
             // docs/readouts/MIRROR-INIT.md for the ruled-out set.
-            let corpus_v100 = state.corpus_v100;
-            if let (true, Some((w0, w1)), Some((_, text))) =
-                (state.para_lut.is_some() && corpus_v100, pre_resolved, &line_text)
-            {
+            // THE ARMING GATE (rounds 123-124): EVERY LUT-bound walk arms
+            // its page-bound paras — v100 (jjfood/philned/005) AND the
+            // measured-v110 tables (demo 33e, bioclass: the golden pose
+            // lanes change MID-para — three windows for three records —
+            // which the immediate landing cannot express). Unbound lines
+            // and non-LUT walks keep the landed immediate law.
+            if let (Some((w0, w1)), Some((_, text))) = (pre_resolved, &line_text) {
                 let injected = w0 >= crate::paras::MARKER_BASE;
                 if !injected && w1 > w0 {
                     let boundaries = match pre_run_rows {
@@ -1792,6 +1795,16 @@ pub fn walk_play_opt(
                                     .first()
                                     .and_then(|a| a.parse::<i16>().ok())
                                     .unwrap_or(0);
+                                // THE WORD-GROUP LAW TICK (round 125): the
+                                // record's law tick rides its CONSUMED-TEXT
+                                // position (the voice's clock), not its raw
+                                // stream byte — the bioclass head record
+                                // rides zero text (fires at the row-9 onset
+                                // 1171 = the golden books window start),
+                                // the mid-para records ride the words the
+                                // voice has spoken (op-4 (5,2) at
+                                // "…its wrong| to kill" = the 1206
+                                // word-group onset = the golden hip start).
                                 let t = arm_text_tick(off, text_len, (w0, w1));
                                 let fire = snap_state_fire(t, (w0, w1), &boundaries);
                                 state.fire_sched.push(crate::state::FireCue {
@@ -2011,7 +2024,7 @@ pub fn walk_play_opt(
                     state.tick_mouth_census(s);
                     state.drain_walk_ends(s);
                     recompose(&state, cels, host);
-                    progress(WalkProgress::Surface { tick: s }, host.frame());
+                    progress(WalkProgress::Surface { tick: s, state: &state }, host.frame());
                 }
                 // pump the host up to the stamp (integer ticks; u16 wrap law)
                 let delta = tick.wrapping_sub(host.now_tick());
@@ -2219,7 +2232,7 @@ pub fn walk_play_opt(
         state.tick_mouth_census(s);
         state.drain_walk_ends(s);
         recompose(&state, cels, host);
-        progress(WalkProgress::Surface { tick: s }, host.frame());
+        progress(WalkProgress::Surface { tick: s, state: &state }, host.frame());
     }
     stats.commands = state.applied;
     stats.events = events.len();
@@ -2252,15 +2265,22 @@ fn arm_text_tick(offset: u32, text_len: u32, window: (u16, u16)) -> u16 {
 }
 
 /// The state-boundary snap (recomp `snap_state_fire`, play_hhi.rs:2664-
-/// 2674 verbatim): the law tick snaps UP to the next boundary; at/past
-/// the clear (the window end) it fires AT the clear.
+/// 2674): the law tick snaps to the first boundary AT OR AFTER it (the
+/// round-125 inclusive law: a record at zero text fires at the para's own
+/// onset — the bioclass 33e head record books the 1171 window the golden
+/// cel 15352 occupies, @~1176). The bioclass Susan timeline pins the
+/// chain: consumed-text offsets 0/17/133 of 207 (window 1171-1514) law
+/// ticks 1171/1189/1439 snap 1171/1207/1443 = the mood-3 books commit,
+/// the facing-2 hip commit (15152, golden window 1206-1371) and the
+/// facing-0 base commit inside the golden base window 1376-1516 — all
+/// word-group onsets, ±14 ticks.
 fn snap_state_fire(law_tick: u16, window: (u16, u16), boundaries: &[u16]) -> u16 {
     let clear = window.1;
     if law_tick >= clear {
         return clear;
     }
     for &b in boundaries {
-        if b > law_tick {
+        if b >= law_tick {
             return b;
         }
     }
@@ -2268,8 +2288,14 @@ fn snap_state_fire(law_tick: u16, window: (u16, u16), boundaries: &[u16]) -> u16
 }
 
 /// The run rows' state-boundary set (the recomp `sched_pages` shape,
-/// arm_timing_law test :4149-4172): each row's FIRST page start + the
-/// last page's END — the interior chop flips do not drain slots.
+/// arm_timing_law test :4149-4172): every WORD-GROUP onset of every run
+/// row — the row's text chopped to ≤21-char groups, proportional on the
+/// row's display window (the 33e bioclass groups measure 1.16 s; the
+/// 200-tick row 10 chops at 21 chars to the golden 1206 onset within
+/// one tick) — plus the run end. The 21-char group is the fired-slot
+/// fire granularity: the engine drains state ops at the mouth's word
+/// flips, NOT at the 76-char caption pages (MAX_SPAN) and not at the
+/// row onsets alone (the bioclass hip fires mid-row 10).
 fn para_run_boundaries(
     lut: Option<&crate::paras::RuntimeWindows>,
     lo: usize,
@@ -2287,13 +2313,23 @@ fn para_run_boundaries(
             .then(|| lut.segs.get(i + 1).map(|&(_, ns, _, _)| ns))
             .flatten()
             .filter(|&n| n > e);
-        let pages = crate::captions::pages_of_row(key, s, e, next_onset);
-        if let Some(first) = pages.first() {
-            boundaries.push(first.start);
+        let window_end = next_onset.unwrap_or(e);
+        boundaries.push(s);
+        let spans = crate::speech::chop(key.as_bytes(), 21);
+        if spans.len() > 1 {
+            let total: i64 = spans.iter().map(|&(a, b)| (b - a) as i64).sum();
+            let window = (window_end as i64 - s as i64).max(1);
+            let mut cum = 0i64;
+            for (k, &(a, b)) in spans.iter().enumerate() {
+                cum += (b - a) as i64;
+                if k + 1 == spans.len() {
+                    break;
+                }
+                let t = s as i64 + (2 * window * cum + total) / (2 * total);
+                boundaries.push(t as u16);
+            }
         }
-        if let Some(last) = pages.last() {
-            last_end = Some(last.end);
-        }
+        last_end = Some(window_end);
     }
     if let Some(end) = last_end {
         boundaries.push(end);
@@ -2306,9 +2342,12 @@ fn para_run_boundaries(
 /// play_hhi.rs:2512-2569): `bind_fragment` binds the raw bytes between
 /// records as `trim(fragment) + " "`, an op-17 appends its SURFACE (no
 /// joiner) to an open text, every other record attaches at the current
-/// count; the OFFSETS measure each record's `<<` byte position from
+/// count; the OFFSET measures each record's text position from
 /// AFTER the para-opening Speak record (0 from the line start when the
-/// line carries no op-7). Returns `(segment index, offset)` pairs for
+/// line carries no op-7) **counted in assembled-text characters** — the
+/// voice's clock, not the raw stream bytes (the bioclass hip record sits
+/// 17 chars into "Very funny Gary. Not…" = the word-group the golden
+/// 15152 commit rides). Returns `(segment index, text offset)` pairs for
 /// the line's command segments plus the assembled text length.
 fn para_fire_offsets(segs: &[Segment], ls: usize, le: usize) -> (Vec<(usize, u32)>, u32) {
     let op7 = segs[ls..le]
@@ -2317,13 +2356,12 @@ fn para_fire_offsets(segs: &[Segment], ls: usize, le: usize) -> (Vec<(usize, u32
         .map(|p| p + ls);
     let start_i = op7.map_or(ls, |i| i + 1);
     let mut out = Vec::new();
-    let mut acc: usize = 0;
     let mut consumed: u32 = 0;
     for (k, seg) in segs[start_i..le].iter().enumerate() {
         let gi = start_i + k;
         match seg {
             Segment::Command(c) => {
-                out.push((gi, acc as u32));
+                out.push((gi, consumed));
                 if c.op == 17 {
                     // op-17 contributes its SURFACE form (no joiner) to an
                     // open text (compile_act's WordReplace arm).
@@ -2333,7 +2371,6 @@ fn para_fire_offsets(segs: &[Segment], ls: usize, le: usize) -> (Vec<(usize, u32
                         }
                     }
                 }
-                acc += c.raw.len();
             }
             Segment::Text(bytes) => {
                 // bind_fragment: the raw bytes since the previous record —
@@ -2345,7 +2382,6 @@ fn para_fire_offsets(segs: &[Segment], ls: usize, le: usize) -> (Vec<(usize, u32
                 if !t.is_empty() {
                     consumed += t.len() as u32 + 1;
                 }
-                acc += bytes.len();
             }
         }
     }
