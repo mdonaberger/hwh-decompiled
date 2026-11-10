@@ -35,7 +35,7 @@
 //!   fields only (the b10 gate's [VERIFY-reader-token-streams] family);
 //!   the pitch column is byte-exact on all 206.
 
-use hwh_tts::sv::ctl::CtlEvent;
+use hwh_tts::sv::ctl::{CtlEvent, CtlFormat, CtlRenderer};
 use hwh_tts::sv::engine::SvEngine;
 use hwh_tts::sv::phonemize::slice_sentences;
 use hwh_tts::sv::engine::VoiceEngine;
@@ -599,35 +599,227 @@ fn lilly_arena_matches_capture() {
     assert_eq!(hex(&a.e4[..a.e4.len() - 3]), "010101010909", "e4 data");
 }
 
-/// THE SEAL ARENA GATE (run 20261104-1900): the port's full per-sentence
-/// arena after the driver loop, byte-exact against the engine's final
-/// capture (provenance/engine_arena_seal_u1.txt) on every captured family.
-/// The capture's rows read [ptr..ptr+19) at the post-pass pointers, so the
-/// rows leak the next area: row1 = c8[16..] + cc[0..16], row2 = d0[0..16],
-/// row3 = d4[0..16], rows 4/5 = d4/d8 aligned, row6 = e4[0..16], rows 7/8
-/// = e0/e4 with the writer tails (e0[17] = 0x2b = 0x3b-16, e4[18] = 0x80).
-/// c8[0..16] itself is not in the capture. This gate pins the pass-1
-/// run-fill (cc[3..5] = 43 3e between the 48 and 41 anchors - the weak-di
-/// window), the pass-2 fills, and the stage-C/D/E chain on a two-segment
-/// sentence with six stressed anchors.
+/// THE SEAL ARENA GATE (run 20261104-1900; GREEN since round 115): the
+/// port's full per-sentence arena after the driver loop, byte-exact
+/// against the engine's final capture (provenance/engine_arena_seal_u1.txt)
+/// on every captured family. THE ROW MAP (round 115, from the capture's
+/// cursor header): the c8/cc/d0/dc cursors ride Σwalked = 16 (the rows
+/// alias: row c8 = c8[16..19] + cc[0..16], row cc = cc[16..19] +
+/// d0[0..16], row dc = dc[16..19] + e4[0..16]) while the d4/d8/e0/e4
+/// cursors are UNADVANCED (rows direct) — so the capture's d8 row IS
+/// d8[0..19] and its last arena byte d8[15] = 0xf4 is REAL (the pass-2
+/// stage-D tail write, cc−(120·maxcc+50)/100 wrapping; visible as f4 at
+/// the stage-E entry in stageD_exit_seal.txt h2). Round 115's decode
+/// landed it all: stage B's path-B drop is (115·step+50)/100 with the
+/// two-store tail leg; the cascade diff is the MIXED d0[prev anchor] −
+/// c8[anchor] with literal inner-1/2 shape arms; the stage-D tail's
+/// pair-8/0x80 blocks are 0x20-gated.
 #[test]
-#[ignore = "staged: [VERIFY-seal-anchor-b] - the capture-anchored cc/d0/d4/d8 rows beyond slot 3 await the stage-D-exit capture (bp 0x1c00fd50 hit 1); stage B's path-B ramp + the shape-0 walk arms on adjacent stressed anchors have never been capture-pinned (seal is the first path-B probe); e0/e4 + the tail bytes are GREEN in this test body"]
 fn seal_arena_matches_capture() {
     let a = arena("What the fuck did you just fucking say about me, you little shit?");
     let n = a.c8.len() - 3;
     assert_eq!(n, 16, "the engine's flagged-record count");
     assert_eq!(a.utterance, 3, "prescan count (2 segments + terminator)");
     let hx = |v: &[u8]| -> String { v.iter().map(|b| format!("{b:02x}")).collect() };
-    assert_eq!(hx(&a.e0[..n]), "8080a78080a72980a500a6e5802980e7".replace(' ', ""), "e0 seed");
+    assert_eq!(hx(&a.e0[..n]), "8080a78080a72980a500a6e5802980e7", "e0 seed");
     assert_eq!(hx(&a.e4[..n]), "01010101010101010101010101010109", "e4 (pair 8 on the ? slot)");
     assert_eq!(hx(&a.e4[n..n + 3]), "ff0080", "e4 marker + writer tail 0x80");
     assert_eq!(hx(&a.e0[n + 1..n + 2]), "2b", "e0 writer tail 0x3b-n");
-    // pass 1: anchors slots 2/5/6/8/10/11, the inner-2 run cc[3..5] = 43 3e
-    // (the weak-di window), pass 2: the single-slot run cc[14] = 3b.
-    assert_eq!(hx(&a.cc[..n]), "373748433e41453f3c3b3a3b373e3b3e".replace(' ', ""), "cc");
-    assert_eq!(hx(&a.d0[..n]), "373747423d40453d3c3a393b373e3a49".replace(' ', ""), "d0");
-    assert_eq!(hx(&a.d4[..n]), "00001100000505000200010200070006".replace(' ', ""), "d4");
-    assert_eq!(hx(&a.d8[..n]), "00000200000101000000010000000000f4".replace(' ', ""), "d8");
+    // pass 1: anchors slots 2/5/6/8/10/11 — the inner-2 shape arm's run
+    // cc[3..5] = 43 3e and the inner-1 arms' cc[7]/cc[9] = 3f/3b; pass 2:
+    // the linear-walk fill cc[12..16].
+    assert_eq!(hx(&a.cc[..n]), "373748433e41453f3c3b3a3b373e3b3e", "cc");
+    assert_eq!(hx(&a.d0[..n]), "373747423d40453d3c3a393b373e3a49", "d0");
+    assert_eq!(hx(&a.d4[..n]), "00001100000505000200010200070006", "d4");
+    assert_eq!(hx(&a.d8[..n]), "000002000001010000000100000000f4", "d8 (the direct row: the pass-2 tail's wrapped d8[15] IS an arena byte)");
+}
+
+/// THE INNER≥3 CASCADE GATE (round 116): two fresh engine probes
+/// (provenance/arena_inner3_probe.txt — `tools/vox_probe.py arena`, the
+/// pinned Gcenx rig) pin the unrolled family 0x1c00ffe9-0x1c01011c —
+/// D = d0[p] − 0x34, the 22/45/18/35/20·D percent chains (the p+3 cc
+/// step WITHOUT +50), and the flat e0-nibble tail. "memorial" (inner 6)
+/// exercises the head AND the tail; "alphabetical" (inner 4) the head +
+/// one tail slot.
+#[test]
+fn inner3_cascade_arms_match_the_probe() {
+    let hx = |v: &[u8]| -> String { v.iter().map(|b| format!("{b:02x}")).collect() };
+    let m = arena("a memorable misunderstanding");
+    assert_eq!(m.c8.len() - 3, 10, "memorial: the flagged count");
+    assert_eq!(hx(&m.e0[..10]), "802900008000000029c0", "memorial e0");
+    // ROUND 117 CORRECTION: the round-116 "[VERIFY-walk-cc-decay]"
+    // residual was a fixture transcription swap — the probe's cc-CURSOR
+    // row shows D0; the true cc rides the C8-cursor row. A software
+    // bisection (`tools/vox_probe.py bisect`) proved cc NEVER decays:
+    // at the utterance-init stop it is still the walk-entry value,
+    // byte-equal to the port. BOTH probes fully byte-exact, no residual.
+    assert_eq!(hx(&m.cc[..10]), "3746403a353434343d39",
+        "memorial cc (byte-exact; round-116's 'engine 37453f39' was d0)");
+    assert_eq!(hx(&m.d0[..10]), "37453f39353434343d38", "memorial d0");
+    assert_eq!(hx(&m.d4[..10]), "00110000000000000900", "memorial d4");
+    assert_eq!(hx(&m.d8[..10]), "00020000000000000000", "memorial d8");
+    let o = arena("the alphabetical organizer");
+    assert_eq!(o.c8.len() - 3, 10, "organizer: the flagged count");
+    assert_eq!(hx(&o.e0[..10]), "802700000080290003c0", "organizer e0");
+    // organizer (inner 4): byte-exact INCLUDING cc — the inner≥3 head +
+    // the one tail slot validated end-to-end.
+    assert_eq!(hx(&o.cc[..10]), "3744403935343d3d3b39", "organizer cc (byte-exact)");
+    assert_eq!(hx(&o.d0[..10]), "37443e3835343d3c3a38", "organizer d0");
+    assert_eq!(hx(&o.d4[..10]), "000e0000000009000000", "organizer d4");
+    assert_eq!(hx(&o.d8[..10]), "00010000000000000000", "organizer d8");
+}
+
+/// THE CONSUMPTION LAW (round 118): the port's CTL renderer, fed the
+/// ENGINE's own event table, reproduces the engine's per-sample output
+/// BYTE-EXACTLY — all 7074 emitted words of p00 banana (the live trace
+/// captured at the output stage bp 0x1c008c3, after `shl ax,3`,
+/// `mixtrace_p00_banana.txt`; the tool `port/tools/dump_mix_trace.py`).
+/// THE ROUND-117 "RESIDUAL" DISSOLVED: the svref WAV comparison's 5.7%
+/// first-diff-at-578 signature is the ENGINE'S OWN run-to-run noise
+/// (the svtts README's documented "up to 7% of samples" floor — the
+/// live trace differs from the frozen svref in exactly that pattern:
+/// first diff 578, 5.7%, the engine-live flat where svref ramps). The
+/// sample stage is CLOSED: emission (b10 gates) + arena (rounds 115-117)
+/// + render (this gate) are all byte-exact law.
+#[test]
+fn consumption_render_is_sample_exact_vs_the_live_engine() {
+    let blob =
+        std::fs::read(format!("{FIXTURES}/engine_events_p00_banana.bin")).expect("engine events");
+    let events: Vec<CtlEvent> = blob
+        .as_chunks::<0x20>()
+        .0
+        .iter()
+        .map(CtlEvent::from_raw)
+        .collect();
+    let trace: Vec<i16> = std::fs::read_to_string(format!(
+        "{FIXTURES}/mixtrace_p00_banana.txt"
+    ))
+    .expect("mixtrace fixture")
+    .lines()
+    .skip(1)
+    .filter_map(|l| l.split_whitespace().nth(1).and_then(|v| v.parse::<i16>().ok()))
+    .collect();
+    assert_eq!(trace.len(), 7074, "the captured utterance length");
+    let out = CtlRenderer::new(CtlFormat::default_11025())
+        .render_events(&events, false);
+    let port: Vec<i16> = out
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| i16::from_le_bytes(*c))
+        .collect();
+    assert!(port.len() >= trace.len(), "the render covers the trace");
+    for (i, (p, e)) in port.iter().zip(&trace).enumerate() {
+        assert_eq!(p, e, "sample {i} must equal the engine's emitted word");
+    }
+}
+
+/// THE FRESH-PROCESS CONSUMPTION GATE (round 120): the port's CTL
+/// renderer, fed the engine's own event table, equals a FRESH-PROCESS
+/// engine render BYTE-EXACTLY (0/7227 samples) — the reproducible
+/// reference. THE FROZEN svref WAV is NOT the right reference: it was
+/// rendered after ~99 prior utterances in one session, and the engine
+/// carries state across utterances (measured: utt1 vs utt2 in one session
+/// differ from sample 578 — 3.4% of samples; across processes the
+/// engine is deterministic — 0/7227). The debugger trace (round 118)
+/// agrees with this render too (0/7074 over its shorter length).
+#[test]
+fn consumption_matches_a_fresh_process_engine_render() {
+    let blob =
+        std::fs::read(format!("{FIXTURES}/engine_events_p00_banana.bin")).expect("engine events");
+    let events: Vec<CtlEvent> = blob
+        .as_chunks::<0x20>()
+        .0
+        .iter()
+        .map(CtlEvent::from_raw)
+        .collect();
+    let pcm = std::fs::read(format!("{FIXTURES}/engine_pcm_fresh_p00_banana.pcm"))
+        .expect("fresh engine render");
+    let engine: Vec<i16> = pcm
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| i16::from_le_bytes(*c))
+        .collect();
+    let out = CtlRenderer::new(CtlFormat::default_11025()).render_events(&events, false);
+    let port: Vec<i16> = out
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| i16::from_le_bytes(*c))
+        .collect();
+    assert_eq!(engine.len(), 7227, "the fresh render's length");
+    assert!(port.len() >= engine.len(), "the render covers the reference");
+    for (i, (p, e)) in port.iter().zip(&engine).enumerate() {
+        assert_eq!(p, e, "sample {i} must equal the fresh engine render");
+    }
+}
+
+/// THE CROSS-UTTERANCE CARRY GATE (round 121): the 1997 engine's CTL
+/// carries its coefficient ramp accumulators INTO the next utterance (the
+/// binary's per-utterance init at 0x1c0063a3 zeroes the y1/y2 +
+/// amplitude/pitch accumulators and LEAVES the coefficient accumulators
+/// stale). MEASURED: the engine's utt1 ≠ utt2 (406/7227 samples, first at
+/// 578) while utt2 == utt3 (0/7227 — the state settles), and the engine's
+/// TABLES are identical across utterances (0/117 records) — so the carry
+/// lives in the render, not the emission.
+///
+/// THE PORT NOW REPRODUCES IT: the renderer is engine-scoped and the
+/// per-utterance init fires at every speak, so the port's utt2 equals the
+/// engine's utt2 BYTE-EXACTLY and its utt1 equals the engine's utt1.
+/// (Before this, the port built a fresh renderer per speak and silently
+/// dropped the carry — the original game spoke every utterance in one
+/// process, so its audio carried it.)
+#[test]
+fn cross_utterance_carry_matches_the_engine() {
+    let blob =
+        std::fs::read(format!("{FIXTURES}/engine_events_p00_banana.bin")).expect("engine events");
+    let events: Vec<CtlEvent> = blob
+        .as_chunks::<0x20>()
+        .0
+        .iter()
+        .map(CtlEvent::from_raw)
+        .collect();
+    let read = |name: &str| -> Vec<i16> {
+        let b = std::fs::read(format!("{FIXTURES}/{name}")).expect("engine render");
+        b.as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| i16::from_le_bytes(*c))
+            .collect()
+    };
+    let e1 = read("engine_pcm_utt1_p00_banana.pcm");
+    let e2 = read("engine_pcm_utt2_p00_banana.pcm");
+    // the port: ONE renderer, two utterances, the per-utterance init
+    // between (the engine-scoped law)
+    let mut r = CtlRenderer::new(CtlFormat::default_11025());
+    let p1: Vec<i16> = r
+        .render_events(&events, false)
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| i16::from_le_bytes(*c))
+        .collect();
+    r.begin_utterance();
+    let p2: Vec<i16> = r
+        .render_events(&events, false)
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| i16::from_le_bytes(*c))
+        .collect();
+    let cmp = |a: &[i16], b: &[i16], label: &str| {
+        let m = a.len().min(b.len());
+        let d: Vec<usize> = (0..m).filter(|&i| a[i] != b[i]).collect();
+        assert!(
+            d.is_empty(),
+            "{label}: {} differing samples (first {:?})",
+            d.len(),
+            d.first()
+        );
+    };
+    cmp(&p1, &e1, "the port's utt1 vs the engine's utt1");
+    cmp(&p2, &e2, "the port's carried utt2 vs the engine's utt2");
 }
 
 /// THE PITCH PARITY GATE (the mute itself): the port's fn+0x08 event table

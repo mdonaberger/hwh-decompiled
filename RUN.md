@@ -1,4 +1,9 @@
 # How to Run
+> **STALE (pre-`attempt2`) — kept for history.** The Electron app was
+> deleted; the shipped products are the `port/` workspace binaries
+> (`./port/hwh.sh` launches the editor GUI or any workspace bin).
+> Authoritative: `port/README.md`.
+
 
 ## Electron App (TypeScript reimplementation)
 

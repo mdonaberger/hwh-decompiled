@@ -382,9 +382,23 @@ pub struct Fn08Emitter {
     /// class (0x1c202485-0x1c2024d8 recomputes it from R+1.ctx bits
     /// 28/24/6 each record, saving the old value into 0x1c251762 and
     /// indexing the class-pair blend_k table 0x1c24d3f0 by the pair).
-    /// Engine .data initial 0; persists across utterances in the binary —
-    /// the port's emitter is per-utterance, which matches every capture
-    /// (each dump run speaks one utterance in a fresh process).
+    /// Engine .data initial 0; persists across utterances in the binary.
+    /// MEASURED (round 120): the engine is deterministic ACROSS processes
+    /// (two fresh-process renders of p00 banana: 0/7227 samples differ)
+    /// but DIVERGES WITHIN a process from the SECOND utterance on (utt1 vs
+    /// utt2 in one session: first diff at sample 578, 3.4% of samples) —
+    /// the carryover is real and audible-sized. The port's emitter is
+    /// per-utterance (the 2119 rig's one-utterance-per-process capture
+    /// convention), which is why the port matches a FRESH-process engine
+    /// render byte-exactly (round 120: 0/7227) while the FROZEN svref
+    /// references — rendered after ~99 prior utterances in one session —
+    /// carry residue the port does not reproduce. ROUND 121: the residue
+    /// is DECODED and the port now reproduces it — the carry is NOT this
+    /// word (the fn08 tables are identical across utterances, 0/117
+    /// records) but the CTL's stale coefficient ramp accumulators; the
+    /// renderer is engine-scoped and the per-utterance init fires at
+    /// every speak, so the port's utterance 2 equals the engine's
+    /// byte-exactly (`cross_utterance_carry_matches_the_engine`).
     sticky_class: u16,
     /// word[0x1c25178c] — the burst width the arming block
     /// (0x1c24a03c-0x1c24a3cd) sets per record (reset 0x1c24a02a) and the

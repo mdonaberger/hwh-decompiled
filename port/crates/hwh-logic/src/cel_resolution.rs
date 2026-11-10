@@ -680,10 +680,16 @@ impl<'a> CelResolver<'a> {
         frame: u32,
         mirror: bool,
     ) -> Option<ResolvedCel> {
-        if design == 0 || !(0..=9).contains(&family) || frame == 0 || frame > 49 {
+        if design == 0 || !(0..=9).contains(&family) || frame == 0 || frame > 99 {
             return None;
         }
-        let id = design * 1000 + family as u32 * 100 + u32::from(mirror) * 50 + frame;
+        // Carrier frames 51-99 (the DB-residue park pins of
+        // `op_commit_frame`) ARE the family window's pre-mirrored twins
+        // (50+f): the twin's SIDE rides the mirror flag — the (15,4)=53
+        // cap-kid phone pin is family 4 frame 3, +50 per the landed
+        // mirror law (the golden draws the twin side @~1664).
+        let f = if frame > 49 { frame - 50 } else { frame };
+        let id = design * 1000 + family as u32 * 100 + u32::from(mirror) * 50 + f;
         self.resolve_actor_id(id)
     }
 

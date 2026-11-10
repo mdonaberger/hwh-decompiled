@@ -327,7 +327,44 @@ pub struct CtlRenderer {
     started: bool,
 }
 
+impl Default for CtlRenderer {
+    /// The default format is the Win16 engine's own 11025 Hz (the CTL
+    /// format the port renders at).
+    fn default() -> Self {
+        Self::new(CtlFormat::default_11025())
+    }
+}
+
 impl CtlRenderer {
+    /// THE CARRIED-STATE FINGERPRINT (round 121): a hash of the state that
+    /// SURVIVES a per-utterance init — the coefficient ramp accumulators
+    /// the binary's own persist-across-utterances law leaves stale (the
+    /// engine-scoped renderer reproduces it). A synthesis cache keyed
+    /// WITHOUT this would serve utterance 1's render for utterance 2 —
+    /// different audio under the same text — so the fingerprint folds
+    /// into the cache key.
+    #[must_use]
+    pub fn state_fingerprint(&self) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut mix = |v: i64| {
+            h ^= (v as u64).wrapping_add(0x9e37_79b9_7f4a_7c15);
+            h = h.wrapping_mul(0x100_0000_01b3);
+        };
+        for r in &self.res {
+            mix(i64::from(r.acc_a));
+            mix(i64::from(r.acc_b));
+            mix(i64::from(r.delta_a));
+            mix(i64::from(r.delta_b));
+        }
+        mix(i64::from(self.gain_acc));
+        mix(i64::from(self.gain_delta));
+        mix(i64::from(self.amp5_acc));
+        mix(i64::from(self.amp5_delta));
+        mix(i64::from(self.amp6_acc));
+        mix(i64::from(self.amp6_delta));
+        h
+    }
+
     /// A renderer for one output format.
     #[must_use]
     pub fn new(fmt: CtlFormat) -> Self {

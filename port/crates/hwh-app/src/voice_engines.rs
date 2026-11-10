@@ -613,6 +613,15 @@ impl VoiceEngine for SvVoiceEngine {
         "sv".to_string()
     }
 
+    /// THE CARRIED-STATE FINGERPRINT (round 121): the SV engine's CTL
+    /// state survives a speak (the binary's persist-across-utterances
+    /// law — the engine-scoped renderer reproduces it), so the synthesis
+    /// cache must fold it into the key or a repeated utterance would
+    /// serve the earlier one's render.
+    fn state_fingerprint(&self) -> u64 {
+        self.engine.borrow().state_fingerprint()
+    }
+
     fn speak(&self, text: &str, voice: &VoiceSpec) -> Result<SynthAudio, String> {
         // THE `!` PATH (ticket 000, cited): the binary's slicer consumes
         // ONLY `.`/`?`/`@` (SVctl32 0x1c00ea30, byte-verified 2026-11-02:
@@ -695,6 +704,17 @@ impl VoiceEngine for SvVoiceEngine {
                     let _ = eng.set_param(hwh_tts::sv::ParamId::Rate, rate);
                 }
             }
+            // (1c) THE VOX PITCH OVERRIDE (round 114, same evidence class:
+            // block+0x14 → SVSetPitch): w3 verbatim — the probe pinned the
+            // engine's pitch column absolutely linear in the param (no
+            // percent scale), so the word passes through untransformed.
+            // `voice.pitch == 0` = the play path's unset value (a caller's
+            // explicit pitch wins below); out of domain: no write.
+            if voice.pitch == 0 {
+                if let Some(pitch) = hwh_tts::voice::vox_pitch_engine_units(voice.voice) {
+                    let _ = eng.set_param(hwh_tts::sv::ParamId::Pitch, pitch);
+                }
+            }
             // (2) rate/pitch: SVSet* semantics, unchecked like the
             // original's callsites.
             if voice.rate != 0 {
@@ -721,13 +741,22 @@ impl VoiceEngine for SvVoiceEngine {
 // Synthesis cache — <cache-dir>/<sha256(engine|text|voice|rate|pitch)>.wav
 // ---------------------------------------------------------------------------
 
-/// SHA-256 cache key over (engine name, text, voice byte, rate, pitch),
-/// NUL-separated. The engine name is included beyond the ticket's
-/// text|voice sketch because the same text under different engines (or
-/// different say voices via the override) is different audio; the voice
-/// byte keeps per-character lines distinct.
-pub fn cache_key(engine_name: &str, text: &str, spec: &VoiceSpec) -> String {
-    let mut buf = Vec::with_capacity(engine_name.len() + text.len() + 24);
+/// SHA-256 cache key over (engine name, text, voice byte, rate, pitch,
+/// carried-state fingerprint), NUL-separated. The engine name is
+/// included beyond the ticket's text|voice sketch because the same text
+/// under different engines (or different say voices via the override) is
+/// different audio; the voice byte keeps per-character lines distinct.
+/// THE FINGERPRINT (round 121): a stateful engine's repeated utterance
+/// is NOT the same audio (the binary's CTL carries its coefficient ramp
+/// accumulators across utterances) — without it the cache would serve
+/// utterance 1's render for utterance 2.
+pub fn cache_key_with_state(
+    engine_name: &str,
+    text: &str,
+    spec: &VoiceSpec,
+    fingerprint: u64,
+) -> String {
+    let mut buf = Vec::with_capacity(engine_name.len() + text.len() + 40);
     buf.extend_from_slice(engine_name.as_bytes());
     buf.push(0);
     buf.extend_from_slice(text.as_bytes());
@@ -735,7 +764,14 @@ pub fn cache_key(engine_name: &str, text: &str, spec: &VoiceSpec) -> String {
     buf.extend_from_slice(&spec.voice.to_le_bytes());
     buf.extend_from_slice(&spec.rate.to_le_bytes());
     buf.extend_from_slice(&spec.pitch.to_le_bytes());
+    buf.extend_from_slice(&fingerprint.to_le_bytes());
     sha256_hex(&buf)
+}
+
+/// The legacy key (no state) — kept for the stateless engines and the
+/// existing cache files.
+pub fn cache_key(engine_name: &str, text: &str, spec: &VoiceSpec) -> String {
+    cache_key_with_state(engine_name, text, spec, 0)
 }
 
 /// File-backed synthesis cache (std-only). Keys → `<dir>/<key>.wav`,
@@ -818,7 +854,15 @@ impl<E: VoiceEngine> VoiceEngine for CachedEngine<E> {
     }
 
     fn speak(&self, text: &str, voice: &VoiceSpec) -> Result<SynthAudio, String> {
-        let key = cache_key(&self.engine.name(), text, voice);
+        // The state fingerprint rides the key (round 121): a stateful
+        // engine's second utterance of the same text is different audio,
+        // so it must not hit the first one's cache entry.
+        let key = cache_key_with_state(
+            &self.engine.name(),
+            text,
+            voice,
+            self.engine.state_fingerprint(),
+        );
         if let Some(audio) = self.cache.get(&key) {
             return Ok(audio);
         }
@@ -948,6 +992,55 @@ mod tests {
         // already exercises the multi-block path cheaply:
         let block = vec![b'a'; 64];
         assert_ne!(sha256_hex(&block), sha256_hex(&block[..63]));
+    }
+
+    /// THE CROSS-UTTERANCE CARRY (round 121): the 1997 engine carries
+    /// .data state INTO the next utterance — measured: utt1 vs utt2 differ
+    /// (5.6 % of samples, first at 578) while utt2 == utt3 (0/7227): the
+    /// state SETTLES after the first utterance, so the original game's
+    /// audio from utterance 2 on carried the settled residue.
+    ///
+    /// THE PORT'S OWN BEHAVIOUR: `synthesize` builds a FRESH
+    /// `CtlRenderer` per speak, so nothing carries — the port's utt2
+    /// equals its utt1. This test pins that fact (and dumps both renders
+    /// for the comparison against the engine's), because the ORIGINAL
+    /// carried: a fidelity question the port must answer deliberately,
+    /// not by accident.
+    #[test]
+    #[ignore = "diagnostic — run with --ignored --nocapture (dumps to /tmp/census)"]
+    fn two_utterance_renders() {
+        let eng = SvVoiceEngine::default();
+        let spec = VoiceSpec { voice: 5, rate: 0, pitch: 0 }; // vt 5 = Male (row 0)
+        let a = eng.speak("banana", &spec).expect("utt1");
+        let b = eng.speak("banana", &spec).expect("utt2");
+        let wa: Vec<i16> = a
+            .samples
+            .iter()
+            .map(|f| (f * 32768.0) as i16)
+            .collect();
+        let wb: Vec<i16> = b
+            .samples
+            .iter()
+            .map(|f| (f * 32768.0) as i16)
+            .collect();
+        let m = wa.len().min(wb.len());
+        let diffs = (0..m).filter(|&i| wa[i] != wb[i]).count();
+        println!(
+            "[port] utt1 {} samples, utt2 {} samples, differing {}/{} ({:.1}%)",
+            wa.len(),
+            wb.len(),
+            diffs,
+            m,
+            100.0 * diffs as f64 / m.max(1) as f64
+        );
+        std::fs::create_dir_all("/tmp/census").expect("census dir");
+        let dump = |name: &str, v: &[i16]| {
+            let bytes: Vec<u8> = v.iter().flat_map(|s| s.to_le_bytes()).collect();
+            std::fs::write(format!("/tmp/census/{name}"), bytes).expect("dump");
+        };
+        dump("port_banana.u1", &wa);
+        dump("port_banana.u2", &wb);
+        assert!(diffs > 0, "the port must now carry the engine's state");
     }
 
     // --- voice model -------------------------------------------------------

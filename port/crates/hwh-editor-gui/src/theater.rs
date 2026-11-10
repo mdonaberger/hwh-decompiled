@@ -320,7 +320,7 @@ fn run_inner(
         &mut |p, frame| {
             let tick = match p {
                 WalkProgress::Command { tick, .. } => tick,
-                WalkProgress::Surface { tick } => tick,
+                WalkProgress::Surface { tick, .. } => tick,
             };
             // The command arm's frame is the post-apply state; the
             // surface arm re-writes the same tick — either is the

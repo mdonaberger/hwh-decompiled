@@ -328,7 +328,7 @@ fn demo_band_bytes_match_the_lut_pages_through_the_walk() {
         &mut events,
         &surface,
         &mut |p, frame| {
-            if let hwh_logic::WalkProgress::Surface { tick } = p {
+            if let hwh_logic::WalkProgress::Surface { tick, .. } = p {
                 seen.borrow_mut().push((tick, frame.plane().to_vec()));
             }
         },
@@ -397,7 +397,7 @@ fn corpus_005_band_carries_its_own_pages_over_the_lut_windows() {
         &mut events,
         &surface,
         &mut |p, frame| {
-            if let hwh_logic::WalkProgress::Surface { tick } = p {
+            if let hwh_logic::WalkProgress::Surface { tick, .. } = p {
                 seen.borrow_mut().push((tick, frame.plane().to_vec()));
             }
         },
@@ -745,7 +745,7 @@ fn injected_walks_leave_the_armed_gaps_bare() {
         &mut events,
         &surface,
         &mut |p, frame| {
-            if let hwh_logic::WalkProgress::Surface { tick } = p {
+            if let hwh_logic::WalkProgress::Surface { tick, .. } = p {
                 ink.borrow_mut().insert(
                     tick,
                     band_inked(frame.plane(), frame.width() as usize),
@@ -847,7 +847,7 @@ fn title_overlay_lives_its_line_and_the_end_persists() {
             // frame at a shared tick (the applied state IS the tick's video).
             let tick = match p {
                 hwh_logic::WalkProgress::Command { tick, .. }
-                | hwh_logic::WalkProgress::Surface { tick } => tick,
+                | hwh_logic::WalkProgress::Surface { tick, .. } => tick,
             };
             seen.borrow_mut().insert(tick, frame.plane().to_vec());
         },
@@ -918,7 +918,7 @@ fn the_end_title_persists_through_the_005_tail() {
         &mut |p, frame| {
             let tick = match p {
                 hwh_logic::WalkProgress::Command { tick, .. }
-                | hwh_logic::WalkProgress::Surface { tick } => tick,
+                | hwh_logic::WalkProgress::Surface { tick, .. } => tick,
             };
             seen.borrow_mut().insert(tick, frame.plane().to_vec());
         },
@@ -1018,7 +1018,7 @@ fn corpus_bioclass_paras_bind_golden_runs_over_the_click_anchored_lut() {
         &mut events,
         &surface,
         &mut |p, frame| {
-            if let hwh_logic::WalkProgress::Surface { tick } = p {
+            if let hwh_logic::WalkProgress::Surface { tick, .. } = p {
                 frames.borrow_mut().insert(tick, frame.plane().to_vec());
             }
         },

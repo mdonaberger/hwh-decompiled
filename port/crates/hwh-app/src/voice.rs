@@ -94,6 +94,17 @@ impl SynthAudio {
 pub trait VoiceEngine {
     fn speak(&self, text: &str, voice: &VoiceSpec) -> Result<SynthAudio, String>;
     fn name(&self) -> String;
+
+    /// THE CARRIED-STATE FINGERPRINT (round 121): a hash of any engine
+    /// state that survives between speaks. The binary's CTL carries its
+    /// coefficient ramp accumulators across utterances (the port's
+    /// engine-scoped renderer reproduces it), so a REPEATED utterance is
+    /// not the same audio the second time — a synthesis cache must fold
+    /// this into its key or it would serve the earlier render.
+    /// Stateless engines return the constant 0 (reproducible renders).
+    fn state_fingerprint(&self) -> u64 {
+        0
+    }
 }
 
 /// The subprocess engine: shells out to a configurable command template

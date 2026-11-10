@@ -23,7 +23,7 @@
 //! hwh-app/src/voice.rs:44-79). When hwh-app gains the hwh-tts
 //! dependency, the bridge is one blanket impl:
 //!
-//! ```ignore
+//! ```text
 //! impl hwh_app::voice::VoiceEngine for hwh_tts::sv::SvEngine {
 //!     fn speak(&self, t: &str, v: &hwh_app::voice::VoiceSpec) -> Result<hwh_app::voice::SynthAudio, String> {
 //!         self.speak_seam(t, v).map(Into::into)
@@ -91,6 +91,16 @@ pub trait VoiceEngine {
     /// audio.
     fn speak(&self, text: &str, voice: &VoiceSpec) -> Result<SynthAudio, String>;
 
+    /// THE CARRIED-STATE FINGERPRINT (round 121): a hash of any engine
+    /// state that survives between speaks — the binary's CTL carries its
+    /// coefficient ramp accumulators across utterances, so a repeated
+    /// utterance is NOT the same audio the second time. A synthesis
+    /// cache must fold this into its key. Stateless engines return a
+    /// constant (their renders are reproducible).
+    fn state_fingerprint(&self) -> u64 {
+        0
+    }
+
     /// The engine's name, for host logs.
     fn name(&self) -> String;
 }
@@ -143,6 +153,20 @@ pub struct SvEngine {
     params: EngineParams,
     phoneme_source: Option<Box<dyn PhonemeSource + Send + Sync>>,
     frame_source: Option<Box<dyn FrameSource + Send + Sync>>,
+    /// THE CTL RENDERER IS ENGINE-SCOPED (round 121): the 1997 engine's
+    /// per-utterance init (0x1c0063a3 → 0x1c006319-0x1c0063ef) zeroes the
+    /// y1/y2 pairs and the amplitude/pitch accumulators but LEAVES the
+    /// coefficient accumulators stale — and the binary keeps ONE CTL
+    /// state for the whole session, so those stale coefficients CARRY
+    /// INTO the next utterance. MEASURED: the engine's utt1 vs utt2
+    /// differ (406/7227 samples, first at 578) while utt2 == utt3
+    /// (0/7227 — the state settles); and the PORT's own renderer,
+    /// reused the same way, reproduces the engine's utt2 BYTE-EXACTLY
+    /// (0/7227) while a fresh renderer misses the same 406 samples. The
+    /// port's renderer used to be created per speak, which silently
+    /// dropped the carry — the original game spoke every utterance in
+    /// one process, so its audio carried it.
+    renderer: std::cell::RefCell<super::ctl::CtlRenderer>,
 }
 
 /// The sentinel prefix: `test_only_duration=<milliseconds>` renders
@@ -160,6 +184,9 @@ impl SvEngine {
             params: EngineParams::default(),
             phoneme_source: Some(Box::new(super::phonemize::SoftVoicePhonemizer::new())),
             frame_source: Some(Box::new(super::frames::SvFrameExpander)),
+            renderer: std::cell::RefCell::new(super::ctl::CtlRenderer::new(
+                super::ctl::CtlFormat::default_11025(),
+            )),
         }
     }
 
@@ -167,6 +194,16 @@ impl SvEngine {
     #[must_use]
     pub fn params(&self) -> &EngineParams {
         &self.params
+    }
+
+    /// THE CARRIED-STATE FINGERPRINT (round 121): the CTL state that
+    /// survives a per-utterance init — the binary's persist-across-
+    /// utterances law, which the engine-scoped renderer reproduces. A
+    /// synthesis cache must fold it into its key, or a repeated
+    /// utterance would serve the earlier one's render.
+    #[must_use]
+    pub fn state_fingerprint(&self) -> u64 {
+        self.renderer.borrow().state_fingerprint()
     }
 
     /// The SVSet* surface. Personality goes through the
@@ -574,9 +611,18 @@ impl SvEngine {
         if sentences.is_empty() {
             return Err("sv: no speakable sentence in input".to_string());
         }
-        let mut renderer = super::ctl::CtlRenderer::new(super::ctl::CtlFormat::default_11025());
+        let mut renderer = self.renderer.borrow_mut();
         let mut all: Vec<f32> = Vec::new();
         let last = sentences.len() - 1;
+        // THE PER-UTTERANCE INIT (round 121): the binary's 0x1c0063a3 init
+        // fires at EVERY utterance — the first one of the process too. The
+        // port's renderer is engine-scoped, so this speak inherits the
+        // previous speak's stale coefficient accumulators exactly as the
+        // binary does (the engine's own measured carry: utt1 ≠ utt2 by 406
+        // samples, utt2 == utt3). `begin_utterance` zeroes the y1/y2 +
+        // amplitude/pitch accumulators and leaves the coefficient
+        // accumulators stale — the binary's own law.
+        renderer.begin_utterance();
         for (si, sentence) in sentences.iter().enumerate() {
             // THE PER-UTTERANCE INIT LAW (SVctl32 0x1c0063a3 fires once per
             // '.'-sentence cycle — the hellobanana capture's bp hit 1 = the
@@ -898,6 +944,10 @@ mod tests {
                 prev_code = Some(ev.code);
             }
         }
+        // /tmp sweeps take the census dir with them (round 113: the test
+        // was mis-read as dump-dependent; it needs no engine evidence).
+        std::fs::create_dir_all(std::path::Path::new(&out).parent().unwrap())
+            .expect("create trace dir");
         std::fs::write(&out, lines.join("\n") + "\n").expect("write trace");
         println!("port mix trace: {n} samples -> {out}");
     }
@@ -988,9 +1038,23 @@ mod tests {
         // non-silence: real RMS above a whisper
         let rms = (a.samples.iter().map(|s| s * s).sum::<f32>() / a.samples.len() as f32).sqrt();
         assert!(rms > 0.005, "rendered RMS {rms} too quiet — silence?");
-        // deterministic
+        // DETERMINISM, CORRECTED (round 121): the engine is STATEFUL — the
+        // binary's CTL carries its coefficient ramp accumulators into the
+        // next utterance (measured on the real engine: utt1 ≠ utt2 by
+        // 406/7227 samples; the port reproduces both byte-exactly). So
+        // the law is: a FRESH engine's first render is reproducible (two
+        // fresh engines agree), while a second render on the SAME engine
+        // carries — exactly as the original did.
+        let fresh2 = SvEngine::new();
+        let a2 = fresh2
+            .speak("cafe", &VoiceSpec::default())
+            .expect("fresh engine render");
+        assert_eq!(a.samples, a2.samples, "a fresh engine reproduces its first render");
         let b = eng.speak("cafe", &VoiceSpec::default()).expect("second render");
-        assert_eq!(a.samples, b.samples);
+        assert_ne!(
+            a.samples, b.samples,
+            "the second render carries the engine's stale state (the binary's law)"
+        );
         // duration-correct at the frame-quantized law: the speech body
         // (62+88+76+222+96 ms — the B9 ring-exact cafe tuple) stays within
         // a band of the nominal ms law at 11025 Hz.

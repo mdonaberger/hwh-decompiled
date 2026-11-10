@@ -211,3 +211,133 @@ lane that can unblock ACOUSTIC parity: any original-speech source (the
 complete, the law-level diff (VOX rate) is fixed with three green gates of
 tests, and the unmeasurable axes are documented with their exact blockers
 rather than invented numbers.
+
+## Round-114 ADDENDUM — the conversion law corrected (engine-proven)
+
+§5's `vox_rate_engine_units = 15000/w1` is SUPERSEDED: the real-engine
+probe (`tools/vox_probe.py`, readout **ENGINE-VOX-LAW**) proved w1 is the
+duration percent (semantics confirmed) but the conversion is
+**own-relative**: `engine_rate = own_rate × 100 / w1`, where own_rate is
+the selected personality's PRESETS_WIN16 w2 (90..300 — Male 155, Fast
+Fred 300, Choir Boy 90). The fixed 15000/w1 was exact only for
+own-rate-150 rows and put Ruth (vt10 "fast talking" on Fast Fred) at
+1.29× own — slower. §5's para effect numbers (1.10×/1.50×/1.83×) stand
+only where the cast rows ride own-150 personalities; the w3 pitch word
+is now ALSO applied (raw SVSetPitch units — the probe's absolute-linear
+column retired the "underdetermined" deferral). §6's [VERIFY] tags on
+w1/w3 are retired; the named residual is only WHERE MAIN16 computes the
+w1 transform (fn20 fill vs push site — MAIN16 raw not in-tree).
+
+## Round-117 ADDENDUM — the consumption-side residual SCOPED (sample-level)
+
+The "0.74-0.77× RMS" of §"the restored diagnostics" was pad-diluted: the
+port renders a fixed 12288-sample frame, the references are shorter.
+Over the reference lengths the truth is sharper:
+
+| word | first divergent sample (port vs ref) | verdict |
+|---|---|---|
+| cafe | — | **BYTE-EXACT** end-to-end (6863 samples) |
+| banana | 578 (0 vs 8) | inside event 5 |
+| hello | 1134 (696 vs 664) | inside event 5 |
+| cabana | 1737 (−1080 vs −1040) | inside event 5 |
+| fox | 1828 (−432 vs −440) | inside event 5 |
+
+ALL divergences live in **event 5** — the first event after the lead-in
+skip, the opening `0x1b` run — and cafe's event 5 is structurally
+IDENTICAL (code/waves/mix/gains/noise/sel) with only row/col VALUES
+differing. The renderer core is proven (cafe exact); the residual is a
+VALUE-DEPENDENT law inside one event class — small, amplitude-scaled
+deltas (+8/−40) pointing at the row-glide/interpolation or a coefficient
+index range, not a gross path error. The four words + first-diff samples
+are the regression anchors for that campaign.
+
+## Round-118 ADDENDUM — the "residual" DISSOLVED: the port's renderer is SAMPLE-EXACT vs the live engine
+
+The round-117 scoping above was measuring the ENGINE'S OWN NOISE. The
+definitive instrument — the per-sample emitted-word trace at the output
+stage bp 0x1c008c3 (`port/tools/dump_mix_trace.py`, one debugger stop
+per sample, 7074 stops for banana) — proves:
+
+- **Port render vs engine-live trace: 0/7074 samples differ** — the
+  CTL renderer, fed the engine's own table, is byte-exact end-to-end.
+- **Engine-live vs the frozen svref WAV: 5.7% differ, first diff 578** —
+  the EXACT signature round 117 attributed to the port. ROUND 120
+  CORRECTION: this is NOT the engine's per-render nondeterminism (the
+  engine is deterministic ACROSS processes — two fresh-process renders
+  differ 0/7227) but the engine's **cross-utterance state carryover**:
+  utt1 vs utt2 in ONE session differ from sample 578 (3.4% of samples),
+  and the frozen svref was rendered after ~99 prior utterances in one
+  session. The port is per-utterance (the 2119 capture convention), so
+  it equals a FRESH-process render byte-exactly (0/7227) and carries no
+  such residue — a property to note, not a divergence to fix. cafe's
+  "byte-exact vs svref" was the below-noise case.
+
+**The consumption side is CLOSED**: emission (b10 event gates) + arena
+(rounds 115-117, byte-exact) + render (the new
+`consumption_render_is_sample_exact_vs_the_live_engine` gate, vendored
+trace `mixtrace_p00_banana.txt`) are all pinned law. The L1/L2 split
+question is answered: there IS no consumption-side residual; the
+remaining port-vs-golden-audio deltas, when golden audio someday
+exists, decompose into emission-side rows (already gated) plus the
+engine's own run-to-run noise floor (~5.7% of samples).
+
+## Round-120 ADDENDUM — the noise floor's TRUE cause: the engine carries state ACROSS utterances
+
+Round 118 attributed the svref deltas to the engine's run-to-run
+nondeterminism. Round 120 measured it properly (the fresh tool
+`port/tools/utt_lengths.py`, host protocol, no debugger):
+
+| comparison | result |
+|---|---|
+| two FRESH processes, utt1 vs utt1 | **0/7227 differ** — the engine is deterministic |
+| ONE process, utt1 vs utt2 | first diff at sample 578, **3.4%** differ |
+| one process, ten utterances | lengths constant (7227 ×10) — no drift |
+| under CPU load | unchanged — not timing |
+| port render vs FRESH-process engine render | **0/7227 — byte-exact** |
+
+So the engine's .data state (the fn08 emitter's sticky class word
+0x1c25175a and its neighbours) **persists into the next utterance**,
+and the frozen svref references — rendered after ~99 prior utterances in
+one session — carry residue a fresh process does not. The port is
+per-utterance by the 2119 capture convention, so it equals a
+fresh-process render exactly. Two consequences, both pinned:
+
+1. **A new gate** (`consumption_matches_a_fresh_process_engine_render`,
+   vendored `engine_pcm_fresh_p00_banana.pcm`) — the reproducible
+   reference, alongside the round-118 debugger-trace gate. Both are
+   byte-exact; the svref WAV is NOT the right reference for a
+   per-utterance port.
+2. **The residue law itself** is still undecoded
+   ([VERIFY-vox-cross-utt]): what exactly carries, and how it evolves
+   across utterances, is now a named, measured target — the engine's own
+   cross-utterance behaviour, reproducible in one process.
+
+## Round-121 ADDENDUM — the carry DECODED and the port now reproduces it
+
+Round 120 named the cross-utterance carry; round 121 pinned what it is
+and made the port faithful to it.
+
+1. **THE CARRY LIVES IN THE CTL's COEFFICIENT RAMP ACCUMULATORS**: the
+   engine's event TABLES are identical across utterances (0/117 records
+   differ — the fn08 emission does not carry), while the RENDER differs
+   (utt1 vs utt2: 406/7227 samples, first at 578; utt2 == utt3 — the
+   state settles). The binary's per-utterance init (0x1c0063a3 →
+   0x1c006319-0x1c0063ef) zeroes the y1/y2 pairs and the amplitude/
+   pitch accumulators and LEAVES the coefficient accumulators stale; the
+   binary keeps ONE CTL state for the whole session.
+2. **THE PORT NOW CARRIES**: the renderer is engine-scoped and the
+   per-utterance init fires at every speak, so the port's utterance 2
+   equals the ENGINE's utterance 2 byte-exactly (0/7227) — verified by
+   the `cross_utterance_carry_matches_the_engine` gate against the
+   engine's own pair (`engine_pcm_utt{1,2}_p00_banana.pcm`). The port
+   previously built a fresh renderer per speak and silently dropped the
+   carry — a real fidelity gap, since the original game spoke every
+   utterance in one process.
+3. **THE CACHE LAW**: a stateful engine's repeated utterance is not the
+   same audio, so the synthesis cache key folds the engine's
+   carried-state fingerprint (the resonator/gain/amplitude ramp
+   accumulators). Stateles engines keep the constant 0. The bioclass
+   play writes 39 distinct entries for 19 paras and exits rc 0.
+4. **THE DETERMINISM LAW, RESTATED**: a FRESH engine reproduces its
+   first render; a second render on the SAME engine carries. The old
+   test asserted statelessness — true of the port, false of the original.

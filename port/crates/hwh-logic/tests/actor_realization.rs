@@ -433,7 +433,7 @@ fn mouth_table_at_the_discriminating_ticks() {
         &mut |p, frame| {
             let tick = match p {
                 hwh_logic::WalkProgress::Command { tick, .. }
-                | hwh_logic::WalkProgress::Surface { tick } => tick,
+                | hwh_logic::WalkProgress::Surface { tick, .. } => tick,
             };
             frames.insert(tick, frame.plane().to_vec());
         },
@@ -549,7 +549,7 @@ fn walk_in_tracks_the_golden_right_to_left_glide() {
         &mut |p, frame| {
             let tick = match p {
                 hwh_logic::WalkProgress::Command { tick, .. }
-                | hwh_logic::WalkProgress::Surface { tick } => tick,
+                | hwh_logic::WalkProgress::Surface { tick, .. } => tick,
             };
             frames.insert(tick, frame.plane().to_vec());
         },
@@ -877,7 +877,7 @@ fn lilly_scene11_absence_and_mouth_windows() {
         &mut |p, frame| {
             let tick = match p {
                 hwh_logic::WalkProgress::Command { tick, .. }
-                | hwh_logic::WalkProgress::Surface { tick } => tick,
+                | hwh_logic::WalkProgress::Surface { tick, .. } => tick,
             };
             frames.insert(tick, frame.plane().to_vec());
         },

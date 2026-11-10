@@ -76,9 +76,21 @@ port/
 │                            #   caption_ab + fontsheet, unlock/unsheet/
 │                            #   bltd/sndscan/intro_audio. winit/softbuffer/
 │                            #   cpal confined to this manifest.
-└── tools/goldendiff/        # P2 parity harness: port frames vs the golden
-                             #   VM-capture session, per-frame MAE in BT.601
-                             #   luma; MEASURES, never tunes (ticket 010 §3).
+├── tools/goldendiff/        # P2 parity harness: port frames vs the golden
+│                            #   VM-capture session, per-frame MAE in BT.601
+│                            #   luma; MEASURES, never tunes (ticket 010 §3).
+├── tools/audio_parity_measure.py  # per-utterance port acoustics to json
+│                            #   (round 109; numpy-only, tables A/B/C)
+├── tools/dump_engine_events.py    # regenerate /tmp/b7 engine event dumps
+│                            #   from the REAL SVTTS engine under the pinned
+│                            #   wine (round 113; validates every utterance
+│                            #   against svref/svwin/manifest.json)
+├── tools/dump_mix_trace.py     # round 118: the engine's per-sample
+│                            #   emitted words at the output-stage bp —
+│                            #   the CONSUMPTION proof instrument
+├── tools/vox_probe.py       # rounds 114-117: the VOX w1/w3 laws +
+│                            #   the staged/bisect arena probes on the
+│                            #   REAL engine
 ```
 
 ## The provenance law

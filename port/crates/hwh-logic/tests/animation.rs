@@ -515,7 +515,7 @@ fn the_005_discriminator_fires_inline_cycles_then_restores() {
             hwh_logic::WalkProgress::Command { tick, .. } => {
                 command_bands.insert(tick, stage_band(frame));
             }
-            hwh_logic::WalkProgress::Surface { tick } => {
+            hwh_logic::WalkProgress::Surface { tick, .. } => {
                 surface_bands.insert(tick, stage_band(frame));
             }
         },
@@ -746,7 +746,7 @@ fn the_action_restores_its_stance_and_mood_overlays_at_script_end() {
         &mut events,
         &[200, 350, 950],
         &mut |p, frame| match p {
-            hwh_logic::WalkProgress::Surface { tick } => {
+            hwh_logic::WalkProgress::Surface { tick, .. } => {
                 bands.insert(tick, stage_band(frame));
             }
             hwh_logic::WalkProgress::Command { .. } => {}
@@ -818,7 +818,7 @@ fn the_l4_evidence_renderer_writes_readout_frames() {
             &mut events,
             &[200, 350, 950],
             &mut |p, frame| match p {
-                hwh_logic::WalkProgress::Surface { tick } => {
+                hwh_logic::WalkProgress::Surface { tick, .. } => {
                     frames.insert(tick, frame.plane().to_vec());
                 }
                 hwh_logic::WalkProgress::Command { .. } => {}
@@ -960,7 +960,7 @@ fn the_l4_evidence_renderer_writes_readout_frames() {
             &mut events,
             &probe,
             &mut |p, frame| match p {
-                hwh_logic::WalkProgress::Surface { tick } => {
+                hwh_logic::WalkProgress::Surface { tick, .. } => {
                     frames.insert(tick, frame.plane().to_vec());
                 }
                 hwh_logic::WalkProgress::Command { tick, cmd, .. } => {
@@ -1128,7 +1128,7 @@ fn the_a2_evidence_renderer_writes_the_action_tick_table() {
             &mut events,
             &probes,
             &mut |p, frame| match p {
-                hwh_logic::WalkProgress::Surface { tick } => {
+                hwh_logic::WalkProgress::Surface { tick, .. } => {
                     frames.insert(tick, frame.plane().to_vec());
                 }
                 hwh_logic::WalkProgress::Command { tick, .. } => {

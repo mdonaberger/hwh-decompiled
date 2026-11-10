@@ -254,7 +254,7 @@ fn the_restored_stance_persists_between_action_bursts() {
         &mut events,
         &surface,
         &mut |p, frame| match p {
-            hwh_logic::WalkProgress::Surface { tick } => {
+            hwh_logic::WalkProgress::Surface { tick, .. } => {
                 frames.insert(tick, frame.plane().to_vec());
             }
             hwh_logic::WalkProgress::Command { tick, .. } => {
@@ -335,7 +335,7 @@ fn mouths_fire_on_speak_windows_for_resolved_designs() {
         &mut events,
         &surface,
         &mut |p, frame| match p {
-            hwh_logic::WalkProgress::Surface { tick } => {
+            hwh_logic::WalkProgress::Surface { tick, .. } => {
                 frames.insert(tick, frame.plane().to_vec());
             }
             hwh_logic::WalkProgress::Command { tick, .. } => {

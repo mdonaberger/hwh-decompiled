@@ -584,7 +584,7 @@ fn run(
                         snaps_ref.push((tick, frame.plane().to_vec()));
                     }
                 }
-                hwh_logic::WalkProgress::Surface { tick } => {
+                hwh_logic::WalkProgress::Surface { tick, .. } => {
                     if let Some(dir) = video_dir {
                         let path = dir.join(format!("f{:05}.png", tick));
                         if !png::write_indexed(

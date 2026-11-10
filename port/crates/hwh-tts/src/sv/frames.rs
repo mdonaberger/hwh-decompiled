@@ -32,7 +32,11 @@
 //! (fn+0x0c and its sub-stages — no static token pool exists in SVENG32's
 //! image; a byte-scan for 6-byte token shapes `{0x28,0x32,0x50,0x5a,0x64,
 //! 0x6e,0xbe,0x136}*,0x1e` finds zero streams). The VM semantics below are
-//! complete; the STREAM CONSTRUCTION is the next decode ([VERIFY-streams]).
+//! complete. THE STREAM GAP CLOSED (B8, `streams.rs`): every ring capture
+//! of plain text carries `[B+0x00] = 0` — the VM's empty path — so the
+//! corpus (all game speech) never rides token streams; the only producer
+//! would be the `[\keyword]` annotation path (phonemize/commands), which
+//! the game never speaks. [VERIFY-streams] stands resolved for the corpus.
 
 use super::engine_tables::{STRESS_PERCENT, TOKEN_INDEX};
 use super::record::{PhonemeRecord, RECORD_STRIDE};

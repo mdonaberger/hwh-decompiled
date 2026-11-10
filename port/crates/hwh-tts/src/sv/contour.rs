@@ -352,7 +352,7 @@ pub fn prescan(a: &mut ContourArena, base: usize) -> bool {
 pub(crate) fn stage_a(a: &mut ContourArena) {
     let e8 = i32::from(a.utterance);
     let f4 = i32::from(a.voiced);
-    let v = ((6 - e8) * f4 - 4 * e8 + 0x3d).clamp(0x3e, 0x48); // 0x1c00f679-0x1c00f688 — NOTE (run 20261104-1727): the engine's own fill-entry capture (lilyFILL h1) carries cc[0] = 0x3f with e8=1/f4=1, i.e. the constant 0x3e — but THIS port's arena convention is one family off the engine's raw windows (the reader consumes cc as its B source and the events are BYTE-EXACT with 0x3d, 27 pitch rows diverge with 0x3e), so 0x3d stays; the engine-side constant rides the staged cascade-family decode.
+    let v = ((6 - e8) * f4 - 4 * e8 + 0x3d).clamp(0x3e, 0x48); // 0x1c00f679-0x1c00f688 — THE CONSTANT PINNED (round 119): the round-116 STAGED post-B capture ("a memorable misunderstanding", e8=1/f4=2) shows cc[f0] = 0x44 = A(0x43 = 5·2−4+0x3d) + the second half's +1; the 0x3e reading would give 0x45. The old lilyFILL h1 note ("0x3f with e8=1/f4=1") is superseded — its state-word reading was off by one voiced count. 0x3d is law, byte-gated by every event table's pitch column.
     let idx = usize::from(a.first_stress);
     if idx < a.cc.len() {
         a.cc[idx] = v as u8; // 0x1c00f69d
@@ -369,9 +369,12 @@ pub(crate) fn stage_a(a: &mut ContourArena) {
 /// linear walk (0x1c00f7f4-0x1c00f80f: per stressed slot, cursor-skipping
 /// unstressed slots, `acc −= step`, store `cc[slot] = acc >> 2`); left ≥ 3
 /// or == 0 → the asymptotic walk (0x1c00f734-0x1c00f7f2: first and last
-/// legs `acc −= drop` with `drop = (23·step + 50)/100`, the middle loop
-/// `acc −= per` with `per = step + (−(30·step + 50)/100)/(left − 2)`, the
-/// +0xf2 slot gets the final `acc >> 2`, 0x1c00f7e0-0x1c00f7ef).
+/// legs `acc −= drop` with `drop = (115·step + 50)/100` — round 115's
+/// re-decode, the ×5 leal the old decode missed — the middle loop
+/// `acc −= per` with `per = step + (−(30·step + 50)/100)/(left − 2)`;
+/// the last stressed slot gets `(acc − drop) >> 2` and, after one more
+/// `acc −= per`, the +0xf2 slot the final `acc >> 2` — TWO stores,
+/// 0x1c00f7d0-0x1c00f7ef).
 /// Second half (0x1c00f811-0x1c00f88a): per walked slot, when the e0 byte
 /// is stressed:
 /// `cc[k] += ((10·(cc[k]−tail) + 50)/100) · ((e0[k]&0xf) − 8)` with the
@@ -421,7 +424,12 @@ pub(crate) fn stage_b(a: &mut ContourArena) {
             }
         } else {
             // ---- path B (0x1c00f734-0x1c00f7f2) ----
-            let drop = idiv100(23, step); // 0x1c00f740-0x1c00f74d
+            // THE DROP (round 115 re-decode): the chain at 0x1c00f740 is
+            // `3·step → <<3 (24·step) → −step (23·step) → leal ×5 +0x32
+            // (115·step + 50)` — the old decode stopped at 23·step+50 and
+            // the seal h1 capture (staged [VERIFY-seal-anchor-b]) refuted
+            // it: with step 11 the legs must drop 13 (115%), not 3.
+            let drop = idiv100(115, step); // 0x1c00f740-0x1c00f74d
             let per = step + (-idiv100(30, step)) / (left - 2); // 0x1c00f773-0x1c00f77f
             let mut edi = left;
             // first leg: skip-until-stressed, acc -= drop, store (edi −= 3)
@@ -460,7 +468,11 @@ pub(crate) fn stage_b(a: &mut ContourArena) {
                     }
                 }
             }
-            // tail leg 0x1c00f7bf-0x1c00f7f2
+            // tail leg 0x1c00f7bf-0x1c00f7f2 — TWO DISTINCT STORES (round
+            // 115): the last stressed slot gets (acc − drop) >> 2 (0x1c00f7de,
+            // the `movb %al,(%esi)`), and THEN `subl %edx,%ebx; sarl $2`
+            // (0x1c00f7d6-0x1c00f7db) feeds cc[f2] = (acc − drop − per) >> 2
+            // (0x1c00f7ef). The old port stored the post-drop value at BOTH.
             loop {
                 let b = a.e0[cur.min(n + 2)];
                 cur += 1;
@@ -470,12 +482,12 @@ pub(crate) fn stage_b(a: &mut ContourArena) {
                 slot += 1;
             }
             acc -= drop; // 0x1c00f7d0
-            let tail_val = (acc >> 2) as u8; // 0x1c00f7d8 (bl)
             if slot < a.cc.len() {
                 a.cc[slot] = (acc >> 2) as u8; // 0x1c00f7de
             }
+            acc -= per; // 0x1c00f7d6 — BEFORE the f2 store, not after
             if f2 < a.cc.len() {
-                a.cc[f2] = tail_val; // 0x1c00f7ef
+                a.cc[f2] = (acc >> 2) as u8; // 0x1c00f7ef
             }
         }
     }
@@ -748,21 +760,27 @@ pub(crate) fn stage_d_tail(a: &mut ContourArena, tract: i16) {
     loop {
         let e = a.e0[k.min(n + 2)];
         let pair = a.e4[k.min(a.e4.len() - 1)] & 0xc;
-        if e & 0x20 != 0 && pair == 8 {
-            let k8 = idiv100(80, zx(&a.d8, k));
-            let di = k.min(a.d4.len() - 1);
-            a.d4[di] = a.d4[di].wrapping_add(k8 as u8); // 0x1c00fcca
-            let gi = k.min(a.d8.len() - 1);
-            a.d8[gi] = a.d8[gi].wrapping_sub(k8 as u8); // 0x1c00fccc
-        }
-        if e & 0x80 != 0 {
-            let dl: i32 = if tract == 1 || tract == 2 { 0x2a } else { 0x25 };
-            if pair == 4 {
+        // THE 0x20 GATE (round 115): the engine's `testb $0x20; je
+        // 0x1c00fd1e` (0x1c00fca2-0x1c00fca5) skips BOTH the pair-8
+        // transfer AND the 0x80 block for a not-stressed slot — the old
+        // port ran the 0x80 block unguarded. The seal capture pins it.
+        if e & 0x20 != 0 {
+            if pair == 8 {
+                let k8 = idiv100(80, zx(&a.d8, k));
+                let di = k.min(a.d4.len() - 1);
+                a.d4[di] = a.d4[di].wrapping_add(k8 as u8); // 0x1c00fcca
                 let gi = k.min(a.d8.len() - 1);
-                a.d8[gi] = (zx(&a.cc, k) - dl) as u8; // 0x1c00fcf6-0x1c00fcfa
-            } else {
-                let gi = k.min(a.d8.len() - 1);
-                a.d8[gi] = (zx(&a.cc, k) - idiv100(120, max_cc)) as u8; // 0x1c00fcfe-0x1c00fd1c
+                a.d8[gi] = a.d8[gi].wrapping_sub(k8 as u8); // 0x1c00fccc
+            }
+            if e & 0x80 != 0 {
+                let dl: i32 = if tract == 1 || tract == 2 { 0x2a } else { 0x25 };
+                if pair == 4 {
+                    let gi = k.min(a.d8.len() - 1);
+                    a.d8[gi] = (zx(&a.cc, k) - dl) as u8; // 0x1c00fcf6-0x1c00fcfa
+                } else {
+                    let gi = k.min(a.d8.len() - 1);
+                    a.d8[gi] = (zx(&a.cc, k) - idiv100(120, max_cc)) as u8; // 0x1c00fcfe-0x1c00fd1c
+                }
             }
         }
         if k == 0 {
@@ -861,6 +879,12 @@ pub(crate) fn fill_and_cascade(a: &mut ContourArena) {
         outer = 0; // 0x1c00feca
     }
     let mut k = f0 + 1; // the walkers (e0/c8/cc/d0/d4/d8 cells all +1/iter)
+    // THE REGISTER WALKERS (round 115): ecx/esi/edi are NOT the cells —
+    // they load from the cells ONLY at each stressed anchor's exit
+    // (0x1c0101c2-0x1c0101ce) and the entry sets them at f0
+    // (0x1c00fe70-0x1c00fe86), so through a run they point at the LEFT
+    // anchor p. The diff and the arms below read/write through them.
+    let mut p = f0; // edi/&d0 register (also ecx/&c8, esi/&cc)
     let mut inner: i32 = 0; // ebx
     loop {
         if outer == 0 {
@@ -893,18 +917,22 @@ pub(crate) fn fill_and_cascade(a: &mut ContourArena) {
         let d0v = a.cc[k.min(a.cc.len() - 1)].wrapping_sub(a.d8[k.min(a.d8.len() - 1)]);
         store(a, 2, k, d0v);
         if inner == 0 {
+            p = k; // the registers reload at EVERY stressed exit
             k += 1; // 0x1c0101db-0x1c0101ef (all cells +1)
             outer -= 1; // 0x1c0101d4
             continue;
         }
-        // the A/C gap (0x1c00ff43-0x1c00ff6f)
-        let d0k = zx(&a.d0, k);
-        let c8k = zx(&a.c8, k);
-        let mut diff = d0k - c8k;
+        // THE MIXED GAP (round 115 re-decode, 0x1c00ff43-0x1c00ff6f):
+        // `al = [edi]` (the REGISTER d0 at the LEFT anchor p) minus the
+        // CELL c8 at this anchor — the old port diffed d0[k]−c8[k] (both
+        // at the right anchor) and every downstream constant was fitted
+        // to that wrong diff. Negative: halve into d0[p] and c8[k]
+        // (0x1c00ff77-0x1c00ff8d — the d0 target is the REGISTER slot p),
+        // diff := 0.
+        let mut diff = zx(&a.d0, p) - zx(&a.c8, k);
         if diff < 0 {
-            // 0x1c00ff75-0x1c00ff8d: halve into the pair
             let half = div2(diff);
-            let di = k.min(a.d0.len() - 1);
+            let di = p.min(a.d0.len() - 1);
             a.d0[di] = a.d0[di].wrapping_sub(half as u8);
             let ci = k.min(a.c8.len() - 1);
             a.c8[ci] = a.c8[ci].wrapping_add(half as u8);
@@ -912,12 +940,14 @@ pub(crate) fn fill_and_cascade(a: &mut ContourArena) {
         }
         let kk = k;
         if e & 0x10 != 0 {
-            // 0x1c00ff8f-0x1c00ffd2: the linear fill walk (disasm-pinned)
+            // 0x1c00ff8f-0x1c00ffd2: the linear fill walk — chained from
+            // the REGISTER d0 at p (0x1c00ffb8 `movb (%edi),%dl`), not
+            // from the anchor: c8[j+1] = d0[j], cc[j+1] = d0[j] − step/2,
+            // d0[j+1] = c8[j+1] − step, j walking the run p..p+inner−1.
             let step = diff / inner; // 0x1c00ff98-0x1c00ff9d
-            let mut j = kk;
-            let mut counter = inner;
-            loop {
-                let half = div2(step); // 0x1c00ffae-0x1c00ffb5
+            let half = div2(step); // 0x1c00ffae-0x1c00ffb5
+            let mut j = p;
+            for _ in 0..inner {
                 let old_d0 = a.d0[j.min(a.d0.len() - 1)]; // 0x1c00ffb8
                 j += 1;
                 if j < a.c8.len() {
@@ -930,70 +960,117 @@ pub(crate) fn fill_and_cascade(a: &mut ContourArena) {
                     let c8_new = a.c8[j.min(a.c8.len() - 1)];
                     a.d0[j] = c8_new.wrapping_sub(step as u8); // 0x1c00ffc6-0x1c00ffce
                 }
-                counter -= 1; // 0x1c00ffc3
-                let t = counter;
-                if t == 0 {
-                    break;
-                }
             }
         } else {
-            // THE RUN-FILL (capture-fitted, run 20261104-1900): the engine
-            // fills the UNSTRESSED RUN SLOTS BEFORE this anchor — [kk−inner,
-            // kk) — not the slots after it (the old forward transcription
-            // wrote [kk+1..] and left the run bytes at 0x00: the owner's
-            // weak "di"). The register walkers only refresh at the previous
-            // anchor's arm exit (0x1c0101c2 loads them from the window
-            // slots, which the unstressed path never passes), so the arms
-            // address the run from its left edge. Byte-exact on all three
-            // staged probes:
-            //   mhv "mother have five," P = d0[0] = 43, diff = 5, inner = 2:
-            //     c8[1..2] = 43 3c, cc[1..2] = 3f 3a, d0[1..2] = 3e 39
-            //     (arena_mhvPRES h2);
-            //   mhv ", moving ..." slot 5, P = d0[4] = 3d, diff = 2, inner = 1:
-            //     c8[5] = 3d, cc[5] = 3b, d0[5] = 3a (arena_mhvPRES h3);
-            //   seal "…about me," slots 3..4, P = d0[2] = 46, diff = 4,
-            //     inner = 2: cc[3..4] = 43 3e, d0[3..4] = 42 3d
-            //     (engine_arena_seal_u1).
-            // Law: d0[j] = d0[j−1] − step (chained from the left anchor's
-            // d0), step = diff + (inner == 1); cc[j] = d0[j] + 1; c8[first]
-            // = the left anchor's d0, c8[later] = cc[j] + diff/2.
-            // [VERIFY-fill-arm-register-base] [VERIFY-run-fill-inner3+]: the
-            // literal 0x1c01011d/0x1c010141 arm stores (as traced) do not
-            // reproduce these bytes, and no staged probe carries an
-            // inner ≥ 3 run; the seal segment 2 single-slot run (d0[14] =
-            // 3a vs this law's 31, its diff poisoned by the stage-D tail's
-            // maxcc d8 rewrite to 0xf4) is the one byte not pinned.
-            let p_idx = kk - inner as usize - 1;
-            let mut prev = zx(&a.d0, p_idx) as u8;
-            let step = diff + i32::from(inner == 1);
-            let half = div2(diff);
-            for offset in 0..inner as usize {
-                let j = kk - inner as usize + offset;
-                let dv = prev.wrapping_sub(step as u8);
-                if j < a.d0.len() {
-                    a.d0[j] = dv; // the d0 run: chained −step
+            // THE SHAPE ARMS (round 115, LITERAL 0x1c01011d/0x1c010141 —
+            // the capture-fitted run-fill law RETIRED): without the 0x10
+            // latch the arms key on inner and chain through the register
+            // slots. Byte-exact on the seal capture's three runs (inner 2
+            // → cc 43 3e; inner 1 → cc 3f/3b — with the pursuit's 50% d0
+            // lift landing the d0 rows exactly).
+            match inner {
+                1 => {
+                    // 0x1c01011d-0x1c01013c
+                    let dp = zx(&a.d0, p) as u8;
+                    if p + 1 < a.c8.len() {
+                        a.c8[p + 1] = dp;
+                    }
+                    if p + 1 < a.cc.len() {
+                        a.cc[p + 1] = dp.wrapping_sub(div2(diff) as u8);
+                    }
+                    if p + 1 < a.d0.len() {
+                        let c8_new = a.c8[(p + 1).min(a.c8.len() - 1)];
+                        a.d0[p + 1] = c8_new.wrapping_sub(diff as u8);
+                    }
                 }
-                let ccv = dv.wrapping_add(1);
-                if j < a.cc.len() {
-                    a.cc[j] = ccv; // the cc run: d0 + 1
+                2 => {
+                    // 0x1c010141-0x1c0101c1: c8[p+1] = d0[p];
+                    // cc[p+1] = d0[p] − (30·diff+50)/100;
+                    // d0[p+1] = c8[p+1] − (60·diff+50)/100;
+                    // c8[p+2] = d0[p+1]; cc[p+2] = d0[p+1] −
+                    // (20·diff+50)/100; d0[p+2] = c8[p+2] −
+                    // (40·diff+50)/100.
+                    let dp = zx(&a.d0, p) as u8;
+                    let q1 = idiv100(30, diff) as u8;
+                    let q2 = idiv100(60, diff) as u8;
+                    let q3 = idiv100(20, diff) as u8;
+                    let q4 = idiv100(40, diff) as u8;
+                    if p + 1 < a.c8.len() {
+                        a.c8[p + 1] = dp;
+                    }
+                    if p + 1 < a.cc.len() {
+                        a.cc[p + 1] = dp.wrapping_sub(q1);
+                    }
+                    if p + 1 < a.d0.len() {
+                        let c8_new = a.c8[(p + 1).min(a.c8.len() - 1)];
+                        a.d0[p + 1] = c8_new.wrapping_sub(q2);
+                    }
+                    let d1 = a.d0[(p + 1).min(a.d0.len() - 1)];
+                    if p + 2 < a.c8.len() {
+                        a.c8[p + 2] = d1;
+                    }
+                    if p + 2 < a.cc.len() {
+                        a.cc[p + 2] = d1.wrapping_sub(q3);
+                    }
+                    if p + 2 < a.d0.len() {
+                        let c8_new = a.c8[(p + 2).min(a.c8.len() - 1)];
+                        a.d0[p + 2] = c8_new.wrapping_sub(q4);
+                    }
                 }
-                let c8v = if offset == 0 {
-                    prev // the first run slot rides the left anchor's d0
-                } else {
-                    ccv.wrapping_add(half as u8) // later slots: cc + diff/2
-                };
-                if j < a.c8.len() {
-                    a.c8[j] = c8v;
+                _ => {
+                    // THE INNER≥3 FAMILY (0x1c00ffe9-0x1c01011c, round
+                    // 116 literal decode): D = d0[p] − 0x34 drives three
+                    // unrolled slots with (22|45|18|35|20)·D percent
+                    // chains — the p+3 cc step is the ONE without the +50
+                    // rounding (a bare idiv of −10·(D+5)) — then a FLAT
+                    // tail for the remaining inner−3 slots keyed on the
+                    // run's own e0 nibbles:
+                    //   c8[j] = d0[j−1]; d0[j] = d0[j−1];
+                    //   cc[j] = d0[j−1] + 2·(e0[j] & 0xf).
+                    // Validated against the fresh engine probe "a
+                    // memorable misunderstanding" (inner 6, p 1 — the
+                    // head on slots 2-4, the tail on 5-7).
+                    let dp = zx(&a.d0, p);
+                    let d = dp - 0x34;
+                    let put = |a: &mut ContourArena, area: usize, k: usize, v: u8| {
+                        let buf = match area {
+                            0 => &mut a.c8,
+                            1 => &mut a.cc,
+                            _ => &mut a.d0,
+                        };
+                        if k < buf.len() {
+                            buf[k] = v;
+                        }
+                    };
+                    let c8_1 = dp as u8;
+                    let cc_1 = (dp - idiv100(22, d)) as u8;
+                    let d0_1 = (i32::from(c8_1) - idiv100(45, d)) as u8;
+                    put(a, 0, p + 1, c8_1);
+                    put(a, 1, p + 1, cc_1);
+                    put(a, 2, p + 1, d0_1);
+                    let cc_2 = (i32::from(d0_1) - idiv100(18, d)) as u8;
+                    let d0_2 = (i32::from(d0_1) - idiv100(35, d)) as u8;
+                    put(a, 0, p + 2, d0_1);
+                    put(a, 1, p + 2, cc_2);
+                    put(a, 2, p + 2, d0_2);
+                    let cc_3 = (i32::from(d0_2) + (-10 * (d + 5)) / 100) as u8;
+                    let d0_3 = (i32::from(d0_2) - idiv100(20, d)) as u8;
+                    put(a, 0, p + 3, d0_2);
+                    put(a, 1, p + 3, cc_3);
+                    put(a, 2, p + 3, d0_3);
+                    for j in (p + 4)..=(p + inner as usize) {
+                        let prev = a.d0[(j - 1).min(a.d0.len() - 1)];
+                        put(a, 0, j, prev);
+                        put(a, 2, j, prev);
+                        put(a, 1, j, prev.wrapping_add(2 * (a.e0[j.min(n + 2)] & 0xf)));
+                    }
                 }
-                prev = dv;
             }
         }
-        // THE INNER RESET (0x1c0101c2 `xor ebx,ebx`): the arm-exit path
-        // zeroes INNER before the loop tail — without it the NEXT anchor
-        // inherits the previous run's count and the run-law writes a
-        // phantom longer run (mhv pass 2's slot-8 anchor processed inner
-        // = 2 instead of 1: cc[7] 37 vs the captured 39, c8[7] 38 vs 3b).
+        // THE INNER RESET (0x1c0101c2 `xor ebx,ebx`) + the register
+        // reload — both at the arm exit.
         inner = 0;
+        p = kk;
         k += 1; // 0x1c0101db-0x1c0101ef (all cells +1)
         outer -= 1; // 0x1c0101d4
     }
@@ -1391,6 +1468,117 @@ mod tests {
         }
     }
 
+    /// THE SEAL STAGE TRACE (round 115, the [VERIFY-seal-anchor-b] lane):
+    /// per-PASS per-STAGE arena rows for the seal sentence, aligned to the
+    /// vendored captures — `provenance/stageD_exit_seal.txt` (bp 0x1c00fd50,
+    /// stage-E ENTRY = post-D state, two hits = two segments) and
+    /// `provenance/engine_arena_seal_u1.txt` (the final, at utterance init).
+    /// The divergent rows name their stage: the staged gate's cc[3..] is
+    /// pass 1's run-fill + the shape-0 walk arms on ADJACENT stressed
+    /// anchors (stage B path-B, never capture-pinned until those files).
+    #[test]
+    #[ignore = "diagnostic trace — run with --ignored --nocapture"]
+    fn seal_stage_trace() {
+        use crate::sv::engine::SvEngine;
+        let text = "What the fuck did you just fucking say about me, you little shit?";
+        let mut eng = SvEngine::new();
+        eng.set_reference_generation(true);
+        let frames = eng.frames_text(text).expect("frames");
+        let records: Vec<PhonemeRecord> = frames
+            .iter()
+            .map(|f| PhonemeRecord {
+                code: f.code,
+                duration_ms: f.duration_ms,
+                stress: f.stress,
+                flags: f.flags,
+                context: super::super::engine_tables::t4_feature(f.code),
+                raw: [0; super::super::record::RECORD_STRIDE],
+            })
+            .collect();
+        let n = records
+            .iter()
+            .filter(|r| r.flags & 0x80 != 0 && r.code != crate::sv::record::CODE_END)
+            .count();
+        let mut a = allocate(n);
+        let class_word = records
+            .get(records.len().saturating_sub(3))
+            .map(|r| r.code)
+            .unwrap_or(0);
+        seed_arena(&mut a, &records, class_word);
+        let hex = |v: &[u8]| v.iter().map(|b| format!("{b:02x}")).collect::<String>();
+        println!("n {n} class {class_word}");
+        println!("seed: e0 {} e4 {}", hex(&a.e0), hex(&a.e4));
+        let mut seg_starts: Vec<usize> = vec![0];
+        for (i, r) in records.iter().enumerate() {
+            if r.code == 3 {
+                seg_starts.push(i + 1);
+            }
+        }
+        let mut base = 0usize;
+        let mut seg = 0usize;
+        loop {
+            if !prescan(&mut a, base) {
+                break;
+            }
+            if seg >= seg_starts.len() {
+                break;
+            }
+            let slice = records
+                .get(seg_starts[seg].min(records.len())..)
+                .unwrap_or(&[]);
+            let mut w = {
+                let mut w = a.clone();
+                for area in [
+                    &mut w.c8, &mut w.cc, &mut w.d0, &mut w.d4, &mut w.d8,
+                    &mut w.dc, &mut w.e4, &mut w.e0,
+                ] {
+                    area.drain(0..base.min(area.len()));
+                }
+                w
+            };
+            println!(
+                "== pass {} (base {base}) scan: ea {} ec {} f0 {} f2 {} f4 {} e8 {}",
+                seg + 1, w.stressed, w.walked, w.first_stress, w.last_stress,
+                w.voiced, w.utterance
+            );
+            if w.stressed != 0 {
+                stage_a(&mut w);
+                println!("  A:    cc {}", hex(&w.cc));
+                stage_b(&mut w);
+                println!("  B:    cc {}", hex(&w.cc));
+                stage_c(&mut w);
+                println!("  C:    d4 {} d8 {}", hex(&w.d4), hex(&w.d8));
+                stage_d_walk(&mut w);
+                stage_d_tail(&mut w, 0);
+                println!("  D:    c8 {} cc {} d0 {} d4 {} d8 {}",
+                    hex(&w.c8), hex(&w.cc), hex(&w.d0), hex(&w.d4), hex(&w.d8));
+            }
+            stage_e(&mut w);
+            println!("  E:    c8 {} cc {} d0 {}", hex(&w.c8), hex(&w.cc), hex(&w.d0));
+            fill_and_cascade(&mut w);
+            tail_pass(&mut w);
+            pursuit_pass(&mut w, slice);
+            println!("  fill: c8 {} cc {} d0 {} d4 {} d8 {}",
+                hex(&w.c8), hex(&w.cc), hex(&w.d0), hex(&w.d4), hex(&w.d8));
+            for (dst, src) in [
+                (&mut a.c8, &w.c8), (&mut a.cc, &w.cc), (&mut a.d0, &w.d0),
+                (&mut a.d4, &w.d4), (&mut a.d8, &w.d8), (&mut a.dc, &w.dc),
+                (&mut a.e4, &w.e4), (&mut a.e0, &w.e0),
+            ] {
+                let end = (base + src.len()).min(dst.len());
+                dst[base..end].copy_from_slice(&src[..end - base]);
+            }
+            base += usize::from(a.walked);
+            seg += 1;
+        }
+        println!("final: cc {} d0 {} d4 {} d8 {}",
+            hex(&a.cc), hex(&a.d0), hex(&a.d4), hex(&a.d8));
+        println!("engine final cc 373748433e41453f3c3b3a3b373e3b3e");
+        println!("        d0     373747423d40453d3c3a393b373e3a49");
+        println!("        d4     00001100000505000200010200070006");
+        println!("        d8     00000200000101000000010000000000");
+    }
+
     #[test]
     fn hello_arena_class4_tail_and_mode_bits() {
         // The contour pass on the port's hello ring, now WITH the LTS
@@ -1485,6 +1673,69 @@ mod tests {
         let a1 = sentence_pass(&records, 0);
         let a2 = sentence_pass(&records, 0);
         assert_eq!(a1, a2);
+    }
+
+    /// THE MEMORIAL STAGE TRACE (round 116, the inner≥3 lane): per-stage
+    /// rows for "a memorable misunderstanding" (stressed {1,8}, inner 6)
+    /// against the fresh probe capture (arena_inner3_probe.txt).
+    #[test]
+    #[ignore = "diagnostic trace — run with --ignored --nocapture"]
+    fn memorial_stage_trace() {
+        use crate::sv::engine::SvEngine;
+        let text = "a memorable misunderstanding";
+        let mut eng = SvEngine::new();
+        eng.set_reference_generation(true);
+        let frames = eng.frames_text(text).expect("frames");
+        let records: Vec<PhonemeRecord> = frames
+            .iter()
+            .map(|f| PhonemeRecord {
+                code: f.code,
+                duration_ms: f.duration_ms,
+                stress: f.stress,
+                flags: f.flags,
+                context: super::super::engine_tables::t4_feature(f.code),
+                raw: [0; super::super::record::RECORD_STRIDE],
+            })
+            .collect();
+        let n = records
+            .iter()
+            .filter(|r| r.flags & 0x80 != 0 && r.code != crate::sv::record::CODE_END)
+            .count();
+        let mut a = allocate(n);
+        let class_word = records
+            .get(records.len().saturating_sub(3))
+            .map(|r| r.code)
+            .unwrap_or(0);
+        seed_arena(&mut a, &records, class_word);
+        let hex = |v: &[u8]| v.iter().map(|b| format!("{b:02x}")).collect::<String>();
+        println!("n {n} class {class_word}");
+        println!("seed: e0 {} e4 {}", hex(&a.e0), hex(&a.e4));
+        if !prescan(&mut a, 0) {
+            panic!("prescan found no segment");
+        }
+        println!("scan: ea {} ec {} f0 {} f2 {} f4 {} e8 {}",
+            a.stressed, a.walked, a.first_stress, a.last_stress, a.voiced, a.utterance);
+        stage_a(&mut a);
+        println!("A:    cc {}", hex(&a.cc));
+        stage_b(&mut a);
+        println!("B:    cc {}", hex(&a.cc));
+        stage_c(&mut a);
+        println!("C:    d4 {} d8 {}", hex(&a.d4), hex(&a.d8));
+        stage_d_walk(&mut a);
+        stage_d_tail(&mut a, 0);
+        println!("D:    cc {} d4 {} d8 {}", hex(&a.cc), hex(&a.d4), hex(&a.d8));
+        stage_e(&mut a);
+        fill_and_cascade(&mut a);
+        tail_pass(&mut a);
+        pursuit_pass(&mut a, &records);
+        println!("final: cc {} d0 {} d4 {} d8 {}",
+            hex(&a.cc), hex(&a.d0), hex(&a.d4), hex(&a.d8));
+        // round-117 correction: the true engine cc (the C8-cursor row)
+        // equals the port exactly; round-116's 37453f39 was the d0 row.
+        println!("engine cc 3746403a353434343d39");
+        println!("       d0 37453f39353434343d38");
+        println!("       d4 00110000000000000900");
+        println!("       d8 00020000000000000000");
     }
 }
 

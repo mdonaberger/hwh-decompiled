@@ -108,33 +108,66 @@ pub fn vox_personality(vt: u8) -> Option<u8> {
 /// 26 `VOX ` records' word w1 — `hwh-assets::tables::voices`, bridge-gated
 /// in hwh-editor/tests/voice_vox.rs so the const can never drift from
 /// MAIN.RF): the per-voiceType DURATION percent, 100 = the personality
-/// row's own speed. The reading is the only one self-consistent with all
-/// 26 display names — "fast talking" carries 65 (0.65× duration, fast),
-/// "husky male" 150 (1.5× duration, big and slow), "teen" 125 — and the
-/// HH16 callsite law (voice block +0x10 → SVSetRate at every speak,
-/// MAIN16 seg 1130 0x642/0x651/0x660) says a rate override rode every
-/// utterance. The word→field order is range-corroborated, not
-/// byte-pinned (tables.rs header) — [VERIFY] against a live engine probe
-/// before treating the conversion below as byte law.
+/// row's own speed. Round 114's real-engine probe (`tools/vox_probe.py`,
+/// readout ENGINE-VOX-LAW) RETIRED the [VERIFY]: on the engine, w1 as a
+/// duration percent is reproduced exactly by SVSetRate(own_rate × 100/w1)
+/// — Choir Boy w1=65 → arg 138 measured 0.651× own; Fast Fred w1=180 →
+/// arg 167 measured 1.794×; Female w1=110 → 1.093× (predictions 0.65 /
+/// 1.80 / 1.10). Residual: WHERE the game computes the transform (the
+/// seg48 fn20 object fill vs the push site) is not byte-located — MAIN16's
+/// raw decomp is not in-tree; the EFFECTIVE rate law is engine-proven.
 #[rustfmt::skip]
 pub const VOX_RATE_PERCENT: [u16; 26] = [
 //  vt:   1   2   3   4   5   6   7   8   9  10  11  12  13  14  15  16  17  18  19  20  21  22  23  24  25  26
         110,110,100,100,125,100,100,150,125, 65,160,150,200,100,160,100,100,100,100,100,100,150,160,180,150,180,
 ];
 
-/// The VOX rate word → the SVSetRate engine argument. The engine's rate
-/// domain is 20..500 with 150 the engine's own speed and duration ∝
-/// 150/rate (param.rs; sv_synth.cpp's rate-300 probe: duration halves at
-/// rate 300), so a duration percent `w1` lands at `15000 / w1` engine
-/// units (truncated integer division): 100 → 150 (the natural, a no-op
-/// write), 65 → 230 (0.65× duration), 150 → 100 (1.5× duration).
-/// `None` = out of the VOX domain (no voice object, no write — the same
-/// retention law as [`vox_personality`]).
+/// The VOX rate word → the SVSetRate engine argument (round 114's law):
+/// **own_rate × 100 / w1**, where own_rate is the selected personality's
+/// own preset rate (PRESETS_WIN16 w2 — the game's svtts.dll table: Male
+/// 155, Fast Fred 300, Choir Boy 90). The engine's rate is an absolute
+/// knob with duration ∝ current_rate/rate (probe E1, 20..500 domain,
+/// ~±4% soft at the ≥400 extremes), so a duration percent w1 lands at
+/// own × 100/w1 — NOT round 109's fixed 15000/w1, which is exact only
+/// for own-rate-150 rows (it put vt10 "fast talking" on Fast Fred at
+/// 1.29× own = SLOWER; the probe measured the relative arg at 0.67×).
+/// Truncating division (the port's quantization; ±0.5 rate ≈ ±0.2%
+/// duration). `None` = out of the VOX domain (no voice object, no write
+/// — the same retention law as [`vox_personality`]).
 #[must_use]
 pub fn vox_rate_engine_units(vt: u8) -> Option<i32> {
+    let pers = usize::from(vox_personality(vt)?);
+    let own = i32::from(crate::sv::presets::PRESETS_WIN16[pers].rate());
+    let w1 = i32::from(*VOX_RATE_PERCENT.get(usize::from(vt.checked_sub(1)?))?);
+    (w1 > 0).then(|| own * 100 / w1)
+}
+
+/// THE VOX PITCH WORDS (round 114): w3 of every VOX record, verbatim —
+/// RAW SVSetPitch engine units, the same domain as the personality
+/// presets' own pitch words (45..480; the w3 corpus spans 70..300).
+/// Retired by the same probe: the engine's event-table pitch column is
+/// ABSOLUTELY linear in the SVSetPitch param (col = param × 11.887, one
+/// line for every personality — Male 90 → 1069, Fast Fred 135 → 1604,
+/// Choir Boy 310 → 3685, and param 45..480 → 534..5706), so w3 passes
+/// through untransformed at obj+0x14 → SVSetPitch (the seg39:0x61d
+/// wiring). The word→field order stays range-corroborated (the probe
+/// pins the ENGINE side, not the VOX fill order — 4 of the 6 words are
+/// name-corroborated: w0 perturb "quivering" 90, w2 AVBias "robotic"
+/// −12, w1 rate "fast talking" 65, w4 F0Range "melodic" 200..250, and
+/// w3/w4's ranges fit the engine pitch/F0-range domains exactly).
+#[rustfmt::skip]
+pub const VOX_PITCH: [u16; 26] = [
+//  vt:   1   2   3   4   5   6   7   8   9  10  11  12  13  14  15  16  17  18  19  20  21  22  23  24  25  26
+        170,170,170,160,175,190,170,190,180,300,150,180,165,170,175,170,170,170,170,165,150,150,115,150, 70,150,
+];
+
+/// The VOX pitch word as the SVSetPitch engine argument — verbatim (the
+/// engine domain is absolute; see [`VOX_PITCH`]). `None` = out of the
+/// VOX domain (no write — the retention law).
+#[must_use]
+pub fn vox_pitch_engine_units(vt: u8) -> Option<i32> {
     let idx = usize::from(vt.checked_sub(1)?);
-    let w1 = i32::from(*VOX_RATE_PERCENT.get(idx)?);
-    (w1 > 0).then(|| 15_000 / w1)
+    (*VOX_PITCH.get(idx)? != 0).then(|| i32::from(VOX_PITCH[idx]))
 }
 pub fn personality_index(name: &str) -> Option<u16> {
     PERSONALITIES
@@ -222,24 +255,47 @@ mod tests {
         assert_eq!(vox_personality(27), None);
     }
 
-    /// THE VOX RATE LAW (round 109): the duration-percent words land at
-    /// `15000 / w1` SVSetRate engine units (duration ∝ 150/rate), the
-    /// reading the 26 display names force ("fast talking" 65 → fast;
-    /// "husky male" 150 → slow). Domain-safe and None out of the VOX
-    /// table.
+    /// THE VOX RATE LAW (round 114, engine-proven — readout
+    /// ENGINE-VOX-LAW): the duration-percent words land at
+    /// `own_rate × 100 / w1` SVSetRate engine units, where own_rate is
+    /// the selected personality's PRESETS_WIN16 w2. The old fixed
+    /// `15000/w1` is exact only for own-150 rows (it put Ruth — vt 10
+    /// "fast talking" on Fast Fred — at 1.29× own, slower; the probe
+    /// measured the relative arg at 0.67× own).
     #[test]
     fn vox_rate_words_convert_to_engine_units() {
-        assert_eq!(vox_rate_engine_units(1), Some(136)); // female 1: 110 %
-        assert_eq!(vox_rate_engine_units(8), Some(100)); // husky male: 150 %
-        assert_eq!(vox_rate_engine_units(10), Some(230)); // fast talking: 65 %
-        assert_eq!(vox_rate_engine_units(26), Some(83)); // weird 4: 180 %
-        for vt in 5u8..=22 {
+        assert_eq!(vox_rate_engine_units(1), Some(136)); // Female (own 150): 110 %
+        assert_eq!(vox_rate_engine_units(8), Some(100)); // Large Male (150): 150 %
+        assert_eq!(vox_rate_engine_units(10), Some(461)); // Fast Fred (300): 65 %
+        assert_eq!(vox_rate_engine_units(26), Some(83)); // Munchkin (150): 180 %
+        assert_eq!(vox_rate_engine_units(23), Some(71)); // Old Woman (115): 160 %
+        for vt in 1u8..=26 {
+            let own = i32::from(
+                crate::sv::presets::PRESETS_WIN16
+                    [usize::from(vox_personality(vt).expect("in domain"))]
+                .rate(),
+            );
             if VOX_RATE_PERCENT[usize::from(vt) - 1] == 100 {
-                assert_eq!(vox_rate_engine_units(vt), Some(150), "vt {vt}: 100 % is the natural write");
+                assert_eq!(
+                    vox_rate_engine_units(vt),
+                    Some(own),
+                    "vt {vt}: 100 % is the natural write (own rate)"
+                );
             }
         }
         assert_eq!(vox_rate_engine_units(0), None);
         assert_eq!(vox_rate_engine_units(27), None);
+    }
+
+    /// THE VOX PITCH LAW (round 114): w3 passes through verbatim as
+    /// SVSetPitch engine units (the probe's absolute-linear column).
+    #[test]
+    fn vox_pitch_words_pass_through_verbatim() {
+        assert_eq!(vox_pitch_engine_units(1), Some(170)); // female 1
+        assert_eq!(vox_pitch_engine_units(10), Some(300)); // fast talking — the top
+        assert_eq!(vox_pitch_engine_units(25), Some(70)); // weird 3 — the floor
+        assert_eq!(vox_pitch_engine_units(0), None);
+        assert_eq!(vox_pitch_engine_units(27), None);
     }
     #[test]
     fn spot_check_ground_truth_words() {
