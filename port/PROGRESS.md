@@ -4539,3 +4539,55 @@ cue at the PREVIOUS drain boundary would close it; (b) the seg-13
 caption appear beat lead (−6 ticks); (c) the bioclass goldendiff
 re-freeze measure — the fired-lane + idle-lane improvements are all
 stage-panel terms, due now.
+
+## 2026-11-10 round 128 (IDLE-GATE-ROW-LAW) — the idle lane gated on the fired op-4, and armed at RUN-INTERIOR row onsets (the phone fires at the voice handoff, not at dispatch)
+
+Round 127's ungated census commit regressed the bioclass act-1 span:
+the goldendiff delta 401–782 (382 rows, span mean +1.9). Two probes
+closed it:
+
+1. **THE GATE** (`_act1_probe`, `_act1cel` — new throwaways): the act-1
+wide shot (391–824) carries ZERO commands (all staged slots pose 0
+facing 0, no fires) and the golden draws design-15 fam0 base — the
+golden-cel MAD probe locks 15001 (2nd 15002, margin) on EVERY golden
+frame 397–781. The idle re-commit lane therefore rides only slots
+whose op-4 lane is LIVE (`mouth_fam.is_some()` — a fired op-4 wrote
+it); a slot with no fired op-4 stays on its base pose. The tail keeps
+every round-127 window (Susan's 1143 `<< 2 5 3 >>` fires before the
+tail heads).
+2. **THE RUN-INTERIOR ROW BOUNDARY** (replaces the one-para-ahead
+arming): a RUN-bound para consumes several ENGINE CAPTION ROWS
+(durations.json segments = the engine's own pages); the interior row
+onset is a voice handoff MID-PARA — the idle re-commit arms there.
+Stella's tail para binds (1536,1780) as rows 12–13: row 13
+"if you had worked…" opens at **1670** — the golden's raised-arm
+phone (4,2)=15452 onset (pixel 1664 = the −6 caption appear lead,
+round 122) — while the walk dispatches it at 1780. The arming reads
+`pre_run_rows` (the run this para consumes), onsets `lut.segs[i].1`
+for i in lo+1..=hi, gated s ≤ w1. Probe: the (4,2) cue fires at 1670.
+
+**THE MEASUREMENT CHAIN, REPRODUCED EXACTLY** (the frozen tool =
+`git show 2b0987ef:recomp/tools/goldendiff/src/main.rs` standalone,
+rustc -O): plain `goldendiff <port_frames fTTTTT.png> <golden pNNNNN frames>
+--start 396 --crop-golden 16,48,1296,964 --cache port/target/gd-cache`
+(the `--vm-manifest` TSV is the 392-row VM capture — NOT the pin's
+manifest). Chain verified: the round-122 commit's own render scores
+9.23 on the first 783 pairs. Full 1689-pair means: round 122 (parity1)
+**9.2227** → round 127 **9.6619** → round 128 **9.2572**
+(50 worse / 40 better / 1599 hold, net +0.034 over round 122). The
+residual is the Gus-span word-group fires (1360–1392/1457–1465/
+1506–1513, the round-126 lane, hip fires two ticks off onset) plus
+the phone's tail-extent (the port holds (4,2) to 1780; golden reverts
+at ~1731) and the 1664–1670 lead window (8 rows).
+
+Gates: `cargo test --workspace --release` 1052/0; clippy 0 (two
+throwaway-probe warnings swept); hwh-play demo.hhi --first-shot-check
+PASS; susan_probe tail windows unchanged through the gate.
+
+Next: (a) the phone tail-extent — the golden reverts (4,2)→(2,2) at
+~1731 (Stella's third page / the next stream row); durations has no
+1731 row, so the revert rides the para-page boundary law; (b) the
+Gus-span word-group fires (1360–1513, +0.03); (c) the seg-13 caption
+appear beat lead (−6 ticks); (d) re-freeze the bioclass pin at 9.26
+with a fresh perframe capture (the capture drifted golden-side, round
+122 §1 — pin-vs-today is 9.2227 vs 9.23, +0.007, benign).

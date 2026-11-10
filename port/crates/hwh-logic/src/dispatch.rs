@@ -1810,10 +1810,13 @@ pub fn walk_play_opt(
                     }
                 }
             }
-            // THE LISTENING-IDLE RE-COMMIT (round 127): a staged slot
-            // (a fired op-4 wrote its mouth fam) re-commits its ROSTER
-            // IDLE fam at every OTHER actor's para head — payload 0
-            // through `family_binding` is the listening-idle lane
+            // THE LISTENING-IDLE RE-COMMIT (rounds 127-128): a slot
+            // that has FIRED an op-4 (its mouth-fam lane is live)
+            // re-commits its ROSTER IDLE fam at every OTHER actor's head —
+            // `family_binding` is the listening-idle lane; a slot with
+            // no standing commit stays on its base pose (the bioclass
+            // act-1 wide shot: Susan holds fam0 base 15001 through
+            // 391-824, no fires, no idle commit).
             // (census: (15,0)→fam4 = 15452 "the cap kid's TALK" — the
             // bioclass golden's arm-RAISED phone pose rides Susan's
             // 1664-1731 window while Stella's "I hate to say" para
@@ -1834,7 +1837,9 @@ pub fn walk_play_opt(
                     .actors
                     .iter()
                     .filter(|(_slot, a)| {
-                        crate::state_ops::family_binding(a.design, 0).is_some()
+                        a.mouth_fam.is_some()
+                            && crate::state_ops::family_binding(a.design, 0)
+                                .is_some()
                     })
                     .map(|(&slot, a)| (slot, a.facing))
                     .collect();
@@ -1845,6 +1850,58 @@ pub fn walk_play_opt(
                         slot,
                         payload: facing,
                     });
+                }
+                // THE RUN-INTERIOR ROW BOUNDARY (round 128): a
+                // RUN-bound para consumes several engine caption
+                // ROWS; each interior row onset is a voice handoff
+                // mid-para, and the live-lane slots re-commit their
+                // idle fam there. The bioclass tail pins it: Stella's
+                // run (rows 13-14) hands off to "if you had worked…"
+                // at row onset 1670 — Susan's raised-arm phone pose
+                // (15452) rides exactly that onset, while the walk
+                // dispatches the next para only at 1780.
+                if let (Some((lo, hi)), Some((_, w1))) =
+                    (pre_run_rows, pre_resolved)
+                {
+                    if hi > lo {
+                        if let Some(lut) = state.para_lut.as_ref() {
+                            for i in (lo + 1)..=hi {
+                                if let Some(&(_, s, _, _)) =
+                                    lut.segs.get(i)
+                                {
+                                    if s >= crate::paras::ERRATA_BASE
+                                        || s > w1
+                                    {
+                                        continue;
+                                    }
+                                    let row_cues: Vec<(i16, i16)> =
+                                        state
+                                            .actors
+                                            .iter()
+                                            .filter(|(_slot, a)| {
+                                                a.mouth_fam.is_some()
+                                                    && crate::state_ops::family_binding(
+                                                        a.design, 0,
+                                                    )
+                                                    .is_some()
+                                            })
+                                            .map(|(&slot, a)| (slot, a.facing))
+                                            .collect();
+                                    println!("[RUNCUE] i {i} fire {s} slots {row_cues:?}");
+                                    for (slot, facing) in row_cues {
+                                        state.pending_state_ops.push(
+                                            crate::state::PendingStateOp {
+                                                fire_tick: s,
+                                                op: 4,
+                                                slot,
+                                                payload: facing,
+                                            },
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
             timeline.begin_line(para_line);
