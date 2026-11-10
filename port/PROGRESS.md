@@ -4659,6 +4659,13 @@ render is byte-identical). The base moved 1438 → ~1405 (rows
 1401–1437 flipped to the (4,2) base = the better set grew 40 → 51
 rows, −51.55). Default grid_w = 16.
 
+Full curve (addendum, same session): **W38 = 9.2710** — 12–18 =
+9.2516 plateau | 21 = 9.2602 | 24 = 9.2555 | 38 = 9.2710: every W's
+snapped head of `gchar 133` lands 1403–1406 for W ≤ 21 (the drain
+absorbs it); W38 snaps elsewhere. The base's −45 (1405 → golden
+1360) is a CHAR-AXIS offset (~22 chars on the voice clock), NOT a
+grid-width effect: grid_w = 16 stands.
+
 Residual (vs pin, 1689): worse 50 (+45.55) — 1360–1392 (33, the base
 still +45 late: 1405 vs 1360 = ONE DRAIN GROUP early: the golden's
 base commits in the mouth group the base word STARTS in, the port
