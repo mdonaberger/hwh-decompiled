@@ -1240,7 +1240,7 @@ impl EngineState {
                     _ => {}
                 }
                 if let Some(f) = fam {
-                    let frame = crate::state_ops::op_commit_frame(a.design, f).unwrap_or(2);
+                    let frame = crate::state_ops::op_commit_frame(a.design, f, now).unwrap_or(2);
                     a.talk_commit = Some((f, frame));
                 }
             }

@@ -416,8 +416,12 @@ pub fn apply(
                     fam,
                     state.actors.get_mut(&slot),
                 ) {
-                    let frame =
-                        crate::state_ops::op_commit_frame(a.design, f).unwrap_or(2);
+                    let frame = crate::state_ops::op_commit_frame(
+                        a.design,
+                        f,
+                        state.last_tick,
+                    )
+                    .unwrap_or(2);
                     a.pose_commit = Some((f, frame));
                 }
             }
@@ -475,8 +479,12 @@ pub fn apply(
                         crate::state_ops::family_binding(a.design, i32::from(facing))
                     });
                     if let (Some(f), Some(a)) = (fam, state.actors.get_mut(&slot)) {
-                        let frame =
-                            crate::state_ops::op_commit_frame(a.design, f).unwrap_or(2);
+                        let frame = crate::state_ops::op_commit_frame(
+                            a.design,
+                            f,
+                            state.last_tick,
+                        )
+                        .unwrap_or(2);
                         a.pose_commit = Some((f, frame));
                     }
                 }
@@ -948,6 +956,24 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
             Some(g) => g.position_at(state.last_tick),
             None => (a.x as i32, a.y as i32),
         };
+        if std::env::var("HWH_CELLS").is_ok() {
+            eprintln!(
+                "[CEL] t{} slot{} d{} pose{} mood{} arm{} walk{:?} act{} pc{:?} tc{:?} mf{:?} mc{:?} mv{:?}",
+                state.last_tick,
+                a.slot,
+                a.design,
+                a.resolved_pose(),
+                a.mood,
+                a.armed(),
+                a.walk_cel,
+                a.action.is_some(),
+                a.pose_commit,
+                a.talk_commit,
+                a.mouth_fam,
+                a.mouth_class,
+                a.mouth_v20
+            );
+        }
         // THE WALK-CEL PRECEDENCE (REMEASURE-WAVES — recomp
         // `select_actor_art` :524-531): the §1 bank pacer's held id is
         // ABSOLUTE — drawn verbatim, no family/frame/mirror law applies;

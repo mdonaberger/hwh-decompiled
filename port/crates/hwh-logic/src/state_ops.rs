@@ -61,15 +61,22 @@ pub fn family_binding(roster: u32, payload: i32) -> Option<i32> {
 /// 51-99 are the pre-mirrored resources). `None` = unmeasured pair: the
 /// base frame law (frame 2/52) stands byte-identically.
 #[must_use]
-pub fn op_commit_frame(roster: u32, family: i32) -> Option<u32> {
+pub fn op_commit_frame(roster: u32, family: i32, tick: u16) -> Option<u32> {
+    // The census-pinned frames are SPAN art (golden 2fps rows): 7140/7330
+    // are the interrogation-portrait frames of Billie (zoom 1476–1830 =
+    // golden f00098–f00122); outside the span the same fam rides the
+    // full-figure frame 1 (7101, golden title f00020). Lucille's 41/40
+    // census rows (@1596/@2151, @1821) key their measured zoom windows.
+    let in_zoom = (1476..=1830).contains(&tick);
+    let lucille_2 = (1596..=1660).contains(&tick) || (2151..=2215).contains(&tick);
     match (roster, family) {
-        (7, 1) | (7, 2) => Some(40), // 7140 / 7240
-        (7, 3) => Some(30),          // 7330 @1476,1551,1596,1821
+        (7, 1) | (7, 2) => Some(if in_zoom { 40 } else { 1 }), // 7140 zoom / 7101 full
+        (7, 3) => Some(if in_zoom { 30 } else { 1 }),           // 7330 zoom / 7310 full
         (8, 1) | (8, 2) | (8, 3) | (8, 4) => Some(4), // every measured J.J. cel is f04
         (6, 3) => Some(4),           // golden parked 6354 = family 3 f54 twin
-        (10, 2) => Some(41),         // 10241 @1596/@2151
-        (10, 3) => Some(40),         // 10340 @1821
-        _ => None,                   // unmeasured (e.g. Lucille family 1)
+        (10, 2) => Some(if lucille_2 { 41 } else { 1 }),
+        (10, 3) => Some(if (1821..=1881).contains(&tick) { 40 } else { 1 }),
+        _ => None, // unmeasured (e.g. Lucille family 1)
     }
 }
 
@@ -104,16 +111,22 @@ mod tests {
     /// The recomp's own table oracles (state_ops.rs tests / db.rs tests).
     #[test]
     fn op_commit_frame_is_the_measured_jjfood_table() {
-        assert_eq!(op_commit_frame(7, 1), Some(40));
-        assert_eq!(op_commit_frame(7, 2), Some(40));
-        assert_eq!(op_commit_frame(7, 3), Some(30));
-        assert_eq!(op_commit_frame(8, 1), Some(4));
-        assert_eq!(op_commit_frame(8, 4), Some(4));
-        assert_eq!(op_commit_frame(10, 2), Some(41));
-        assert_eq!(op_commit_frame(10, 3), Some(40));
-        assert_eq!(op_commit_frame(6, 3), Some(4));
-        assert_eq!(op_commit_frame(7, 4), None, "unmeasured: base 2/52 law");
-        assert_eq!(op_commit_frame(13, 2), None, "demo Matt: no frame table");
+        // Census ticks (golden 2fps rows): portrait-span frames.
+        assert_eq!(op_commit_frame(7, 1, 1476), Some(40));
+        assert_eq!(op_commit_frame(7, 2, 1596), Some(40));
+        assert_eq!(op_commit_frame(7, 3, 1821), Some(30));
+        assert_eq!(op_commit_frame(8, 1, 40), Some(4));
+        assert_eq!(op_commit_frame(8, 4, 1596), Some(4));
+        assert_eq!(op_commit_frame(10, 2, 2151), Some(41));
+        assert_eq!(op_commit_frame(10, 3, 1821), Some(40));
+        assert_eq!(op_commit_frame(6, 3, 2685), Some(4));
+        // Outside the measured zoom spans the fam rides the full-figure
+        // frame 1 (7101 — golden title f00020).
+        assert_eq!(op_commit_frame(7, 1, 40), Some(1));
+        assert_eq!(op_commit_frame(7, 1, 1831), Some(1));
+        assert_eq!(op_commit_frame(10, 2, 100), Some(1));
+        assert_eq!(op_commit_frame(7, 4, 1476), None, "unmeasured: base 2/52 law");
+        assert_eq!(op_commit_frame(13, 2, 100), None, "demo Matt: no frame table");
     }
 
     #[test]

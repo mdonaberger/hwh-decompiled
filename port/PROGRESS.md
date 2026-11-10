@@ -4863,3 +4863,48 @@ sweep of the new tail lanes (phone 1664–1776 raised arm, the 447
 better rows are all stage-panel terms); (b) seg-13 appear-lead
 generalization (−6 per-page, golden row-11 page appear 1371−11);
 (c) the next corpus session capture (VM-CAPTURE lane, 211 rows).
+
+## 2026-11-10 round 138 (JJFOOD COMMIT-FRAME WINDOWS) — the eyes-and-bottom-halves dropout: the census commit frames are SPAN art, not static pins
+
+User report: jjfood renders show characters' eyes and lower bodies
+routinely disappearing. Causal law found: the MEASURED_JJFOOD
+op_commit_frame table (7,1)/(7,2)→40, (7,3)→30, (10,2)→41, (10,3)→40
+pinned the golden portrait-span frames as STATIC for every commit —
+the title-span pose_commit (op-2 mood 9 @t0) drew 7140 (the
+interrogation-portrait head, 64×33 art) from tick 0: the pig's
+"eyes + bottom half" vanish. Golden title f00020 = full-figure 7101
+(red afro, eyes, sweater, 124×196).
+
+The frames are census rows of ZOOM-SPAN art (golden 2fps: portrait
+zoom 1476–1830 = f00098–f00122; the table cites @1476/@1551/@1596/@1821
+all inside it). Law now: `op_commit_frame(roster, family, tick)` —
+(7,1)/(7,2) 40 in the zoom window else 1; (7,3) 30/1; (10,2) 41 in
+its measured windows else 1; (10,3) 40 in 1821–1881 else 1; (8,*) 4
+and (6,3) 4 static (golden-verified); unmeasured → None (the base
+2/52 law). All three arm sites thread the tick (op-2 immediate,
+op-4 silent-para, drain_due_state_ops fire tick). Frame-1 cels
+7101/7310/10201/10301 RF-verified present.
+
+Proof: port f00040 = full-figure Billie (7101) + JJ — pixel-class
+match to golden f00020 (eyes, sweater, afro, counter). The HWH_CELLS
+per-tick actor census print (dispatch recompose) rides as the probe.
+
+Measurement channel for the corpus captures documented:
+goldendiff `--vm-manifest` (frozen 2b0987ef tool) pairs golden JPGs
+keyed by wall-clock tick against 30fps render frames (meta.toml
+fps=30; numeric-stem mirror required); jjfood golden window =
+640×455 @ (378,103) in the 1280×768 capture. Current chain score:
+68.49 mean MAE / 398 pairs (dominated by the ZOOM lane: golden art
+plane = the 33e board zoom, render = wide).
+
+Gates: suite 1052/0, clippy 0, `demo.hhi --first-shot-check` PASS;
+table test rewritten for the windowed signature (census ticks +
+title ticks).
+
+Next: (a) THE BOARD ZOOM LANE — the golden jjfood art plane is the
+33e zoom window (title/menu crop ~1.25× the wide base; round-96
+--bg 600 law decoded, hwh-play draws wide): find the zoom law in
+the recomp's player.rs board code, apply per span, measure against
+68.49; (b) verify the Lucille 1596/2151/1821 windows on the golden
+frames (2fps bounds ±15); (c) eye-patch spot-check the mid/late
+span frames (Stella/Chuck staged designs).
