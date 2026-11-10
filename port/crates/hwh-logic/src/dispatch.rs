@@ -1780,7 +1780,7 @@ pub fn walk_play_opt(
                     };
                     let (offsets, text_len) = para_fire_offsets(segs, ls, le);
                     if text_len > 0 {
-                        for (gi, off, shift) in offsets {
+                        for (gi, off, shift, prior) in offsets {
                             if let Segment::Command(c) = &segs[gi] {
                                 if c.op != 2 && c.op != 4 {
                                     continue;
@@ -1799,11 +1799,17 @@ pub fn walk_play_opt(
                                 // record rides "Very funny Gary. " (char
                                 // 17 = the "Not only…" group the 15152
                                 // commit occupies, golden 1206).
+                                // WORD-PRECEDENCE REFUTED (round 133):
+                                // snapping `− prior` (the word the voice
+                                // says) scored 9.0826 vs 9.0772 — the
+                                // record rides its ATTACH char. The tuple
+                                // carries `prior` for the census print.
                                 let fire = snap_state_fire(
                                     (base + off).saturating_sub(shift + gshi()),
                                     (w0, w1),
                                     &boundaries,
                                 );
+                                println!("[OFFS] w0 {w0} gi {gi} off {off} shift {shift} prior {prior} fire {fire}");
                                 state.fire_sched.push(crate::state::FireCue {
                                     op: c.op,
                                     arg0,
@@ -2467,7 +2473,11 @@ fn para_page_boundaries(text: &str, window: (u16, u16)) -> Vec<(u32, u16)> {
 /// 17 chars into "Very funny Gary. Not…" = the word-group the golden
 /// 15152 commit rides). Returns `(segment index, text offset)` pairs for
 /// the line's command segments plus the assembled text length.
-fn para_fire_offsets(segs: &[Segment], ls: usize, le: usize) -> (Vec<(usize, u32, u32)>, u32) {
+fn para_fire_offsets(
+    segs: &[Segment],
+    ls: usize,
+    le: usize,
+) -> (Vec<(usize, u32, u32, u32)>, u32) {
     let op7 = segs[ls..le]
         .iter()
         .position(|s| matches!(s, Segment::Command(c) if c.op == 7))
@@ -2482,7 +2492,7 @@ fn para_fire_offsets(segs: &[Segment], ls: usize, le: usize) -> (Vec<(usize, u32
         let gi = start_i + k;
         match seg {
             Segment::Command(c) => {
-                out.push((gi, consumed, engine_shift));
+                out.push((gi, consumed, engine_shift, last_bind));
                 if c.op == 17 {
                     // op-17 contributes its SURFACE form (no joiner) to an
                     // open text (compile_act's WordReplace arm). The
@@ -2505,9 +2515,18 @@ fn para_fire_offsets(segs: &[Segment], ls: usize, le: usize) -> (Vec<(usize, u32
                     bytes.iter().copied().filter(|&b| b != b'\r' && b != b'\n').collect();
                 let t = std::str::from_utf8(&frag).unwrap_or("").trim();
                 if !t.is_empty() {
-                    consumed += t.chars().count() as u32 + 1;
+                    let n = t.chars().count() as u32;
+                    consumed += n + 1;
                     engine_shift += 1; // the joiner is not a consumed char
-                    last_bind = t.chars().count() as u32;
+                    // WORD PRECEDENCE (round 133): the record rides the
+                    // word the voice is saying = the LAST WORD of the
+                    // fragment bound immediately before the record.
+                    last_bind = t
+                        .rsplit(' ')
+                        .next()
+                        .unwrap_or(t)
+                        .chars()
+                        .count() as u32;
                 }
             }
         }

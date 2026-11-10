@@ -4736,3 +4736,27 @@ own word's bind — for a fired record, ride the char of the word the
 record SAYS (attach offset + the surface/fragment it governs), then
 the grid snap; (c) seg-13 appear-lead generalization; (d) pin
 re-freeze at 9.08.
+
+## 2026-11-10 round 133 (WORD-PRECEDENCE, REFUTED) — records ride their ATTACH char, not the word the voice says
+
+Hypothesis (round 132 Next-b): a fired record rides the word that
+PRECEDES its attach point (the TTS says the word, the state op
+drains at it). Census (`[OFFS]` print, Susan's tail para w0 1122):
+records attach at off 0/17/131, the fragments before them end in
+words 0/6/9 chars. Snapping `base + off − shift − prior` (prior =
+the last word of the immediately preceding bind fragment) scored
+**9.0826** vs round 132's **9.0772** (better 431 < 447; hip window
+1206 intact, phone slides one group late 1664 → 1680). REFUTED —
+the record rides its attach char; reverted, the `prior` component
+stays in the `para_fire_offsets` tuple for the census print.
+
+Gates: suite 1052/0; clippy 0; first-shot PASS (bg_97 run).
+
+Next: (b) base −35 residual is now a pure GRID-ANCHOR question —
+the base char (131−2, grid W16 head 112) snaps one group late vs
+the golden 1360 window; anchor the row-11 grid at the row-11 onset
+CHAR (row boundaries are grid heads — already true) and census
+which head the golden base rides (1371−6 = the row-11 HEAD = the
+engine fires records that attach within the first word-group of a
+row at the row head); (c) seg-13 appear-lead generalization; (d)
+pin re-freeze at 9.08.
