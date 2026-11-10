@@ -167,6 +167,13 @@ pub struct RuntimePage {
 /// construction).
 pub const PAGE_MAX_ADV_16: i32 = 7068;
 
+/// The clear-quantization lag: the golden's caption stream closes TWO
+/// ticks after the LUT's inclusive `end` — pixel-probed ×4 on bioclass
+/// (826, 1062, 1516, 1634 = window end + 2; the LUT `end_tick` is
+/// inclusive per 005.meta's floor decomposition). The tail page's half-open
+/// window therefore runs `end` and `end + 1` inked, first blank at `end + 2`.
+pub const CAPTION_CLEAR_LAG: u16 = 2;
+
 /// Page one LUT row (the freeze `paginate_segment` law): the row text
 /// chopped into speech spans (`speech::chop`, [`speech::MAX_SPAN`]), the
 /// display window extending to `next_onset` when it lies past `end` (the
@@ -175,14 +182,17 @@ pub const PAGE_MAX_ADV_16: i32 = 7068;
 /// (round-half-up), the last page closing the window. A degenerate row
 /// (`end <= start`) binds no pages — the freeze's
 /// `end_tick > start_tick` filter. `next_onset` = the following row's
-/// visual onset (`None` for the last row: its page ends at `end`).
+/// visual onset (`None` for the last row: its page closes at `end` + the
+/// [`CAPTION_CLEAR_LAG`]).
 pub fn pages_of_row(text: &str, start: u16, end: u16, next_onset: Option<u16>) -> Vec<RuntimePage> {
     // An empty row (a durations segment with no text) binds NO caption —
     // `Some("")` would draw nothing anyway; None is the honest state.
     if text.is_empty() || end <= start {
         return Vec::new();
     }
-    let window_end = next_onset.filter(|&n| n > end).unwrap_or(end) as i64;
+    let window_end = next_onset
+        .filter(|&n| n > end)
+        .unwrap_or(end + CAPTION_CLEAR_LAG) as i64;
     let start_i = start as i64;
     let spans = crate::speech::chop(text.as_bytes(), crate::speech::MAX_SPAN);
     if spans.len() <= 1 {

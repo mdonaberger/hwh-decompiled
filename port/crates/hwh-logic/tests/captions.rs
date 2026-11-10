@@ -534,10 +534,11 @@ fn runtime_paging_is_the_chop_pagination_law() {
         );
     }
     // Pages tile each row's display window: contiguous, half-open, no gaps
-    // or overlaps. The window is the row's own [start, end) EXTENDED to the
-    // next STORED row's onset when that lies past end (the freeze law's
-    // `lut.get(i + 1)` — 005's transcription is stored reverse-chronologically,
-    // so no row extends and every window closes at its own end).
+    // or overlaps. The window is the row's own [start, end + lag) EXTENDED
+    // to the next STORED row's onset when that lies past end (the freeze
+    // law's `lut.get(i + 1)` — 005's transcription is stored
+    // reverse-chronologically, so no row extends and every window closes at
+    // its own end + the clear lag).
     let real: Vec<_> = lut
         .segs
         .iter()
@@ -548,7 +549,7 @@ fn runtime_paging_is_the_chop_pagination_law() {
             .get(i + 1)
             .map(|&&(_, s, _, _)| s)
             .filter(|&n| n > end)
-            .unwrap_or(end);
+            .unwrap_or(end + hwh_logic::captions::CAPTION_CLEAR_LAG);
         let mut row: Vec<_> = pages
             .iter()
             .filter(|p| p.start >= start && p.end <= window_end)
@@ -571,8 +572,8 @@ fn runtime_paging_is_the_chop_pagination_law() {
         .expect("seg 7 page");
     assert_eq!(
         (single.start, single.end),
-        (3180, 3225),
-        "seg 7 = 106.0–107.5 s ×30"
+        (3180, 3227),
+        "seg 7 = 106.0–107.5 s ×30, closed at end + the clear lag (2)"
     );
 
     // The long para (seg 23, [780,1410), 347 bytes): 7 chop pages —
@@ -583,7 +584,7 @@ fn runtime_paging_is_the_chop_pagination_law() {
     // pages).
     let long: Vec<_> = pages
         .iter()
-        .filter(|p| p.start >= 780 && p.end <= 1410)
+        .filter(|p| p.start >= 780 && p.end <= 1412)
         .collect();
     assert_eq!(long.len(), 7, "seg 23 chops into 7 speech spans");
     assert_eq!(
@@ -599,8 +600,9 @@ fn runtime_paging_is_the_chop_pagination_law() {
     );
     assert_eq!(
         (long[6].start, long[6].end),
-        (1349, 1410),
-        "the last page closes the window"
+        (1350, 1412),
+        "the last page closes the window + the clear lag (2); the grown
+         window shifts the byte-proportional tile by one tick"
     );
     // The lazy per-tick lookup agrees with the table view.
     assert_eq!(
