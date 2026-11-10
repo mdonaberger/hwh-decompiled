@@ -1780,7 +1780,7 @@ pub fn walk_play_opt(
                     };
                     let (offsets, text_len) = para_fire_offsets(segs, ls, le);
                     if text_len > 0 {
-                        for (gi, off) in offsets {
+                        for (gi, off, shift) in offsets {
                             if let Segment::Command(c) = &segs[gi] {
                                 if c.op != 2 && c.op != 4 {
                                     continue;
@@ -1800,7 +1800,7 @@ pub fn walk_play_opt(
                                 // 17 = the "Not only…" group the 15152
                                 // commit occupies, golden 1206).
                                 let fire = snap_state_fire(
-                                    (base + off).saturating_sub(gshi()),
+                                    (base + off).saturating_sub(shift + gshi()),
                                     (w0, w1),
                                     &boundaries,
                                 );
@@ -2437,7 +2437,7 @@ fn grid_w() -> usize {
 /// 22/32 = 9.145 | 0 = 9.2516. Default 6 (plateau middle);
 /// HWH_GSHI overrides for experiments.
 fn gshi() -> u32 {
-    std::env::var("HWH_GSHI").ok().and_then(|v| v.parse().ok()).unwrap_or(6)
+    std::env::var("HWH_GSHI").ok().and_then(|v| v.parse().ok()).unwrap_or(0)
 }
 
 /// The para's own pagination in para-relative chars (the unbound-run
@@ -2467,7 +2467,7 @@ fn para_page_boundaries(text: &str, window: (u16, u16)) -> Vec<(u32, u16)> {
 /// 17 chars into "Very funny Gary. Not…" = the word-group the golden
 /// 15152 commit rides). Returns `(segment index, text offset)` pairs for
 /// the line's command segments plus the assembled text length.
-fn para_fire_offsets(segs: &[Segment], ls: usize, le: usize) -> (Vec<(usize, u32)>, u32) {
+fn para_fire_offsets(segs: &[Segment], ls: usize, le: usize) -> (Vec<(usize, u32, u32)>, u32) {
     let op7 = segs[ls..le]
         .iter()
         .position(|s| matches!(s, Segment::Command(c) if c.op == 7))
@@ -2475,17 +2475,24 @@ fn para_fire_offsets(segs: &[Segment], ls: usize, le: usize) -> (Vec<(usize, u32
     let start_i = op7.map_or(ls, |i| i + 1);
     let mut out = Vec::new();
     let mut consumed: u32 = 0;
+    let mut engine_shift = 0u32; // joiners + surface deltas: chars the
+    // engine clock omits vs the bind-walk count (round 132 law)
+    let mut last_bind = 0u32; // chars of the fragment the last bind consumed
     for (k, seg) in segs[start_i..le].iter().enumerate() {
         let gi = start_i + k;
         match seg {
             Segment::Command(c) => {
-                out.push((gi, consumed));
+                out.push((gi, consumed, engine_shift));
                 if c.op == 17 {
                     // op-17 contributes its SURFACE form (no joiner) to an
-                    // open text (compile_act's WordReplace arm).
+                    // open text (compile_act's WordReplace arm). The
+                    // engine clock drops the replaced word AND its joiner
+                    // and counts only the surface: shift += raw + 1.
                     if consumed > 0 {
                         if let Some(surface) = c.args.first() {
-                            consumed += hwh_hhi::unescape(surface).chars().count() as u32;
+                            let slen = hwh_hhi::unescape(surface).chars().count() as u32;
+                            consumed = consumed - last_bind - 1 + slen;
+                            engine_shift += last_bind + 1;
                         }
                     }
                 }
@@ -2498,7 +2505,9 @@ fn para_fire_offsets(segs: &[Segment], ls: usize, le: usize) -> (Vec<(usize, u32
                     bytes.iter().copied().filter(|&b| b != b'\r' && b != b'\n').collect();
                 let t = std::str::from_utf8(&frag).unwrap_or("").trim();
                 if !t.is_empty() {
-                    consumed += t.len() as u32 + 1;
+                    consumed += t.chars().count() as u32 + 1;
+                    engine_shift += 1; // the joiner is not a consumed char
+                    last_bind = t.chars().count() as u32;
                 }
             }
         }

@@ -4709,3 +4709,30 @@ record offsets on the voice clock — derive the shift at
 para_fire_offsets from the para's own joiner/surface ledger (the
 constant knob becomes computed); (c) seg-13 appear-lead
 generalization; (d) pin re-freeze at 9.08.
+
+## 2026-11-10 round 132 (JOINER-CLOCK DERIVED) — the shift is the para's own bind ledger, not a tuned constant: (joiners + op-17 surface deltas) per record reproduces the GSHI-6 plateau exactly
+
+`para_fire_offsets` now returns a third component per record =
+`engine_shift` = the chars the engine's voice clock omits up to that
+record's attach point: +1 per `trim(fragment) + " "` bind (the joiner
+is not consumed), and per op-17 `last_bind + 1` (the replaced word
+AND its joiner drop, only the SURFACE is consumed — `consumed`
+itself is rebased `−last_bind −1 +surface`). The fire snaps at
+`base + off − (shift + gshi())`; HWH_GSHI is a pure override
+(default 0).
+
+Measured: **9.0772, byte-for-byte the GSHI-6 plateau score** (worse
+50 / better 447 / hold 1192; identical row spans 1360–1392/1457–1465/
+1506–1513) = the swept optimum was the derived law, confirmed on the
+full 1689-pair chain with no env. hip lands golden onset 1206
+exactly; base commits ≤1450 (window 1360–1392: −35 residual = the
+op-17 surface-vs-raw count on the RECORD's own clock — the record
+attaches BEFORE its surface's word is bound).
+
+Gates: suite 1052/0; clippy 0; demo.hhi --first-shot-check PASS.
+
+Next: (b) base −35 residual: the record's attach point precedes its
+own word's bind — for a fired record, ride the char of the word the
+record SAYS (attach offset + the surface/fragment it governs), then
+the grid snap; (c) seg-13 appear-lead generalization; (d) pin
+re-freeze at 9.08.
