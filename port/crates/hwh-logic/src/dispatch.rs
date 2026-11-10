@@ -2393,7 +2393,7 @@ fn para_run_boundaries(
             .filter(|&n| n > e);
         let window_end = next_onset.unwrap_or(e);
         boundaries.push((run_char, s));
-        let spans = crate::speech::chop(key.as_bytes(), 21);
+        let spans = crate::speech::chop(key.as_bytes(), grid_w());
         if spans.len() > 1 {
             let total: i64 = spans.iter().map(|&(a, b)| (b - a) as i64).sum();
             let window = (window_end as i64 - s as i64).max(1);
@@ -2403,7 +2403,11 @@ fn para_run_boundaries(
                     cum = (b - a) as i64;
                     continue;
                 }
-                let t = s as i64 + (2 * window * cum + total) / (2 * total);
+                let t = if std::env::var("HWH_GRIDC").is_ok() {
+                    s as i64 + (2 * window * cum + total) / (2 * total)
+                } else {
+                    s as i64 + (window * cum) / total
+                };
                 boundaries.push((run_char + a as u32, t as u16));
                 cum += (b - a) as i64;
             }
@@ -2411,6 +2415,15 @@ fn para_run_boundaries(
         run_char += key.trim().chars().count() as u32 + 1;
     }
     (boundaries, base)
+}
+
+/// Grid width knob for the bioclass word-group census (round 130,
+/// measured sweep): 12/14/16/18 all score the same 9.2516 at the
+/// 1689-pair chain (the fired-slot DRAIN quantizes every ≤18 grid to
+/// the same mouth group); 21 = 9.2602, 24 = 9.2555. HWH_GRIDW
+/// overrides; the law rides ≤18 chars:
+fn grid_w() -> usize {
+    std::env::var("HWH_GRIDW").ok().and_then(|v| v.parse().ok()).unwrap_or(16)
 }
 
 /// The para's own pagination in para-relative chars (the unbound-run

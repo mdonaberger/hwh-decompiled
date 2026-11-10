@@ -4638,3 +4638,37 @@ mid-row chop (char ~103). `para_run_boundaries` chops proportional on
 the row window; the golden says the group grid is denser at the row
 heads; (c) seg-13 caption appear lead (−6) generalization; (d) pin
 re-freeze.
+
+## 2026-11-10 round 130 (GRID-PLATEAU-LAW) — the word-group grid rides ≤18 chars; the fired-slot DRAIN absorbs every finer grid (census sweep, measured)
+
+The Gus-span base (4,2) landed +78 late (port 1438 vs golden 1360,
+pin-curve windows: hip 1206–1371, base **1360–1392**, hip2 1393–1437
+— the windows established this round from the parity1 per-frame
+steps). Swept the `para_run_boundaries` group grid
+(HWH_GRIDW × head/center mode) through the full 1689-pair chain,
+one render per config:
+
+| grid | 12 | 14 | 16 | 18 | 21 | 24 |
+|------|----|----|----|----|----|----|
+| 1689-mean | 9.2516 | 9.2516 | **9.2516** | 9.2516 | 9.2602 | 9.2555 |
+
+THE LAW: the grid is **≤18 chars** — 12/14/16/18 all score the
+identical plateau (the fired-slot drain quantizes every ≤18 grid to
+the same mouth group; head-vs-center t is likewise absorbed — the
+render is byte-identical). The base moved 1438 → ~1405 (rows
+1401–1437 flipped to the (4,2) base = the better set grew 40 → 51
+rows, −51.55). Default grid_w = 16.
+
+Residual (vs pin, 1689): worse 50 (+45.55) — 1360–1392 (33, the base
+still +45 late: 1405 vs 1360 = ONE DRAIN GROUP early: the golden's
+base commits in the mouth group the base word STARTS in, the port
+commits one group later), 1457–1465 (9), 1506–1513 (8).
+
+Gates: suite 1052/0; clippy 0; renders deterministic (129b/129c
+byte-identical, head-W16 ≡ center-W16 full-mean 10.2697).
+
+Next: (b) the one-drain-group-early base: fire the base cue at the
+mouth-group HEAD containing the record's word (1371−6 lead), i.e.
+drain at the group the word rides, not the one it completes;
+(c) seg-13 appear-lead generalization (−6 = per-page, golden
+row-11 page appear = 1371−11); (d) pin re-freeze at 9.25.
