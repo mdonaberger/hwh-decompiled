@@ -141,11 +141,12 @@ pub struct PendingStateOp {
     pub payload: i16,
 }
 
-/// One line's 33e fire cue (the wave-30 arm-timing law entry): the
+/// One line's 33e fire cue (the word-group fire law, round 125): the
 /// `(op, arg0)` record arms at its dispatch and fires at `fire` — the
-/// para's byte-offset law tick snapped up to the caption-page boundary
-/// (recomp `arm_text_tick` + `snap_state_fire`, play_hhi.rs:2493-2509 /
-/// :2664-2674).
+/// head of the word-group its CONSUMED-TEXT char rides
+/// (`dispatch::snap_state_fire` over the run rows' group onsets; the
+/// recomp `arm_text_tick` + `snap_state_fire`, play_hhi.rs:2493-2509 /
+/// :2664-2674, in its char-ride form).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FireCue {
     pub op: u8,

@@ -4465,7 +4465,38 @@ clippy 0; hwh-play demo.hhi --first-shot-check PASS.
 
 Next: (a) the tail pose-group lane — Susan's raised-hand 1664 fire
 (round 122's beat-13 staging, the stage-panel ~16 MAE = the largest
-in-port term); (b) the hip's consumed 17 lands one word-group late
-(1313 vs 1206) — the run-row chop start mapping (row-relative char vs
-para-relative consumed) is the remaining −100; (c) the seg-13 caption
-appear beat lead (−6 ticks).
+in-port term); (b) the hip's one-word-group overshoot (closed by round
+126's char-ride form); (c) the seg-13 caption appear beat lead (−6
+ticks).
+
+## 2026-11-10 round 126 (FIRE-CHAR-RIDE) — the word-group law in its final form: records ride their consumed-text CHAR on the group head
+
+Round 125's law TICK (proportional tick from the char offset, UP-snap in
+tick space) left the bioclass hip 107 ticks late (1313 vs the golden
+1206). The final form removes the tick-space hop: each record's
+CONSUMED-TEXT char rides directly on the boundary set, and the fire is
+the head of the group containing it — `snap_state_fire(law_char, window,
+&[(char, tick)])`, the last boundary whose char ≤ the record's.
+Boundaries carry chars in both paths: `para_run_boundaries` chops the
+run rows in RUN-GLOBAL chars (row onset `(run_char, s)`, group chops
+`(run_char + span, proportional tick on the row's window)`) and returns
+the PARA ROW's run-char as `base`, so the para stream and the row
+stream share one clock (the head record's char 0 = its row's onset =
+1171); the fallback `para_page_boundaries` paginates the para's own
+text in para-relative chars. `arm_text_tick` is gone from dispatch.
+
+Measured (susan_probe, fires): 1171 books / 1208 hip / 1438
+base / 1536 clear — books(3,2) rides the golden books window start
+(1171-1206, cel 15352), hip(1,2) fires TWO ticks off the golden hip
+onset (1206-1371, 15152), base(4,2) INSIDE the golden base (1376-1516,
+15452) via the payload-0 revert's own fam lane (the 15452 listening
+idle), the fired-form clear landing the golden 15202 window (1517-1536).
+Demo 33e/38e and the v100 lanes re-measure green through the same law.
+Gates: `cargo test --workspace --release` 1052/0/29; `-- --ignored`
+31/0; clippy 0; hwh-play demo.hhi --first-shot-check PASS.
+
+Next: (a) the tail pose-group lane — Susan's raised-hand 1664 fire
+(round 122's beat-13 staging, the stage-panel ~16 MAE); (b) the seg-13
+caption appear beat lead (−6 ticks); (c) a full goldendiff re-freeze
+measure on the bioclass pin (9.20 today) — the fired-lane improvements
+are stage-panel terms, so the re-measure belongs once (a) lands.

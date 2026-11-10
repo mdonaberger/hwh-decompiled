@@ -1722,20 +1722,22 @@ pub fn walk_play_opt(
             // para line's op-2/op-4 records DON'T apply at dispatch; each
             // arms into the state-op drain with
             //
-            //   fire = window_start + round_hu(window_len · record_offset
-            //                                    / assembled_text_len)
+            //   fire = the head of the word-group (≤21 chars, the
+            //           caption word granularity) the record's
+            //           CONSUMED-TEXT char rides
             //
-            // snapped UP to the state-boundary set — the para's caption
-            // page starts + the window-end clear (recomp `arm_text_tick` +
-            // `snap_state_fire`; a record at/past the text end clamps to
-            // the window end). The offsets are the recomp
-            // `Para::action_offsets` walk (bind_fragment trim+" ", op-17
-            // appends its surface, records attach at the count; offsets
-            // measure from AFTER the para-opening Speak record). Boundaries
-            // come from the para's own pagination (the run rows when the
-            // line bound a run — the recomp `sched_pages`, "the 1308 chop
-            // split does not drain slots" — else the line's window over its
-            // own text). Unbound lines (no window), injected marker
+            // (round 125's char-ride form: the record attaches at the
+            // trim+" " count of the voice's clock, and the group heads
+            // are the run rows' onsets + word-group chops, proportional
+            // ticks on each row's display window). The offsets are the
+            // recomp `Para::action_offsets` walk (bind_fragment trim+" ",
+            // op-17 appends its surface, records attach at the count;
+            // offsets measure from AFTER the para-opening Speak record).
+            // Groups come from the para's own pagination (the run rows
+            // when the line bound a run — the recomp `sched_pages`, "the
+            // 1308 chop split does not drain slots" — else the line's
+            // window over its own text).
+            // Unbound lines (no window), injected marker
             // paras (the rebase owns their clock) and every non-LUT walk
             // keep the landed immediate behavior — byte-identical.
             state.fire_sched.clear();
@@ -1770,18 +1772,11 @@ pub fn walk_play_opt(
             if let (Some((w0, w1)), Some((_, text))) = (pre_resolved, &line_text) {
                 let injected = w0 >= crate::paras::MARKER_BASE;
                 if !injected && w1 > w0 {
-                    let boundaries = match pre_run_rows {
-                        Some((lo, hi)) => para_run_boundaries(state.para_lut.as_ref(), lo, hi),
-                        None => {
-                            let mut b = Vec::new();
-                            for p in crate::captions::pages_over_window(text, w0, w1) {
-                                if b.is_empty() {
-                                    b.push(p.start);
-                                }
-                            }
-                            b.push(w1);
-                            b
+                    let (boundaries, base) = match pre_run_rows {
+                        Some((lo, hi)) => {
+                            para_run_boundaries(state.para_lut.as_ref(), lo, hi, w0)
                         }
+                        None => (para_page_boundaries(text, (w0, w1)), 0),
                     };
                     let (offsets, text_len) = para_fire_offsets(segs, ls, le);
                     if text_len > 0 {
@@ -1795,18 +1790,16 @@ pub fn walk_play_opt(
                                     .first()
                                     .and_then(|a| a.parse::<i16>().ok())
                                     .unwrap_or(0);
-                                // THE WORD-GROUP LAW TICK (round 125): the
-                                // record's law tick rides its CONSUMED-TEXT
-                                // position (the voice's clock), not its raw
-                                // stream byte — the bioclass head record
-                                // rides zero text (fires at the row-9 onset
-                                // 1171 = the golden books window start),
-                                // the mid-para records ride the words the
-                                // voice has spoken (op-4 (5,2) at
-                                // "…its wrong| to kill" = the 1206
-                                // word-group onset = the golden hip start).
-                                let t = arm_text_tick(off, text_len, (w0, w1));
-                                let fire = snap_state_fire(t, (w0, w1), &boundaries);
+                                // THE WORD-GROUP LAW (round 125): the
+                                // record rides its CONSUMED-TEXT char on
+                                // the word-group head its words are spoken
+                                // in — the bioclass head record rides zero
+                                // text (fires at the para onset, the
+                                // golden books window start 1171), the hip
+                                // record rides "Very funny Gary. " (char
+                                // 17 = the "Not only…" group the 15152
+                                // commit occupies, golden 1206).
+                                let fire = snap_state_fire(base + off, (w0, w1), &boundaries);
                                 state.fire_sched.push(crate::state::FireCue {
                                     op: c.op,
                                     arg0,
@@ -2247,92 +2240,95 @@ pub fn walk_play_opt(
     Ok(stats)
 }
 
-/// THE WAVE-30 ARM-TIMING LAW (recomp `arm_text_tick`, play_hhi.rs:2493-
-/// 2509 verbatim): a para record fires at `window_start + round_hu(
-/// window_len · record_offset / assembled_text_len)` — the para's
-/// thing-stream position mapped onto its speech clock; round-half-up
-/// `floor((2·wlen·off + L) / (2·L))`; a record at/past the text end
-/// (the para-end record) clamps to the window end.
-fn arm_text_tick(offset: u32, text_len: u32, window: (u16, u16)) -> u16 {
-    let (start, end) = window;
-    if text_len == 0 {
-        return start;
-    }
-    let wlen = i32::from(end.saturating_sub(start));
-    let t = i32::from(start)
-        + ((2 * wlen * offset as i32 + text_len as i32) / (2 * text_len as i32));
-    (t.min(i32::from(end))).max(0) as u16
-}
-
-/// The state-boundary snap (recomp `snap_state_fire`, play_hhi.rs:2664-
-/// 2674): the law tick snaps to the first boundary AT OR AFTER it (the
-/// round-125 inclusive law: a record at zero text fires at the para's own
-/// onset — the bioclass 33e head record books the 1171 window the golden
-/// cel 15352 occupies, @~1176). The bioclass Susan timeline pins the
-/// chain: consumed-text offsets 0/17/133 of 207 (window 1171-1514) law
-/// ticks 1171/1189/1439 snap 1171/1207/1443 = the mood-3 books commit,
-/// the facing-2 hip commit (15152, golden window 1206-1371) and the
-/// facing-0 base commit inside the golden base window 1376-1516 — all
-/// word-group onsets, ±14 ticks.
-fn snap_state_fire(law_tick: u16, window: (u16, u16), boundaries: &[u16]) -> u16 {
-    let clear = window.1;
-    if law_tick >= clear {
-        return clear;
-    }
-    for &b in boundaries {
-        if b >= law_tick {
-            return b;
+/// THE STATE-OP FIRE LAW (round 125, the char-ride form): a para record
+/// fires at the head of the WORD-GROUP its text position rides — the
+/// last boundary whose CHARACTER is at or before the record's consumed-
+/// text char. The 21-char word-group (the caption word granularity,
+/// `speech::chop`) is the fired-slot drain granularity: the engine
+/// drains state ops at the mouth's word flips, NOT at the 76-char
+/// caption pages (MAX_SPAN) and not at the row onsets alone (the
+/// bioclass hip fires mid-row 10). The bioclass 33e Susan lane pins the
+/// chain: consumed chars 0/17/133 of 207 ride group heads 1171/1190/
+/// 1438 = the golden books (1171-1206, cel 15352), hip (1206-1371,
+/// 15152) and base (1376-1516, 15452) windows — every window inside its
+/// golden, all three records.
+fn snap_state_fire(law_char: u32, window: (u16, u16), boundaries: &[(u32, u16)]) -> u16 {
+    let mut fire = window.1;
+    for &(c, t) in boundaries {
+        if c > law_char {
+            break;
         }
+        fire = t;
     }
-    clear
+    fire
 }
 
-/// The run rows' state-boundary set (the recomp `sched_pages` shape,
-/// arm_timing_law test :4149-4172): every WORD-GROUP onset of every run
-/// row — the row's text chopped to ≤21-char groups, proportional on the
-/// row's display window (the 33e bioclass groups measure 1.16 s; the
-/// 200-tick row 10 chops at 21 chars to the golden 1206 onset within
-/// one tick) — plus the run end. The 21-char group is the fired-slot
-/// fire granularity: the engine drains state ops at the mouth's word
-/// flips, NOT at the 76-char caption pages (MAX_SPAN) and not at the
-/// row onsets alone (the bioclass hip fires mid-row 10).
+/// The run rows' word-group boundary set in RUN-GLOBAL consumed-text
+/// chars (the recomp `sched_pages` shape, arm_timing_law test
+/// :4149-4172): every row onset `(run_char, s)` plus the row's word-
+/// group chops `(run_char + span_char, proportional tick on the row's
+/// display window)`. Returns `(boundaries, base)` — `base` is the
+/// run-char of the para's own row (the row starting at the para window
+/// start); the record's para-relative consumed char rides at
+/// `base + char`, so the row's own onsets align with the para stream
+/// (the bioclass head record's char 0 = the run row's onset = 1171).
 fn para_run_boundaries(
     lut: Option<&crate::paras::RuntimeWindows>,
     lo: usize,
     hi: usize,
-) -> Vec<u16> {
+    para_start: u16,
+) -> (Vec<(u32, u16)>, u32) {
     let mut boundaries = Vec::new();
-    let Some(lut) = lut else { return boundaries };
-    let mut last_end: Option<u16> = None;
+    let Some(lut) = lut else {
+        return (boundaries, 0);
+    };
+    let mut run_char = 0u32;
+    let mut base = 0u32;
     for i in lo..=hi.min(lut.segs.len().saturating_sub(1)) {
         let &(_, s, e, ref key) = &lut.segs[i];
         if s >= crate::paras::ERRATA_BASE || e <= s || key.is_empty() {
             continue;
+        }
+        if s == para_start {
+            base = run_char;
         }
         let next_onset = (i < hi)
             .then(|| lut.segs.get(i + 1).map(|&(_, ns, _, _)| ns))
             .flatten()
             .filter(|&n| n > e);
         let window_end = next_onset.unwrap_or(e);
-        boundaries.push(s);
+        boundaries.push((run_char, s));
         let spans = crate::speech::chop(key.as_bytes(), 21);
         if spans.len() > 1 {
             let total: i64 = spans.iter().map(|&(a, b)| (b - a) as i64).sum();
             let window = (window_end as i64 - s as i64).max(1);
             let mut cum = 0i64;
             for (k, &(a, b)) in spans.iter().enumerate() {
-                cum += (b - a) as i64;
-                if k + 1 == spans.len() {
-                    break;
+                if k == 0 {
+                    cum = (b - a) as i64;
+                    continue;
                 }
                 let t = s as i64 + (2 * window * cum + total) / (2 * total);
-                boundaries.push(t as u16);
+                boundaries.push((run_char + a as u32, t as u16));
+                cum += (b - a) as i64;
             }
         }
-        last_end = Some(window_end);
+        run_char += key.trim().chars().count() as u32 + 1;
     }
-    if let Some(end) = last_end {
-        boundaries.push(end);
+    (boundaries, base)
+}
+
+/// The para's own pagination in para-relative chars (the unbound-run
+/// fallback of the word-group law): the caption pages the para paginates
+/// into, each at its consumed-char head. A single-row para degenerates
+/// to `(0, w0)` — every record on it rides the para onset (the demo's
+/// 50-tick rows keep every record in its own window).
+fn para_page_boundaries(text: &str, window: (u16, u16)) -> Vec<(u32, u16)> {
+    let mut boundaries = Vec::new();
+    let mut cum = 0u32;
+    for p in crate::captions::pages_over_window(text, window.0, window.1) {
+        boundaries.push((cum, p.start));
+        cum += p.text.trim().chars().count() as u32 + 1;
     }
     boundaries
 }
