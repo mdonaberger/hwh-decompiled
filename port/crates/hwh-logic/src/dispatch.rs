@@ -2358,6 +2358,12 @@ pub fn walk_play_opt(
 /// 15152) and base (1376-1516, 15452) windows — every window inside its
 /// golden, all three records.
 fn snap_state_fire(law_char: u32, window: (u16, u16), boundaries: &[(u32, u16)]) -> u16 {
+    // LAST-HEAD (round 134 adjudication): the record rides the group
+    // that OPENS at the last head at/before its char. Containment
+    // (first head ≥ char) scored 9.2415 vs 9.0772 — hip lands a
+    // group late. Census: hip (char 17) rides the head-0 group,
+    // fires ~1190, drains 1206 = golden onset; base rides the row-
+    // 10 last-group head (grid W16).
     let mut fire = window.1;
     for &(c, t) in boundaries {
         if c > law_char {

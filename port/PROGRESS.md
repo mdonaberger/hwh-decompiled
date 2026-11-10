@@ -4760,3 +4760,29 @@ which head the golden base rides (1371−6 = the row-11 HEAD = the
 engine fires records that attach within the first word-group of a
 row at the row head); (c) seg-13 appear-lead generalization; (d)
 pin re-freeze at 9.08.
+
+## 2026-11-10 round 134 (SNAP-DIRECTION ADJUDICATED) — LAST-HEAD beats GROUP-CONTAINMENT 9.0772 to 9.2415
+
+The base −35 residual tested the snap direction. GROUP-CONTAINMENT
+(record fires at the FIRST grid head at/after its char = drains at
+the end of the group its char rides) scored **9.2415** (worse 50
+rows +45.55; the better set collapsed 447 → 64: hip lands a group
+late — books rides to @1300, phone back at 1664). LAST-HEAD (the
+group opened at the last head at/before the char) = **9.0772**, the
+standing law: hip fires the head-0 group (~1190), drains 1206 =
+golden onset exact.
+
+Adjudication: the grid heads at W16 word-align the run's row
+boundary so the base's snapped head lands ~35 ticks after the
+golden 1360 window open; the residual is a ROW-10-LAST-GROUP head
+placement (word-aligned chop of the row key, `speech::chop`
+granularity), not a snap-direction effect.
+
+Gates: suite 1052/0; clippy 0; first-shot PASS; 9.0772 re-verified
+after revert.
+
+Next: (b) sweep the RUN-BOUNDARY GRID ANCHOR: the row-10 grid is
+anchored at the run start (row 9, 17 chars); anchor per-row at each
+row's own onset char (head = row head + k×W) and test W ∈ {16, 21}
+(the base head then rides the row-10 end ≈ 113 = 1368 − lead);
+(c) seg-13 appear-lead generalization; (d) pin re-freeze at 9.08.
