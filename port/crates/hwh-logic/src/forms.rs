@@ -478,7 +478,7 @@ pub trait FormsSys {
     /// (n = 1) and 0x0027-0x0037 (n = 2); the result is the dx:ax
     /// LONG pair.
     fn gdi84_dib(&mut self, id: u16, zero: u16, n: u16) -> u32;
-    /// The trio's third lcall (0x0038-0x0043, the import fx @0x3f —
+    /// The trio's third lcall (0x0038-0x0043, the import fx @0x40 —
     /// **KERNEL.84 _llseek(id, a, 0)**, the position restore; the
     /// census's GDI:84 x3 third slot). The C renders the result as
     /// unused. The "[VERIFY: GDI:84-class naming]" marker retires on
@@ -640,8 +640,10 @@ pub trait FormsSys {
     /// DECODED round 73 — see their docs; the rest unrendered, the
     /// 2463-B giant and the phase-level Scan renders included).
     fn case_body(&mut self, site: u16, m1: u16, w2: u16);
-    /// DF0000's head/mid fn band census spans (0x0021…0x2271), ONE
-    /// SITE PER PORTED FN ([`ord5_fn0021`] … [`ord5_fn21e9`]): the
+    /// DF0000's head/mid fn band census spans (0x0021…0x2271) + the
+    /// mid2 band (0x22aa…0x2a57), ONE
+    /// SITE PER PORTED FN ([`ord5_fn0021`] … [`ord5_fn21e9`], then
+    /// [`ord5_fn22aa`] … [`ord5_fn2a27`]): the
     /// bytes are unrendered (the phase level); the port records the
     /// fn start the census pins. The FUN-named tick engines, the
     /// sorter and the scene-build monster ride the same span seam
@@ -652,8 +654,10 @@ pub trait FormsSys {
     /// unrendered DDEML-band fns through the same span seam; the
     /// artifact continuations stay doc facts.
     fn dde_span(&mut self, site: u16);
-    /// DI0000's window band census spans (0x00a9…0x1343), ONE SITE
-    /// PER PORTED FN ([`ord8_fn00a9`] … [`ord8_fn1343`]): FRAMES
+    /// DI0000's window band census spans (0x00a9…0x1343 + the tail
+    /// band 0x149e…0x1fd7), ONE SITE
+    /// PER PORTED FN ([`ord8_fn00a9`] … [`ord8_fn1343`], then
+    /// [`ord8_fn149e`] … [`ord8_fn1f2b`]): FRAMES
     /// BYTE-VERIFIED (round 73 decode) — all 48 code spans decode from
     /// their census start to exactly their census end, tail `retf`,
     /// the uniform prologue `8c d0 90 45 55 8b ec 1e` (mov ss,sp; nop;
@@ -781,14 +785,16 @@ pub trait FormsSys {
     /// 0x146f-0x1473: push 1 = CF_TEXT; push si) — the
     /// the SetClipboardData-shape guess closes on the named API.
     fn clip_set(&mut self, one: u16, si: u16);
-    /// Ord8GdiAlloc 0x1401-0x1415: push b, a; lcall — round 83: the
-    /// fixup @0x1404 targets **seg37:0xe33 INTERNAL** (chk; push the
-    /// far arg; push cs; near-call the al-flag probe — al == 0 →
+    /// Ord8GdiAlloc's size probe (0x1401-0x1415): push [bp+0xc],[bp+0xa]
+    /// (the `p` FAR PAIR — seg, off; the render's fn header wire — NOT
+    /// the fn's (a, b) word params at [bp+6]/[bp+8]); lcall — round 83:
+    /// the fixup @0x1404 targets **seg37:0xe33 INTERNAL** (chk; push
+    /// the far arg; push cs; near-call the al-flag probe — al == 0 →
     /// return 0:0; else return the DWORD at the object's +4
     /// (`es:[bx+6]:es:[bx+4]`)); the result is the (dx, ax) register
     /// pair the 386 pack (`shl eax,0x10; shrd eax,edx,0x10`)
     /// reassembles — the port carries the packed dword to [bp-6].
-    fn alloc_src(&mut self, a: u16, b: u16) -> u32;
+    fn alloc_src(&mut self, p: FarPtr) -> u32;
     /// **KERNEL.15 GlobalAlloc** (fixup @0x1423; THE push-0x42 ALLOC
     /// SHAPE 0x141c-0x1426: push 0x42 = GMEM_MOVEABLE|GMEM_DDESHARE;
     /// push dword cb; lcall; si = ax) — the "GDI:15" module label
@@ -854,7 +860,7 @@ pub trait FormsSys {
 
 /// fn [0x0000,0x0052) 82B fx4 — `Ord3DibPair`, the DIB-section opener:
 /// chk(8); push id,0L,1; lcall GDI:84 → a; push id,0L,2; lcall → b;
-/// push id,a,0; lcall (the fx @0x3f); return b (0x0044 `mov dx:ax`).
+/// push id,a,0; lcall (the fx @0x40); return b (0x0044 `mov dx:ax`).
 /// The CreateDIBitmap/palette-pair shape (GDI:84 ×3 per census lines
 /// 0x1d/0x2e/0x40).
 pub fn ord3_dib_pair<S: FormsSys>(s: &mut S, id: u16) -> u32 {
@@ -897,13 +903,17 @@ pub fn ord3_transform<S: FormsSys>(s: &mut S, id: u16, mode: u16) -> u16 {
 /// x87 segment; all 28 FPU instructions; every fild/fadd/fdivp site
 /// carries a WIN87EM FP-patch — the 9b/90 bytes, 30 in this fn per the
 /// header's site list). chk(0x24); `mode == 0` (the 0x2870 cmp
-/// [bp+0x12]) → return 0 (0x2874 `je 0x29ff`, si = 0). The x-scale
-/// 0x2878-0x28ac: fild word(obj+4), fild word(obj+0), fsubp, fild
-/// dword(m2+4) (bx = [bp+8]), fdivp → fstp qword [bp-0x12] (xs); the
-/// y-scale 0x28af-0x28e4: word(m2+6) - word(m2+2) over dword(m2+8) →
-/// qword [bp-0x1a] (ys); the import pair 0x28e5-0x2906 (**USER.79
-/// IntersectRect** into the [bp-0xa..-4] rect, **USER.75 IsRectEmpty**
-/// gate); the four chains 0x290d-0x29a4, each `fild … / fdiv qword
+/// [bp+0x12]) → return 0 (0x2874 `je 0x29ff`, si = 0 — `33 f6` at
+/// 0x286e presets si). The x-scale 0x2878-0x28ac: fild word(obj+4),
+/// fild word(obj+0), fsubp, fild dword(m2+4) (bx = [bp+0x14]), fdivp
+/// → fstp qword [bp-0x12] (xs); the y-scale 0x28af-0x28e4: word(obj+6)
+/// − word(obj+2) (BOTH les reloads target [bp+8] — the obj grid
+/// carries l/t/r/b at +0/+2/+4/+6, so ys = obj.height) over
+/// dword(m2+8) → qword [bp-0x1a] (ys); the import pair 0x28e5-0x2906
+/// (**USER.79 IntersectRect** into the [bp-0xa..-4] rect, **USER.75
+/// IsRectEmpty** gate — 0x2907 `0b c0` / 0x2909 `0f 85 f2 00` jne
+/// 0x29ff: NONZERO AX (empty rect) takes the si = 0 exit); the four
+/// chains 0x290d-0x29a4, each `fild … / fdiv qword
 /// xs|ys / [+ faddp] / fadd dword [0xb19] / lcall seg1:0x11dd (the
 /// FTOL trunc → WORD)` → a/b/c/d ([bp-0x26..-0x20]); the 16-word
 /// StretchDIBits push 0x29a6-0x29f3 (fixup @0x29f4 = GDI.439);
@@ -952,17 +962,24 @@ pub fn ord3_fpu_tween<S: FormsSys>(
     let r1 = s.read_word(obj, 0) as i16 as f64;
     let num = s.read_dword(m2, 4) as i32 as f64;
     let xs = (r0 - r1) / num;
-    // 0x28af-0x28e4: y = (word(m2+6) - word(m2+2)) / dword(m2+8).
-    let y_hi = s.read_word(m2, 6) as i16 as f64;
-    let y_lo = s.read_word(m2, 2) as i16 as f64;
+    // 0x28af-0x28e4: y = (word(obj+6) - word(obj+2)) / dword(m2+8) —
+    // BOTH numerator les reloads target [bp+8] (byte dump 0x28af
+    // `c4 5e 08` / 0x28bd `c4 5e 08`: the obj grid carries the rect
+    // +0/+2/+4/+6, so ys = obj.height / m2.width-dword), only the
+    // denominator dword rides [bp+0x14] (m2).
+    let y_hi = s.read_word(obj, 6) as i16 as f64;
+    let y_lo = s.read_word(obj, 2) as i16 as f64;
     let y_den = s.read_dword(m2, 8) as i32 as f64;
     let ys = (y_hi - y_lo) / y_den;
     // 0x28e5-0x2906: USER.79 IntersectRect(rect, obj, dims) +
-    // USER.75 IsRectEmpty(rect) gate. rect = [bp-0xa..-4].
+    // USER.75 IsRectEmpty(rect) gate. rect = [bp-0xa..-4]. The gate
+    // bytes 0x2907 `0b c0` / 0x2909 `0f 85 f2 00` (jne 0x29ff, where
+    // `8b c6` moves si = 0): a NONZERO IsRectEmpty AX — the rect is
+    // EMPTY — takes the si = 0 exit; ax == 0 (non-empty) continues.
     let mut rect = [0u16; 4];
     let probe = s.fpu_probe(obj, dims, &mut rect);
-    if probe == 0 {
-        return 0; // !ax -> 0x29ff (si = 0)
+    if probe != 0 {
+        return 0; // empty rect -> 0x2909 jne 0x29ff (si = 0)
     }
     // 0x290d-0x29a4: the four chains (see the fn doc for the byte map).
     // `fild` is signed; the sub orders are the bytes (`mov ax,[bp-0xa];
@@ -1309,8 +1326,13 @@ pub fn ord4_fn1429<S: FormsSys>(s: &mut S) { s.dde_span(0x1429); } // [0x1429,0x
 pub fn ord4_fn14d8<S: FormsSys>(s: &mut S) { s.dde_span(0x14d8); } // [0x14d8,0x152b) 83B (FUN_1018_14d8)
 pub fn ord4_fn152b<S: FormsSys>(s: &mut S) { s.dde_span(0x152b); } // [0x152b,0x15a1) 118B fx2
 pub fn ord4_fn15a1<S: FormsSys>(s: &mut S) { s.dde_span(0x15a1); } // [0x15a1,0x15f9) 88B fx2
-// [0x163a,0x1648), the stub farms 0x1648-0x1888 and the 6-B/9-B runs
-// between them: the SIB/shared-cell laws, no separate ports.
+// [0x163a,0x1648): the fn0x15f9 artifact continuation; the 21-B stub
+// twins 0x1648/0x165d + 0x1765/0x177a and the 35-B/39-B/33-B SIB farms
+// ride the ported `ord4_stub`/`ord4_fwd` laws (the census SIB law).
+pub fn ord4_fn1672<S: FormsSys>(s: &mut S) { s.dde_span(0x1672); } // [0x1672,0x16e0) 110B fx5
+pub fn ord4_fn16e0<S: FormsSys>(s: &mut S) { s.dde_span(0x16e0); } // [0x16e0,0x1744) 100B fx4
+// run [0x1744,0x174d) 9B fx0 md5 7302db01 between the two fns.
+pub fn ord4_fn174d<S: FormsSys>(s: &mut S) { s.dde_span(0x174d); } // [0x174d,0x1765) 24B fx1
 pub fn ord4_fn1888<S: FormsSys>(s: &mut S) { s.dde_span(0x1888); } // [0x1888,0x18bd) 53B fx2
 /// run [0x18bd,0x1987) 202B fx1 md5 270be77f — the census run the
 /// tail band carries; ported as a run cite (not a framed fn).
@@ -1718,6 +1740,34 @@ pub fn ord5_fn217f<S: FormsSys>(s: &mut S) { s.df_span(0x217f); } // [0x217f,0x2
 pub fn ord5_fn21e9<S: FormsSys>(s: &mut S) { s.df_span(0x21e9); } // [0x21e9,0x2271) 136B (FUN_1020_21e9)
 
 // ---------------------------------------------------------------------------
+// gid 0x1020 — DF0000: the mid2 band (0x22aa…0x2a57; the census fns
+// between the 0x2271 relay and the case-0 body 0x2a5d — the
+// scene-build monster 0x22e7 (603B fx19 of1, the phase-level Scan
+// render, roll-6 OH02EA law) and its 18 sibling spans, one site per
+// fn; the 6-B shared-cell runs between them stay run facts).
+// ---------------------------------------------------------------------------
+
+pub fn ord5_fn22aa<S: FormsSys>(s: &mut S) { s.df_span(0x22aa); } // [0x22aa,0x22e7) 61B (FUN_1020_22aa)
+pub fn ord5_fn22e7<S: FormsSys>(s: &mut S) { s.df_span(0x22e7); } // [0x22e7,0x2542) 603B fx19 of1 (0f 84 je @0x23d7) — THE SCENE-BUILD MONSTER (FUN_1020_22e7)
+pub fn ord5_fn2542<S: FormsSys>(s: &mut S) { s.df_span(0x2542); } // [0x2542,0x2586) 68B
+pub fn ord5_fn2586<S: FormsSys>(s: &mut S) { s.df_span(0x2586); } // [0x2586,0x260f) 137B fx4
+pub fn ord5_fn260f<S: FormsSys>(s: &mut S) { s.df_span(0x260f); } // [0x260f,0x2653) 68B fx2
+pub fn ord5_fn2653<S: FormsSys>(s: &mut S) { s.df_span(0x2653); } // [0x2653,0x275b) 264B fx6 of1 (0f 84 je @0x266e)
+pub fn ord5_fn275b<S: FormsSys>(s: &mut S) { s.df_span(0x275b); } // [0x275b,0x279c) 65B fx2
+pub fn ord5_fn279c<S: FormsSys>(s: &mut S) { s.df_span(0x279c); } // [0x279c,0x27df) 67B fx2
+pub fn ord5_fn27df<S: FormsSys>(s: &mut S) { s.df_span(0x27df); } // [0x27df,0x2818) 57B fx2
+pub fn ord5_fn2818<S: FormsSys>(s: &mut S) { s.df_span(0x2818); } // [0x2818,0x284f) 55B fx2
+pub fn ord5_fn2855<S: FormsSys>(s: &mut S) { s.df_span(0x2855); } // [0x2855,0x28ad) 88B
+pub fn ord5_fn28ad<S: FormsSys>(s: &mut S) { s.df_span(0x28ad); } // [0x28ad,0x28cb) 30B
+pub fn ord5_fn28cb<S: FormsSys>(s: &mut S) { s.df_span(0x28cb); } // [0x28cb,0x291d) 82B
+pub fn ord5_fn291d<S: FormsSys>(s: &mut S) { s.df_span(0x291d); } // [0x291d,0x2939) 28B
+pub fn ord5_fn2939<S: FormsSys>(s: &mut S) { s.df_span(0x2939); } // [0x2939,0x297d) 68B
+pub fn ord5_fn2987<S: FormsSys>(s: &mut S) { s.df_span(0x2987); } // [0x2987,0x29bb) 52B
+pub fn ord5_fn29c1<S: FormsSys>(s: &mut S) { s.df_span(0x29c1); } // [0x29c1,0x29ef) 46B
+pub fn ord5_fn29f5<S: FormsSys>(s: &mut S) { s.df_span(0x29f5); } // [0x29f5,0x2a27) 50B
+pub fn ord5_fn2a27<S: FormsSys>(s: &mut S) { s.df_span(0x2a27); } // [0x2a27,0x2a57) 48B
+
+// ---------------------------------------------------------------------------
 // gid 0x1028 — DG0000: the MMSYSTEM band (the roll's smallest segment,
 // 248 B).
 // ---------------------------------------------------------------------------
@@ -1843,7 +1893,9 @@ pub fn ord8_counted<S: FormsSys>(s: &mut S, a: u16, b: u16, c: u16, d: u16, e: u
     ord8_ctor(s, CELL_11EA_NAME); // 0x009a-0x00a2
 }
 
-/// fn [0x135f,0x139a) 59B fx6 — `Ord8ClipOpen`, the clipboard fetch
+/// fn [0x135f,0x139b) walk 60B fx5 → TRUE [0x135f,0x13ee) (the run
+/// [0x139b,0x13ee) 83B fx6 rides the body — the round-83 continuation
+/// law) — `Ord8ClipOpen`, the clipboard fetch
 /// (round 83 byte law): chk(8); **USER.60 GetActiveWindow** (0x1371);
 /// **USER.137 OpenClipboard(ax)** (0x1377-0x137c); si =
 /// **USER.142 GetClipboardData(1)** (0x137d-0x1384, CF_TEXT); !si →
@@ -1877,9 +1929,12 @@ pub fn ord8_clip_open<S: FormsSys>(s: &mut S) -> u32 {
     x.0 // 0x13e0-0x13e3: return [bp-4]/[bp-6] (dx:ax = X)
 }
 
-/// fn [0x13ee,0x1483) 149B fx8 — `Ord8GdiAlloc`, the clipboard-text
+/// fn [0x13ee,0x1435) walk 71B fx3 → TRUE [0x13ee,0x1484) (the run
+/// [0x1435,0x1484) 79B fx8 rides the body — the round-83 continuation
+/// law) — `Ord8GdiAlloc`, the clipboard-text
 /// PUT (round 83 byte law): chk(8); cb = **seg37:0xe33(p)** (fixup
-/// @0x1404 — the +4 field read, the al-gate arm); si =
+/// @0x1404 — the render's `push [bp+0xc],[bp+0xa]` = the p FAR PAIR,
+/// the +4 field read, the al-gate arm); si =
 /// **KERNEL.15 GlobalAlloc(0x42, cb)** (fixup @0x1423; GHND =
 /// MOVEABLE|ZEROINIT); !si → return 0; L = **K.18 GlobalLock(si)**
 /// (0x1435-0x143c); Y = dword at p (0x1441 `les bx,[bp+0xa]` + push
@@ -1893,8 +1948,9 @@ pub fn ord8_clip_open<S: FormsSys>(s: &mut S) -> u32 {
 /// retires); **USER.141 SetClipboardData(1, si)** (0x146f-0x1473);
 /// **USER.138 CloseClipboard** (0x1477); return si (0x147c-0x1483).
 pub fn ord8_gdi_alloc<S: FormsSys>(s: &mut S, a: u16, b: u16, p: FarPtr) -> u16 {
+    let _ = (a, b); // [bp+6]/[bp+8] ride the frame, unread by the decoded body
     // chk(8) @0x13f8
-    let cb = s.alloc_src(a, b); // 0x1401-0x1415 (push b,a; seg37:0xe33; the 386 pack)
+    let cb = s.alloc_src(p); // 0x1401-0x1415 (push [bp+0xc],[bp+0xa] = the p pair; seg37:0xe33; the 386 pack)
     let si = s.global_alloc(0x42, cb); // 0x141c-0x1426 K.15 (push 0x42; push dword)
     if si == 0 {
         return 0; // 0x1429 `or si` / the render's !si arm
@@ -1990,6 +2046,25 @@ pub fn ord8_fn1295<S: FormsSys>(s: &mut S) { s.win_span(0x1295); } // [0x1295,0x
 pub fn ord8_fn12d4<S: FormsSys>(s: &mut S) { s.win_span(0x12d4); } // [0x12d4,0x1301) 45B fx2
 pub fn ord8_fn1317<S: FormsSys>(s: &mut S) { s.win_span(0x1317); } // [0x1317,0x1343) 26B fx3 — the import-farm head
 pub fn ord8_fn1343<S: FormsSys>(s: &mut S) { s.win_span(0x1343); } // [0x1343,0x135f) 28B fx2
+
+// ---------------------------------------------------------------------------
+// gid 0x1038 — DI0000: the tail band (0x149e…0x1fd7; the census fns
+// after the rendered clip/gdi/flag trio — the 620-B window-proc
+// monster 0x149e and the 1173-B segment giant 0x18fc (both the
+// phase-level Scan render, roll-6 OH02EA law) and their 7 sibling
+// spans, one site per fn).
+// ---------------------------------------------------------------------------
+
+pub fn ord8_fn149e<S: FormsSys>(s: &mut S) { s.win_span(0x149e); } // [0x149e,0x170a) 620B fx8 — THE WINDOW-PROC MONSTER
+pub fn ord8_fn170a<S: FormsSys>(s: &mut S) { s.win_span(0x170a); } // [0x170a,0x1733) 41B fx1
+pub fn ord8_fn1733<S: FormsSys>(s: &mut S) { s.win_span(0x1733); } // [0x1733,0x1884) 337B fx4 of4 (jl @0x174c, jge @0x175c, jle @0x1778, je @0x1792)
+pub fn ord8_fn1884<S: FormsSys>(s: &mut S) { s.win_span(0x1884); } // [0x1884,0x18fc) 120B fx1
+pub fn ord8_fn18fc<S: FormsSys>(s: &mut S) { s.win_span(0x18fc); } // [0x18fc,0x1d91) 1173B fx5 of5 (jne @0x1a12/0x1a1a, je @0x1aee, jg @0x1c92, je @0x1ce4) — THE SEGMENT GIANT
+pub fn ord8_fn1d91<S: FormsSys>(s: &mut S) { s.win_span(0x1d91); } // [0x1d91,0x1e5b) 202B fx3 of1 (0f 84 je @0x1dd3)
+pub fn ord8_fn1e5b<S: FormsSys>(s: &mut S) { s.win_span(0x1e5b); } // [0x1e5b,0x1ea7) 76B fx1
+pub fn ord8_fn1ea7<S: FormsSys>(s: &mut S) { s.win_span(0x1ea7); } // [0x1ea7,0x1f2b) 132B fx2
+pub fn ord8_fn1f2b<S: FormsSys>(s: &mut S) { s.win_span(0x1f2b); } // [0x1f2b,0x1fd7) 172B fx2 — the band's tail
+
 /// THE fx62 POINTER-TABLE RUN [0x0aa1,0x0bd9) 312B fx62 md5 4e5ed131
 /// — DECODED (round 73): the 0x11c-record class's POINTER GRID +
 /// descriptor tail (the full decode on [`FormsSys::ptr_table_run`] —
@@ -2024,12 +2099,21 @@ pub const DF0000_HEAD_MID_BAND: &[u16] = &[
     0x1e93, 0x1ebb, 0x1edd, 0x1ef5, 0x1f10, 0x201e, 0x206c, 0x20ba, 0x211d, 0x217f, 0x21e9,
 ];
 
+/// DF0000's mid2 band (0x22aa…0x2a57 — the census fns between the
+/// 0x2271 relay and the case-0 body 0x2a5d; the 0x22e7 scene-build
+/// monster rides its head), segment order.
+pub const DF0000_MID2_BAND: &[u16] = &[
+    0x22aa, 0x22e7, 0x2542, 0x2586, 0x260f, 0x2653, 0x275b, 0x279c, 0x27df, 0x2818, 0x2855,
+    0x28ad, 0x28cb, 0x291d, 0x2939, 0x2987, 0x29c1, 0x29f5, 0x2a27,
+];
+
 /// DE0000's head/mid/tail bands (0x0000…0x1f3e), segment order (the
 /// SIB twins and the artifact continuations are cites, not entries).
 pub const DE0000_BANDS: &[u16] = &[
     0x0000, 0x0089, 0x01cb, 0x02c9, 0x03df, 0x04d3, 0x051a, 0x05af, 0x0613, 0x06b6, 0x0bf0,
     0x0c66, 0x0c8a, 0x0cb1, 0x0d1c, 0x0da4, 0x0e16, 0x0e63, 0x0eba, 0x0f7e, 0x0ffa, 0x102b,
-    0x1132, 0x12ed, 0x134a, 0x1378, 0x13a3, 0x1406, 0x1429, 0x14d8, 0x152b, 0x15a1, 0x1888,
+    0x1132, 0x12ed, 0x134a, 0x1378, 0x13a3, 0x1406, 0x1429, 0x14d8, 0x152b, 0x15a1, 0x1672,
+    0x16e0, 0x174d, 0x1888,
     0x18bd, 0x1987, 0x1a26, 0x1a9e, 0x1b99, 0x1bf0, 0x1c25, 0x1c51, 0x1c84, 0x1cb6, 0x1ceb,
     0x1d2a, 0x1d5a, 0x1d99, 0x1e2d,
 ];
@@ -2043,4 +2127,11 @@ pub const DI0000_WINDOW_BAND: &[u16] = &[
     0x072a, 0x0862, 0x08eb, 0x0997, 0x0a26, 0x0aa1, 0x0bd9, 0x0cb2, 0x0dd4, 0x0e01, 0x0e43,
     0x0ea1, 0x0f03, 0x0f3d, 0x0f68, 0x0fbf, 0x109b, 0x10cb, 0x11a4, 0x11d7, 0x120d, 0x1224,
     0x1251, 0x1295, 0x12d4, 0x1317, 0x1343,
+];
+
+/// DI0000's tail band (0x149e…0x1fd7 — the census fns after the
+/// rendered clip/gdi/flag trio; the 0x149e window-proc monster and the
+/// 0x18fc segment giant ride its head), segment order.
+pub const DI0000_TAIL_BAND: &[u16] = &[
+    0x149e, 0x170a, 0x1733, 0x1884, 0x18fc, 0x1d91, 0x1e5b, 0x1ea7, 0x1f2b,
 ];

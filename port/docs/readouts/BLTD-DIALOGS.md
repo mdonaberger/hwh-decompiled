@@ -1,5 +1,17 @@
 # Readout — BLTD-DIALOGS (round 108, tickets GUI-7..GUI-11)
 
+> **Round-139 AMENDMENT (2026-11-11):** the default-ring reading below
+> is superseded — the seg-34 builder DOES read `style` (`test al, 8`
+> @HH16 1108:1446 → BS_DEFPUSHBUTTON @1108:144a; the wndproc's
+> `test al, 4` @1108:0356/0x059a = terminate-with-result), so the ring
+> is style-bit 0x0008, the guard rings SAVE (0x000e), Don't Save
+> (0x0004) is terminate-only, and 208's Titles OK draws plain
+> (editor-05/editor-10 agree). `is_default_button` is now style-keyed
+> with a corpus gate. The 202-adoption fork and the GUI-10 trigger are
+> src2-CONFIRMED NEGATIVE (ids 130..211 appear nowhere in HH16 code or
+> DGROUP; the ctor is reachable only as api element 248, script/token
+> dispatched) — see GUI-7/8/10.md amendments.
+
 ## Summary
 Built the five gap dialogs the round-107 audit ticketed, each a record-faithful
 facsimile of its MAIN.RF BLTd record under the chrome's facade laws. The chrome

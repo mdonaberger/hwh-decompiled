@@ -38,5 +38,19 @@ workspace 1042/0/29, clippy 0, first-shot PASS.
 Until a trigger decodes (or the owner assigns one), the Profile surface is
 reachable only through the probe seam.
 
+## Round-139 AMENDMENT (the re-hunt in src2: NEGATIVE, now exhaustive)
+The src2 byte plane closes the hunt: (1) the ctor's ONLY references are
+the api-table fixups seg16:0x12bc/0x12c3 → element 248 of the
+369-entry dispatch table (seg 16's api-table ctor; the engine holds the
+built table, the M0.CPP slot/4 law); no near caller inside seg 34, no
+far fixup anywhere, no NE entry-table registration; (2) an
+all-segments immediate scan finds NO code constant 130..211; (3) a
+DGROUP word scan finds NO data table of the ids; (4) the ctor's own
+id argument arrives through the dispatch, i.e. script/token payload
+data. Verdict: src2-confirmed unresolvable from the editor side —
+there is no editor-UI trigger to wire; the probe seam remains the
+only opener. (MAIN16's diffuse word hits were not chased: the engine's
+token stream is hwh-logic's lane, not the editor's.)
+
 ## Suggested decision
 Accept the verdict; the owner owns the trigger assignment.

@@ -244,6 +244,7 @@ fn main() {
         script_lines: &lines,
         menu: Some(MenuState {
             items: MOODS.to_vec(),
+            keys: None,
             checked: Some(9),
             highlighted: Some(11),
             x: 168,

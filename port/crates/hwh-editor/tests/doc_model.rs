@@ -316,3 +316,86 @@ fn ui_authored_lines_reimport_bound() {
     // Two staged members → the corpus opener shape; both re-stage.
     assert_eq!(doc2.cast.len(), 2);
 }
+
+/// THE POISON LAW (round-50 ledger row; hwh-hhi writer.rs `KEYWORDS` +
+/// `validate_display_text`): display text rejects backslash (UNREPRESENTABLE
+/// — the parser's `unescape` keeps `\X` verbatim), LF (record break), NUL
+/// (terminator law), the `<<` command-scanner collision, and line-start
+/// section keywords `Char:`/`Chunk:`/`Map:`. CR and space are escapable
+/// (`\r`/`\s` — writer.rs `escape_token`) and pass. The mutators enforce it
+/// at every editor entry.
+#[test]
+fn display_text_poison_rejections() {
+    use hwh_editor::doc::validate_display_text;
+    for bad in ["a\\b", "a\nb", "a\0b", "a << b", "Char: x", "Chunk: 0", "Map: fine"] {
+        assert!(
+            validate_display_text(bad).is_err(),
+            "{bad:?} must be rejected (poison bytes / keywords)"
+        );
+    }
+    for ok in ["Friends Forever?", "CR \r here", "spaced  out"] {
+        assert!(validate_display_text(ok).is_ok(), "{ok:?} must pass");
+    }
+    // Enforced at the mutator entries, not just the free fn.
+    let play = parse(&repo_root().join("demo.hhi"));
+    let mut doc = PlayDoc::from_play(&play);
+    let idx = doc
+        .script
+        .iter()
+        .position(|p| p.kind == ParaKind::Speak)
+        .expect("a speak line");
+    assert!(doc.script[idx].set_text("bad << bytes").is_err());
+    assert!(doc.set_title("bad\\title").is_err());
+}
+
+/// THE SERIALIZER LAW (round-51 CommandSpec swap; hwh-hhi writer.rs
+/// `CommandSpec::render`): the fresh export's opener is the WRITER's
+/// canonical bytes — `title_shot_records` covers every count (variadic; the
+/// fixed-7 pin was falsified) — and `rebuild_command_raw` has NO fallback
+/// arms: a shape violation surfaces as `Err`, never as silently
+/// non-canonical bytes.
+#[test]
+fn fresh_opener_bytes_are_writer_canonical() {
+    let mut doc = PlayDoc::new();
+    doc.set_scene_row(19).expect("valid scene");
+    doc.set_title("My Play").expect("valid title");
+    doc.cast.push(hwh_editor::CastMember {
+        slot: 1, design: 0, name: "Gus".into(),
+        x: 120, y: 40, z: 0, pose: 0, mood: 0, facing: 0, voice_type: 8,
+    });
+    doc.cast.push(hwh_editor::CastMember {
+        slot: 2, design: 0, name: "Lilly".into(),
+        x: 200, y: 40, z: 0, pose: 0, mood: 0, facing: 0, voice_type: 11,
+    });
+    let out = doc.try_serialize().expect("encodable doc");
+
+    // The embedded opener must equal the writer constructor's render
+    // byte-for-byte (widths `<< %2d %2d %2d %s\0 %2d` + ` %2d %3d %3d`).
+    let expected = hwh_hhi::writer::CommandSpec::title_shot_records(
+        19,
+        0,
+        "My Play",
+        &[
+            hwh_hhi::writer::OpenerRecord::new(1, 120, 40),
+            hwh_hhi::writer::OpenerRecord::new(2, 200, 40),
+        ],
+    )
+    .render()
+    .expect("canonical opener renders");
+    assert!(
+        out.windows(expected.len()).any(|w| w == &expected[..]),
+        "fresh opener is not writer-canonical:\n  got      {:?}\n  expected {:?}",
+        String::from_utf8_lossy(&out),
+        String::from_utf8_lossy(&expected),
+    );
+
+    // No fallback arms: shape violations are Err (WriterError text).
+    assert!(
+        hwh_editor::doc::rebuild_command_raw(8, &["19".into(), "0".into()]).is_err(),
+        "op-8 short shape must Err (needs 4 + 3k args)"
+    );
+    assert!(
+        hwh_editor::doc::rebuild_command_raw(18, &["20".into(), "1".into(), "6".into()]).is_err(),
+        "op-18 2+6k shape must Err"
+    );
+}

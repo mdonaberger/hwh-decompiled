@@ -163,10 +163,13 @@ pub const SFX_LIST_PITCH: i32 = 16;
 /// The list scrollbar at the box's right (lavender thumb at top, two square
 /// arrow buttons at the bottom).
 pub const SFX_LIST_SCROLLBAR: (i32, i32, u32, u32) = (311, 104, 16, 94);
-pub const DLG_SFX_BUTTONS: [(&str, i32, i32, u32, u32); 3] = [
-    ("Silence", 377, 83, 69, 19),
-    ("Cancel", 377, 132, 69, 19),
-    ("OK", 377, 176, 69, 19), // default (double ring)
+/// Button rows carry the record's authored style word (the ring law:
+/// bit 0x0008 rings, bit 0x0004 terminates — the builder decode at
+/// 1108:1446). 203: Silence 0x0000, Cancel 0x0804, OK 0x000c.
+pub const DLG_SFX_BUTTONS: [(&str, i32, i32, u32, u32, u16); 3] = [
+    ("Silence", 377, 83, 69, 19, 0x0000),
+    ("Cancel", 377, 132, 69, 19, 0x0804),
+    ("OK", 377, 176, 69, 19, 0x000c), // default (double ring)
 ];
 
 /// Titles art cel 948 (505×254) dest — the owner's nudge LEFT 4 / UP 2.
@@ -178,9 +181,11 @@ pub const DLG_TITLES_BOXES: [(i32, i32, u32, u32); 2] = [(38, 56, 305, 167), (35
 pub const TITLES_TEXT_AREA: (i32, i32, u32, u32) = (57, 95, 189, 57);
 pub const TITLES_ON_SCREEN_LABEL: (i32, i32) = (57, 185);
 pub const TITLES_SECONDS_DROPDOWN: (i32, i32, u32, u32) = (165, 184, 128, 18);
-pub const DLG_TITLES_BUTTONS: [(&str, i32, i32, u32, u32); 2] = [
-    ("Cancel", 384, 132, 58, 19),
-    ("OK", 383, 177, 60, 25), // default ring outer rect
+/// 208: Cancel 0x0804, OK 0x0004 — the OK carries the terminate bit but
+/// NOT the ring bit (editor-05 confirms: its OK draws plain).
+pub const DLG_TITLES_BUTTONS: [(&str, i32, i32, u32, u32, u16); 2] = [
+    ("Cancel", 384, 132, 58, 19, 0x0804),
+    ("OK", 383, 177, 60, 25, 0x0004), // no ring — style 0x0004 only
 ];
 
 /// Pronunciation art cel 943 (612×238) dest (e06 fit (15,14.5)).
@@ -189,10 +194,11 @@ pub const DLG_PRON_BOXES: [(i32, i32, u32, u32); 2] = [(18, 42, 418, 178), (472,
 pub const PRON_LOOKS_LABEL: (i32, i32) = (57, 90);
 pub const PRON_INPUT: (i32, i32, u32, u32) = (57, 133, 225, 23);
 pub const PRON_CHANGE_ALL: (i32, i32, u32, u32) = (68, 236, 15, 15); // checkbox + label right
-pub const DLG_PRON_BUTTONS: [(&str, i32, i32, u32, u32); 3] = [
-    ("Speak", 511, 79, 74, 17),
-    ("Cancel", 518, 163, 57, 17),
-    ("OK", 515, 193, 65, 24), // default
+/// 209: Speak 0x0000, Cancel 0x0804, OK 0x000c.
+pub const DLG_PRON_BUTTONS: [(&str, i32, i32, u32, u32, u16); 3] = [
+    ("Speak", 511, 79, 74, 17, 0x0000),
+    ("Cancel", 518, 163, 57, 17, 0x0804),
+    ("OK", 515, 193, 65, 24, 0x000c), // default
 ];
 
 /// Idea Machine art cel 10 (612×239) dest (e07 fit (15,19)).
@@ -200,16 +206,19 @@ pub const DEST_DLG_IDEA: (i32, i32) = (15, 19);
 pub const DLG_IDEA_BOXES: [(i32, i32, u32, u32); 2] = [(16, 39, 386, 184), (408, 39, 186, 184)];
 /// The story text pen (the generated sentence, serif face).
 pub const IDEA_STORY_PEN: (i32, i32) = (60, 68);
-pub const IDEA_BUTTONS: [(&str, i32, i32, u32, u32); 3] = [
-    ("Story Starter", 456, 68, 114, 20),
-    ("Plot Twist", 456, 108, 114, 20),
-    ("Dialogue", 456, 148, 114, 20),
+/// 201: the three arm buttons carry style 0x0000 (they fill the well —
+/// the terminate bit is absent, matching the wndproc decode).
+pub const IDEA_BUTTONS: [(&str, i32, i32, u32, u32, u16); 3] = [
+    ("Story Starter", 456, 68, 114, 20, 0x0000),
+    ("Plot Twist", 456, 108, 114, 20, 0x0000),
+    ("Dialogue", 456, 148, 114, 20, 0x0000),
 ];
 /// The dotted separator above Cancel/OK, and the two buttons.
 pub const IDEA_SEP_Y: i32 = 186;
-pub const DLG_IDEA_OK_BUTTONS: [(&str, i32, i32, u32, u32); 2] = [
-    ("Cancel", 443, 200, 61, 20),
-    ("OK", 524, 197, 58, 26), // default ring
+/// 201: Cancel 0x0804, OK 0x000c.
+pub const DLG_IDEA_OK_BUTTONS: [(&str, i32, i32, u32, u32, u16); 2] = [
+    ("Cancel", 443, 200, 61, 20, 0x0804),
+    ("OK", 524, 197, 58, 26, 0x000c), // default ring
 ];
 
 /// Character Profile art cel 13 (614×176; the "(Narrator)" placeholder).
@@ -227,10 +236,11 @@ pub const PROFILE_FIELD_LABELS: [&str; 4] = ["Name:", "Role:", "Hobby:", "Voice:
 pub const PROFILE_LABEL_PEN: (i32, i32) = (225, 315);
 /// The dotted vertical separator + the three buttons.
 pub const PROFILE_SEP_X: i32 = 470;
-pub const DLG_PROFILE_BUTTONS: [(&str, i32, i32, u32, u32); 3] = [
-    ("Speak", 498, 324, 70, 18),
-    ("Cancel", 498, 363, 70, 17),
-    ("OK", 495, 401, 75, 19), // default
+/// 204: Speak 0x0002, Cancel 0x0806, OK 0x000e (editor-10: OK rings).
+pub const DLG_PROFILE_BUTTONS: [(&str, i32, i32, u32, u32, u16); 3] = [
+    ("Speak", 498, 324, 70, 18, 0x0002),
+    ("Cancel", 498, 363, 70, 17, 0x0806),
+    ("OK", 495, 401, 75, 19, 0x000e), // default
 ];
 
 // ---- the BLTd gap dialogs (GUI-7..GUI-11, round 108) -----------------------
@@ -245,10 +255,18 @@ pub const DLG_PROFILE_BUTTONS: [(&str, i32, i32, u32, u32); 3] = [
 // canvas (the bltd_ui example law) — except 205, whose window AND
 // kind-17 carrier ("13") equal the Character Profile's (204), so it
 // takes the profile's capture-derived dest. The default ring follows the
-// chrome's own capture law (OK rings); 131 has no OK, and there the
-// audit's record read applies (Don't Save carries the lone 0x0004 style
-// word — the only button whose authored style is exactly the default
-// marker; the runtime builder never reads `style`, bltd.rs round 46).
+// DECODED STYLE LAW (round 139): the runtime builder reads the item's
+// authored style word — bit 0x0008 → BS_DEFPUSHBUTTON (the ring), bit
+// 0x0004 → the click terminates the dialog with the item's id as the
+// result. src2 evidence (HH16 seg 34, the BLTd consumer): the builder
+// tests `test al, 8` at 1108:1446 and ors 1 into the control style at
+// 1108:144a (default vs plain class params at ds:0x3394/0x339b); the
+// dialog wndproc tests `test al, 4` at 1108:0356 and 1108:059a, storing
+// the item id at dialog+0x26 and closing through 1108:2124. The
+// captures agree: editor-10's Profile OK (style 0x000e) draws the bold
+// ring, editor-05's Titles OK (style 0x0004) draws plain — the round-108
+// label-keyed reading (Don't Save rings) is refuted; the guard rings
+// Save (0x000e).
 
 /// The alert family (GUI-7): the four BLTd records drawn as plain
 /// panels — 130/211 the "Click OK please." pair, 131 the save guard,
@@ -268,20 +286,25 @@ pub const CEL_DLG_SPLASH: i16 = 21;
 /// 130 "Click OK please." — window (62,93) 388×104 absolute.
 pub const DLG_ALERT130_PANEL: (i32, i32, u32, u32) = (62, 93, 388, 104);
 pub const DLG_ALERT130_MESSAGE: (&str, i32, i32, i32) = ("Click OK please.", 142, 109, 300);
-pub const DLG_ALERT130_BUTTONS: [(&str, i32, i32, u32, u32); 1] = [("OK", 362, 169, 80, 20)];
+pub const DLG_ALERT130_BUTTONS: [(&str, i32, i32, u32, u32, u16); 1] =
+    [("OK", 362, 169, 80, 20, 0x000c)];
 /// 211 — the taller twin, window (62,93) 388×124 absolute.
 pub const DLG_ALERT211_PANEL: (i32, i32, u32, u32) = (62, 93, 388, 124);
 pub const DLG_ALERT211_MESSAGE: (&str, i32, i32, i32) = ("Click OK please.", 78, 109, 364);
-pub const DLG_ALERT211_BUTTONS: [(&str, i32, i32, u32, u32); 1] = [("OK", 362, 189, 80, 20)];
+pub const DLG_ALERT211_BUTTONS: [(&str, i32, i32, u32, u32, u16); 1] =
+    [("OK", 362, 189, 80, 20, 0x000c)];
 /// 131 the save guard — window (220,90) 315×100 absolute. Labels
 /// verbatim from the record (the U+2019 apostrophe in "Don't Save").
+/// Styles verbatim: Save 0x000e (rings), Cancel 0x0c04, Don't Save
+/// 0x0004 (the terminate-only bit — the round-108 audit reading that
+/// made Don't Save the ringed button is refuted by the builder decode).
 pub const DLG_GUARD_PANEL: (i32, i32, u32, u32) = (220, 90, 315, 100);
 pub const DLG_GUARD_MESSAGE: (&str, i32, i32, i32) =
     ("Save changes to this document before closing?", 242, 109, 262);
-pub const DLG_GUARD_BUTTONS: [(&str, i32, i32, u32, u32); 3] = [
-    ("Save", 450, 164, 84, 20),
-    ("Cancel", 374, 164, 64, 20),
-    ("Don\u{2019}t Save", 242, 164, 85, 20),
+pub const DLG_GUARD_BUTTONS: [(&str, i32, i32, u32, u32, u16); 3] = [
+    ("Save", 450, 164, 84, 20, 0x000e),
+    ("Cancel", 374, 164, 64, 20, 0x0c04),
+    ("Don\u{2019}t Save", 242, 164, 85, 20, 0x0004),
 ];
 /// 207 — the runtime-filled message box, window 376×135 (size-only →
 /// centered at (132,160)); its static is EMPTY in the record — the
@@ -289,7 +312,8 @@ pub const DLG_GUARD_BUTTONS: [(&str, i32, i32, u32, u32); 3] = [
 /// [`EditorState::alert_message`].
 pub const DLG_MSGBOX207_PANEL: (i32, i32, u32, u32) = (132, 160, 376, 135);
 pub const DLG_MSGBOX207_MESSAGE_PEN: (i32, i32, i32) = (143, 167, 325);
-pub const DLG_MSGBOX207_BUTTONS: [(&str, i32, i32, u32, u32); 1] = [("OK", 406, 248, 62, 20)];
+pub const DLG_MSGBOX207_BUTTONS: [(&str, i32, i32, u32, u32, u16); 1] =
+    [("OK", 406, 248, 62, 20, 0x000c)];
 
 /// 202 the "name" prompt — window 224×292 (size-only → centered at
 /// (208,81)), drawn over the cel-12 art (the record's carrier "12").
@@ -298,8 +322,9 @@ pub const DLG_NAMEPROMPT_ORIGIN: (i32, i32) = (208, 81);
 /// canvas rects (origin + place).
 pub const DLG_NAMEPROMPT_LABEL: (&str, i32, i32) = ("name", 245, 144);
 pub const DLG_NAMEPROMPT_EDIT: (i32, i32, u32, u32) = (242, 164, 161, 145);
-pub const DLG_NAMEPROMPT_BUTTONS: [(&str, i32, i32, u32, u32); 2] =
-    [("Cancel", 242, 325, 70, 20), ("OK", 335, 325, 64, 20)];
+/// 202: Cancel 0x0804, OK 0x000c.
+pub const DLG_NAMEPROMPT_BUTTONS: [(&str, i32, i32, u32, u32, u16); 2] =
+    [("Cancel", 242, 325, 70, 20, 0x0804), ("OK", 335, 325, 64, 20, 0x000c)];
 
 /// 205 the Voice picker — the record's window (175,614) and carrier
 /// ("13") equal the Character Profile's, so it renders at the profile's
@@ -311,8 +336,9 @@ pub const DLG_VOICE_ORIGIN: (i32, i32) = DEST_DLG_PROFILE;
 pub const DLG_VOICE_WELL: (i32, i32, u32, u32) = (220, 336, 236, 20);
 pub const DLG_VOICE_LABEL_PEN: (i32, i32) = (220, 324);
 pub const DLG_VOICE_LABEL: &str = "Voice";
-pub const DLG_VOICE_BUTTONS: [(&str, i32, i32, u32, u32); 2] =
-    [("Cancel", 502, 341, 74, 20), ("OK", 506, 388, 66, 20)];
+/// 205: Cancel 0x0804, OK 0x000c.
+pub const DLG_VOICE_BUTTONS: [(&str, i32, i32, u32, u32, u16); 2] =
+    [("Cancel", 502, 341, 74, 20, 0x0804), ("OK", 506, 388, 66, 20, 0x000c)];
 
 /// 200/206 the splash panels — windows 386×352 / 588×433 (size-only →
 /// centered at (127,51) / (26,11)); cel 21 (402×368) downscales to fit
@@ -320,7 +346,9 @@ pub const DLG_VOICE_BUTTONS: [(&str, i32, i32, u32, u32); 2] =
 /// law: fit never upscales). 206's lone OK at the record-placed rect.
 pub const DLG_ART200_PANEL: (i32, i32, u32, u32) = (127, 51, 386, 352);
 pub const DLG_ART206_PANEL: (i32, i32, u32, u32) = (26, 11, 588, 433);
-pub const DLG_ART206_BUTTONS: [(&str, i32, i32, u32, u32); 1] = [("OK", 495, 405, 78, 18)];
+/// 206: the lone OK at the record-placed rect, style 0x000e (rings).
+pub const DLG_ART206_BUTTONS: [(&str, i32, i32, u32, u32, u16); 1] =
+    [("OK", 495, 405, 78, 18, 0x000e)];
 
 /// The record window of BLTd `id`: (x, y, w, h) on the editor canvas.
 /// Absolute for 130/211/131; centered for the size-only records; 205
@@ -341,8 +369,8 @@ pub fn bltd_dialog_origin(id: i16) -> Option<(i32, i32, u32, u32)> {
 }
 
 /// The alert/message-box buttons of record `id` (the kind-12 census rows
-/// through the origin law).
-pub fn alert_buttons(id: i16) -> &'static [(&'static str, i32, i32, u32, u32)] {
+/// through the origin law, with each row's authored style word).
+pub fn alert_buttons(id: i16) -> &'static [(&'static str, i32, i32, u32, u32, u16)] {
     match id {
         130 => &DLG_ALERT130_BUTTONS,
         131 => &DLG_GUARD_BUTTONS,
@@ -375,12 +403,18 @@ pub fn alert_message_pen(id: i16) -> (i32, i32, i32) {
     }
 }
 
-/// THE DEFAULT RING LAW for the record surfaces: the chrome's capture
-/// law rings OK; 131 has no OK, and there the audit's read rings Don't
-/// Save (its lone 0x0004 authored style word). The drawers and the
-/// decode-locked gates share this one mapping.
-pub fn is_default_button(label: &str) -> bool {
-    label == "OK" || label == "Don\u{2019}t Save"
+/// THE DEFAULT RING LAW (round 139, the src2 decode): a button rings iff
+/// its authored style word carries bit 0x0008 — the BLTd builder tests
+/// exactly that bit (`test al, 8` @ HH16 1108:1446) and ors 1 into the
+/// control style (@1108:144a, BS_DEFPUSHBUTTON; the plain class at
+/// ds:0x339b otherwise). The companion bit 0x0004 is NOT the ring: the
+/// dialog wndproc tests it (@1108:0356/0x059a) to terminate the dialog
+/// with the clicked item's id as the result. Captures agree — editor-10
+/// Profile OK (0x000e) rings, editor-05 Titles OK (0x0004) is plain —
+/// so the round-108 label-keyed law ("OK or Don't Save") is superseded:
+/// 131 rings Save, 208's OK draws plain.
+pub fn is_default_button(style: u16) -> bool {
+    style & 0x0008 != 0
 }
 
 // ---- script pane (editor-03: pane bands measured at 2×) --------------------
@@ -773,6 +807,10 @@ pub enum ScriptLine<'a> {
 #[derive(Debug, Clone)]
 pub struct MenuState<'a> {
     pub items: Vec<&'a str>,
+    /// Optional per-item ⌘-key letters (ENGINE.RF MENU 129's cmd-key
+    /// bytes, the classic MDEF key column). `Some` draws the right-aligned
+    /// `⌘X` column; `None` = the plain mood/voice/cast pickers.
+    pub keys: Option<Vec<&'a str>>,
     pub checked: Option<usize>,
     pub highlighted: Option<usize>,
     pub x: i32,
@@ -1629,8 +1667,8 @@ impl EditorUi {
             fill_rect(fb, cx + 1, ay, cw - 2, 13, self.menu_bg);
             frame_rect(fb, cx + 1, ay, cw - 2, 13, self.black);
         }
-        for (label, bx, by, bw, bh) in DLG_SFX_BUTTONS {
-            draw_mac_button(fb, label, (bx, by, bw, bh), label == "OK", &self.btn_colors(), sans, true);
+        for (label, bx, by, bw, bh, style) in DLG_SFX_BUTTONS {
+            draw_mac_button(fb, label, (bx, by, bw, bh), is_default_button(style), &self.btn_colors(), sans, true);
         }
     }
 
@@ -1647,8 +1685,8 @@ impl EditorUi {
         draw_text(fb, sans, "Title on screen:", TITLES_ON_SCREEN_LABEL.0, TITLES_ON_SCREEN_LABEL.1, self.black);
         let dur = TITLE_DURATIONS.get(state.title_duration).copied().unwrap_or(TITLE_DURATIONS[TITLE_DURATION_DEFAULT]);
         draw_mac_dropdown(fb, TITLES_SECONDS_DROPDOWN, dur, self.white, self.black, sans, true);
-        for (label, bx, by, bw, bh) in DLG_TITLES_BUTTONS {
-            draw_mac_button(fb, label, (bx, by, bw, bh), label == "OK", &self.btn_colors(), sans, true);
+        for (label, bx, by, bw, bh, style) in DLG_TITLES_BUTTONS {
+            draw_mac_button(fb, label, (bx, by, bw, bh), is_default_button(style), &self.btn_colors(), sans, true);
         }
     }
 
@@ -1672,8 +1710,8 @@ impl EditorUi {
             }
         }
         draw_text(fb, sans, "Change All", cx + cw as i32 + 6, cy + 1, self.black);
-        for (label, bx, by, bw, bh) in DLG_PRON_BUTTONS {
-            draw_mac_button(fb, label, (bx, by, bw, bh), label == "OK", &self.btn_colors(), sans, true);
+        for (label, bx, by, bw, bh, style) in DLG_PRON_BUTTONS {
+            draw_mac_button(fb, label, (bx, by, bw, bh), is_default_button(style), &self.btn_colors(), sans, true);
         }
     }
 
@@ -1681,8 +1719,8 @@ impl EditorUi {
         self.dialog_backdrop(fb, 10, DEST_DLG_IDEA, &DLG_IDEA_BOXES);
         // The story text (wrapped at the box interior).
         wrap_text(fb, mini, state.idea_text, IDEA_STORY_PEN.0, IDEA_STORY_PEN.1, 330, self.black);
-        for (label, bx, by, bw, bh) in IDEA_BUTTONS {
-            draw_mac_button(fb, label, (bx, by, bw, bh), false, &self.btn_colors(), sans, true);
+        for (label, bx, by, bw, bh, style) in IDEA_BUTTONS {
+            draw_mac_button(fb, label, (bx, by, bw, bh), is_default_button(style), &self.btn_colors(), sans, true);
         }
         // The dotted separator.
         let mut x = 440;
@@ -1690,8 +1728,8 @@ impl EditorUi {
             set_px(fb, x, IDEA_SEP_Y, self.black);
             x += 3;
         }
-        for (label, bx, by, bw, bh) in DLG_IDEA_OK_BUTTONS {
-            draw_mac_button(fb, label, (bx, by, bw, bh), label == "OK", &self.btn_colors(), sans, true);
+        for (label, bx, by, bw, bh, style) in DLG_IDEA_OK_BUTTONS {
+            draw_mac_button(fb, label, (bx, by, bw, bh), is_default_button(style), &self.btn_colors(), sans, true);
         }
     }
 
@@ -1737,8 +1775,8 @@ impl EditorUi {
             set_px(fb, PROFILE_SEP_X, y, self.black);
             y += 3;
         }
-        for (label, bx, by, bw, bh) in DLG_PROFILE_BUTTONS {
-            draw_mac_button(fb, label, (bx, by, bw, bh), label == "OK", &self.btn_colors(), sans, true);
+        for (label, bx, by, bw, bh, style) in DLG_PROFILE_BUTTONS {
+            draw_mac_button(fb, label, (bx, by, bw, bh), is_default_button(style), &self.btn_colors(), sans, true);
         }
     }
 
@@ -1757,8 +1795,8 @@ impl EditorUi {
         fill_rect(fb, ox + 2, oy + 2, w - 4, h - 4, self.white);
         let (mx, my, mw) = alert_message_pen(id);
         wrap_text(fb, sans, alert_message(id, state.alert_message), mx, my, mw, self.black);
-        for (label, bx, by, bw, bh) in alert_buttons(id).iter().copied() {
-            draw_mac_button(fb, label, (bx, by, bw, bh), is_default_button(label), &self.btn_colors(), sans, true);
+        for (label, bx, by, bw, bh, style) in alert_buttons(id).iter().copied() {
+            draw_mac_button(fb, label, (bx, by, bw, bh), is_default_button(style), &self.btn_colors(), sans, true);
         }
     }
 
@@ -1776,8 +1814,8 @@ impl EditorUi {
         fill_rect(fb, ex, ey, ew, eh, self.white);
         frame_rect(fb, ex, ey, ew, eh, self.black);
         draw_text(fb, mini, state.name_prompt_text, ex + 5, ey + 5, self.black);
-        for (label, bx, by, bw, bh) in DLG_NAMEPROMPT_BUTTONS {
-            draw_mac_button(fb, label, (bx, by, bw, bh), is_default_button(label), &self.btn_colors(), sans, true);
+        for (label, bx, by, bw, bh, style) in DLG_NAMEPROMPT_BUTTONS {
+            draw_mac_button(fb, label, (bx, by, bw, bh), is_default_button(style), &self.btn_colors(), sans, true);
         }
     }
 
@@ -1797,8 +1835,8 @@ impl EditorUi {
             .map(|s| s.as_str())
             .unwrap_or(state.profile_voice);
         draw_mac_dropdown(fb, DLG_VOICE_WELL, sel, self.white, self.black, sans, true);
-        for (label, bx, by, bw, bh) in DLG_VOICE_BUTTONS {
-            draw_mac_button(fb, label, (bx, by, bw, bh), is_default_button(label), &self.btn_colors(), sans, true);
+        for (label, bx, by, bw, bh, style) in DLG_VOICE_BUTTONS {
+            draw_mac_button(fb, label, (bx, by, bw, bh), is_default_button(style), &self.btn_colors(), sans, true);
         }
     }
 
@@ -1819,8 +1857,8 @@ impl EditorUi {
             draw_scaled_fit(fb, cel, ox + 2, oy + 2, w - 4, h - 4, &self.palette);
         }
         if id == 206 {
-            for (label, bx, by, bw, bh) in DLG_ART206_BUTTONS {
-                draw_mac_button(fb, label, (bx, by, bw, bh), is_default_button(label), &self.btn_colors(), sans, true);
+            for (label, bx, by, bw, bh, style) in DLG_ART206_BUTTONS {
+                draw_mac_button(fb, label, (bx, by, bw, bh), is_default_button(style), &self.btn_colors(), sans, true);
             }
         }
     }
@@ -1862,8 +1900,16 @@ impl EditorUi {
         let item_h = pitch as i32;
         let h = (menu.items.len() as f32 * pitch).ceil() as u32 + 2;
         let mut w = 40u32;
-        for it in &menu.items {
-            w = w.max(sans_width(sans, it) as u32 + MENU_TEXT_INDENT as u32 + 12);
+        let key_col = menu.keys.is_some();
+        for (i, it) in menu.items.iter().enumerate() {
+            let mut row = sans_width(sans, it) as u32 + MENU_TEXT_INDENT as u32 + 12;
+            if key_col {
+                // The key column: ⌘ glyph (7 px) + 2 px gap + the letter
+                // + 6 px right margin, riding the widest row.
+                let k = menu.keys.as_ref().and_then(|v| v.get(i).copied()).unwrap_or("");
+                row += if k.is_empty() { 0 } else { 9 + sans_width(sans, k) as u32 + 6 };
+            }
+            w = w.max(row);
         }
         w += 8;
         // Shadow, then the surface.
@@ -1880,6 +1926,14 @@ impl EditorUi {
                 draw_check(fb, menu.x + MENU_CHECK_INDENT, iy + item_h / 2, ink);
             }
             draw_text(fb, sans, item, menu.x + MENU_TEXT_INDENT, iy + (item_h - 9) / 2, ink);
+            if let Some(k) = menu.keys.as_ref().and_then(|v| v.get(i).copied()) {
+                if !k.is_empty() {
+                    let kw = sans_width(sans, k);
+                    let kx = menu.x + w as i32 - 6 - kw - 9;
+                    draw_cmd(fb, kx, iy + (item_h - 7) / 2, ink);
+                    draw_text(fb, sans, k, kx + 9, iy + (item_h - 9) / 2, ink);
+                }
+            }
         }
     }
 }
@@ -1887,6 +1941,21 @@ impl EditorUi {
 // ---------------------------------------------------------------------------
 // Primitives (private).
 // ---------------------------------------------------------------------------
+
+/// The ⌘ loop glyph, procedural (the faces carry no code 0xB4; the
+/// `draw_check` precedent): four corner loops + the center square ring
+/// on a 7×7 field, 1-px strokes.
+fn draw_cmd(fb: &mut Framebuffer, x: i32, y: i32, ink: u8) {
+    const RING: [(i32, i32); 5] = [(0, 0), (4, 0), (0, 4), (4, 4), (2, 2)];
+    for (rx, ry) in RING {
+        for d in 0..3 {
+            set_px(fb, x + rx + d, y + ry, ink);
+            set_px(fb, x + rx + d, y + ry + 2, ink);
+            set_px(fb, x + rx, y + ry + d, ink);
+            set_px(fb, x + rx + 2, y + ry + d, ink);
+        }
+    }
+}
 
 fn nearest_slot(entries: &[hwh_assets::Rgb; 256], rgb: (u8, u8, u8)) -> u8 {
     let (r, g, b) = (rgb.0 as i32, rgb.1 as i32, rgb.2 as i32);
@@ -2736,7 +2805,7 @@ pub fn hit_test(x: i32, y: i32, state: &EditorState) -> EditorHit {
     }
     // Dialogs own the stage area.
     if state.dialog != Dialog::None {
-        for (label, bx, by, bw, bh) in match state.dialog {
+        for (label, bx, by, bw, bh, _) in match state.dialog {
             Dialog::SoundEffects => DLG_SFX_BUTTONS.to_vec(),
             Dialog::Titles => DLG_TITLES_BUTTONS.to_vec(),
             Dialog::Pronounce => DLG_PRON_BUTTONS.to_vec(),

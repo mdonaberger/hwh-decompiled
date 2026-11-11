@@ -4908,3 +4908,97 @@ the recomp's player.rs board code, apply per span, measure against
 68.49; (b) verify the Lucille 1596/2151/1821 windows on the golden
 frames (2fps bounds ±15); (c) eye-patch spot-check the mid/late
 span frames (Stella/Chuck staged designs).
+
+## 2026-11-11 round 139 (THE 131 RING DECODED; 202/205 TRIGGERS src2-NEGATIVE) — the BLTd dialog style law decoded from the HH16 seg-34 builder bytes; the round-108 label-keyed ring refuted
+
+Item 1 — THE RING (landed): the runtime DOES read the authored style
+word. Decode chain (HH16.EXE seg 34 = the BLTd consumer band, census
+stubs as bytes): the dialog ctor 1108:1fa4 fetches the record by tag
+"BLTd" (0x64544c42) through seg4:0x14d8 (arg = the resource id) and
+calls the builder 1108:0bbd @1108:20c8; the builder's plain-button arm
+tests `test al, 8` @1108:1446 on the item's style word and ors 1 into
+the control style @1108:144a (BS_DEFPUSHBUTTON — the ring; plain class
+params at ds:0x339b, default at ds:0x3394); the engine-bits test
+`test al, 2` @1108:131a ors 0x10000 (tabstop class, the census doc's
+"+0x12 bit 1" law); the wndproc 1108:020f's WM_COMMAND/WM_LBUTTONUP
+arms test `test al, 4` @1108:0356/0x059a → store the item id at
+dialog+0x26 and close through 1108:2124 (the dialog-terminate law:
+0x0004 = "click ends the dialog with this id as the result"). Captures
+agree: editor-10 Profile OK (0x000e) rings; editor-05 Titles OK
+(0x0004) draws plain. LANDED: `is_default_button(style) = style &
+0x0008 != 0` replaces the label law; every button const table carries
+the record's authored style word (12 tables); the guard rings SAVE
+(0x000e) — Don't Save 0x0004 is terminate-only; 208's Titles OK
+un-rings. Gates: new corpus gate
+`ring_law_is_the_style_bit_over_the_whole_corpus` (13 records' kind-12
+rows pin the ringed sets) + the assert_button_law gates now lock
+styles verbatim; hwh-host 16/11 suites green (bltd_ui 11, editor_ui
+16), hwh-editor-gui 8, clippy 0.
+
+Items 2+3 — THE 202/205 TRIGGERS (src2-CONFIRMED NEGATIVE): the ctor
+1108:1fa4's ONLY references are the api-table fixups (seg16:0x12bc/
+0x12c3 → element 248 of the 369-entry dispatch table the seg16
+api-table ctor builds); NO near/far caller, NE entry-table registration,
+code immediate, or DGROUP data table anywhere in HH16.EXE carries the
+ids 130..211 — the ids exist only in MAIN.RF. The dialogs open through
+the engine's script/token dispatch (the table = the module-dispatch
+the engine holds; M0.CPP's slot/4 law) with the id carried in the
+token payload — an editor-UI trigger does not exist in the binary.
+The GUI-8 adoption and the GUI-10 trigger therefore stay probe-only
+(`HWH_EDITOR_NAMEPROMPT_PROBE`/`HWH_EDITOR_PROFILE_PROBE` intact);
+the verdicts recorded on the app.rs probe docs. Round 108's honest
+caveat on the ring ("the builder never reads style") is REFUTED by
+1108:1446; its Don't-Save ring was wrong and is fixed to Save.
+
+Files: port/crates/hwh-host/src/editor_ui.rs (style law + 12 styled
+button tables + drawers + hit table), port/crates/hwh-host/tests/
+bltd_ui.rs (styled assert_button_law + ring-law corpus gate + 208
+un-ring pin), port/crates/hwh-host/tests/editor_ui.rs (smoke tuple),
+port/crates/hwh-editor-gui/src/app.rs (probe verdict docs).
+
+## 2026-11-11 round 139 (SRC2-SWEEP + EDITOR POLISH) — the src2 renders adjudicate the editor-lane modules (10 divergences fixed); the guard rings SAVE; the File popup draws the ⌘-key column; the theater footer stops clipping
+
+SRC2 SWEEP (Src2Verify lane; the owner named `src2/` the byte-identical
+source of truth — decomp/src no longer consulted): per-module diffs of
+the four editor-lane ports against the src2/app renders, the riskiest
+claims byte-verified against iso_extract/HH16.EXE.
+- textlist.rs (NT025C/NU05A9/NX133D + JD05FE fn12/NX133D fn23): 2 fixes
+  — Prop::load gains the APIVTBL +0x4 vcall its own byte-accounted
+  header pins (0x06b6..0x06dd); clip_paste gains the OList48 head ctor
+  pair (ord48:0x09d2) + epilog Ord48Dtor ×2 flag 2 (0x0a42).
+- roster.rs: 5 fixes — cast_new/cast_list_new alloc-fail arms land ON
+  the tally inc (EC1354 `je 0x14ed`, HH025C `je 0x2e0`); cast_text_load
+  error pair = ED1814's own ds:0x1bbf (not EG1CA2's 0x1a05), the 0x019a9
+  `+= 4` rides the DEAD local; cast_cell_get/cast_dump compares are
+  UNSIGNED on the raw dwords (0x1ac4/0x09a4).
+- forms.rs: 3 fixes — ord3_fpu_tween IsRectEmpty gate INVERTED (bytes
+  `0b c0`/`0f 85 f2 00` @0x2907/0x2909: empty → exit 0); tween
+  y-numerators read [bp+8]=obj (les @0x28af/0x28bd); ord8_gdi_alloc
+  .alloc_src wire = the p far pair. +31 coverage walkers (DE/DF/DI).
+- doc.rs: 0 divergences (vocabulary routes cite-verified @DG127CT
+  0x1b48/0x1b63, DG1BB6T 0x20b2/0x20e0, exits 0x1ace/0x1ada); 2 gates
+  added (poison rejections; fresh-opener writer-canonical bytes).
+Observations carried: fresh-play opener flag_b=0 vs corpus 1 (no cited
+law); DB0000 ~35 spans seamless (round-59 gap note stands).
+
+EDITOR POLISH (parent lane; the owner's "polish around the Script
+Editor" directive):
+- THEATER FOOTER: paint_theater's fit-zoom now RESERVES the footer row
+  (the progress bar / preview label) — fit_zoom_dims_reserve/
+  footer_row_y; the facade + status row fit the panel in one column
+  (live-captured demo/bioclass: "tick 293/14130 · frame 88/263" fully
+  visible under the facade, was clipped).
+- THE ⌘-KEY COLUMN (GUI-4 #6 seam, the extension point): MenuState
+  gains `keys: Option<Vec<&str>>`; the File popup (MENU 129's cmd-key
+  bytes) draws the right-aligned ⌘X column — procedural ⌘ loop glyph
+  (draw_check precedent; the faces carry no 0x2318); the mood/voice/
+  cast pickers stay plain. Gate file_menu_popup_draws_the_cmd_key_
+  column pins: New/Save rows carry ink in the column band, Save As…
+  and the keys:None popup stay clean. Live-captured: New ⌘N / Open ⌘O
+  / Close ⌘W / Save ⌘S / Print ⌘P / Quit ⌘Q.
+- Play-test: editor theater feed on bioclass.hhi + demo.hhi (THEATER_
+  PROBE, 8 s): classroom/bedroom stages live, 6 staged actors, audio
+  lane streaming — PASS (the round-137 Next-b sweep, stage-panel terms).
+
+Gates: workspace 1058/0/33; clippy --workspace 0; demo --first-shot-
+check PASS.

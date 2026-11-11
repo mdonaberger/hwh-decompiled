@@ -56,6 +56,7 @@ pub struct MockProp {
     pub calls: Vec<String>,
     pub ret_push_free55: VecDeque<u16>,
     pub ret_api_vtbl_148: VecDeque<u16>,
+    pub ret_api_vtbl_4: VecDeque<u32>,
     pub ret_far_alloc: VecDeque<u32>,
     pub ret_handle_pair_46: VecDeque<u32>,
     pub ret_handle_word_8: VecDeque<u16>,
@@ -101,6 +102,10 @@ impl PropHost for MockProp {
             w(dg)
         ));
         next(&mut self.ret_api_vtbl_148)
+    }
+    fn api_vtbl_4(&mut self, f0c: u16, f12: u16, f14: u16) -> u32 {
+        self.calls.push(format!("api_vtbl_4({}, {}, {})", w(f0c), w(f12), w(f14)));
+        next(&mut self.ret_api_vtbl_4)
     }
     fn block_copy22(&mut self, from_pair: u32, to_h: u32) {
         self.calls.push(format!("block_copy22({}, {})", hw(from_pair), hw(to_h)));
@@ -273,6 +278,12 @@ impl PaneHost for MockPane {
     }
     fn trio_reg55(&mut self) {
         self.push("trio_reg55()".into());
+    }
+    fn ord48_ctor(&mut self, slot: u16) {
+        self.push(format!("ord48_ctor({})", w(slot)));
+    }
+    fn ord48_dtor(&mut self, slot: u16, flag: u16) {
+        self.push(format!("ord48_dtor({}, {})", w(slot), w(flag)));
     }
     fn eh_release55(&mut self, _obj: &TextList, flag: u16) -> u16 {
         self.push(format!("eh_release55(&l, {})", w(flag)));
@@ -451,7 +462,9 @@ fn prop_free_counter_is_one_cell_minus_one_plus_push_free() {
 }
 
 /// JD05FE 0x1108:0x0667 `PropLoad` fn12 (JA fn03's 0x0314 near-callee): the
-/// +0x148 api slot (0x069c); FarAlloc(0x14) (0x06de); the SUCCESS path's
+/// +0x148 api slot (0x069c); the +8/+0xa pair from APIVTBL+0x4(+0xc, +0x12,
+/// +0x14) (0x06b6..0x06dd — the fn12 header's byte accounting; the body
+/// render omits it); FarAlloc(0x14) (0x06de); the SUCCESS path's
 /// `ds:0x10 −= 1` quirk (0x0710 — inside the h != 0 arm, AFTER BlockCopy22);
 /// +0x19/+0x18/+8/+0x0c stitching (0x0723..0x076c); +0x1d → ReleaseShow2
 /// (0x077e) else nothing here.
@@ -460,6 +473,7 @@ fn prop_load_success_path_decrements_tally() {
     let mut t = hwh_logic::textlist::Tally(0);
     let mut h = MockProp::default();
     h.ret_api_vtbl_148.push_back(0x777);
+    h.ret_api_vtbl_4.push_back(0x99);
     h.ret_far_alloc.push_back(0x42);
     h.ret_handle_pair_46.push_back(0xaabb);
     h.ret_handle_word_8.push_back(0xcc);
@@ -468,16 +482,19 @@ fn prop_load_success_path_decrements_tally() {
     assert_eq!(
         h.names(),
         vec![
-            "api_vtbl_148", "far_alloc", "block_copy22", "handle_pair_46", "api_vtbl_60",
-            "handle_word_8",
+            "api_vtbl_148", "api_vtbl_4", "far_alloc", "block_copy22", "handle_pair_46",
+            "api_vtbl_60", "handle_word_8",
         ],
         "the load ladder's ORDER (JD05FE 0x069c..0x076c)"
     );
     assert_eq!(h.hit("api_vtbl_148", 0),
         format!("api_vtbl_148({}, {}, {}, 0, {})", w(0xb), w(2), w(1), w(hwh_logic::textlist::DG_2396)),
         "+0x148(f16, f10, f0e, 0, ds:0x2396) (JD05FE 0x069c)");
+    assert_eq!(h.hit("api_vtbl_4", 0), format!("api_vtbl_4({}, {}, {})", w(0x777), w(3), w(4)),
+        "+0x4(+0xc, +0x12, +0x14) — the fresh 148 result feeds it (JD05FE 0x06b6..0x06dd)");
     assert_eq!(h.hit("far_alloc", 0), "far_alloc(0x0014)", "h = FarAlloc(0x14) (JD05FE 0x06de)");
-    assert_eq!(h.hit("block_copy22", 0), "block_copy22(0x00000088, 0x00000042)", "BlockCopy22(+8, h)");
+    assert_eq!(h.hit("block_copy22", 0), "block_copy22(0x00000099, 0x00000042)",
+        "BlockCopy22(+8, h) sources the api_vtbl_4 pair, not the stale ctor 0x88 (JD05FE 0x0702)");
     assert_eq!(t.0, -1, "THE 0x0710 success-path decrement quirk");
     assert_eq!((p.h19, p.live18, p.h8, p.f0c), (0x42, 1, 0xaabb, 0xcc),
         "the +0x19/+0x18/+8/+0x0c stitches (JD05FE 0x0723/0x072e/0x0736/0x076c)");
@@ -486,11 +503,13 @@ fn prop_load_success_path_decrements_tally() {
 }
 
 /// NX133D 0x1160:0x133d `ClipPaste45` fn23 ARM A (di != 0 — the private
-/// 0x3a19 format wins): TrioReg55 (0x1358) → APIVTBL+0x294 open (0x138f) →
-/// Ord42Extents (0x13a5) → U137Open(U60()) (0x13ad/0x13b3) → U142Fetch
-/// (0x13bb) → K18Lock (0x13c7) → TextListInit34 (0x13fb, tally +1) → THE
-/// −4 QUIRK (0x1402) → K19Unlock (0x141e) → the SECOND U137Open (0x1423) →
-/// the ARM C walk → the epilogue.
+/// 0x3a19 format wins): the OList48 head ctor pair ([bp-0xe] objE then
+/// [bp-0x1a] objA, ord48:0x09d2) → TrioReg55 (0x1358) → APIVTBL+0x294 open
+/// (0x138f) → Ord42Extents (0x13a5) → U137Open(U60()) (0x13ad/0x13b3) →
+/// U142Fetch (0x13bb) → K18Lock (0x13c7) → TextListInit34 (0x13fb, tally
+/// +1) → THE −4 QUIRK (0x1402) → K19Unlock (0x141e) → the SECOND U137Open
+/// (0x1423) → the ARM C walk → the epilogue → the Ord48Dtor x2 (flag 2)
+/// scope-end release after the slot-0x290 close (NX133D epilog).
 #[test]
 fn clip_paste_arm_a_private_format_and_the_minus4_quirk() {
     let mut t = hwh_logic::textlist::Tally(0);
@@ -506,6 +525,10 @@ fn clip_paste_arm_a_private_format_and_the_minus4_quirk() {
     let mut pane = TextPane { sel66: 0x40, sub60: 0x60, ..TextPane::default() };
     pane.clip_paste(&mut h, &mut t);
 
+    assert_eq!(h.names()[..2], ["ord48_ctor", "ord48_ctor"],
+        "the OList48 head ctor pair BEFORE TrioReg55 (NX133D head: the two [bp-0xe]/[bp-0x1a] locals)");
+    assert_eq!(h.hit("ord48_ctor", 0), format!("ord48_ctor({})", w(0xe)), "objE first (declaration order)");
+    assert_eq!(h.hit("ord48_ctor", 1), format!("ord48_ctor({})", w(0x1a)), "then objA");
     assert_eq!(h.hit("u142_fetch", 0), format!("u142_fetch({:#06x})", FMT_3A19),
         "U142Fetch(0x3a19) is the FIRST fetch (NX133D 0x13bb)");
     assert_eq!(h.hit("k18_lock", 0), "k18_lock(0x0005)", "text = K18Lock(di)");
@@ -515,19 +538,23 @@ fn clip_paste_arm_a_private_format_and_the_minus4_quirk() {
     // ARM C (the render law): the one-step FindChar ladder admits ONE
     // insert — the whole remaining tail (NX133D 0x15c3..0x185d header note).
     assert_eq!(
-        h.names()[10..],
+        h.names()[12..],
         [
             "line_extract_1d6a", "ord33_build", "ord33_release", "ord10_show", "ord2_insert",
             "eh_release55", "itab_rel0", "sub_set_dirty14", "ord42_extents", "ord42_sync",
-            "ord42_extents", "vt_redraw", "api_clip_close",
+            "ord42_extents", "vt_redraw", "api_clip_close", "ord48_dtor", "ord48_dtor",
         ],
-        "ARM C's single-tail insert + the epilogue ORDER (NX133D 0x1722..0x18d8)"
+        "ARM C's single-tail insert + the epilogue ORDER + the Ord48Dtor x2 (flag 2) AFTER the close \
+         (NX133D 0x1722..0x18d8 + the epilog line)"
     );
     assert_eq!(h.hit("line_extract_1d6a", 0), "line_extract_1d6a(&l(len=4), 0, 4)",
         "Extract34(0, len) — the whole tail (NX133D 0x16f4/0x1722)");
     assert_eq!(h.hit("ord2_insert", 0),
         format!("ord2_insert(0x00000040, [{}], -1, -1, 0, 0, 0)", bytes(b"a< b")),
         "Ord2Insert(+0x66, pair, −1, −1, 0, 0, 0) — the Ord33Build'd pair (NX133D 0x1780)");
+    assert_eq!(h.hit("ord48_dtor", 0), format!("ord48_dtor({}, {})", w(0x1a), w(2)),
+        "~objA first — reverse construction (C++ law [INFERENCE]; the flag-2 pair is header-fact)");
+    assert_eq!(h.hit("ord48_dtor", 1), format!("ord48_dtor({}, {})", w(0xe), w(2)), "then ~objE");
 
     // THE COUNTER: +1 (TextListInit) − 4 (the 0x1402 quirk) + 1
     // (EhRelease55's WORD result) = −2 net on the shared cell.
@@ -579,8 +606,9 @@ fn clip_paste_null_si_straight_to_epilogue() {
     h.ret_u139_fetch.push_back(0);
     let mut pane = TextPane::default();
     pane.clip_paste(&mut h, &mut t);
-    assert_eq!(h.tail(6), ["sub_set_dirty14", "ord42_extents", "ord42_sync", "ord42_extents", "vt_redraw", "api_clip_close"],
-        "the epilogue's ORDER (NX133D 0x1866..0x18d8)");
+    assert_eq!(h.tail(8), ["sub_set_dirty14", "ord42_extents", "ord42_sync", "ord42_extents", "vt_redraw", "api_clip_close", "ord48_dtor", "ord48_dtor"],
+        "the epilogue's ORDER, ending in the Ord48Dtor x2 (flag 2) scope-end release \
+         (NX133D 0x1866..0x18d8 + the epilog line)");
     assert!(h.hits("k20_size").is_empty() && h.hits("k18_lock").is_empty() && h.hits("ord2_insert").is_empty(),
         "the null-si arm skips the whole paste body (NX133D 0x1446)");
     assert_eq!(t.0, 5, "no init, no −4: the shared cell is untouched");

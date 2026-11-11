@@ -76,6 +76,10 @@ pub struct ChromeMenu {
     /// Owned strings: the Voice picker's rows are runtime VOX names, not
     /// the corpus's 'static tables (round 108, GUI-9).
     pub items: Vec<String>,
+    /// Optional per-item ⌘-key letters (the ENGINE.RF MENU 129 cmd-key
+    /// bytes; the File popup's rows, GUI-4 #6's seam note: "the seam's
+    /// items list is the single place to extend"). `None` = plain rows.
+    pub keys: Option<Vec<String>>,
     pub checked: Option<usize>,
     pub x: i32,
     pub y: i32,
@@ -223,15 +227,33 @@ pub struct EditorApp {
     /// record (130/131/207/211) on the first frame.
     pub alert_probe: Option<i16>,
     /// `HWH_EDITOR_NAMEPROMPT_PROBE=1` (GUI-8 seam): the 202 prompt.
+    ///
+    /// Round-139 trigger verdict: src2-CONFIRMED NEGATIVE — no editor
+    /// arm opens 202. The dialog ctor (HH16 seg 34 @1108:1fa4) is
+    /// reachable only through the engine's api dispatch (seg 16's
+    /// 369-element table; the ctor = element 248, sole references are
+    /// the table's own fixups at seg16:0x12bc/0x12c3), and the ids
+    /// 130..211 occur NOWHERE in HH16.EXE as code immediates or DGROUP
+    /// data — they exist only in MAIN.RF. The trigger is a script/token
+    /// payload, not editor code, so the GUI seam stays probe-only (the
+    /// payload lane lives in hwh-logic's token stream, not the editor).
     pub nameprompt_probe: bool,
     /// `HWH_EDITOR_VOICE_PROBE=1` (GUI-9 seam): the 205 Voice picker.
+    /// Same round-139 negative as the 202 prompt (element-248 script
+    /// dispatch; no editor-side arm).
     pub voice_probe: bool,
     /// `HWH_EDITOR_ARTPANEL_PROBE=<id>` (GUI-11 seam): the 200/206
     /// splash screens.
     pub artpanel_probe: Option<i16>,
     /// `HWH_EDITOR_PROFILE_PROBE=1` (GUI-10 seam): the EXISTING Profile
-    /// drawer, click-free — a capture seam, NOT the authentic trigger
-    /// (no decoded opener exists in-tree; see docs/readouts/GUI-10.md).
+    /// drawer, click-free — a capture seam, NOT the authentic trigger.
+    ///
+    /// Round-139 re-hunt (src2, complete): NEGATIVE. The ctor's only
+    /// references are the api-table fixups (element 248); no code
+    /// immediate or DGROUP table in HH16 carries 204/205; the NE entry
+    /// table registers no dialog entry point. src2-confirmed
+    /// unresolvable from the editor side — the opener (if any) is
+    /// engine/token data (see docs/readouts/GUI-10.md).
     pub profile_probe: bool,
 }
 
@@ -841,6 +863,12 @@ impl eframe::App for EditorApp {
                     .iter()
                     .map(|(item, _, _)| item.to_string())
                     .collect(),
+                keys: Some(
+                    hwh_host::editor_ui::FILE_MENU_ITEMS
+                        .iter()
+                        .map(|(_, key, _)| key.to_string())
+                        .collect(),
+                ),
                 checked: None,
                 x: 26,
                 y: hwh_host::editor_ui::MENU_BAR_H as i32,
@@ -1111,7 +1139,7 @@ impl eframe::App for EditorApp {
                     let mut fb =
                         hwh_host::Framebuffer::sized(hwh_host::STAGE_W, hwh_host::STAGE_H);
                     fb.plane_mut().copy_from_slice(&plane);
-                    self.paint_theater(ui, &fb);
+                    self.paint_theater(ui, &fb, footer_row_y(ui));
                 } else {
                     ui.spinner();
                     ui.weak(&status);
@@ -1135,7 +1163,7 @@ impl eframe::App for EditorApp {
             if let Mode::Preview(p) = &self.mode {
                 let fb = p.fb.clone();
                 let stats = p.stats.clone();
-                self.paint_theater(ui, &fb);
+                self.paint_theater(ui, &fb, footer_row_y(ui));
                 ui.weak(format!(
                     "PREVIEW — walked first frame @ tick 0 · {} commands · cast misses: {}",
                     stats.commands,
@@ -1640,6 +1668,10 @@ impl EditorApp {
         // rows are owned VOX names; the corpus tables stay 'static).
         let menu = self.chrome_menu.as_ref().map(|m| MenuState {
             items: m.items.iter().map(|s| s.as_str()).collect(),
+            keys: m
+                .keys
+                .as_ref()
+                .map(|k| k.iter().map(|s| s.as_str()).collect()),
             checked: m.checked,
             highlighted: None,
             x: m.x,
@@ -1748,6 +1780,7 @@ impl EditorApp {
                     hwh_host::editor_ui::CAST_NAMES.iter().map(|s| s.to_string()).collect();
                 self.chrome_menu = Some(ChromeMenu {
                     items: names,
+                    keys: None,
                     checked: None,
                     x: 3,
                     y: 307,
@@ -1765,6 +1798,7 @@ impl EditorApp {
                     .map(|m| m.mood.clamp(0, 19) as usize);
                 self.chrome_menu = Some(ChromeMenu {
                     items: moods,
+                    keys: None,
                     checked,
                     x: 168,
                     y: 307,
@@ -1970,6 +2004,7 @@ impl EditorApp {
                 } else {
                     self.chrome_menu = Some(ChromeMenu {
                         items: self.voice_names.clone(),
+                        keys: None,
                         checked: Some(self.voice_sel.min(self.voice_names.len() - 1)),
                         x: 220,
                         y: 356,
@@ -2210,7 +2245,12 @@ impl EditorApp {
     /// the title string. Presentational only: no hit targets change (the
     /// play modes take no clicks), the canvas pixels pass through
     /// untouched, and the close/zoom widgets are the captured static art.
-    fn paint_theater(&mut self, ui: &mut egui::Ui, fb: &hwh_host::Framebuffer) {
+    fn paint_theater(
+        &mut self,
+        ui: &mut egui::Ui,
+        fb: &hwh_host::Framebuffer,
+        footer: f32,
+    ) {
         // Owned RGBA first (Assets is not Clone; scoped borrow).
         let rgba = {
             let Some(assets) = self.assets.as_ref() else { return };
@@ -2248,10 +2288,11 @@ impl EditorApp {
                 self.stage_tex = Some(ui.ctx().load_texture("stage", image, TextureOptions::default()));
             }
         }
-        let zoom = fit_zoom_dims(
+        let zoom = fit_zoom_dims_reserve(
             ui,
             crate::os9::FACADE_W as f32,
             crate::os9::FACADE_H as f32,
+            footer,
         );
         let size = egui::vec2(
             crate::os9::FACADE_W as f32 * zoom,
@@ -2317,8 +2358,20 @@ fn window_rect_to_widget(rect: egui::Rect, zoom: f32, h: &ActorHit) -> egui::Rec
 
 /// Fit zoom for a `w`×`h` image inside the available rect.
 fn fit_zoom_dims(ui: &egui::Ui, w: f32, h: f32) -> f32 {
+    fit_zoom_dims_reserve(ui, w, h, 0.0)
+}
+
+/// Fit zoom that RESERVES `reserve_y` of the available height for the
+/// caller's footer row (the theater progress bar / the preview label) —
+/// the facade + its footer fit the panel in one column, no clipping.
+fn fit_zoom_dims_reserve(ui: &egui::Ui, w: f32, h: f32, reserve_y: f32) -> f32 {
     let avail = ui.available_size();
-    (avail.x / w).min(avail.y / h).clamp(0.5, 2.5)
+    ((avail.x / w).min((avail.y - reserve_y) / h)).clamp(0.5, 2.5)
+}
+
+/// The reserved footer row's cost: one interactive row + item spacing.
+fn footer_row_y(ui: &egui::Ui) -> f32 {
+    ui.spacing().interact_size.y + ui.spacing().item_spacing.y
 }
 
 /// Fit zoom for the 640×455 stage inside the available rect.

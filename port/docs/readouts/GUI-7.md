@@ -31,5 +31,13 @@ the two test files.
 The 131 ring rests on the audit's style marker (builder never reads style) —
 owner can move it to Save in one line.
 
+## Round-139 AMENDMENT (supersedes the caveat above)
+The ring is now DECODED, not marker-keyed: the seg-34 builder tests
+`test al, 8` @1108:1446 → BS_DEFPUSHBUTTON @1108:144a (ring), and the
+wndproc tests `test al, 4` @1108:0356/0x059a → terminate-with-result.
+"Builder never reads style" is refuted. The guard rings SAVE (0x000e);
+Don't Save (0x0004) is terminate-only; 208's Titles OK draws plain
+(editor-05). `is_default_button` is now style-keyed, corpus-gated.
+
 ## Suggested decision
 Accept.

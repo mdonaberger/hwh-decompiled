@@ -190,13 +190,15 @@ fn the_cast_member_ctor_carries_the_lists_the_fmt_and_the_clamp() {
     let long = TextList::init(None, Some(&[b'x'; 40]), &mut t);
     let (_, p3) = cast_new(&mut h, &mut t, FarPtr(0), &name, &long);
     assert_eq!(p3.line.len, 30, "the 0x1e clamp");
-    // The C's allocation-failure arm: the ctor returns 0.
+    // The C's allocation-failure arm: the ctor returns 0, and the
+    // `je 0x14ed` lands ON the inc (EC1354 fn13 — ALL paths price it).
     h.alloc_null = true;
     let (h0, _) = cast_new(&mut h, &mut t, FarPtr(0), &name, &line);
     assert_eq!(h0, FarPtr(0));
-    // The ctor's own +1 (the two TextListInits it runs price the caller's
-    // tally; gInstCount/gTally is ONE DGROUP 0x10 cell in the C).
-    assert_eq!(h.tally, 3, "one +1 per successful ctor (three ran)");
+    // The ctor's own +1 per RUN — three successful + the failed arm's
+    // (the two TextListInits each run price the caller's tally view;
+    // gInstCount/gTally is ONE DGROUP 0x10 cell in the C).
+    assert_eq!(h.tally, 4, "one +1 per ctor run, the failed arm included (0x014ed)");
 }
 
 #[test]
@@ -286,7 +288,7 @@ fn the_display_text_joins_the_line_then_the_name() {
 }
 
 #[test]
-fn the_failed_fmt_reports_the_1a05_error_pair() {
+fn the_failed_fmt_reports_the_1bbf_error_pair() {
     let mut h = Host::default();
     let mut t = Tally::default();
     h.fmt_fh = -1;
@@ -296,7 +298,9 @@ fn the_failed_fmt_reports_the_1a05_error_pair() {
     let (_, src) = cast_new(&mut h, &mut t, FarPtr(0), &name, &line);
     let fh = cast_text_load(&mut h, &mut t, &mut p, &src);
     assert_eq!(fh, -1);
-    assert!(h.calls.contains(&"err_pair(6661)".to_string()), "{:?}", h.calls);
+    // ED1814 fn17 0x01920..0x01955: the ds:0x1bbf RecFail10 cell (the
+    // ErrBuild7 far lit is 0xffff:0x1bf3; 0x1a05 is EG1CA2's far lit).
+    assert!(h.calls.contains(&"err_pair(7103)".to_string()), "{:?}", h.calls);
 }
 
 // ---------------------------------------------------------------- EG1CA2 fn25

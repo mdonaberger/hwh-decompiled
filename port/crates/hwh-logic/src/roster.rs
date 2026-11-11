@@ -10,12 +10,15 @@
 //!   [`EC1354`] fns 13–16 — `CastNew` @0x1354 (435 B: the 0x64 cast
 //!   RECORD, the vt pairs at +0/+0x18, the two embedded text lists at
 //!   +0x44 (the member NAME) / +0x54 (the member LINE), the space-skip
-//!   law, the 30-entry line clamp), `CastFree` @0x14f1, `CastDup` @0x1519
-//!   (the copy ctor with the −0x15 tally refund), `CastFieldSet` @0x156d;
-//!   [`ED1814`] fn17 `CastTextLoad` @0x1814 (269 B) — THE ROW'S DISPLAY
+//!   law, the 30-entry line clamp), `CastFree` fn14 [0x1507,0x1597),
+//!   `CastDup` fn15 [0x15bb,0x16be)
+//!   (the copy ctor with the −0x15 tally refund), `CastFieldSet` fn16
+//!   [0x1706,0x1790) (the older 0x14f1/0x1519/0x156d entry rows are
+//!   superseded by the src2 P1-roll-4 spans);
+//!   [`ED1814`] fn17 `CastTextLoad` [0x1814,0x19c1) 429 B — THE ROW'S DISPLAY
 //!   TEXT: `RecFmt(ds:0x1e42, 0x11, line, name)` joins the two fetched
 //!   lists and the result is appended into the record's OWN list base;
-//!   [`EG1CA2`] fn25 `CastImport` @0x1ca2 (318 B) — THE SCENE IMPORTER:
+//!   [`EG1CA2`] fn25 `CastImport` [0x1ca2,0x1f8b) 745 B — THE SCENE IMPORTER:
 //!   the two 31-byte DGROUP template records (ds:0x1e00/0x1e20) are copied
 //!   onto the stack, `ScanFields(key = rec->+8, fmt ds:0x1e52)` fills
 //!   them, `nf != 3` → the error pair, and each template is
@@ -43,7 +46,7 @@
 //!   @0x1a09, `CastCellGet` @0x1aab, `CastSubNew` @0x1aed — the same-TU
 //!   externs fn03/fn04 call); fns 5–25 are the bare CHX0A1E stub twin,
 //!   the band's 42 fn slots span MAIN16 gid 0x10f8's whole inventory:
-//!   [`HI03CC`] fns 05/06 `ScriptIdGet` @0x03cc / `ScriptIdPut` @0x03e6 —
+//!   [`HI03CC`] fns 05/06 `ScriptIdGet` @0x03cc / `ScriptIdPut` @0x03fd —
 //!   the script window's current-record handle (kind 4 at the [0x4f48]
 //!   cell): the animation/script-editing window's key;
 //!   [`HO0978`] fn14 `CastDump` @0x0978 — THE ANIMATION-PICKER ROWS: the
@@ -208,9 +211,11 @@ pub const DG_TMPL_A: u32 = 0x1e00;
 pub const DG_TMPL_B: u32 = 0x1e20;
 /// The 31-byte template record (`struct Rec31` — the scan's fill target).
 pub const REC31_CB: usize = 0x1f;
-/// `EC1354` fn16 / `ED1814` 0x1950 / `EG1CA2` 0x1dbf: the error literals
-/// of the errFmt1 + RecFail10 pair (the 13-word ABI, the 10-byte errrec,
-/// the 5 / 0xffff / 0x1bbf literals).
+/// The errFmt1 + RecFail10 pair's literals (the 13-word ABI, the 10-byte
+/// errrec, the 5 / 0xffff shape): `LIT_1BBF` = `ED1814` fn17's ds:0x1bbf
+/// RecFail10 cell (its ErrBuild7 far lit is 0xffff:0x1bf3 = `LIT_1BF3`);
+/// `LIT_19D1` = `EG1CA2` fn25's ds:0x19d1 RecFail10 cell (its ErrBuild7
+/// far lit is 0xffff:0x1a05 = `LIT_1A05`).
 pub const LIT_1BF3: u16 = 0x1bf3;
 pub const LIT_1BBF: u16 = 0x1bbf;
 pub const LIT_1A05: u16 = 0x1a05;
@@ -622,11 +627,11 @@ impl AnimRec {
 /// pair, the `wrapped` byte cell, the record buffer, the found record).
 #[derive(Debug, Clone, Default)]
 pub struct CacheLoad {
-    /// [bp-0x22] — the tag-run accumulator (the C's `l1`; the ThingRef
-    /// arm's NAME half).
+    /// [bp-0x12] — the tag-run accumulator (the C's `l1`, ctor'd FIRST at
+    /// 0x0b34; takes the Rec34/NAME run; the ThingRef arm's NAME half).
     pub l1: TextList,
-    /// [bp-0x12] — the tag-run accumulator (the C's `l2`; its NON-EMPTY
-    /// state is the `FL_EMPTY` bit).
+    /// [bp-0x22] — the tag-run accumulator (the C's `l2`, ctor'd at 0x0b44;
+    /// takes the LINE run; its state drives the `FL_EMPTY` bit).
     pub l2: TextList,
     /// [bp-0x7e] — the record buffer (`FarAllocW(n+1)`).
     pub buf: Vec<u8>,
@@ -970,7 +975,9 @@ pub fn cast_new(
     if handle.0 == 0 {
         handle = sys.far_alloc(CASTREC_CB); // 0x1367
         if handle.0 == 0 {
-            sys.add_tally(0); // 0x014ed: ALL paths price the inc
+            // 0x01378/0x014ed: the `je 0x14ed` fail arm lands ON the inc —
+            // ALL paths price the +1 (EC1354 fn13).
+            tally_add(sys, tally, 1);
             return (FarPtr(0), CastRec::default());
         }
     }
@@ -1013,7 +1020,8 @@ pub fn cast_new(
     (handle, p)
 }
 
-/// `EC1354` fn14 `CastFree` (@ 0x14f1, 40 B) — the dtor: tally -= 1; the
+/// `EC1354` fn14 `CastFree` ([0x1507,0x1597) 144 B — src2 EC1354; the
+/// roster's older @0x14f1 entry row is superseded) — the dtor: tally -= 1; the
 /// null test; the vt pair stores (+0 = 0x1f93, +0x18 = 0x1fef);
 /// `DynListDtor(+0x54, 2)` THEN `DynListDtor(+0x44, 2)` (the C's reverse
 /// completion order); `CastDrop(p, 0)`; flag bit 1 → `FarFree(p)`.
@@ -1032,7 +1040,8 @@ pub fn cast_free(sys: &mut dyn RosterSys, tally: &mut Tally, p: &mut CastRec, ha
     }
 }
 
-/// `EC1354` fn15 `CastDup` (@ 0x1519, 84 B) — the copy ctor. `src` given →
+/// `EC1354` fn15 `CastDup` ([0x15bb,0x16be) 259 B — src2 EC1354; the
+/// roster's older @0x1519 entry row is superseded) — the copy ctor. `src` given →
 /// it IS the result; else `FarAlloc(0x64)` and the ctor runs off `this`'s
 /// OWN two lists (the C's `(dup, p+0x44, p+0x54)` slot pattern — the ctor
 /// derefs each slot at +8), and the arm REFUNDS 0x15 (21) from the tally
@@ -1059,7 +1068,8 @@ pub fn cast_dup(sys: &mut dyn RosterSys, tally: &mut Tally, p: &CastRec, this: F
     (handle, res)
 }
 
-/// `EC1354` fn16 `CastFieldSet` (@ 0x156d, 126 B) — the field copier.
+/// `EC1354` fn16 `CastFieldSet` ([0x1706,0x1790) 138 B — src2 EC1354; the
+/// roster's older @0x156d entry row is superseded) — the field copier.
 /// `EntryQuery(src+0x44, &l1)` appends the local cell into the SOURCE's
 /// name list, `EntryQuery(p, &l1)` appends the same cell into `this`'s OWN
 /// list base (the record IS-A text list), `EntryRelease(p, 2)` finishes
@@ -1073,15 +1083,17 @@ pub fn cast_field_set(sys: &mut dyn RosterSys, tally: &mut Tally, p: &mut CastRe
 
 // ---------------------------------------------------------------- ED1814 fn17
 
-/// `ED1814` fn17 `CastTextLoad` (gid 0x10c8 ord 26 @ 0x1814, 269 B, 17
-/// fixups) — THE ROW'S DISPLAY TEXT. The law: `DynListFetch` the source's
+/// `ED1814` fn17 `CastTextLoad` (gid 0x10c8 ord 26, fn17 [0x1814,0x19c1)
+/// 429 B) — THE ROW'S DISPLAY TEXT. The law: `DynListFetch` the source's
 /// +0x44 (NAME) then +0x54 (LINE) lists as fresh string objects;
 /// `RecFmt(fmt[0x440], ds:0x1e42, 0x11, *(s2+8), *(s1+8))` — THE C PUSHES
 /// THE LINE FIRST, THE NAME SECOND; each fetched object is `ObjDrop`ped +
-/// deleted (the tally += the WORD result); `fh == -1` → the
-/// (ds:0x1a05, 5, 0xffff, 0x1bbf) error pair; `TLBuf(fmt)` ADOPTS the
+/// deleted (the tally += the WORD result — the C's `add [0x10]`);
+/// `fh == -1` → the error pair (errFmt1's far lit 0xffff:0x1bf3 + the
+/// ds:0x1bbf RecFail10 cell, the 13-word ABI); `TLBuf(fmt)` ADOPTS the
 /// formatted buffer and `EntryQuery(self, &l1)` appends it into the
-/// record's OWN list base; `EntryRelease(self, 2)`; `tally += 4`; the
+/// record's OWN list base; `EntryRelease(self, 2)`; the 0x019a9 add/adc
+/// rides the LOCAL [bp-0x1e] cell (modeled 0); the
 /// return is 0 (the park cell is EH-domain).
 pub fn cast_text_load(sys: &mut dyn RosterSys, tally: &mut Tally, p: &mut CastRec, src: &CastRec) -> i16 {
     let (s1, s1_bytes) = sys.dyn_list_fetch(&src.name); // 0x0183b
@@ -1100,27 +1112,30 @@ pub fn cast_text_load(sys: &mut dyn RosterSys, tally: &mut Tally, p: &mut CastRe
         sys.rec_delete(s2);
     }
     if fh == -1 {
-        // 0x01920..0x01950: the ladder-1 error pair (errFmt1 + RecFail10
-        // with the ds:0x1a05 literal, the 13-word ABI).
-        sys.err_pair(LIT_1A05);
+        // 0x01920..0x01950: the ladder-1 error pair — errFmt1 (the far lit
+        // 0xffff:0x1bf3) + RecFail10 with the ds:0x1bbf DGROUP cell (the
+        // 13-word ABI; 0x1a05 is EG1CA2's far lit, not this fn's).
+        sys.err_pair(LIT_1BBF);
     }
     // 0x0195d TLBuf(fmt) adopts the 0x440-byte format buffer (the target
     // hands the buffer over — NO explicit release on this arm); 0x01975
     // EntryQuery(self, &l1) appends it into the record's LIST BASE;
-    // 0x0199c EntryRelease(self, 2); 0x019a9 prices tally += 4; the C's
+    // 0x0199c EntryRelease(self, 2); 0x019a9's add/adc rides the LOCAL
+    // [bp-0x1e] packed LONG (the EC1354 fn16 twin "[bp-0x16] += 4" — NOT
+    // the DGROUP cell; modeled 0, the cast_field_set convention); the C's
     // return is 0 (the park cell is EH-domain), the port returns fh.
     fmt.truncate(FMT_CB);
     let l1 = TextList::init(None, Some(&fmt), tally);
     p.base.entry_query(&l1);
     sys.entry_release(&mut p.base, 2);
-    tally_add(sys, tally, 4);
+    tally_add(sys, tally, 0); // 0x019a9: the local-cell price
     fh
 }
 
 // ---------------------------------------------------------------- EG1CA2 fn25
 
-/// `EG1CA2` fn25 `CastImport` (gid 0x10c8 ord 26 @ 0x1ca2, 318 B, 22
-/// fixups) — THE SCENE-CAST IMPORTER (the ctor + the scene block's scan).
+/// `EG1CA2` fn25 `CastImport` (gid 0x10c8 ord 26, fn25 [0x1ca2,0x1f8b)
+/// 745 B) — THE SCENE-CAST IMPORTER (the ctor + the scene block's scan).
 /// The law: `p` null → `FarAlloc(0x64)`; the full ctor (`CastInit(p, 0x11,
 /// CastCount())`, the vt pairs, `TextListInit` ×2); THE BLOCK MOVES — the
 /// two 31-byte DGROUP template records at ds:0x1e00/ds:0x1e20 are copied
@@ -1185,7 +1200,7 @@ fn import_arm(sys: &mut dyn RosterSys, tally: &mut Tally, p: &mut CastRec, tmpl:
         sys.entry_release(&mut fetched, 2);
     }
     if cell.0 != 0 {
-        let d = sys.obj_drop(cell, 0) as i32; // 0x1755 (the ladder)
+        let d = sys.obj_drop(cell, 0) as i32; // 0x01e6d (the ladder)
         tally_add(sys, tally, d);
         sys.rec_delete(cell); // the ARMED DELETE
     }
@@ -1403,7 +1418,9 @@ pub fn cast_cell_get<'a>(
     p: &'a mut SubCell,
     idx: i32,
 ) -> Option<&'a mut FarList> {
-    if (p.count as i32) > idx {
+    // 0x1abf/0x1ac4/0x1ac8: `mov eax, es:[bx+4]` / `cmp eax, [bp+0xa]` /
+    // `ja 0x1ad6` — UNSIGNED above on the raw arg dword.
+    if p.count > idx as u32 {
         sys.err_assert29(FarPtr(DG_ASSERT_2294)); // 0x1ac9
     }
     // 0x1ad2..0x1adb: `*(es:bx+8) + idx<<4` — the 16-byte cell stride.
@@ -1414,16 +1431,20 @@ pub fn cast_cell_get<'a>(
 
 /// `HH025C` fn03 `CastNew` (gid 0x10f8 ord 32 @ 0x025c, 148 B, 4 fixups) —
 /// THE CAST-LIST (ROSTER) CTOR. `thisp` = the C's slot (0 = allocate). The
-/// law: `FarAlloc(0x37)` (null → return 0); `CastClear19(+0x27)`; the
+/// law: `FarAlloc(0x37)` (null → the `je 0x2e0` fail arm lands ON the inc —
+/// return 0 with the +1 priced); `CastClear19(+0x27)`; the
 /// {0x1990, sel} vt pair; `CastSubNew(+0x17, 5L)` — THE FIVE WELLS;
 /// `ListNew33(+0x27, 5L)` — the five-row list; `+0x23 = 0x80`; `+0x15 = 0`;
-/// tally += 1. NON-EH (no ladder).
+/// tally += 1 (ALL paths). NON-EH (no ladder).
 pub fn cast_list_new(sys: &mut dyn RosterSys, thisp: FarPtr) -> (FarPtr, CastList) {
     let mut handle = thisp;
     if handle.0 == 0 {
         handle = sys.far_alloc(CASTLIST_CB); // 0x0274
         if handle.0 == 0 {
-            return (FarPtr(0), CastList::default()); // 0x027b
+            // 0x027b: the `je 0x2e0` fail arm lands ON the 0x02e0 inc —
+            // ALL paths price the +1 (HH025C fn03).
+            sys.add_tally(1);
+            return (FarPtr(0), CastList::default());
         }
     }
     let mut p = CastList::default();
@@ -1466,15 +1487,16 @@ pub fn cast_list_free(sys: &mut dyn RosterSys, p: &mut CastList, handle: FarPtr,
 
 // ---------------------------------------------------------------- HI03CC fns 05-06
 
-/// `HI03CC` fn05 `ScriptIdGet` (gid 0x10f8 ord 32 @ 0x03cc, 26 B, 2
-/// fixups) — the script window's CURRENT-RECORD handle: `ScriptGet6(4,
+/// `HI03CC` fn05 `ScriptIdGet` (gid 0x10f8 ord 32, fn05 [0x03cc,0x03fd)
+/// 49 B) — the script window's CURRENT-RECORD handle: `ScriptGet6(4,
 /// ScriptH)` at the [0x4f48] cell. The animation/script window's key.
 pub fn script_id_get(sys: &mut dyn RosterSys) -> u16 {
     let h = sys.script_h(); // the DGROUP 0x110c cell
     sys.script_get6(SCRIPT_KIND, h) // 0x03e8
 }
 
-/// `HI03CC` fn06 `ScriptIdPut` (@ 0x03e6, 42 B, 4 fixups) — the put arm:
+/// `HI03CC` fn06 `ScriptIdPut` (fn06 [0x03fd,0x0427) 42 B — src2 HI03CC;
+/// the roster's older @0x03e6 cite named fn05's call site) — the put arm:
 /// `ScriptPut6(4, w, ScriptH)`.
 pub fn script_id_put(sys: &mut dyn RosterSys, w: u16) {
     let h = sys.script_h(); // the DGROUP 0x110c cell
@@ -1504,7 +1526,9 @@ pub fn cast_dump(sys: &mut dyn RosterSys, cast: &CastList) -> Vec<PickerRow> {
     sys.flush_head(FarPtr(DG_DUMP_A)); // 0x0992
     let mut out = Vec::new();
     let mut r = 0i32;
-    while (cast.rows.count as i32) > r {
+    // 0x09a4: the loop gate is the `ja` — UNSIGNED above (`count > r` on
+    // the raw dwords, HO0978 fn14).
+    while cast.rows.count > r as u32 {
         // 0x09ba: the row record; 0x09f4: a FRESH ApiVtbl fetch per row.
         let rec = sys.list_fetch24b(&cast.rows, r);
         let (len, start) = cast
@@ -2197,7 +2221,7 @@ pub fn ord7_anim_pos_get(sys: &mut dyn RosterSys, recs: &BTreeMap<Far, AnimRec>,
     sys.ord7_arm_pos(anchor).wrapping_add(off) // 0x0f03/0x0f0e/0x0f12
 }
 
-/// `DH0000` fn [0x0be4,0x0ed2) (750 B true, fx 12 — FUN_1030_0be4, THE
+/// `DH0000` fn [0x0be4,0x0ed2) (750 B true, fx 9 — FUN_1030_0be4, THE
 /// 0x0be4 ARTIFACT: the walk end 0x0d9a was the `04 89 56 ca` operand;
 /// linear decode clean to 0x0ed2) — THE SPLIT (`AnimSplit(rec, pos)`):
 /// `FarAlloc(0x59)` + fn 0557 (`AnimDup(new, rec)`), the tally refunds
@@ -2795,7 +2819,7 @@ pub fn ord7_range_delete(
     }
 }
 
-/// `DH0000` fn [0x1b58,0x1df3) (667 B true, fx 8 — THE 0x1b58 ARTIFACT:
+/// `DH0000` fn [0x1b58,0x1df3) (667 B true, fx 7 — THE 0x1b58 ARTIFACT:
 /// the walk end 0x1d15 was the `f2 89 56 ca` operand; linear decode
 /// clean to 0x1df3) — THE RANGE EXTRACT: `span = end − start`; walk
 /// `cur` while `cur->+0x40 <= start && cur->+8`; `span == 0` → the

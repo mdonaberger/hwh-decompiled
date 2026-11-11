@@ -12,10 +12,14 @@
 // traits — the ported functions pin the call ORDER and argument shapes;
 // the callees' bodies live in their own bands. Memory-model divergences
 // (HAlloc/FarAlloc failure paths, the C's re-init handle leak, tracked EH
-// releases) are documented at each site; the field/semantics surface is
-// unchanged. Band 0x1108 fns 0-2 (the Z-trio head, [0x0048,0x025c)) have
-// NO C body in src2 ("rendered by reference to the PROVEN GA0048/ZX0048
-// trio render" — NT025C header) — cited in the coverage table, not ported.
+// releases, the ctor object-init ClipInit51 (seg51:0x0 — JW0E42 0x0e70 /
+// KB12CC 0x12f8 / KD14FA 0x1526; folded, no seam: the ctor signatures are
+// pinned by the roster/clip callers)) are documented at each site; the
+// field/semantics surface is unchanged. The Z-trio heads have NO C body
+// in src2: gid 0x1160's fns 0-2 ([0x0048,0x025c) — "rendered by
+// reference to the PROVEN GA0048/ZX0048 trio render", NT025C header) and
+// gid 0x1108's own head likewise unrendered (JA025C opens at fn03,
+// 0x1108:0x025c) — cited in the coverage table, not ported.
 #![allow(dead_code)]
 
 /// ds:0x10 — gInstCount: THE shared instance tally (LONG) every ctor/dtor
@@ -115,8 +119,9 @@ pub trait TextApi {
 
 impl TextList {
     /// `TextListInit` (src2/app/JW0E42.CPP 0x1108:0x0e42 fn25, 250 B):
-    /// null-this → FarAlloc(0x10); ClipInit51 (seg51:0x0 — the object-init
-    /// call the renders fold into construction); vt stamp; src == 0 →
+    /// null-this → FarAlloc(0x10); ClipInit51 (seg51:0x0 0x0e70 — the
+    /// ctor object-init call; the PORT folds it into construction, no
+    /// seam — see the module-header fold list); vt stamp; src == 0 →
     /// len = 0, cap = 1, HAlloc(1), *h = 0; else len = (WORD)Len1(src),
     /// cap = len+1, HAlloc(cap), Move1(h, src). gInstCount += 1.
     ///
@@ -154,9 +159,11 @@ impl TextList {
     }
 
     /// `TextAlloc2` (src2/app/KB12CC.CPP 0x1108:0x12cc fn32, 172 B):
-    /// null-this → FarAlloc(0x10); vt stamp; len = 0; n > 0 → cap = n+1,
-    /// else cap = 1; h = HAlloc((WORD)cap); *h = 0. gInstCount += 1.
-    /// (fn45/fn47's near-call target.) The n+1 LONG add wraps (i32).
+    /// null-this → FarAlloc(0x10); ClipInit51 (seg51:0x0 0x12f8 — folded,
+    /// see the module-header fold list); vt stamp; len = 0; n > 0 →
+    /// cap = n+1, else cap = 1; h = HAlloc((WORD)cap); *h = 0.
+    /// gInstCount += 1. (fn45/fn47's near-call target.) The n+1 LONG add
+    /// wraps (i32).
     pub fn alloc(this: Option<TextList>, n: i32, t: &mut Tally) -> TextList {
         let _ = this;
         let len = 0u32; // 0x1314
@@ -169,8 +176,9 @@ impl TextList {
     }
 
     /// `TextOf` (src2/app/KD14FA.CPP 0x1108:0x14fa fn36, 155 B): null-this
-    /// → FarAlloc(0x10); vt stamp; len = src->[0x10] − src->[0xc] (the
-    /// 66 sub form); cap = len + 1; +8 = TextDupN(src) (ord33:0x1c24 —
+    /// → FarAlloc(0x10); ClipInit51 (seg51:0x0 0x1526 — folded, see the
+    /// module-header fold list); vt stamp; len = src->[0x10] − src->[0xc]
+    /// (the 66 sub form); cap = len + 1; +8 = TextDupN(src) (ord33:0x1c24 —
     /// the buffer comes from the dup, not from this object's alloc).
     /// gInstCount += 1.
     pub fn of(this: Option<TextList>, src: &LineRange, host: &mut dyn Ord33Host, t: &mut Tally) -> TextList {
@@ -358,7 +366,8 @@ pub const DG_2396: u16 = 0x2396;
 
 /// The band-external calls of the prop quartet (seg22 ops/drop/blockcopy/
 /// clipapply, seg1 alloc/free/rectcopy, seg2 release pair, the APIVTBL
-/// cells +8/+0x60/+0x148, ord55 PushFree, and the handle +4/+6/+8 reads).
+/// cells +4/+8/+0x60/+0x148, ord55 PushFree, and the handle +4/+6/+8
+/// reads).
 pub trait PropHost {
     /// PropOps22 (seg22:0x0a1c) — the C marshals &a,&b; the port passes
     /// the words.
@@ -369,6 +378,15 @@ pub trait PropHost {
     fn push_free55(&mut self, ent: u32, flag: u16) -> u16;
     /// the APIVTBL +8 slot — vcall es:[bx+8](&this->+8 pair) (JA 0x03a9).
     fn api_vtbl_8(&mut self, h8_pair: u32);
+    /// the APIVTBL +4 slot — vcall (this->+0xc, this->+0x12, this->+0x14)
+    /// → the far pair stored to +8/+0xa (JD05FE 0x06b6..0x06d0 call /
+    /// 0x06d3..0x06dd store; add sp,6 — the pair PropLoad's BlockCopy22
+    /// then sources). Default no-op keeps the wave-3/4 sibling recorders
+    /// compiling; the textlist gate's recorder pins the call.
+    fn api_vtbl_4(&mut self, f0c: u16, f12: u16, f14: u16) -> u32 {
+        let _ = (f0c, f12, f14);
+        0
+    }
     /// the APIVTBL +0x60 slot — vcall (this, this->+8 pair) (JD 0x0761).
     fn api_vtbl_60(&mut self, this: &Prop, h8_pair: u32);
     /// the APIVTBL +0x148 slot — returns the WORD stored to +0xc
@@ -498,12 +516,15 @@ impl Prop {
 
     /// `PropLoad` (src2/app/JD05FE.CPP 0x1108:0x0667 fn12, 322 B; JA
     /// fn03's near-callee): +0xc = (WORD)APIVTBL+0x148(f16, f10, f0e, 0,
-    /// ds:0x2396); h = FarAlloc(0x14); if h != 0: BlockCopy22(+8, h);
-    /// gInstCount −= 1 (THE 0x0710 success-path quirk); +0x19 = h;
-    /// +0x18 = 1; +8 = h->+4/+6 pair; vcall +0x60(this, +8); +0xc =
-    /// h->+8; +0x1d → ReleaseShow2(h).
+    /// ds:0x2396); +8/+0xa = APIVTBL+0x4(+0xc, +0x12, +0x14) (the body
+    /// render omits this vcall — the fn12 header's byte accounting
+    /// 0x06b6..0x06dd pins it); h = FarAlloc(0x14); if h != 0:
+    /// BlockCopy22(+8, h); gInstCount −= 1 (THE 0x0710 success-path
+    /// quirk); +0x19 = h; +0x18 = 1; +8 = h->+4/+6 pair; vcall
+    /// +0x60(this, +8); +0xc = h->+8; +0x1d → ReleaseShow2(h).
     pub fn load(&mut self, t: &mut Tally, host: &mut dyn PropHost) {
         self.f0c = host.api_vtbl_148(self.f16, self.f10, self.f0e, 0, DG_2396); // 0x069c
+        self.h8 = host.api_vtbl_4(self.f0c, self.f12, self.f14); // 0x06b6..0x06dd
         let h = host.far_alloc(0x14); // 0x06de
         if h != 0 {
             host.block_copy22(self.h8, h); // 0x0702
@@ -580,7 +601,8 @@ impl GateSlot {
 /// five ord35 slots, the ord12 slots, ord2/ord8/ord10, ord55 trio, the
 /// USER/KERNEL clipboard cells, the APIVTBL open/close, the +0x60
 /// sub-object dirty write and vt redraw, ord29 assert, ord34:0x1d6a line
-/// extract). Each method cites its callee.
+/// extract, the ord48 OList48 ctor/dtor pair of fn23's clipboard
+/// locals). Each method cites its callee.
 #[allow(clippy::too_many_arguments)]
 pub trait PaneHost {
     /// Ord24Get (ord24:0x0ec1; add sp,8 → dx:ax).
@@ -634,6 +656,22 @@ pub trait PaneHost {
     fn ord33_build(&mut self, l: &TextList) -> Vec<u8>;
     /// TrioReg55 (ord55:0x0000).
     fn trio_reg55(&mut self);
+    /// OList48 ctor (ord48:0x09d2 add sp,4) — fn23's head constructs the
+    /// two clipboard locals in declaration order: [bp-0xe] objE, then
+    /// [bp-0x1a] objA (the slot arg is the [bp-x] displacement of the
+    /// ss: far address). Default no-op keeps the wave-3/4 sibling
+    /// recorders compiling; the textlist gate's recorder pins the call.
+    fn ord48_ctor(&mut self, slot: u16) {
+        let _ = slot;
+    }
+    /// OList48 dtor (ord48:0x0a42 add sp,6) — the epilog's `Ord48Dtor x2
+    /// (flag 2)` after the APIVTBL slot-0x290 close (NX133D epilog); the
+    /// reverse-construction order (objA then objE) is the C++ local
+    /// destruction law — [INFERENCE] (the header pins the pair + flag,
+    /// not the per-slot order).
+    fn ord48_dtor(&mut self, slot: u16, flag: u16) {
+        let _ = (slot, flag);
+    }
     /// EhRelease55 (ord55:0x030b; add sp,6 → WORD).
     fn eh_release55(&mut self, obj: &TextList, flag: u16) -> u16;
     /// the tracked object's FIRST vtable slot with 3 (NX 0x15b3/0x1852).
@@ -1041,8 +1079,13 @@ impl TextPane {
     ///
     /// EPILOGUE: +0x60->+0x14 = 1 (the dirty byte); Ord42Extents x2
     /// (park74 = the OPENING r0; park78 = the second r1); Ord42Sync;
-    /// Ord42Extents; the vt +0xc redraw; the APIVTBL +0x290 close.
+    /// Ord42Extents; the vt +0xc redraw; the APIVTBL +0x290 close; the
+    /// Ord48Dtor x2 (flag 2) scope-end release of the two clipboard
+    /// locals. HEAD: the two OList48 locals ([bp-0xe]/[bp-0x1a]) are
+    /// constructed (ord48:0x09d2) before TrioReg55.
     pub fn clip_paste(&mut self, host: &mut dyn PaneHost, t: &mut Tally) {
+        host.ord48_ctor(0xe); // [bp-0xe] objE — declaration order
+        host.ord48_ctor(0x1a); // [bp-0x1a] objA
         host.trio_reg55(); // 0x1358 ord55:0x0000
         host.api_clip_open(); // 0x138f the slot-0x294 open
         let (r0, _r1) = host.ord42_extents(self); // 0x13a5 add sp,0xc
@@ -1191,6 +1234,10 @@ impl TextPane {
         let (e16, e12) = host.ord42_extents(self); // 0x18b2
         host.vt_redraw(self, e16, e12); // 0x18cd add sp,0xc
         host.api_clip_close(); // 0x18d8 the slot-0x290 close
+        // the OList48 scope-end release (NX133D epilog: Ord48Dtor x2,
+        // flag 2) — reverse construction order [INFERENCE].
+        host.ord48_dtor(0x1a, 2); // ~objA
+        host.ord48_dtor(0xe, 2); // ~objE
         let _ = (park74, park78); // the EH park slots (dead in the C too)
     }
 }

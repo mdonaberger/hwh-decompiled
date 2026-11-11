@@ -27,5 +27,15 @@ adopt or decline (the GUI-4 fork recorded).
 ## Issues / risks
 The rename commit is doc-cast-field level, not an authored op (P3 lane).
 
+## Round-139 AMENDMENT (the adoption fork closed negative)
+src2-CONFIRMED: no editor arm opens 202. The dialog ctor (seg 34
+@1108:1fa4) is referenced ONLY by the api-table fixups (seg16:0x12bc/
+0x12c3 → element 248 of the engine-held 369-entry dispatch table), and
+ids 130..211 appear NOWHERE in HH16.EXE code or DGROUP — only in
+MAIN.RF. The prompt is script/token-dispatched (id carried in the
+token payload), so there is no editor-side trigger to adopt; the
+probe seam stays the only opener. Wiring the payload lane belongs to
+hwh-logic's token stream, not the editor GUI.
+
 ## Suggested decision
 Accept (owner fork: adopt the prompt or keep the dropdown).

@@ -973,11 +973,13 @@ impl PlayDoc {
             opener_args = Some(args);
         }
 
-        // The chunk body: opener (writer-canonical raw, padded fallback for
-        // non-corpus shapes) + the script's segments verbatim. The chunk
-        // bytes assemble directly (PlaySection only carries corpus-shaped
-        // builders; a 1-record opener is parse-valid but not a builder
-        // shape).
+        // The chunk body: opener (writer-canonical raw — the round-51
+        // CommandSpec swap: the writer's title_shot_records covers every
+        // count and there are NO fallback arms; a non-corpus shape
+        // surfaces as Err, never degraded bytes) + the script's segments
+        // verbatim. The body bytes assemble directly (replay segments
+        // carry raw bytes, not display text) and the assembled file
+        // parses through the real parser — the FRESH-BUILD law.
         let mut body: Vec<u8> = Vec::new();
         if let Some(args) = &opener_args {
             body.extend_from_slice(&rebuild_command_raw(8, args)?);

@@ -240,8 +240,8 @@ impl FormsSys for Host {
             .push(format!("far_strcpy:{:08x}:{:08x}", dst.0, src.0));
         dst
     }
-    fn alloc_src(&mut self, a: u16, b: u16) -> u32 {
-        self.ops.push(format!("alloc_src:{a}:{b}"));
+    fn alloc_src(&mut self, p: FarPtr) -> u32 {
+        self.ops.push(format!("alloc_src:{:08x}", p.0));
         self.alloc_src_ret
     }
     fn global_alloc(&mut self, flags: u16, cb: u32) -> u16 {
@@ -413,37 +413,42 @@ fn ord3_fpu_tween_gate_probe_chains_transfer() {
     );
     assert!(h.ops.is_empty());
 
-    // The full ladder (round 83 byte law). Scales — the C's OVERLAPPING
-    // field grid: word m2+6 rides INSIDE the dword at m2+4 (the
-    // x-denominator's top half IS the y-numerand's low word), so the
-    // seeded grid gives:
+    // The full ladder (round 83 byte law, round 139 byte dump). Scales
+    // — the C's OVERLAPPING field grid: word m2+6 rides INSIDE the
+    // dword at m2+4 (the x-denominator's top half), and BOTH y-scale
+    // numerator reloads target [bp+8] = obj (byte dump 0x28af/0x28bd
+    // `c4 5e 08`), so:
     // xs = (word(obj+4) - word(obj+0)) / dword(m2+4) = (10 - 2) / 8 = 1;
-    // ys = (word(m2+6) - word(m2+2)) / dword(m2+8) = (0 - 4) / 16 =
-    // -0.25. IntersectRect fills rect = (2, 3, 6, 7) and gates; k =
+    // ys = (word(obj+6) - word(obj+2)) / dword(m2+8) = (14 - 3) / 16
+    //    = 0.6875.
+    // IntersectRect fills rect = (2, 3, 6, 7) and gates; the gate
+    // (DB0000 Ord3FpuTween 0x2907 `0b c0` / 0x2909 `0f 85 f2 00` jne
+    // 0x29ff → si = 0): a NONZERO IsRectEmpty AX (EMPTY rect) exits —
+    // the mock's probe_ret 0 (the rect is non-empty) CONTINUES; k =
     // fpu_const_b19 = 0x3f000000 = f32 0.5; the chains (byte-exact):
-    // a = (2 - 2)/1 + .5 = 0.5, b = (3 - 3)/-.25 + .5 = 0.5,
-    // c = a + (6-2)/1 + .5 = 5.0, d = b + (7-3)/-.25 + .5 = -15.0;
+    // a = (2 - 2)/1 + .5 = 0.5, b = (3 - 3)/.6875 + .5 = 0.5,
+    // c = a + (6-2)/1 + .5 = 5.5, d = b + (7-3)/.6875 + .5 = 8.318…;
     // StretchDIBits == 0 → si = 9. The helper truncates toward zero,
-    // so the helper WORDS a/b land at 0 and the c/d chains fild THOSE
-    // words: c = 0 + 4 + .5 = 4.5, d = 0 + (4/-0.25) + .5 = -15.5 —
-    // the port models the chain operand as the f64 pre-trunc input of
-    // each chain (a as i16 = the stored WORD = 0).
+    // so the helper WORDS a/b land at 1/2 and the c/d chains fild
+    // THOSE words (the port models the chain operand as the f64
+    // pre-trunc input of each chain).
     let obj = FarPtr(0x1234_0100);
     let dims = FarPtr(0x1235_0200);
     let box_ = FarPtr(0x1236_0300);
     let m2 = FarPtr(0x0000_5000);
     let mut h = Host {
         probe_rect: [2, 3, 6, 7],
-        probe_ret: 1,
+        probe_ret: 0,
         chain_vals: vec![1, 2, 3, 4],
         xfer_ret: 0,
         ..Default::default()
     };
-    h.mem.insert(obj.0, vec![2, 0, 3, 0, 10, 0]); // +0 2, +2 3, +4 10
+    h.mem
+        .insert(obj.0, vec![2, 0, 3, 0, 10, 0, 14, 0]); // +0 2, +2 3, +4 10, +6 14
     h.mem
         .insert(m2.0, vec![0, 0, 4, 0, 8, 0, 0, 0, 12, 0, 0, 0, 16, 0, 0, 0]);
-    // m2+0: 0, m2+2: 4, m2+4: dword 8 (word m2+6 = 0 rides INSIDE it),
-    // m2+6: 0, m2+8: dword 16.
+    // m2+0: 0, m2+2: 4 (unread by the byte-decoded body), m2+4: dword
+    // 8 (word m2+6 = 0 rides INSIDE it), m2+8: dword 16.
     h.mem.get_mut(&m2.0).unwrap()[4..8].copy_from_slice(&8u32.to_le_bytes());
     h.mem.get_mut(&m2.0).unwrap()[8..12].copy_from_slice(&16u32.to_le_bytes());
     let d = FormsDgroup::default();
@@ -454,12 +459,12 @@ fn ord3_fpu_tween_gate_probe_chains_transfer() {
         "StretchDIBits zero → si = 9"
     );
     // chains (as the port passes them): a-operand (2-2)/1 + .5 = 0.5
-    // (mock returns WORD a = 1), b-operand 0.5 (mock b = 2), c-operand
-    // a + (6-2)/1 + .5 = 1 + 4.5 = 5.5 (mock c = 3), d-operand b +
-    // (7-3)/-.25 + .5 = 2 - 15.5 = -13.5 (mock d = 4).
+    // (mock returns WORD a = 1), b-operand (3-3)/.6875 + .5 = 0.5
+    // (mock b = 2), c-operand a + (6-2)/1 + .5 = 1 + 4.5 = 5.5
+    // (mock c = 3), d-operand b + (7-3)/.6875 + .5 (mock d = 4).
     assert_eq!(
         h.chains_seen,
-        vec![0.5, 0.5, 5.5, -13.5],
+        vec![0.5, 0.5, 5.5, 2.0 + 4.0 / ((14.0 - 3.0) / 16.0) + 0.5],
         "the f64 chain operands (k = 0.5f, c/d fild the prior WORDs)"
     );
     let f = h.xfer_frame.expect("the 16-word StretchDIBits frame");
@@ -491,7 +496,7 @@ fn ord3_fpu_tween_gate_probe_chains_transfer() {
     // Nonzero StretchDIBits AX → the `or/jne -> 0x29ff` arm: return 0.
     let mut h = Host {
         probe_rect: [2, 3, 6, 7],
-        probe_ret: 1,
+        probe_ret: 0,
         chain_vals: vec![0, 0, 0, 0],
         xfer_ret: 7,
         ..Default::default()
@@ -502,9 +507,10 @@ fn ord3_fpu_tween_gate_probe_chains_transfer() {
         "the nonzero-xfer arm"
     );
 
-    // Probe AX 0 → early 0 (the si = 0 path), no chains.
+    // Probe AX nonzero (IsRectEmpty TRUE = the rect is EMPTY) → the
+    // 0x2909 `0f 85` jne takes the si = 0 exit — early 0, no chains.
     let mut h = Host {
-        probe_ret: 0,
+        probe_ret: 7,
         ..Default::default()
     };
     assert_eq!(
@@ -1220,7 +1226,7 @@ fn ord8_gdi_alloc_runs_the_alloc_and_clipboard_ladder() {
     assert_eq!(
         h.ops,
         [
-            "alloc_src:170:187",
+            "alloc_src:22000400",
             "global_alloc:42:11223344",
             "global_lock:7",
             "far_strcpy:00000900:00070e00",
@@ -1231,7 +1237,7 @@ fn ord8_gdi_alloc_runs_the_alloc_and_clipboard_ladder() {
             "clip_set:1:7",
             "clip_close",
         ],
-        "the 0x1401 → 0x147c ladder, one import per site"
+        "the 0x1401 → 0x147c ladder, one import per site; alloc_src rides the P FAR PAIR (the 0x1401 `push [bp+0xc],[bp+0xa]` wire — not the (a, b) words)"
     );
     let mut h = Host {
         alloc_ret: 0,
@@ -1240,7 +1246,7 @@ fn ord8_gdi_alloc_runs_the_alloc_and_clipboard_ladder() {
     assert_eq!(ord8_gdi_alloc(&mut h, 1, 2, p), 0, "the !si early return");
     assert_eq!(
         h.ops,
-        ["alloc_src:1:2", "global_alloc:42:00000000"],
+        ["alloc_src:22000400", "global_alloc:42:00000000"],
         "the tail rides the si gate"
     );
 }
@@ -1282,6 +1288,23 @@ fn df_head_mid_band_walks_in_segment_order() {
 }
 
 #[test]
+fn df_mid2_band_walks_in_segment_order() {
+    // DF0000's mid2 band (0x22aa…0x2a57 — the census fns between the
+    // 0x2271 relay and the case-0 body 0x2a5d), ONE PORT PER CENSUS FN,
+    // segment order; the scene-build monster 0x22e7 rides its head.
+    let mut h = Host::default();
+    walk_band!(
+        h, ord5_fn22aa, ord5_fn22e7, ord5_fn2542, ord5_fn2586, ord5_fn260f, ord5_fn2653,
+        ord5_fn275b, ord5_fn279c, ord5_fn27df, ord5_fn2818, ord5_fn2855, ord5_fn28ad,
+        ord5_fn28cb, ord5_fn291d, ord5_fn2939, ord5_fn2987, ord5_fn29c1, ord5_fn29f5,
+        ord5_fn2a27,
+    );
+    let got: Vec<u16> = h.ops.iter().map(|o| span_site(o)).collect();
+    assert_eq!(got, DF0000_MID2_BAND.to_vec(), "every mid2 census fn, segment order");
+    assert_eq!(h.ops[1], "df_span:22e7", "THE SCENE-BUILD MONSTER (FUN_1020_22e7) at its walk start");
+}
+
+#[test]
 fn de0000_bands_walk_in_segment_order() {
     // DE0000's head/mid/tail bands fn-for-fn; the SIB stub/forwarder
     // farms and the artifact continuations are cites, not walk entries.
@@ -1292,7 +1315,8 @@ fn de0000_bands_walk_in_segment_order() {
         ord4_fn0c8a, ord4_fn0cb1, ord4_fn0d1c, ord4_fn0da4, ord4_fn0e16, ord4_fn0e63,
         ord4_fn0eba, ord4_fn0f7e, ord4_fn0ffa, ord4_fn102b, ord4_fn1132, ord4_fn12ed,
         ord4_fn134a, ord4_fn1378, ord4_fn13a3, ord4_fn1406, ord4_fn1429, ord4_fn14d8,
-        ord4_fn152b, ord4_fn15a1, ord4_fn1888, ord4_run_18bd, ord4_fn1987, ord4_fn1a26,
+        ord4_fn152b, ord4_fn15a1, ord4_fn1672, ord4_fn16e0, ord4_fn174d, ord4_fn1888,
+        ord4_run_18bd, ord4_fn1987, ord4_fn1a26,
         ord4_fn1a9e, ord4_fn1b99, ord4_fn1bf0, ord4_fn1c25, ord4_fn1c51, ord4_fn1c84,
         ord4_fn1cb6, ord4_fn1ceb, ord4_fn1d2a, ord4_fn1d5a, ord4_fn1d99, ord4_fn1e2d,
     );
@@ -1327,4 +1351,21 @@ fn di0000_window_band_walks_with_the_fx62_pointer_table() {
     assert_eq!(h.ops[27], "ptr_table:0aa1", "THE fx62 POINTER-TABLE RUN at its census slot");
     assert_eq!(h.ops.last().unwrap(), "win_span:1343", "the walk ends at the import-farm head pair");
     assert_eq!(ord8_stub(&mut h), 0, "the 21-B stub (0x123c + 0x1302 cite ONE port; no seam op)");
+}
+
+#[test]
+fn di0000_tail_band_walks_in_segment_order() {
+    // DI0000's tail band (0x149e…0x1fd7 — the census fns after the
+    // rendered clip/gdi/flag trio), ONE PORT PER CENSUS FN, segment
+    // order; the window-proc monster 0x149e and the segment giant
+    // 0x18fc ride its head.
+    let mut h = Host::default();
+    walk_band!(
+        h, ord8_fn149e, ord8_fn170a, ord8_fn1733, ord8_fn1884, ord8_fn18fc, ord8_fn1d91,
+        ord8_fn1e5b, ord8_fn1ea7, ord8_fn1f2b,
+    );
+    let got: Vec<u16> = h.ops.iter().map(|o| span_site(o)).collect();
+    assert_eq!(got, DI0000_TAIL_BAND.to_vec(), "every tail census fn, segment order");
+    assert_eq!(h.ops[0], "win_span:149e", "THE WINDOW-PROC MONSTER at its walk start");
+    assert_eq!(h.ops[4], "win_span:18fc", "THE SEGMENT GIANT at its walk start");
 }

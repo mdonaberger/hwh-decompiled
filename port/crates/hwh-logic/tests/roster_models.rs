@@ -550,16 +550,16 @@ mod gates {
     }
 
     /// `EC1354` fn13 0x1367/0x014ed: the allocation-failure arm returns 0 and
-    /// the tally inc is priced on ALL paths — the port records the same
-    /// extern with the 0 the C's shared-EH epilogue adds on that arm.
+    /// the tally inc is priced on ALL paths — the `je 0x14ed` (`0f 84 5f 01`
+    /// at 0x138a) lands ON the `gInstCount += 1` at 0x014ed.
     #[test]
     fn cast_new_null_alloc_prices_the_tally_inc_and_calls_nothing_else() {
         let mut m = MockRoster::default();
         let mut t = Tally::default();
         let (handle, p) = cast_new(&mut m, &mut t, FarPtr(0), &tl(b"Gary"), &tl(b"Hi"));
         assert_eq!(handle, FarPtr(0), "FarAlloc(0x64) → 0 is the C's out-of-memory arm");
-        assert_eq!(m.seq(), vec!["far_alloc(0x64)", "add_tally(0x0)"], "0x1367 → 0x014ed");
-        assert_eq!(t.0, 0, "no TextListInit ran on the fail arm");
+        assert_eq!(m.seq(), vec!["far_alloc(0x64)", "add_tally(0x1)"], "0x1367 → 0x014ed (the je lands ON the inc)");
+        assert_eq!(t.0, 1, "no TextListInit ran on the fail arm; the +1 rides the caller's view");
         assert_eq!(p.name.len, 0, "the default record rides back");
     }
 
@@ -703,10 +703,11 @@ mod gates {
     /// `DynListFetch(+0x54)` (0x01853); `RecFmt(ds:0x1e42, 0x11, s2, s1)`
     /// (0x01861) PUSHES THE LINE FIRST, THE NAME SECOND; each fetched string
     /// object is `ObjDrop`ped — the WORD return IS the tally delta (0x01896
-    /// ladder) — then the ARMED DELETE; the formatted buffer is adopted
-    /// (0x0195d) and `EntryQuery(self, &l1)` (0x01975) appends it into the
-    /// record's OWN base, `EntryRelease(self, 2)` (0x0199c), `tally += 4`
-    /// (0x019a9).
+    /// ladder, the C's `add [0x10]`) — then the ARMED DELETE; the formatted
+    /// buffer is adopted (0x0195d) and `EntryQuery(self, &l1)` (0x01975)
+    /// appends it into the record's OWN base, `EntryRelease(self, 2)`
+    /// (0x0199c), and the 0x019a9 add/adc rides the LOCAL [bp-0x1e] packed
+    /// LONG (the EC1354 fn16 twin "[bp-0x16] += 4" — modeled 0).
     #[test]
     fn cast_text_load_fetches_name_then_line_and_pushes_the_line_first_into_recfmt() {
         let mut m = MockRoster::default();
@@ -739,22 +740,23 @@ mod gates {
                 "add_tally(0x1)",
                 "rec_delete(0x00004002)",
                 "entry_release(Hi, Susan, 0x2)",
-                "add_tally(0x4)",
+                "add_tally(0x0)",
             ],
-            "NAME fetched first, LINE pushed first (0x01861); the drop/delete pair per object; the release/price tail"
+            "NAME fetched first, LINE pushed first (0x01861); the drop/delete pair per object; the release/local-price tail"
         );
         assert_eq!(s(&p.base.buf), "Hi, Susan", "the join lands in the record's OWN list base");
         assert_eq!(p.base.len, 9, "0x14e8 len += src.len");
-        assert_eq!(t.0 - before, 1 + 1 + 1 + 4, "the ObjDrop ladder (+1 ×2) + the fmt init + 4 (0x019a9)");
+        assert_eq!(t.0 - before, 1 + 1 + 1, "the ObjDrop ladder (+1 ×2) + the fmt init; the 0x019a9 add/adc is the LOCAL [bp-0x1e] cell (modeled 0)");
         assert_eq!(m.hits("obj_drop").len(), 2, "both fetched objects drop");
         assert_eq!(m.hits("rec_delete").len(), 2, "and both are deleted after their refund");
     }
 
     /// `ED1814` fn17 0x01920..0x01950: the format failure (fh == −1) reports
-    /// the (ds:0x1a05, 5, 0xffff, 0x1bbf) error pair — the seam folds the
+    /// the error pair — errFmt1's far lit 0xffff:0x1bf3 + the ds:0x1bbf
+    /// RecFail10 cell (0x1a05 is EG1CA2's far lit) — the seam folds the
     /// `errFmt1` + `RecFail10` 13-word ABI into one extern.
     #[test]
-    fn cast_text_load_reports_the_1a05_error_pair_when_the_format_fails() {
+    fn cast_text_load_reports_the_1bbf_error_pair_when_the_format_fails() {
         let mut m = MockRoster::default();
         ctor_env(&mut m, 0x1001, 0);
         let mut t = Tally::default();
@@ -788,14 +790,14 @@ mod gates {
             ],
             "0x01896..0x01913: BOTH fetched objects are dropped+deleted BEFORE the 0x01920 pair — the format-failure arm pays the release ladder too"
         );
-        assert_eq!(m.hit("err_pair", 0), "err_pair(0x1a05)", "the ds:0x1a05 literal of the pair");
+        assert_eq!(m.hit("err_pair", 0), "err_pair(0x1bbf)", "the ds:0x1bbf RecFail10 cell of the pair (the far lit 0xffff:0x1bf3 rides errFmt1)");
         assert_eq!(
             m.tail_from("err_pair"),
-            vec!["err_pair(0x1a05)", "entry_release(, 0x2)", "add_tally(0x4)"],
-            "the adopt/EntryRelease/price tail runs on the failure arm as well (0x0195d..0x019a9)"
+            vec!["err_pair(0x1bbf)", "entry_release(, 0x2)", "add_tally(0x0)"],
+            "the adopt/EntryRelease/local-price tail runs on the failure arm as well (0x0195d..0x019a9; the add/adc is the LOCAL [bp-0x1e] cell)"
         );
         assert_eq!(s(&p.base.buf), "", "the empty format buffer appends nothing: the record's own base is untouched");
-        assert_eq!(t.0 - before, 1 + 4, "the fmt cell's TextListInit (+1) + the 0x019a9 price (no ObjDrop refund queued)");
+        assert_eq!(t.0 - before, 1, "the fmt cell's TextListInit (+1); the 0x019a9 add/adc is local (no ObjDrop refund queued)");
     }
 
     // ---------------------------------------------------- EG1CA2 fn25 CastImport
@@ -1188,9 +1190,12 @@ mod gates {
     }
 
     /// `HH025C` fn28 (SELF:0x1aab): THE CELL STRIDE — `es:di = *(es:bx+8) +
-    /// idx<<4` (16-byte cells) — and the 66-`ja` assert polarity:
-    /// `count > idx` fires, so the IN-RANGE indices are the ones that
-    /// `ErrAssert29(ds:0x2294)` (0x1ac9) and the over-range index reads no cell.
+    /// idx<<4` (16-byte cells) — and the 66-`ja` assert polarity
+    /// (`cmp eax, [bp+0xa]` at 0x1ac4, `ja 0x1ad6` at 0x1ac8 — UNSIGNED
+    /// above on the raw arg dword): `count > idx` fires, so the IN-RANGE
+    /// indices are the ones that `ErrAssert29(ds:0x2294)` (0x1ac9), the
+    /// over-range index reads no cell, and a negative (high-bit) idx dword
+    /// never asserts.
     #[test]
     fn cast_cell_get_asserts_while_in_range_and_walks_the_16_byte_stride() {
         let mut m = MockRoster::default();
@@ -1215,6 +1220,10 @@ mod gates {
         m.calls.clear();
         assert!(cast_cell_get(&mut m, &mut p, CAST_CELLS).is_none(), "count > idx gates the walk's 6th slot");
         assert!(m.calls.is_empty(), "the last walked index does NOT assert");
+        // The `ja` is UNSIGNED above on the raw arg dword: a negative
+        // (high-bit set) idx never asserts (count 5 vs 0xfffffffb).
+        assert!(cast_cell_get(&mut m, &mut p, -1).is_none(), "the negative idx reads no cell");
+        assert!(m.calls.is_empty(), "the negative idx arm does NOT assert (the byte-true ja)");
     }
 
     // ------------------------------------------------------ HH025C fns 03/04
@@ -1252,11 +1261,12 @@ mod gates {
         assert_eq!(p.flags23, CASTLIST_FLAGS, "+0x23 = 0x80 (0x02cb)");
         assert_eq!(p.word15, CASTLIST_W15, "+0x15 = 0 (0x02d7)");
         assert_eq!(m.g_tally, 2, "the sub-cell's +1 (0x1b1c) + the roster's +1 (0x02e0)");
-        // The allocation-failure arm: nothing else runs (0x027b).
+        // The allocation-failure arm: the `je 0x2e0` lands ON the 0x02e0
+        // inc (HH025C fn03 — ALL paths price it), nothing else runs.
         let mut m2 = MockRoster::default();
         let (h0, q) = cast_list_new(&mut m2, FarPtr(0));
         assert_eq!(h0, FarPtr(0));
-        assert_eq!(m2.seq(), vec!["far_alloc(0x37)"]);
+        assert_eq!(m2.seq(), vec!["far_alloc(0x37)", "add_tally(0x1)"]);
         assert_eq!(q.cells.cells.len(), 0);
     }
 

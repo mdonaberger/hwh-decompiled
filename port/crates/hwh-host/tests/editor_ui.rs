@@ -302,7 +302,7 @@ fn hit_test_routes_the_chrome() {
     );
     // An open menu floats over everything.
     let items = MOODS.to_vec();
-    let menu = editor_ui::MenuState { items, checked: Some(9), highlighted: Some(11), x: 168, y: 307, pitch: 17.5, with_menu_bar: false };
+    let menu = editor_ui::MenuState { items, keys: None, checked: Some(9), highlighted: Some(11), x: 168, y: 307, pitch: 17.5, with_menu_bar: false };
     let menu_st = EditorState { menu: Some(menu), ..Default::default() };
     assert_eq!(hit_test(200, 307 + 1 + 187, &menu_st), editor_ui::EditorHit::MenuItem(10));
     assert_eq!(hit_test(20, 20, &menu_st), editor_ui::EditorHit::None, "menus swallow outside clicks");
@@ -478,7 +478,7 @@ fn bltd_gap_surfaces_draw_their_record_rects() {
         let fb = draw_surface(&ui, &sans, &serif, &mini, &st(Dialog::Alert(id)));
         let (px, py, ..) = panel;
         assert_eq!(fb.index(px, py), Some(black), "alert {id} frame corner");
-        for (label, bx, by, bw, bh) in buttons {
+        for (label, bx, by, bw, bh, _) in buttons {
             let _ = (label, bw, bh);
             assert_eq!(fb.index(bx + 4, by + 4), Some(white), "alert {id} button interior");
         }
@@ -560,5 +560,52 @@ fn bltd_gap_surfaces_draw_their_record_rects() {
     assert_eq!(fb.index(ax, ay), Some(black), "206 frame corner");
     let (bx, by, _bw, _bh) = (editor_ui::DLG_ART206_BUTTONS[0].1, editor_ui::DLG_ART206_BUTTONS[0].2, 0, 0);
     assert_eq!(fb.index(bx + 4, by + 4), Some(white), "206 OK interior");
+}
+
+#[test]
+fn file_menu_popup_draws_the_cmd_key_column() {
+    // ENGINE.RF MENU 129 carries a cmd-key byte per item (the classic
+    // MDEF key column): the File popup draws the right-aligned ⌘X
+    // column on keyed rows; the pickers (keys: None) keep the plain
+    // width law. GUI-4 #6 seam note: the items list is the extension
+    // point — this gate locks the column it feeds.
+    if !common::repo_root().join("iso_extract/MAIN.RF").exists() {
+        return;
+    }
+    let root = common::repo_root();
+    let a = assets();
+    let ui = EditorUi::new(&a).expect("editor ui");
+    let (sans, serif, mini) = fonts(&root);
+    let black = ui.black;
+    let items: Vec<&str> = FILE_MENU_ITEMS.iter().map(|(it, _, _)| *it).collect();
+    let keys: Vec<&str> = FILE_MENU_ITEMS.iter().map(|(_, k, _)| *k).collect();
+    let popup = |keys: Option<Vec<&str>>| {
+        let menu = editor_ui::MenuState {
+            items: items.clone(),
+            keys,
+            checked: None,
+            highlighted: None,
+            x: 26,
+            y: editor_ui::MENU_BAR_H as i32,
+            pitch: editor_ui::CHAR_MENU_PITCH,
+            with_menu_bar: false,
+        };
+        let st = EditorState { menu: Some(menu), ..Default::default() };
+        draw_surface(&ui, &sans, &serif, &mini, &st)
+    };
+    // The probe band: the key column of the width law (w = the widest
+    // row + 8; ⌘ glyph starts at w+3, the letter ends at w+11, the
+    // x-anchor 26 keeps the column inside x 95..120 for this list).
+    let iy = |i: usize| 21 + (i as f32 * editor_ui::CHAR_MENU_PITCH) as i32;
+    let band_ink = |fb: &hwh_host::Framebuffer, i: usize| {
+        (0..17).any(|dy| (95..120).any(|dx| fb.index(dx, iy(i) + dy) == Some(black)))
+    };
+    let keyed = popup(Some(keys.clone()));
+    let plain = popup(None);
+    assert!(band_ink(&keyed, 0), "New's ⌘N drew in the key column");
+    assert!(band_ink(&keyed, 4), "Save's ⌘S drew in the key column");
+    assert!(!band_ink(&keyed, 5), "Save As… carries no key — column clean");
+    assert!(!band_ink(&plain, 0), "the keys:None popup leaves the column band clean");
+    let _ = keys;
 }
 

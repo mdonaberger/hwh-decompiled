@@ -154,6 +154,70 @@ fn titles_duration_menu_matches_the_decoded_record_208_menu() {
         hwh_host::editor_ui::TITLE_DURATIONS[hwh_host::editor_ui::TITLE_DURATION_DEFAULT],
         "4 Seconds"
     );
+    // THE RING LAW at 208: the OK's authored style is 0x0004 — the
+    // terminate bit WITHOUT the ring bit — so the chrome draws it plain
+    // (editor-05 confirms: Titles OK has no double ring; the round-107
+    // chrome ringed every OK by label).
+    let ok = t208.items.iter().find(|i| i.label == "OK").unwrap();
+    assert_eq!(ok.style, 0x0004, "208's OK style: terminate without ring");
+    assert!(
+        !hwh_host::editor_ui::is_default_button(ok.style),
+        "208's OK must draw plain (style 0x0004, no ring bit)"
+    );
+}
+
+// ---- the decoded ring law (round 139): ring = style bit 0x0008 across
+// the whole corpus — the builder's `test al, 8` at HH16 1108:1446 (the
+// BS_DEFPUSHBUTTON class at ds:0x3394 vs the plain class at 0x339b);
+// bit 0x0004 is the wndproc's terminate bit (1108:0356/0x059a).
+
+#[test]
+fn ring_law_is_the_style_bit_over_the_whole_corpus() {
+    let tpls = all_templates(&repo_root());
+    // Corpus-wide: for every kind-12 row, the chrome's ring flag =
+    // (style & 0x0008 != 0) — no label-based exceptions anywhere.
+    for (id, tpl) in &tpls {
+        for item in &tpl.items {
+            if item.kind != 12 {
+                continue;
+            }
+            assert_eq!(
+                hwh_host::editor_ui::is_default_button(item.style),
+                item.style & 0x0008 != 0,
+                "BLTd {id} {:?}: the ring flag must be style&0x0008",
+                item.label
+            );
+        }
+    }
+    // Per-record pins: 131's Save is the guard's lone ringed button
+    // (Save 0x000e rings; Cancel 0x0c04 / Don't Save 0x0004 don't);
+    // 208's Titles OK draws plain; every other kind-12 OK (styles
+    // 0x000c/0x000e) rings.
+    let by_id = |wid: i16| tpls.iter().find(|(rid, _)| *rid == wid).map(|(_, t)| t).unwrap();
+    for (wid, ringed_labels) in [
+        (130i16, vec!["OK"]),
+        (131, vec!["Save"]),
+        (201, vec!["OK"]),
+        (202, vec!["OK"]),
+        (203, vec!["OK"]),
+        (204, vec!["OK"]),
+        (205, vec!["OK"]),
+        (206, vec!["OK"]),
+        (207, vec!["OK"]),
+        (208, vec![]),
+        (209, vec!["OK"]),
+        (210, vec!["OK"]),
+        (211, vec!["OK"]),
+    ] {
+        let tpl = by_id(wid);
+        let ringed: Vec<&str> = tpl
+            .items
+            .iter()
+            .filter(|i| i.kind == 12 && hwh_host::editor_ui::is_default_button(i.style))
+            .map(|i| i.label.as_str())
+            .collect();
+        assert_eq!(ringed, ringed_labels, "BLTd {wid}: the ringed kind-12 rows");
+    }
 }
 
 // ---- the BLTd gap-dialog gates (round 108, GUI-7..GUI-11): the five
@@ -163,13 +227,13 @@ fn titles_duration_menu_matches_the_decoded_record_208_menu() {
 
 use hwh_host::editor_ui as chrome;
 
-/// The chrome-layer placed rows for a record: (label, x, y, w, h, kind)
-/// through [`bltd_ui::place`] + the surface's origin law, skipping the
-/// no-control kinds (17 / the 4..11 skip stub).
+/// The chrome-layer placed rows for a record: (label, x, y, w, h, kind,
+/// style) through [`bltd_ui::place`] + the surface's origin law,
+/// skipping the no-control kinds (17 / the 4..11 skip stub).
 fn chrome_rows(
     tpl: &bltd::Bltd,
     origin: (i32, i32, u32, u32),
-) -> Vec<(String, i32, i32, u32, u32, u16)> {
+) -> Vec<(String, i32, i32, u32, u32, u16, u16)> {
     let mut rows = Vec::new();
     for item in &tpl.items {
         if matches!(item.kind, 17 | 4..=11) {
@@ -183,15 +247,18 @@ fn chrome_rows(
             p.w,
             p.h,
             item.kind,
+            item.style,
         ));
     }
     rows
 }
 
-fn chrome_buttons(rows: &[(String, i32, i32, u32, u32, u16)]) -> Vec<(String, i32, i32, u32, u32)> {
+fn chrome_buttons(
+    rows: &[(String, i32, i32, u32, u32, u16, u16)],
+) -> Vec<(String, i32, i32, u32, u32, u16)> {
     rows.iter()
-        .filter(|(.., kind)| *kind == 12)
-        .map(|(l, x, y, w, h, _)| (l.clone(), *x, *y, *w, *h))
+        .filter(|(.., kind, _)| *kind == 12)
+        .map(|(l, x, y, w, h, _, style)| (l.clone(), *x, *y, *w, *h, *style))
         .collect()
 }
 
@@ -199,19 +266,21 @@ fn chrome_buttons(rows: &[(String, i32, i32, u32, u32, u16)]) -> Vec<(String, i3
 /// controls through the placement + origin laws — compared
 /// order-insensitively by (x, y): the record's item order (author ids)
 /// and the chrome's draw order (Cancel before OK, the captured dialogs'
-/// z convention) need not agree.
+/// z convention) need not agree. The sixth tuple slot is the record's
+/// authored style word; the chrome row carries it verbatim (the ring
+/// law's input).
 fn assert_button_law(
     tpl: &bltd::Bltd,
     origin: (i32, i32, u32, u32),
-    consts: &[(&str, i32, i32, u32, u32)],
+    consts: &[(&str, i32, i32, u32, u32, u16)],
     what: &str,
 ) {
-    let mut want: Vec<(String, i32, i32, u32, u32)> = consts
+    let mut want: Vec<(String, i32, i32, u32, u32, u16)> = consts
         .iter()
-        .map(|(l, x, y, w, h)| ((*l).to_string(), *x, *y, *w, *h))
+        .map(|(l, x, y, w, h, style)| ((*l).to_string(), *x, *y, *w, *h, *style))
         .collect();
     let mut got = chrome_buttons(&chrome_rows(tpl, origin));
-    let key = |b: &(String, i32, i32, u32, u32)| (b.1, b.2);
+    let key = |b: &(String, i32, i32, u32, u32, u16)| (b.1, b.2);
     want.sort_by_key(key);
     got.sort_by_key(key);
     assert_eq!(got, want, "{what}: chrome button row vs the record's kind-12 controls");
@@ -270,14 +339,22 @@ fn alert_family_panels_match_their_records_130_131_207_211() {
         assert_eq!(item.kind, 12);
         assert_eq!(item.style, style, "the authored style word of {:?}", item.label);
     }
-    // THE AUDIT'S RING LAW: Don't Save carries the corpus's lone exact
-    // 0x0004 (the default marker); the chrome rings exactly it (131 has
-    // no OK, so the capture law's OK-ring doesn't apply here).
-    let styles: Vec<u16> = t131.items.iter().filter(|i| i.kind == 12).map(|i| i.style).collect();
-    assert_eq!(styles.iter().filter(|&&s| s == 0x0004).count(), 1);
-    assert!(chrome::is_default_button("Don\u{2019}t Save"));
-    assert!(!chrome::is_default_button("Save"));
-    assert!(!chrome::is_default_button("Cancel"));
+    // THE DECODED RING LAW (round 139): the ring = style bit 0x0008
+    // (the builder's `test al, 8` at 1108:1446 → BS_DEFPUSHBUTTON
+    // @1108:144a); bit 0x0004 is the terminate-on-click bit (the
+    // wndproc's `test al, 4` at 1108:0356, closing through 1108:2124
+    // with the item id as the result). So the guard rings SAVE (0x000e)
+    // — the round-108 label-keyed reading that rang Don't Save is
+    // refuted — and editor-10/editor-05 agree (0x000e OK rings,
+    // 0x0004-only OK draws plain).
+    assert!(chrome::is_default_button(save.style), "Save 0x000e carries the ring bit");
+    assert!(!chrome::is_default_button(cancel.style), "Cancel 0x0c04 has no ring bit");
+    assert!(
+        !chrome::is_default_button(dont.style),
+        "Don't Save 0x0004 is terminate-only — no ring"
+    );
+    assert!(dont.style & 0x0004 != 0, "Don't Save terminates the dialog");
+    assert!(save.style & 0x0004 != 0, "Save also terminates (0x000e)");
     let guard_static = t131.items.iter().find(|i| i.kind == 22).unwrap();
     assert_eq!(
         guard_static.label,
