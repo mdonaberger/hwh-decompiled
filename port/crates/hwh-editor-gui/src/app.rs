@@ -950,6 +950,34 @@ impl eframe::App for EditorApp {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
 
+        // MENU 129's cmd-key bytes are LIVE: ⌘N New, ⌘O Open, ⌘S Save
+        // (consume_shortcut — the keys never leak into a focused edit).
+        let cmd_new = ui.ctx().input_mut(|i| {
+            i.consume_shortcut(&egui::KeyboardShortcut::new(
+                egui::Modifiers::COMMAND,
+                egui::Key::N,
+            ))
+        });
+        let cmd_open = ui.ctx().input_mut(|i| {
+            i.consume_shortcut(&egui::KeyboardShortcut::new(
+                egui::Modifiers::COMMAND,
+                egui::Key::O,
+            ))
+        });
+        let cmd_save = ui.ctx().input_mut(|i| {
+            i.consume_shortcut(&egui::KeyboardShortcut::new(
+                egui::Modifiers::COMMAND,
+                egui::Key::S,
+            ))
+        });
+        if cmd_open {
+            self.open_play();
+        } else if cmd_new {
+            self.new_play();
+        } else if cmd_save {
+            self.save_play();
+        }
+
         // ---- top bar -----------------------------------------------------
         egui::Panel::top("bar")
             .frame(egui::Frame::default().inner_margin(6.0))
@@ -1840,6 +1868,50 @@ impl EditorApp {
                         }
                     } else {
                         self.status = "voice picker: no staged member to recast".into();
+                    }
+                } else if items.len() == hwh_host::editor_ui::FILE_MENU_ITEMS.len() {
+                    // The chrome File popup (ENGINE.RF MENU 129): the
+                    // top bar's three actions + the close-guard law for
+                    // Close/Quit; the print pair stays the P3 lane.
+                    match i {
+                        0 => self.new_play(),
+                        1 => self.open_play(),
+                        4 => self.save_play(),
+                        2 | 10 => {
+                            if !self.close_bypass
+                                && self.chrome_dialog != ChromeDialog::Alert(131)
+                                && self.unsaved_changes()
+                            {
+                                self.chrome_dialog = ChromeDialog::Alert(131);
+                            } else {
+                                self.pending_close = true;
+                            }
+                        }
+                        5 => self.status = "save as: the path field is the port lane".into(),
+                        7 | 8 => self.status = "print: the page dialog is a P3 lane".into(),
+                        _ => {}
+                    }
+                } else if items.len() == hwh_host::editor_ui::CAST_NAMES.len() {
+                    // The Character well's popup (editor-08): a pick
+                    // stages that kid through the CastBtn path — the
+                    // design and voice ride the ACTR row.
+                    let name = hwh_host::editor_ui::CAST_NAMES[i];
+                    let picked = self.db.as_ref().and_then(|db| {
+                        db.actrs
+                            .values()
+                            .find(|a| a.name == name)
+                            .map(|a| (a.id, u8::try_from(a.voice()).unwrap_or(0)))
+                    });
+                    match picked {
+                        Some((d, v)) => {
+                            self.add_cast_member(d, name, v);
+                            self.chrome_char_sel =
+                                self.selected.map(|s| usize::try_from(s).unwrap_or(0));
+                        }
+                        None => {
+                            self.status =
+                                format!("cast: {name} has no ACTR row (design unbound)");
+                        }
                     }
                 }
             }

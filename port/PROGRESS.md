@@ -5002,3 +5002,82 @@ Editor" directive):
 
 Gates: workspace 1058/0/33; clippy --workspace 0; demo --first-shot-
 check PASS.
+
+## 2026-11-11 round 140 (DB0000-TAIL-BAND + KEY-LANES) - the 0x1c2f-0x2bf7
+DDE/file band ports fn-for-fn (21 bodies / 24 census rows, the 0x2092/
+0x219e/0x255c SIB twins cite ONE port each) and the editor's ⌘-key +
+popup lanes go LIVE on the chrome menus
+
+DB0000 TAIL BAND (law: `port/docs/readouts/DB0000-BAND.md` - the
+per-fn fixup map + the HH16 per-segment relo law: the count word
+AFTER the image @0x8a00+0x2bf7 = 359 records, record (flg2, soff2,
+w4_2, w6_2), import bit flg&0x100, modref = w4>>1 0-based, ordinal/
+offset = w6; chk = the seg1:0x41cb helper, inert):
+- THE BYTE-COPY WALK 0x1c2f (the add/adc + `mov cx,0xffff; shl`
+  32-bit far-pointer sign-walk, the GDI.113 byte-probe class); THE
+  GDI BITMAP FARM 0x1c82 (GDI.15/.18/.17 - GetStockObject/
+  SelectObject/GetObject [INFERENCE] ladder on the si handle).
+- THE CHUNKED FILE READ 0x1ea6 (KERNEL.28, the 0x7fff clamp + short-
+  read exit) + THE CHUNKED FILE WRITE 0x1f2a (BOTH arms = GDI.86,
+  fixups @0x1f5d/@0x1f97 - the probe arm pushes 0x7fff, the write
+  arm the remainder; `cmp ax,count; jne` exits, success = dx:ax
+  0xffff). THE DIB SURFACE MATH 0x1fbe: NO import; ((w*bpp+31) sdiv
+  32)<<2 * h, the idiv keeps the top-down sign, the 32-bit wrap IS
+  behavior.
+- THE 39-B DDE WINDOW GUARD 0x201f + byte-identical twin 0x2092 (the
+  census literal pair): hwnd==0 -> ax=0x14. THE 0xcc0020 FORWARDER
+  TRIO 0x2108/0x2167/0x219e (2-word/6-word/6-word twins; the 2-word
+  arm's 0 = 0x15) + THE WIDE FORWARDER 0x2817 (push 0xcc0020 + ten
+  words -> cs:0x285b = the FPU tween, callee pops 0x16; adapter).
+- THE COMPOSER 0x21d6: the five-arm `push cs; call` chain (setup ->
+  post-close -> request -> twin -> init), every nonzero short-circuit
+  `si = ax`, [bp-4] = the h out-cell; THE TRANSACTION SETUP 0x2280
+  (es:[bx]=cb, the cs:0x0096 band fn, DDEML.7 -> GDI.88 21-byte map
+  -> DDEML.377; negative -> cs:0x2380 tail, result 0xb); THE
+  POST-CLOSE TWIN 0x2338/0x255c (DDEML.379/.380, the census cites
+  the ordinals apart, the wire identical; ax<0 -> 1); THE REQUEST
+  0x2360 (h==0 -> 0x14, the 460-B run rides the seam); THE INIT
+  GUARD 0x2584 ([0x7d6] gate, DDEML.378, THE BAND'S ONE 21 LCALL
+  (seg21:0x1241) between DDEML.34 and .68+.51, di=0x11 free path);
+  THE INIT RUN 0x25e7 (KERNEL.51 dx:ax pair -> [0x4fe4]/[0x4fe2],
+  KERNEL.92 0x7cc store overwrites the low word, KERNEL.89 bind,
+  KERNEL.420 0xb0b 72-B frame, KERNEL.92 0x191 -> the instance
+  [0x4fe0], [0x7d6]=1, DDEML.75 negative -> 0xd); THE SHUTDOWN 0x2680
+  (KERNEL.53 + GDI.52, cells zero behind the frees); THE HANDLE MAP
+  0x26c9 (DDEML.69, the FPU-helper run rides); THE STATE GETTER
+  0x2a91 (`mov ax,[0x7d6]` IS the body); THE FRAME RUN 0x2aa9 (the
+  KERNEL.90/113/114/109 18-B-frame group, `retf 4`, ax==0 &&
+  [0x7d6]==0 -> 1); THE PROFILE MAP FRAME 0x2b10 (0x64-B map, the
+  0x110 switch arm gates the KERNEL.420 0xb1d fill on the
+  [0x4fe6]/[0x5018] byte pair, KERNEL.92 0x192 send, DDEML.22 ->
+  .23, result 1, `retf 0xa`); THE SET-MAP FRAME 0x2bb9 (KERNEL.420
+  0xb4b 60-B fill, KERNEL.92 0x193 on [0x4fe0]).
+- DGROUP: init_7d6/inst_4fe0/hst_4fe2 (+ the 0x4fe6/0x5018 profile
+  cells); FormsSys gains 34 granular import sites (one per lcall
+  family - the composer/transaction/request/init/frames all ride
+  them), the mock records every ladder.
+- 19 gates: the 24-row census, every arm/exit (the 0xb map tail, the
+  0x11 free path, the 0xd tx, the 0x14/0x15 arms, the 0xffff write
+  success, the 0x7fff clamp walk, the negative-begin ladder, the
+  five-arm order, the init-run dgroup stores 0x1234_0099/0x42/1, the
+  idempotent shutdown) - forms.rs suite 51/0.
+
+KEY-LANES (editor GUI, the GUI-4 #6 chrome law): MENU 129's cmd-key
+bytes are LIVE - ⌘N new / ⌘O open / ⌘S save via consume_shortcut
+(keys never leak into a focused edit); the chrome File popup routes
+the same trio + the 131 close-guard law for Close/Quit; the
+Character well's popup stages the picked kid (ACTR-row lookup, the
+CastBtn path). LIVE-CAPTURED (cliclick/osascript, r140c/r140e):
+demo.hhi opens v110/1 staged/30 lines, ⌘N "new play", ⌘S "saved
+demo.hhi (137 bytes)", ⌘O re-parses what hit disk (v100/0/0 = the
+serialize round-trip), the name dropdown -> Gus stages ("1 staged",
+Cast 1 Gus, Voice 1, Gus face); demo.hhi restored after.
+
+Gates: workspace 1078/0/33; clippy --workspace 0; demo --first-shot-
+check PASS.
+
+Next: (a) the 460-B request run (0x2390-0x255c) + the 0x26ed-0x2817
+FPU-helper run - the band's two remaining phase-level spans; (b) the
+0x0096 band fn + cs:0x2380 tail decode (the setup's two callees);
+(c) Script-Editor polish per owner's call (the picker/typing lanes
+are all live; GUI-4 #6 now ships the ⌘ column + real keys).

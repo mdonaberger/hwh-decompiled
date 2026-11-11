@@ -56,6 +56,26 @@ struct Host {
     clip_count_ret: u16,
     /// the KERNEL.36 GetCurrentTask stand-in (mci_open_probe's AX).
     probe_ax: u16,
+    // DB0000 tail band 0x1c2f…0x2bf7 (round 140)
+    farm_pair: u32,
+    tx_ret: u16,
+    tx_out: u16,
+    begin_map_ret: u16,
+    postclose_ret: u16,
+    request_ret: u16,
+    probe_init_ret: u16,
+    str_lookup_ret: u16,
+    open_pair: (u16, u16),
+    str_handle_ret: u16,
+    acquire_ret: u16,
+    client_tx_ret: u16,
+    frame_run_ret: u16,
+    profile_byte: u8,
+    create_str_ret: u16,
+    read_short: u16,
+    write_ret: u16,
+    stock_ret: u16,
+    fill_map_byte: u8,
 }
 
 impl Host {
@@ -294,6 +314,149 @@ impl FormsSys for Host {
         if i + 4 <= slot.len() {
             slot[i..i + 4].copy_from_slice(&bytes);
         }
+    }
+    // -- DB0000 tail band 0x1c2f…0x2bf7 (round 140, DB0000-BAND.md) --------
+    fn gdi_farm_stock(&mut self, hdc: u16) -> u16 {
+        self.ops.push(format!("farm_stock:{hdc}"));
+        self.stock_ret
+    }
+    fn gdi_farm_select(&mut self, h: u16) -> u32 {
+        self.ops.push(format!("farm_select:{h}"));
+        self.farm_pair
+    }
+    fn gdi_farm_object(&mut self, h: u16) -> u32 {
+        self.ops.push(format!("farm_object:{h}"));
+        0
+    }
+    fn byte_copy_run(&mut self, dst: FarPtr, src: FarPtr, count: u32) {
+        self.ops
+            .push(format!("bytecopy:{:08x}:{:08x}:{count}", dst.0, src.0));
+    }
+    fn file_read_chunk(&mut self, fh: u16, buf: FarPtr, n: u16) -> u16 {
+        self.ops.push(format!("fread:{fh}:{:08x}:{n}", buf.0));
+        if self.read_short != 0 {
+            self.read_short
+        } else {
+            n
+        }
+    }
+    fn file_write_chunk(&mut self, fh: u16, buf: FarPtr, n: u16, probe: bool) -> u16 {
+        self.ops
+            .push(format!("fwrite:{fh}:{:08x}:{n}:{probe}", buf.0));
+        if self.write_ret != 0 {
+            self.write_ret
+        } else {
+            n
+        }
+    }
+    fn dde_window_guard(&mut self, hwnd: u16) {
+        self.ops.push(format!("wguard:{hwnd}"));
+    }
+    fn dde_transaction_setup(
+        &mut self,
+        _d: &mut FormsDgroup,
+        a6: u16,
+        a8: u16,
+        pair: FarPtr,
+        cb: u16,
+        out: &mut u16,
+    ) -> u16 {
+        self.ops
+            .push(format!("txsetup:{a6}:{a8}:{:08x}:{cb}", pair.0));
+        *out = self.tx_out;
+        self.tx_ret
+    }
+    fn dde_map_string3(&mut self, h: u16) {
+        self.ops.push(format!("map3:{h}"));
+    }
+    fn dde_data_map(&mut self, a6: u16, a8: u16, pair: FarPtr, cb: u16) {
+        self.ops
+            .push(format!("datamap:{a6}:{a8}:{:08x}:{cb}", pair.0));
+    }
+    fn dde_begin_map(&mut self, h: u16) -> u16 {
+        self.ops.push(format!("beginmap:{h}"));
+        self.begin_map_ret
+    }
+    fn dde_map_tail(&mut self) {
+        self.ops.push("maptail".into());
+    }
+    fn dde_post_close(&mut self, h: u16, twin: bool) -> u16 {
+        self.ops.push(format!("postclose:{h}:{twin}"));
+        self.postclose_ret
+    }
+    fn dde_request(&mut self, h: u16, str_h: u16, inst: u16) -> u16 {
+        self.ops.push(format!("request:{h}:{str_h}:{inst}"));
+        self.request_ret
+    }
+    fn dde_probe_init(&mut self, inst: u16) -> u16 {
+        self.ops.push(format!("probeinit:{inst}"));
+        self.probe_init_ret
+    }
+    fn dde_string_lookup(&mut self) -> u16 {
+        self.ops.push("strlookup".into());
+        self.str_lookup_ret
+    }
+    fn dde_free_data1(&mut self, str_h: u16) {
+        self.ops.push(format!("freedata:{str_h}"));
+    }
+    fn dde_name_service(&mut self, inst: u16) {
+        self.ops.push(format!("nameserv:{inst}"));
+    }
+    fn dde_map_string(&mut self, a6: u16) {
+        self.ops.push(format!("mapstring:{a6}"));
+    }
+    fn dde_open_instance(&mut self) -> (u16, u16) {
+        self.ops.push("openinst".into());
+        self.open_pair
+    }
+    fn dde_string_handle(&mut self, cb: u16) -> u16 {
+        self.ops.push(format!("strhandle:{cb}"));
+        self.str_handle_ret
+    }
+    fn dde_string_bind(&mut self, hst: u16, pair: u32) {
+        self.ops.push(format!("strbind:{hst}:{pair:08x}"));
+    }
+    fn dde_resource_frame(&mut self, w: u16) {
+        self.ops.push(format!("resframe:{w}"));
+    }
+    fn dde_acquire_instance(&mut self, id: u16) -> u16 {
+        self.ops.push(format!("acquire:{id}"));
+        self.acquire_ret
+    }
+    fn dde_client_transaction(&mut self, p1: u16) -> u16 {
+        self.ops.push(format!("clienttx:{p1}"));
+        self.client_tx_ret
+    }
+    fn dde_release_instance(&mut self, inst: u16) {
+        self.ops.push(format!("release:{inst}"));
+    }
+    fn dde_free_string(&mut self, hst: u32) {
+        self.ops.push(format!("freestring:{hst:08x}"));
+    }
+    fn dde_map_handle(&mut self, h: u16) {
+        self.ops.push(format!("maphandle:{h}"));
+    }
+    fn dde_frame_run(&mut self, inst: u16) -> u16 {
+        self.ops.push(format!("framerun:{inst}"));
+        self.frame_run_ret
+    }
+    fn dde_profile_string(&mut self, sel: u16) -> u8 {
+        self.ops.push(format!("profilestr:{sel}"));
+        self.profile_byte
+    }
+    fn dde_send_map(&mut self, id: u16, si: u16, _map: &[u8]) {
+        self.ops.push(format!("sendmap:{id}:{si}"));
+    }
+    fn dde_create_string(&mut self, si: u16) -> u16 {
+        self.ops.push(format!("createstr:{si}"));
+        self.create_str_ret
+    }
+    fn dde_free_string_handle(&mut self, hst: u16) {
+        self.ops.push(format!("freestrhandle:{hst}"));
+    }
+    fn dde_fill_map(&mut self, w: u16, map: &mut [u8]) {
+        self.ops.push(format!("fillmap:{w}"));
+        map[0] = self.fill_map_byte;
     }
 }
 
@@ -1368,4 +1531,290 @@ fn di0000_tail_band_walks_in_segment_order() {
     assert_eq!(got, DI0000_TAIL_BAND.to_vec(), "every tail census fn, segment order");
     assert_eq!(h.ops[0], "win_span:149e", "THE WINDOW-PROC MONSTER at its walk start");
     assert_eq!(h.ops[4], "win_span:18fc", "THE SEGMENT GIANT at its walk start");
+}
+
+// ------------------------------------------- DB0000 tail band (round 140)
+
+#[test]
+fn db0000_tail_band_census_is_24_rows() {
+    // ONE PORT PER CENSUS ROW (0x1c2f…0x2bb9, segment order); the
+    // 0x2092/0x219e/0x255c SIB twins cite the guard/forward/post-close
+    // ports below — 24 rows, 21 distinct bodies.
+    assert_eq!(DB0000_TAIL_BAND.len(), 24);
+    assert_eq!(
+        [DB0000_TAIL_BAND[0], *DB0000_TAIL_BAND.last().unwrap()],
+        [0x1c2f, 0x2bb9],
+        "the band spans the census head to the import-farm tail"
+    );
+}
+
+#[test]
+fn byte_copy_walk_records_the_whole_run() {
+    let mut h = Host::default();
+    byte_copy_walk(&mut h, FarPtr(0x1234_5000), FarPtr(0x0056_7800), 0x10);
+    assert_eq!(h.ops, ["bytecopy:12345000:00567800:16"]);
+}
+
+#[test]
+fn gdi_bitmap_farm_ladders_on_the_stock_handle() {
+    let mut h = Host::default();
+    assert_eq!(gdi_bitmap_farm(&mut h, 5), 0, "the 0x1cc5 xor-ax exit");
+    assert_eq!(h.ops, ["farm_stock:5"], "si == 0 exits before the select");
+    let mut h = Host { stock_ret: 0x33, farm_pair: 0x0001_0001, ..Default::default() };
+    assert_eq!(gdi_bitmap_farm(&mut h, 5), 0);
+    assert_eq!(
+        h.ops,
+        ["farm_stock:5", "farm_select:51", "farm_object:51"],
+        "the dx:ax pair gate opens the probe"
+    );
+    let mut h = Host { stock_ret: 0x33, ..Default::default() };
+    gdi_bitmap_farm(&mut h, 5);
+    assert_eq!(h.ops, ["farm_stock:5", "farm_select:51"], "the 0 pair skips the probe");
+}
+
+#[test]
+fn file_read_long_chunks_at_0x7fff() {
+    let mut h = Host::default();
+    assert_eq!(file_read_long(&mut h, 7, FarPtr(0x1111_0000), 0x1_0000), 0);
+    assert_eq!(
+        h.ops,
+        ["fread:7:11110000:32767", "fread:7:11117fff:32767", "fread:7:1111fffe:2"],
+        "the 0x7fff clamp per chunk + the buffer advance"
+    );
+    let mut h = Host { read_short: 3, ..Default::default() };
+    assert_eq!(file_read_long(&mut h, 7, FarPtr(4), 4), 0, "the short-read exit");
+    assert_eq!(h.ops, ["fread:7:00000004:4"]);
+}
+
+#[test]
+fn file_write_long_probes_then_writes() {
+    let mut h = Host::default();
+    assert_eq!(
+        file_write_long(&mut h, 7, FarPtr(0x1111_0000), 0x8000),
+        0xffff,
+        "the dx:ax success pair"
+    );
+    assert_eq!(
+        h.ops,
+        ["fwrite:7:11110000:32767:true", "fwrite:7:11117fff:1:false"],
+        "the 0x1f5c probe arm then the 0x1f96 write, same import"
+    );
+    let mut h = Host { write_ret: 1, ..Default::default() };
+    assert_eq!(file_write_long(&mut h, 7, FarPtr(4), 2), 0, "the cmp-exit");
+    assert_eq!(h.ops, ["fwrite:7:00000004:2:false"]);
+}
+
+#[test]
+fn dib_stride_size_is_the_dword_aligned_surface() {
+    let mut h = Host::default();
+    let mut hdr = vec![0u8; 0x40];
+    hdr[4..8].copy_from_slice(&256u32.to_le_bytes());
+    hdr[8..12].copy_from_slice(&128u32.to_le_bytes());
+    hdr[0x0e..0x10].copy_from_slice(&8u16.to_le_bytes());
+    h.mem.insert(0x90, hdr);
+    assert_eq!(
+        dib_stride_size(&mut h, FarPtr(0x90)),
+        256 * 128,
+        "((256*8+31) sdiv 32 << 2) * 128"
+    );
+}
+
+#[test]
+fn the_guard_pair_is_the_null_hwnd_probe() {
+    let mut h = Host::default();
+    assert_eq!(dde_window_guard(&mut h, 0), Some(0x14), "the 0x203a mov ax,0x14");
+    assert!(h.ops.is_empty(), "the null arm touches no import");
+    assert_eq!(dde_window_guard(&mut h, 9), None, "the twin's nonzero arm rides the run");
+    assert_eq!(h.ops, ["wguard:9"]);
+}
+
+#[test]
+fn dde_execute_forward_short_circuits_on_the_request() {
+    let mut h = Host::default();
+    let mut d = FormsDgroup::default();
+    assert_eq!(
+        dde_execute_forward(&mut h, &mut d, 0x11, 0x22),
+        0x14,
+        "the h == 0 request arm rides through the chain"
+    );
+    assert_eq!(
+        h.ops,
+        ["ww@00:0022", "txsetup:0:0:00000011:34", "postclose:0:false"],
+        "the setup + first post-close, then the short-circuit"
+    );
+}
+
+#[test]
+fn the_composer_runs_all_five_arms_in_order() {
+    let mut h = Host { tx_out: 0x77, ..Default::default() };
+    let mut d = FormsDgroup::default();
+    assert_eq!(
+        dde_execute_forward6(&mut h, &mut d, 6, 8, 0xa, 0xc, 0xe, 0x10),
+        0,
+        "every arm 0 → si 0 (no 0x15 arm on the 6-word forwarder)"
+    );
+    assert_eq!(
+        h.ops,
+        [
+            "ww@00:000a",
+            "txsetup:6:8:0000000c:10",
+            "map3:119",
+            "datamap:6:8:0000000c:10",
+            "beginmap:119",
+            "postclose:119:false",
+            "request:119:10:16",
+            "postclose:119:true",
+            "probeinit:0",
+        ],
+        "setup → post-close → request → twin → init-guard, in order"
+    );
+}
+
+#[test]
+fn the_transaction_setup_arms_the_map_tail_on_negative_begin() {
+    let mut h = Host { tx_out: 0x77, begin_map_ret: 0xffff, ..Default::default() };
+    let mut d = FormsDgroup::default();
+    let mut out = 0u16;
+    assert_eq!(
+        dde_transaction_setup(&mut h, &mut d, 1, 2, FarPtr(0x30), 4, &mut out),
+        0xb,
+        "the 0x2322 mov ax,0xb"
+    );
+    assert_eq!(
+        h.ops,
+        [
+            "ww@00:0004",
+            "txsetup:1:2:00000030:4",
+            "map3:119",
+            "datamap:1:2:00000030:4",
+            "beginmap:119",
+            "maptail",
+        ],
+        "es:[bx] = cb → band fn → .7 → .88 → .377 → the cs:0x2380 tail"
+    );
+    let mut h = Host::default();
+    assert_eq!(
+        dde_transaction_setup(&mut h, &mut d, 1, 2, FarPtr(0x30), 0, &mut out),
+        0,
+        "the cb == 0 band arm"
+    );
+    assert_eq!(h.ops, ["txsetup:1:2:00000030:0"], "no es:[bx] write");
+}
+
+#[test]
+fn post_close_maps_the_negative_ax_to_one() {
+    let mut h = Host { postclose_ret: 0xffff, ..Default::default() };
+    assert_eq!(dde_post_close(&mut h, 3, true), 1, "the DDEML.380 twin arm");
+    assert_eq!(h.ops, ["postclose:3:true"]);
+    let mut h = Host::default();
+    assert_eq!(dde_post_close(&mut h, 3, false), 0);
+}
+
+#[test]
+fn request_is_the_null_handle_probe() {
+    let mut h = Host { request_ret: 9, ..Default::default() };
+    assert_eq!(dde_request(&mut h, 0, 1, 2), 0x14);
+    assert!(h.ops.is_empty());
+    assert_eq!(dde_request(&mut h, 4, 1, 2), 9, "the 460-B run rides the seam");
+    assert_eq!(h.ops, ["request:4:1:2"]);
+}
+
+#[test]
+fn the_init_guard_frees_the_string_on_negative_probe() {
+    let mut h = Host { probe_init_ret: 0xffff, str_lookup_ret: 0x55, ..Default::default() };
+    let mut d = FormsDgroup { inst_4fe0: 0x42, ..Default::default() };
+    assert_eq!(dde_init(&mut h, &mut d, 0xa, 0), 0x11, "di = 0x11 at 0x25b3");
+    assert_eq!(
+        h.ops,
+        ["probeinit:66", "strlookup", "freedata:85", "nameserv:66", "mapstring:10"],
+        "the seg21:0x1241 lookup rides between the DDEML pair"
+    );
+    let mut h = Host::default();
+    let mut d = FormsDgroup { init_7d6: 1, ..Default::default() };
+    assert_eq!(dde_init(&mut h, &mut d, 0xa, 0x20), 0, "the flag gate; p8 rides past the map pair");
+    assert!(h.ops.is_empty());
+}
+
+#[test]
+fn the_init_run_ladders_the_instance_farm() {
+    let mut h = Host {
+        open_pair: (0x1234, 0x5678),
+        str_handle_ret: 0x99,
+        acquire_ret: 0x42,
+        client_tx_ret: 0xffff,
+        ..Default::default()
+    };
+    let mut d = FormsDgroup::default();
+    assert_eq!(dde_init_run(&mut h, &mut d, 5, 6), 0xd, "the negative client transaction");
+    assert_eq!(d.hst_4fe2, 0x1234_0099, "the KERNEL.92 store replaces the low word");
+    assert_eq!(d.inst_4fe0, 0x42, "the 0x191 frame returns the instance");
+    assert_eq!(d.init_7d6, 1, "the 0x2655 store");
+    assert_eq!(
+        h.ops,
+        ["openinst", "strhandle:1996", "strbind:153:12340099", "resframe:5", "acquire:401", "clienttx:6"],
+        "KERNEL.51 → .92 → .89 → .420(0xb0b) → .92(0x191) → DDEML.75"
+    );
+}
+
+#[test]
+fn shutdown_frees_the_instance_and_the_string() {
+    let mut h = Host::default();
+    let mut d = FormsDgroup { inst_4fe0: 0x42, hst_4fe2: 0x1234_0099, ..Default::default() };
+    dde_shutdown(&mut h, &mut d);
+    assert_eq!(h.ops, ["release:66", "freestring:12340099"]);
+    assert_eq!((d.inst_4fe0, d.hst_4fe2), (0, 0), "the cells zero behind the frees");
+    dde_shutdown(&mut h, &mut d);
+    assert_eq!(h.ops.len(), 2, "the idempotent second run");
+}
+
+#[test]
+fn the_init_state_and_frame_run_share_the_flag() {
+    let mut h = Host::default();
+    let mut d = FormsDgroup { inst_4fe0: 0x42, ..Default::default() };
+    assert_eq!(dde_frame_run(&mut h, &mut d), 1, "the ax == 0 && [0x7d6] == 0 arm");
+    assert_eq!(h.ops, ["framerun:66"], "the 0x4fe0 instance rides the KERNEL.90 push");
+    assert_eq!(dde_init_state(&d), 0);
+    d.init_7d6 = 1;
+    assert_eq!(dde_frame_run(&mut h, &mut d), 0);
+    assert_eq!(dde_init_state(&d), 1, "the 0x2a91 mov ax,[0x7d6] body");
+}
+
+#[test]
+fn the_profile_map_frame_builds_the_0x64_byte_map() {
+    let mut h = Host { profile_byte: 0x2a, create_str_ret: 0x55, ..Default::default() };
+    assert_eq!(dde_map_frame(&mut h, 9, 0x110), 1, "the 0x2b7e mov ax,1");
+    assert_eq!(
+        h.ops,
+        ["profilestr:272", "sendmap:402:9", "createstr:9", "freestrhandle:85"],
+        "the 0xb1d fill → KERNEL.92 0x192 → DDEML.22 → .23"
+    );
+}
+
+#[test]
+fn the_set_map_frame_fills_then_sends_the_0x3c_byte_map() {
+    let mut h = Host { fill_map_byte: 0x77, ..Default::default() };
+    let mut d = FormsDgroup { inst_4fe0: 0x42, ..Default::default() };
+    dde_set_map(&mut h, &mut d, 5);
+    assert_eq!(h.ops, ["fillmap:5", "sendmap:403:66"], "the 0xb4b fill → KERNEL.92 0x193");
+}
+
+#[test]
+fn the_wide_forwarder_rides_the_fpu_tween() {
+    let mut h = Host::default();
+    let d = FormsDgroup::default();
+    assert_eq!(
+        dde_tween_forward(&mut h, &d, 0, FarPtr(0), FarPtr(0), 0, 0, FarPtr(0), FarPtr(0), 0xcc0020),
+        0,
+        "the tween's mode == 0 si path (the wire is opaque)"
+    );
+    assert!(h.ops.is_empty());
+}
+
+#[test]
+fn the_handle_map_gates_on_zero() {
+    let mut h = Host::default();
+    dde_map_handle(&mut h, 0);
+    assert!(h.ops.is_empty(), "the h == 0 skip");
+    dde_map_handle(&mut h, 4);
+    assert_eq!(h.ops, ["maphandle:4"], "the 0x26e0 arm");
 }

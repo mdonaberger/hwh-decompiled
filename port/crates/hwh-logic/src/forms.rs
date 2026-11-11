@@ -375,6 +375,23 @@ pub struct FormsDgroup {
     /// add +0.5 before the WORD store; read as
     /// `f32::from_bits`, not an integer.
     pub fpu_const_b19: u32,
+    // -- DB0000 tail band (round 140, DB0000-BAND.md) ----------------------
+    /// The DDE init-state flag word [0x7d6] (fn 0x2584 gate, fn 0x25e7
+    /// sets 1, fn 0x2a91 returns it).
+    pub init_7d6: u16,
+    /// The DDE instance handle word [0x4fe0] (fn 0x25e7 store, fn 0x2680
+    /// the KERNEL.53 arm).
+    pub inst_4fe0: u16,
+    /// The string-handle dword [0x4fe2]/[0x4fe4] (fn 0x25e7 KERNEL.92
+    /// store, fn 0x2680 the GDI.52 arm; fn 0x25ff writes the KERNEL.51
+    /// dx:ax pair here before the store).
+    pub hst_4fe2: u32,
+    /// The profile-section string cell [0x4fe6] (fn 0x2b10's first
+    /// push pair; the byte probe gates the KERNEL.420 arm).
+    pub section_4fe6: u8,
+    /// The profile-key string cell [0x5018] (fn 0x2b10's second and
+    /// third pushes).
+    pub key_5018: u8,
     // -- gid 0x1018 (DE0000) ------------------------------------------------
     /// The flag byte [0x508a] (Ord4FlagGet 0x0710).
     pub flag_508a: u8,
@@ -455,6 +472,11 @@ impl FormsDgroup {
             device_id_11d8: 0,
             blk2_11ea: [0; 16],
             clip_flag_572e: 0,
+            init_7d6: 0,
+            inst_4fe0: 0,
+            hst_4fe2: 0,
+            section_4fe6: 0,
+            key_5018: 0,
         }
     }
 }
@@ -543,6 +565,132 @@ pub trait FormsSys {
     /// lcall` frame check in the band) — it is chk(4), inert per the
     /// porting law, NOT a node query. The trait site is gone; the
     /// call was omitted like every chk.
+    // -- DB0000 tail band 0x1c2f…0x2bf7 (round 140, DB0000-BAND.md) --------
+    //    (the per-fn fixup map; record (flg2, soff2, modref/ord via
+    //    w4>>1 + w6, import bit flg&0x100; DDEML ordinals = byte facts,
+    //    names [INFERENCE] per the Windows 3.1 DDEML export order).
+    /// The GDI bitmap farm's stock select (fn 0x1c82 0x1c9c): push 2,
+    /// push 0x428; lcall **GDI.15** (fixup @0x1c9f; GetStockObject
+    /// [INFERENCE]) → si; 0 exits the farm, nonzero arms 0x1cac.
+    fn gdi_farm_stock(&mut self, hdc: u16) -> u16;
+    /// The farm's object select (0x1cab): push si; lcall **GDI.18**
+    /// (fixup @0x1cae; SelectObject [INFERENCE]) — dx:ax = the dword
+    /// `[bp-8]` the `cmp dword,0` gate consumes.
+    fn gdi_farm_select(&mut self, h: u16) -> u32;
+    /// The farm's object probe (0x1cbd): push si; lcall **GDI.17**
+    /// (fixup @0x1cc0; GetObject [INFERENCE]).
+    fn gdi_farm_object(&mut self, h: u16) -> u32;
+    /// fn 0x1c2f's byte walk (0x1c42 loop): one byte per step, the two
+    /// 32-bit far pointers advanced by the add/adc + `mov cx,0xffff;
+    /// shl ax,cl` sign-walk (the GDI.113 byte-probe class, flg 0x105,
+    /// shape-cited), the dword count `dec`'d to 0.
+    fn byte_copy_run(&mut self, dst: FarPtr, src: FarPtr, count: u32);
+    /// fn 0x1ea6's chunked read (0x1ee1): push n(≤0x7fff), buf(hi,lo),
+    /// fh; lcall **KERNEL.28** (fixup @0x1ee4; lseek/read pair per the
+    /// Borland KERNEL ordinal map [INFERENCE]) — AX = bytes moved.
+    fn file_read_chunk(&mut self, fh: u16, buf: FarPtr, n: u16) -> u16;
+    /// fn 0x1f2a's chunked write: the probe arm (0x1f5c) pushes
+    /// 0x7fff, buf(hi,lo), fh; the write arm (0x1f96) pushes the
+    /// remaining count, buf(hi,lo), fh — BOTH lcalls are **GDI.86**
+    /// (fixups @0x1f5d/@0x1f97, flg 0x103; the lseek/write stream class
+    /// [INFERENCE]); AX = the count the kernel moved.
+    fn file_write_chunk(&mut self, fh: u16, buf: FarPtr, n: u16, probe: bool) -> u16;
+    /// THE 39-B guard pair [0x201f,0x2046)+[0x2092,0x20b9) nonzero-hwnd
+    /// arms (0x2038/0x20ab `jne` → the per-fn unrendered run tails).
+    fn dde_window_guard(&mut self, hwnd: u16);
+    /// fn 0x2280 (chk(0x32) @0x228e): the transaction setup — cb == 0
+    /// rides the cs:0x0096 band-fn arm; nonzero writes `[pair] = cb`
+    /// (the port does it), calls the band fn — the h out-cell is the
+    /// [bp-4] the composer pushed at 0x21f0.
+    fn dde_transaction_setup(
+        &mut self,
+        d: &mut FormsDgroup,
+        a6: u16,
+        a8: u16,
+        pair: FarPtr,
+        cb: u16,
+        out: &mut u16,
+    ) -> u16;
+    /// The 0x22c5 lcall **DDEML.7** (push 3, push h) — the `es:[bx]`
+    /// re-probe gates the map (0x22b6-0x22bd).
+    fn dde_map_string3(&mut self, h: u16);
+    /// The 0x22d5 lcall **GDI.88** (push data, b, a, ss:&21-byte map)
+    /// — the map block the 0x22dc-0x2307 fill prepares.
+    fn dde_data_map(&mut self, a6: u16, a8: u16, pair: FarPtr, cb: u16);
+    /// The 0x2312 lcall **DDEML.377** (push h, ss:&10-byte map) — a
+    /// negative AX arms the cs:0x2380 tail with result 0xb.
+    fn dde_begin_map(&mut self, h: u16) -> u16;
+    /// The 0x231e `push cs; call 0x2380` map-abort tail.
+    fn dde_map_tail(&mut self);
+    /// THE 40-B post-close twin: [0x2338,0x2360) 0x234a lcall
+    /// **DDEML.379** / SIB [0x255c,0x2584) 0x2571 lcall **DDEML.380**
+    /// (push h; fixups @0x234d/@0x2574) — AX < 0 → the composer's 1.
+    fn dde_post_close(&mut self, h: u16, twin: bool) -> u16;
+    /// fn 0x2360's nonzero-h arm (0x2379 → the 460-B request run,
+    /// phase-level): first import **DDEML.68** (push str, push inst).
+    fn dde_request(&mut self, h: u16, str_h: u16, inst: u16) -> u16;
+    /// fn 0x2584's init probe (0x25aa): push inst; lcall **DDEML.378**
+    /// (fixup @0x25ab) — negative arms the string-free.
+    fn dde_probe_init(&mut self, inst: u16) -> u16;
+    /// fn 0x2584 0x25b6 bare lcall → **seg21:0x1241** (fixup @0x25b7,
+    /// THE band's one 21 lcall) → AX = the string handle.
+    fn dde_string_lookup(&mut self) -> u16;
+    /// fn 0x2584 0x25bf: push 1, push str; lcall **DDEML.34** (fixup
+    /// @0x25c0; DdeFreeDataHandle [INFERENCE]).
+    fn dde_free_data1(&mut self, str_h: u16);
+    /// fn 0x2584 0x25cf: push inst; lcall **DDEML.68** (fixup @0x25d0).
+    fn dde_name_service(&mut self, inst: u16);
+    /// fn 0x2584 0x25d8: push [bp+6]; lcall **DDEML.51** (fixup @0x25d9;
+    /// DdeMapString [INFERENCE]).
+    fn dde_map_string(&mut self, a6: u16);
+    /// fn 0x25e7 0x25ff: push [0x341c], 0xffff, 0xffff; lcall
+    /// **KERNEL.51** (fixup @0x2604) → the dx:ax pair stored
+    /// [0x4fe4]/[0x4fe2].
+    fn dde_open_instance(&mut self) -> (u16, u16);
+    /// fn 0x25e7 0x2615: push 0x7cc, ds, push [0x341c]; lcall
+    /// **KERNEL.92** (fixup @0x2618) → AX, stored over [0x4fe2].
+    fn dde_string_handle(&mut self, cb: u16) -> u16;
+    /// fn 0x25e7 0x2625: push ax, [0x4fe4], [0x4fe2]; lcall
+    /// **KERNEL.89** (fixup @0x2626).
+    fn dde_string_bind(&mut self, hst: u16, pair: u32);
+    /// fn 0x25e7 0x263c: push ss:&72-byte frame, 0xb0b, ds, data, w;
+    /// lcall **KERNEL.420** (fixup @0x263d; callee pops 0xc).
+    fn dde_resource_frame(&mut self, w: u16);
+    /// fn 0x25e7 0x2650: push ss:&frame, 0x191, push [0x4fe0]; lcall
+    /// **KERNEL.92** (fixup @0x2651) → AX = the instance [0x4fe0].
+    fn dde_acquire_instance(&mut self, id: u16) -> u16;
+    /// fn 0x25e7 0x2664: push p1, 0xffff, 0xffff; lcall **DDEML.75**
+    /// (fixup @0x2666; DdeClientTransaction [INFERENCE]) — negative → 0xd.
+    fn dde_client_transaction(&mut self, p1: u16) -> u16;
+    /// fn 0x2680 0x269c: push [0x4fe0]; lcall **KERNEL.53** (fixup
+    /// @0x269d).
+    fn dde_release_instance(&mut self, inst: u16);
+    /// fn 0x2680 0x26b7: push [0x4fe4], [0x4fe2]; lcall **GDI.52**
+    /// (fixup @0x26ba; the string-free [INFERENCE]).
+    fn dde_free_string(&mut self, hst: u32);
+    /// fn 0x26c9 0x26e0 arm: push h; lcall **DDEML.69** (push si).
+    fn dde_map_handle(&mut self, h: u16);
+    /// fn 0x2aa9's frame group: **KERNEL.90** (0x2ac3: push ss:&18-byte
+    /// frame, push [0x4fe0]) zero-ax gate; **KERNEL.113** (0x2ad2:
+    /// push ss:&frame); **KERNEL.114** (0x2adc: push ss:&frame);
+    /// **KERNEL.109** (0x2aee: push 1, 0, 0, 0, ss:&frame).
+    fn dde_frame_run(&mut self, inst: u16) -> u16;
+    /// fn 0x2b10's 0x110 arm: gates on the [0x4fe6]/[0x5018] byte pair;
+    /// **KERNEL.420** (0x2b52: push ss:&100-byte map, 0xb1d,
+    /// ds:0x4fe6, ds:0x5018, ds:0x5018; callee pops 0x10) → map byte 0;
+    /// the gate-off arm = map byte 0 (0x2b5e).
+    fn dde_profile_string(&mut self, sel: u16) -> u8;
+    /// fn 0x2b10 0x2b6b / fn 0x2bb9 0x2beb: push ss:&map, id, push si;
+    /// lcall **KERNEL.92** (fixups @0x2b6c/@0x2bef; id 0x192/0x193).
+    fn dde_send_map(&mut self, id: u16, si: u16, map: &[u8]);
+    /// fn 0x2b10 0x2b73: push si, push 2; lcall **DDEML.22** (fixup
+    /// @0x2b74) → AX.
+    fn dde_create_string(&mut self, si: u16) -> u16;
+    /// fn 0x2b10 0x2b79: push ax; lcall **DDEML.23** (fixup @0x2b7a).
+    fn dde_free_string_handle(&mut self, hst: u16);
+    /// fn 0x2bb9 0x2bd7: push ss:&60-byte map, 0xb4b, ds, push w; lcall
+    /// **KERNEL.420** (fixup @0x2bd8; callee pops 0xa).
+    fn dde_fill_map(&mut self, w: u16, map: &mut [u8]);
     // -- gid 0x1018: DE0000 (the DDEML band) ---------------------------------
     /// Ord4Fwd (0x0ce7-0x0cf2, the 35-B forwarder ×6): push b, a; lcall
     /// ord 1; add sp,4 (the callee pops — the ordinal-1 export).
@@ -1104,6 +1252,418 @@ pub fn popup_dispatch<S: FormsSys>(s: &mut S, node: FarPtr) -> u16 {
         node_scale(s, node).wrapping_mul(3)
     }
 }
+
+// ---------------------------------------------------------------------------
+// DB0000 TAIL BAND 0x1c2f…0x2bf7 (round 140) — law:
+// `port/docs/readouts/DB0000-BAND.md` (the per-fn fixup map, the HH16
+// per-segment relo law: count word AFTER the image at 0x8a00+0x2bf7 =
+// 359 records, record (flg2, soff2, w4_2, w6_2); import bit flg&0x100,
+// modref = w4>>1 (0-based), ordinal/offset = w6) + the roll-1 census
+// rows in `decomp/app/DB0000.CPP`. Every `mov ax,N; lcall 0,0xffff`
+// chk (fixup → seg1:0x41cb) is inert per the porting law.
+// ---------------------------------------------------------------------------
+
+/// fn [0x1c2f,0x1c82) 83B fx2 — THE BYTE-COPY WALK: chk(0); the 0x1c42
+/// loop copies one byte `es:[bx] ← [bp+0xa]` source, advances the two
+/// 32-bit far pointers (add/adc + the `mov cx,0xffff; shl ax,cl`
+/// sign-walk — the GDI.113 byte-probe class, flg 0x105 fixup @0x1c69,
+/// shape-cited), `dec`/`cmp`/`jne` on the dword [bp+0xe] count; runs
+/// to the retf. The port records the whole run.
+pub fn byte_copy_walk<S: FormsSys>(s: &mut S, dst: FarPtr, src: FarPtr, count: u32) {
+    s.byte_copy_run(dst, src, count); // 0x1c42-0x1c7c, one byte per step
+}
+
+/// fn [0x1c82,0x1cd0) 78B fx4 — THE GDI BITMAP FARM: chk(0x1c);
+/// `push 2, push 0x428; lcall` **GDI.15** (fixup @0x1c9f, GetStockObject
+/// [INFERENCE]) → si; si == 0 exits with the 0; nonzero (0x1ca7 `jne`
+/// → 0x1cac) `push si; lcall` **GDI.18** (fixup @0x1cae, SelectObject
+/// [INFERENCE]) — the dx:ax result pair lands [bp-8/-6]; nonzero
+/// (0x1cbd `jne`) `push si; lcall` **GDI.17** (fixup @0x1cc0, GetObject
+/// [INFERENCE]); the 0x1cc5 `xor ax,ax` return is 0 on every arm.
+pub fn gdi_bitmap_farm<S: FormsSys>(s: &mut S, hdc: u16) -> u16 {
+    let si = s.gdi_farm_stock(hdc); // 0x1c9c-0x1ca3
+    if si != 0 {
+        let pair = s.gdi_farm_select(si); // 0x1cab-0x1cb5: dx:ax = [bp-8]
+        if pair != 0 {
+            s.gdi_farm_object(si); // 0x1cbf-0x1cc4
+        }
+    }
+    0 // 0x1cc5
+}
+
+/// fn [0x1ea6,0x1ef7) 81B fx1 — THE CHUNKED FILE READ: chk(4);
+/// di = fh, the [bp-6] dword = the count; per chunk n =
+/// `count > 0x7fff ? 0x7fff : count` (0x1ec7-0x1ed6 clamp) the wire is
+/// `push n; push buf(hi,lo); push fh; lcall` **KERNEL.28** (fixup
+/// @0x1ee4; the Borland KERNEL ordinal map = lseek/read pair
+/// [INFERENCE]); `cmp ax,si; je` advances the pointer, a short read
+/// 0x1eec-returns 0.
+pub fn file_read_long<S: FormsSys>(
+    s: &mut S,
+    fh: u16,
+    mut buf: FarPtr,
+    mut count: u32,
+) -> u16 {
+    while count != 0 {
+        let n = if count > 0x7fff { 0x7fff } else { count as u16 };
+        let got = s.file_read_chunk(fh, buf, n);
+        if got != n {
+            return 0; // 0x1eec `xor ax,ax` — the short-read exit
+        }
+        buf = FarPtr(buf.0.wrapping_add(u32::from(n))); // 0x1ee8 `je` advance
+        count -= u32::from(n);
+    }
+    count as u16 // the last chunk's AX rides the epilogue (unrendered)
+}
+
+/// fn [0x1f2a,0x1fae) 132B fx4 — THE CHUNKED FILE WRITE: chk(8); the
+/// [bp-6]/[bp-0xa] dwords = the (pos, buf) pair; every 0x7fff chunk
+/// does the **GDI.86** probe (`push 0x7fff; push buf(hi,lo); push fh;
+/// lcall`, fixup @0x1f5d) — `cmp ax,0x7fff; jne` → the 0xdx:ax-0 exit;
+/// the add/adc pointer walk (the `mov cx,0xffff; shl` sign class, the
+/// GDI.113 fixup @0x1f7b) advances; then the write arm `push count;
+/// push buf(hi,lo); push fh; lcall` **GDI.86** (fixup @0x1f97) —
+/// `cmp ax,[bp+6]; jne` → the dx:ax = 0 exit; success = 0xffff.
+pub fn file_write_long<S: FormsSys>(
+    s: &mut S,
+    fh: u16,
+    mut buf: FarPtr,
+    mut count: u32,
+) -> u16 {
+    while count >= 0x7fff {
+        if s.file_write_chunk(fh, buf, 0x7fff, true) != 0x7fff {
+            return 0; // 0x1f64 — dx:ax = 0
+        }
+        buf = FarPtr(buf.0.wrapping_add(0x7fff)); // 0x1f72-0x1f82 walk
+        count -= 0x7fff;
+    }
+    if s.file_write_chunk(fh, buf, count as u16, false) != count as u16 {
+        return 0; // 0x1f9b-0x1fa0
+    }
+    0xffff // 0x1fa0 `xor dx,dx` — the success pair (dx:ax = 0xffff)
+}
+
+/// fn [0x1fbe,0x201f) 97B fx1 — THE DIB SURFACE-SIZE MATH: chk(0xc);
+/// NO import (the single fixup @0x1fcb = the chk) — pure 32-bit field
+/// math on the BITMAPINFOHEADER far pointer: stride =
+/// `((biWidth * biBitsPixel + 31) sdiv 32) << 2` (0x1fe1-0x1ff9 the
+/// `add eax,0x1f / idiv 0x20 / shl eax,2` dword-align) times biHeight
+/// (0x2001-0x200e `imul`) — the `idiv` keeps the negative-height
+/// (top-down DIB) sign; the 32-bit wrap is behavior; the dx:ax pack is
+/// 0x2012-0x2015.
+pub fn dib_stride_size<S: FormsSys>(s: &mut S, p: FarPtr) -> u32 {
+    let bpp = s.read_word(p, 0x0e) as i32; // biBitsPixel
+    let width = s.read_dword(p, 0x04) as i32; // biWidth
+    let height = s.read_dword(p, 0x08) as i32; // biHeight
+    let stride = (width.wrapping_mul(bpp).wrapping_add(31) / 32) << 2; // 0x1fea-0x1ff9
+    (height.wrapping_mul(stride)) as u32 // 0x2009 `imul`
+}
+
+/// THE 39-B DDE WINDOW GUARD [0x201f,0x2046) 39B fx1 + its
+/// byte-identical SIB twin [0x2092,0x20b9) 39B fx1 (the census's
+/// 0x201f↔0x2092 literal pair; chk(2) @0x202d/@0x20a0):
+/// `hwnd == 0 → ax = 0x14` (0x203a `mov ax,0x14`); the nonzero arm
+/// (0x2038 `jne` → each fn's unrendered run tail) runs the guard.
+/// `Some(0x14)` = the null-hwnd result; `None` = the tail arm.
+pub fn dde_window_guard<S: FormsSys>(s: &mut S, hwnd: u16) -> Option<u16> {
+    if hwnd == 0 {
+        Some(0x14)
+    } else {
+        s.dde_window_guard(hwnd);
+        None
+    }
+}
+
+/// fn [0x2108,0x2139) 49B fx1 — THE DDE EXECUTE FORWARDER (2-word):
+/// chk(2); `push w2, w1; push cs; call 0x21d6; add sp,4` → si; si
+/// nonzero returns si; 0 → 0x15 (0x212e `mov ax,0x15`).
+pub fn dde_execute_forward<S: FormsSys>(
+    s: &mut S,
+    d: &mut FormsDgroup,
+    w1: u16,
+    w2: u16,
+) -> u16 {
+    let si = dde_composer(s, d, 0, 0, w2, w1, 0); // 0x2122 (the wire fills a8..ae)
+    if si != 0 {
+        si
+    } else {
+        0x15
+    }
+}
+
+/// fn [0x2167,0x219e) 55B fx1 + fn [0x219e,0x21d6) 56B fx1 — THE
+/// `0xcc0020` WM_DDE_EXECUTE FORWARDERS (6-word, byte-near twins):
+/// chk(0); `push 0xcc0020` (the 0xcc format constant | 0x20), the six
+/// caller words, `push cs; call 0x21d6; add sp,0x12`; the composer's
+/// AX IS the result (no short-circuit arm; the tail `retf`).
+#[allow(clippy::too_many_arguments)] // the C's six-word wire + d + the port's `s`
+pub fn dde_execute_forward6<S: FormsSys>(
+    s: &mut S,
+    d: &mut FormsDgroup,
+    w6: u16,
+    w8: u16,
+    wa: u16,
+    wc: u16,
+    _we: u16,
+    w10: u16,
+) -> u16 {
+    // 0x2178 pushes 0xcc0020 + the six [bp+6..0x15] words (the callee
+    // pops 0xc); the composer consumes the window, phase-level.
+    dde_composer(s, d, w6, w8, wa, wc, w10)
+}
+
+/// fn [0x2817,0x285b) 68B fx0 — the WIDE FORWARDER: chk(0xc); 0x2824
+/// `push 0xcc0020` (dword — the same WM_DDE_EXECUTE format constant as
+/// the 0x2108/0x2167/0x219e trio), then the ten [bp+6..0x15] words
+/// pushed, `lcall` **cs:0x285b** = [`ord3_fpu_tween`] (bare `call`, the
+/// callee pops 0x16); AX returns through. The wire is opaque to the
+/// tween — this fn is the adapter: the `extra` dword slot carries the
+/// 0xcc0020 format constant, the ten words the tween's five far/word
+/// params (phase-level pairing; the census 68-B literal).
+#[allow(clippy::too_many_arguments)] // mirrors the forwarder's 10-word wire
+pub fn dde_tween_forward<S: FormsSys>(
+    s: &mut S,
+    d: &FormsDgroup,
+    w2: u16,
+    obj: FarPtr,
+    dims: FarPtr,
+    w6: u16,
+    mode: u16,
+    m2: FarPtr,
+    box_: FarPtr,
+    extra: u32,
+) -> u16 {
+    ord3_fpu_tween(s, d, w2, obj, dims, w6, mode, m2, box_, extra)
+}
+
+/// fn [0x21d6,0x2280) 170B fx1 — THE DDE COMPOSER: chk(0x14); the
+/// five-arm chain, each `push cs; call` on the prior 0 — 0x21ff →
+/// [`dde_transaction_setup`] (h written to the [bp-4] out-cell),
+/// 0x2210 → [`dde_post_close`] (push [bp-4]), 0x2243 → [`dde_request`]
+/// (7-word wire: di, dword [bp+0x14], the four ss:&locals), 0x2258 →
+/// [`dde_post_close`] twin (push w, [bp-4]), 0x226d → [`dde_init`]
+/// (push [bp+0x12], di). Every nonzero short-circuits `si = ax`;
+/// 0x2275 returns si.
+#[allow(clippy::too_many_arguments)]
+pub fn dde_composer<S: FormsSys>(
+    s: &mut S,
+    d: &mut FormsDgroup,
+    hwnd: u16,
+    a8: u16,
+    aa: u16,
+    ac: u16,
+    ae: u16,
+) -> u16 {
+    let mut out = 0u16; // [bp-4] — the h out-cell pushed at 0x21f0
+    let mut si = dde_transaction_setup(s, d, hwnd, a8, FarPtr(u32::from(ac)), aa, &mut out);
+    if si == 0 {
+        si = dde_post_close(s, out, false);
+        if si == 0 {
+            si = dde_request(s, out, aa, ae);
+            if si == 0 {
+                si = dde_post_close(s, out, true);
+                if si == 0 {
+                    si = dde_init(s, d, a8, ae);
+                }
+            }
+        }
+    }
+    si // 0x2275 `mov ax,si`
+}
+
+/// fn [0x2280,0x232d) 173B fx4 — THE TRANSACTION SETUP: chk(0x32);
+/// si = cb; cb == 0 rides the cs:0x0096 band-fn arm (unrendered);
+/// nonzero writes `[pair] = cb`, calls the band fn (0x22ad), and on a
+/// nonzero h: **DDEML.7** (0x22c5: push 3, push h) → the
+/// `es:[bx] != 0` re-probe, **GDI.88** (0x22d5: push data, b, a,
+/// ss:&21-byte map), the map fill (0x22dc-0x2307: [bp-0x15] byte 0,
+/// [bp-0x10] = 0xa, the ss far pair, dwords 0), **DDEML.377** (0x2312:
+/// push h, ss:&10-byte map); a negative `ax` (0x231b `jge` fall) arms
+/// the 0x231e cs:0x2380 tail with result **0xb**; else 0.
+pub fn dde_transaction_setup<S: FormsSys>(
+    s: &mut S,
+    d: &mut FormsDgroup,
+    a6: u16,
+    a8: u16,
+    pair: FarPtr,
+    cb: u16,
+    out: &mut u16,
+) -> u16 {
+    if cb == 0 {
+        s.dde_transaction_setup(d, a6, a8, pair, cb, out);
+        return *out;
+    }
+    s.write_word(pair, 0, cb); // 0x22a4-0x22a7: es:[bx] = si
+    s.dde_transaction_setup(d, a6, a8, pair, cb, out); // 0x22ad (the cs:0x0096 band fn)
+    let h = *out;
+    if h != 0 {
+        s.dde_map_string3(h); // 0x22c5: push 3, push h; es:[bx] re-probe gate
+        s.dde_data_map(a6, a8, pair, cb); // 0x22d5: GDI.88, the 21-byte map
+        if (s.dde_begin_map(h) as i16) < 0 {
+            s.dde_map_tail(); // 0x231e cs:0x2380
+            return 0xb; // 0x2322 `mov ax,0xb`
+        }
+    }
+    0
+}
+
+/// THE 40-B POST-CLOSE TWIN [0x2338,0x2360) 40B fx2 (chk @0x2345) and
+/// its byte-equal SIB [0x255c,0x2584) 40B fx2 (chk @0x2569):
+/// `push h; lcall` **DDEML.379** / twin **DDEML.380** (fixups
+/// @0x234d/@0x2574 — the census cites the ordinals apart; the wire is
+/// identical); `or ax,ax; jge` → 0, negative → 1 (0x2355/0x2579).
+pub fn dde_post_close<S: FormsSys>(s: &mut S, h: u16, twin: bool) -> u16 {
+    let ax = s.dde_post_close(h, twin);
+    if (ax as i16) < 0 {
+        1
+    } else {
+        0
+    }
+}
+
+/// fn [0x2360,0x2390) 48B fx1 — THE REQUEST: chk(0x7e) @0x236e;
+/// `h == 0 → ax = 0x14` (0x237e-0x2384); else the 0x2390 arm rides
+/// the 460-B request run (unrendered) whose first import is
+/// **DDEML.68** (push str, push inst).
+pub fn dde_request<S: FormsSys>(s: &mut S, h: u16, str_h: u16, inst: u16) -> u16 {
+    if h == 0 {
+        return 0x14;
+    }
+    s.dde_request(h, str_h, inst) // the 0xad90 arm (phase-level run)
+}
+
+/// fn [0x2584,0x25e7) 99B fx6 — THE INIT GUARD: chk(2) @0x2592;
+/// `[0x7d6] != 0` skips the probe; else **DDEML.378** (0x25aa: push
+/// si = inst) — negative arms: seg21:0x1241 (fixup @0x25b7, THE band's
+/// one 21 lcall) → ax = the string, **DDEML.34** (0x25bf: push 1, push
+/// str) and `di = 0x11`; then `p8 == 0` (0x25c8 `jne`): **DDEML.68**
+/// (0x25cf: push inst) + **DDEML.51** (0x25d8: push a6); result = di
+/// (0 on the clean path, 0x11 on the free path).
+pub fn dde_init<S: FormsSys>(s: &mut S, d: &mut FormsDgroup, a6: u16, p8: u16) -> u16 {
+    let mut di = 0u16;
+    if d.init_7d6 == 0 {
+        let ax = s.dde_probe_init(d.inst_4fe0); // 0x25aa: DDEML.378 push si
+        if (ax as i16) < 0 {
+            let str_h = s.dde_string_lookup(); // 0x25b6: lcall seg21:0x1241
+            s.dde_free_data1(str_h); // 0x25bf: DDEML.34 push 1, push str
+            di = 0x11; // 0x25b3
+        }
+    }
+    if p8 == 0 {
+        s.dde_name_service(d.inst_4fe0); // 0x25cf: DDEML.68 push inst
+        s.dde_map_string(a6); // 0x25d8: DDEML.51 push [bp+6]
+    }
+    di // 0x25dc `mov ax,di`
+}
+
+/// fn [0x25e7,0x2677) 144B fx11 — THE DDE INIT RUN: chk(0x46) @0x25f5;
+/// **KERNEL.51** (0x25ff: push [0x341c], 0xffff, 0xffff) → the dx:ax
+/// pair stored [0x4fe4]/[0x4fe2]; **KERNEL.92** (0x2615: push 0x7cc,
+/// ds, push [0x341c]) → ax, stored over [0x4fe2] with [0x4fe4] pushed;
+/// **KERNEL.89** (0x2621: push ax, [0x4fe4], [0x4fe2]); **KERNEL.420**
+/// (0x2638: push ss:&72-byte frame, 0xb0b, ds, data, w; callee pops
+/// 0xc); **KERNEL.92** (0x264c: push ss:&frame, 0x191, push [0x4fe0])
+/// → the instance [0x4fe0]; `[0x7d6] = 1` (0x2655); **DDEML.75**
+/// (0x2661: push p1, 0xffff, 0xffff) — negative → 0xd (0x266d),
+/// else 0.
+pub fn dde_init_run<S: FormsSys>(s: &mut S, d: &mut FormsDgroup, w: u16, p1: u16) -> u16 {
+    let (hi, lo) = s.dde_open_instance(); // 0x25ff-0x260c: KERNEL.51 dx:ax
+    d.hst_4fe2 = (u32::from(hi) << 16) | u32::from(lo); // 0x2608/0x260c
+    let hst = s.dde_string_handle(0x7cc); // 0x2615: KERNEL.92
+    d.hst_4fe2 = (d.hst_4fe2 & 0xffff_0000) | u32::from(hst); // 0x261c-0x2621 push pair
+    s.dde_string_bind(hst, d.hst_4fe2); // 0x2625: KERNEL.89
+    s.dde_resource_frame(w); // 0x2638: KERNEL.420, the 0xb0b frame, callee pops 0xc
+    d.inst_4fe0 = s.dde_acquire_instance(0x191); // 0x264c: KERNEL.92 → [0x4fe0]
+    d.init_7d6 = 1; // 0x2655
+    if (s.dde_client_transaction(p1) as i16) < 0 {
+        return 0xd; // 0x266d
+    }
+    0
+}
+
+/// fn [0x2680,0x26c9) 73B fx3 — THE SHUTDOWN: chk(0) @0x268d;
+/// `[0x4fe0] != 0` → **KERNEL.53** (0x269a: push inst), zero the cell
+/// (0x26a1); the `[0x4fe2]` dword != 0 → **GDI.52** (0x26b7: push
+/// [0x4fe4], push [0x4fe2]), zero the dword (0x26bc).
+pub fn dde_shutdown<S: FormsSys>(s: &mut S, d: &mut FormsDgroup) {
+    if d.inst_4fe0 != 0 {
+        s.dde_release_instance(d.inst_4fe0); // 0x2698-0x269d
+        d.inst_4fe0 = 0;
+    }
+    if d.hst_4fe2 != 0 {
+        s.dde_free_string(d.hst_4fe2); // 0x26af-0x26ba: GDI.52 (hi, lo)
+        d.hst_4fe2 = 0;
+    }
+}
+
+/// fn [0x26c9,0x26ed) 36B fx1 — THE HANDLE MAP: chk(0x12) @0x26d7;
+/// `h == 0` skips; the 0x26e0 `jne` arm runs **DDEML.69** (push h) on
+/// the 0x26ed-0x2817 run (the FPU-helper block, roll-1 law).
+pub fn dde_map_handle<S: FormsSys>(s: &mut S, h: u16) {
+    if h != 0 {
+        s.dde_map_handle(h); // 0x26e0 arm
+    }
+}
+
+/// fn [0x2a91,0x2aa9) 24B fx1 — THE INIT-STATE GETTER: chk(0) @0x2a9e;
+/// `mov ax,[0x7d6]` IS the body.
+pub fn dde_init_state(d: &FormsDgroup) -> u16 {
+    d.init_7d6
+}
+
+/// fn [0x2aa9,0x2b10) 103B fx5 (`retf 4`) — THE FRAME RUN: chk(0x12)
+/// @0x2ab7; the 0x2abb loop head: **KERNEL.90** (0x2ac3: push ss:&frame
+/// (18 B), push [0x4fe0]) — nonzero ax loops; **KERNEL.113** (0x2ad2:
+/// push ss:&frame); **KERNEL.114** (0x2adc: push ss:&frame);
+/// **KERNEL.109** (0x2aee: push 1, 0, 0, 0, ss:&frame) — `ax == 0 &&
+/// [0x7d6] == 0 → 1`, else 0 (0x2af9-0x2b05).
+pub fn dde_frame_run<S: FormsSys>(s: &mut S, d: &mut FormsDgroup) -> u16 {
+    s.dde_frame_run(d.inst_4fe0); // the KERNEL.90/113/114/109 group (the 18-B frame)
+    if d.init_7d6 == 0 {
+        1 // 0x2b00
+    } else {
+        0 // 0x2b05
+    }
+}
+
+/// fn [0x2b10,0x2b8b) 123B fx5 (`retf 0xa`) — THE PROFILE MAP FRAME
+/// (0x64-B map): chk(0x64) @0x2b1e; the word [bp+0xc] switch — 0x110
+/// arms the profile path (0x2b35: `ds:0x4fe6`/`ds:0x5018` byte gates;
+/// **KERNEL.420** 0x2b52: push ss:&map, 0xb1d, ds:0x4fe6, ds:0x5018,
+/// ds:0x5018, callee pops 0x10, else map byte [bp-0x66] = 0), 0x111
+/// arms the send path; **KERNEL.92** (0x2b68: push ss:&map, 0x192,
+/// push si); **DDEML.22** (0x2b71: push si, push 2) → ax; **DDEML.23**
+/// (0x2b79: push ax); result 1 (0x2b7e).
+pub fn dde_map_frame<S: FormsSys>(s: &mut S, si: u16, sel: u16) -> u16 {
+    let mut map = [0u8; 100]; // [bp-0x66], the 0x64-B map frame
+    let prof = s.dde_profile_string(sel); // the 0x110 KERNEL.420 arm (gates on the cells)
+    map[0] = prof; // 0x2b5e `mov byte [bp-0x66],0` (the gate-off arm)
+    s.dde_send_map(0x192, si, &map); // 0x2b68: KERNEL.92
+    let hst = s.dde_create_string(si); // 0x2b71: DDEML.22 push si, push 2
+    s.dde_free_string_handle(hst); // 0x2b79: DDEML.23 push ax
+    1 // 0x2b7e `mov ax,1`
+}
+
+/// fn [0x2bb9,0x2bf7) 62B fx3 — THE SET-MAP FRAME (0x3c-B map):
+/// chk(0x3c) @0x2bc7; **KERNEL.420** (0x2bd4: push ss:&map, 0xb4b, ds,
+/// push w; callee pops 0xa); **KERNEL.92** (0x2beb: push ss:&map,
+/// 0x193, push [0x4fe0]).
+pub fn dde_set_map<S: FormsSys>(s: &mut S, d: &mut FormsDgroup, w: u16) {
+    let mut map = [0u8; 60]; // [bp-0x3e], the 0x3c-B frame
+    s.dde_fill_map(w, &mut map); // 0x2bd7: KERNEL.420 (the 0xb4b frame, callee pops 0xa)
+    s.dde_send_map(0x193, d.inst_4fe0, &map); // 0x2beb: KERNEL.92
+}
+
+/// THE DB0000 TAIL-BAND census rows (0x1c2f…0x2bf7, roll-1 census,
+/// `decomp/app/DB0000.CPP`): every fn-start site, segment order — the
+/// gates test drives one port per row. The 0x2092 SIB guard rides
+/// [`dde_window_guard`]; the 0x219e twin rides [`dde_execute_forward6`];
+/// the 0x255c twin rides [`dde_post_close`] (`twin = true`).
+pub const DB0000_TAIL_BAND: [u16; 24] = [
+    0x1c2f, 0x1c82, 0x1ea6, 0x1f2a, 0x1fbe, 0x201f, 0x2092, 0x2108, 0x2167, 0x219e, 0x21d6,
+    0x2280, 0x2338, 0x2360, 0x255c, 0x2584, 0x25e7, 0x2680, 0x26c9, 0x2817, 0x2a91, 0x2aa9,
+    0x2b10, 0x2bb9,
+];
 
 // ---------------------------------------------------------------------------
 // gid 0x1018 — DE0000: the DDEML band.
