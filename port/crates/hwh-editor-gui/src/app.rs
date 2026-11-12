@@ -1095,10 +1095,12 @@ impl EditorApp {
         self.pane_ops.set_selection(self.script_sel);
         // THE WALK SCROLLS (round 201): the keyboard lane rides the
         // click lane's ord45 Make-Visible law (round 152) — the
-        // standing top-align delta moves the window so the walked
-        // row lands at the pane top (walk below the bottom edge →
-        // the row surfaces at the top; walk up past it → r = 0, the
-        // row rides the window's tail, no jump). The thumb syncs
+        // standing TOP-ALIGN delta (q1 − q2 = fit − 1 ≥ 0, so the
+        // ladder's q1 arm wins every case; the fit = 1 tie falls to
+        // q3 = q1): r = idx − top — ANY walked row not already at
+        // the pane top lands AT the top (walk-up slides the window
+        // up with it); r = 0 (no-op) only when the row sits at the
+        // top. The thumb syncs
         // with the top (the click lane's twin).
         let fit = {
             let lines = self.chrome_lines();

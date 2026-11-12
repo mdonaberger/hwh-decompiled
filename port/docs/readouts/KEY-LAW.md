@@ -1,4 +1,4 @@
-# KEY-LAW — the editor keyboard census (condensed from PROGRESS.md rounds 157–193)
+# KEY-LAW — the editor keyboard census (condensed from PROGRESS.md rounds 157–202)
 
 One row per live key lane in `hwh-editor-gui` (`app.rs`). Two gates ride
 every lane: the **focus guard** (round 163: a focused/armed row edit keeps
@@ -9,7 +9,7 @@ in `Mode::Edit`; the theater/preview facades own their two keys). The
 | Key | Lane | Law | Gate | Round |
 |---|---|---|---|---|
 | `Tab` | pane flip | Setup ↔ Script (the ovals' twin) | focus, dialog closed | 179/180 |
-| `←` `→` | cast cycle | walk the cast vec; scrolls the strip window | focus | 172/182 |
+| `←` `→` | cast cycle | walk the cast vec; scrolls the strip window, LIGHTS the walked frame | focus | 172/182/197 |
 | `⇧←` `⇧→` | strip window | slide the seven-slot window (cast > 7) | focus | 182 |
 | `Enter` (strip) | strip enter | open the design grid for the vec position | modal set | 174/183 |
 | `Del` (strip) | strip delete | strike the lit slot; the successor rides lit | focus | 176 |
@@ -18,8 +18,10 @@ in `Mode::Edit`; the theater/preview facades own their two keys). The
 | `⇧[` `⇧]` | block jump | hop a tens block; row clamps 0..=90 | focus | 181 |
 | `Enter` (scene) | scene enter | flip the pane to Setup (the oval's twin) | focus; cast lane consumes first | 178 |
 | `⇧↑` `⇧↓` | pose cycle | walk the design's `pose_ids`; `apply_pose` | modal set | 188/189 |
-| `↑` `↓` `PgUp` `PgDn` | pane select | row select; page steps the pane fit | pane+mode | 157/159/192 |
+| `↑` `↓` `PgUp` `PgDn` | pane select | row select + Make-Visible top-align (r = idx − top: any walked row not already at the pane top lands AT the top, walk-up slides the window up; r = 0 only at the top); page steps the pane fit | pane+mode | 157/159/192/201 |
 | `⌘X` `⌘C` `⌘V` | pane census | Mac keystroke law on the edit zone | pane+mode | 162/192 |
+| Backspace | pane step-up | classic list-control law: walks the selection UP a row | pane+mode | 163 |
+| `a–z` (pane) | pane type-ahead | seek the next row whose head matches, FORWARD-CYCLING from sel + 1 (wraps to 0) | pane+mode | 163 |
 | `Enter` `Esc` (dialog) | dialog keyboard | default button / cancel (System 7) | dialog+mode | 167/193 |
 | `↑` `↓` `Enter` `Esc` (menu) | popup keyboard | purple-band walk; `MenuItem` dispatch | menu+mode | 165/193 |
 | `←` `→` (bar) | bar step | System 7: step the open column, wrapping apple→File→Edit→Online | menu+mode | 195 |

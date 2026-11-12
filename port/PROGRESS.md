@@ -6796,11 +6796,13 @@ unrendered].
   MAKE-VISIBLE op (round 152) — fit recomputed from the live
   line-metrics (the same `script_fit` the click lane and the
   scrollbar thumbs use), `refresh_scroll` + view/top sync, then the
-  standing top-align delta moves the window: walk below the bottom
-  edge LANDS the row at the pane top; walk up past the top is r = 0
-  (no jump — the row rides the window's tail). Before, the keyboard
-  walk (arrows 2140, type-ahead 2203, block-jump 2185) moved the
-  selection + the edit buffer off-window with the pane frozen. The
+  standing TOP-ALIGN delta moves the window (q1 − q2 = fit − 1 ≥ 0,
+  the ladder's q1 arm wins every case, the fit = 1 tie falls to
+  q3 = q1): r = idx − top — ANY walked row not already at the pane
+  top lands AT the top (walk-up slides the window up with it);
+  r = 0 (no-op) only at the top. Before, the keyboard walk (arrows,
+  type-ahead, block-jump call sites) moved the selection + the edit
+  buffer off-window with the pane frozen. The
   click lane keeps its own twin (2712) — one law, two entry points.
 - Gates: workspace 1259/0; clippy --workspace --all-targets 0; GUI
   live 45 s smoke (no panic; logic crate untouched — first-shot PASS
@@ -6824,6 +6826,26 @@ unrendered].
 - Gates: workspace 1259/0; clippy --workspace --all-targets 0; GUI
   live 45 s smoke (no panic; logic crate untouched — first-shot PASS
   stands from 172).
+
+## 2026-11-12 round 203 (CENSUS REFRESH + THE TRUE LADDER — doc law)
+
+- AMENDMENT (all four carriers: the 201 row above, the app.rs lane
+  comment, KEY-LAW row 21): the Make-Visible STANDING LAW is the
+  TOP-ALIGN arm in every case — q1 − q2 = fit − 1 ≥ 0 so the ladder
+  picks q1, and the fit = 1 tie falls to q3 = q1 (verified against
+  the gated engine, paneops.rs make_visible: q1 = idx − top,
+  q2 = idx + 1 − fit − top, q3 = q1 + q2). r = idx − top: ANY
+  walked row not already at the pane top lands AT the top —
+  walk-up slides the window UP with it; bottom-align never wins;
+  r = 0 (no-op) only when the row sits at the top. The 201 row's
+  "rides the tail" wording was the false ladder claim, now amended
+  at the source.
+- KEY-LAW: header range 157→202; cast-cycle row carries the 197
+  frame light; pane-select row carries the 201 law (true wording);
+  TWO MISSING LANES ADDED (163): Backspace = pane step-up (classic
+  list-control law) and pane type-ahead (plain chars seek the next
+  row whose head matches, FORWARD-CYCLING from sel + 1, wrapping).
+- Gates: workspace 1259/0 (doc-only diff).
 
 Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
 — the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
