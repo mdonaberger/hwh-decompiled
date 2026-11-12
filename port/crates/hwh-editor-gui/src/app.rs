@@ -1084,6 +1084,45 @@ impl eframe::App for EditorApp {
             self.save_play();
         }
 
+        // THE KEYBOARD SELECT (round 157): the pane's Up/Down arrows
+        // move the selection (the C++ list control's keyboard twin) —
+        // the same one-stage pair lane a row click rides (round 156):
+        // PairSet45 arms the row's id, PairApply45 applies. The pair
+        // cell + relight ride the pane frame (round 153).
+        // The keyboard rides the PANE only while NO widget owns it —
+        // egui's live focus census (the edit zone's TextEdit, the
+        // scene DragValue's native arrow stepping, a prompt zone).
+        // The script_focus latch is only the one-shot arm: it stands
+        // cleared while the zone types, so it alone cannot gate.
+        let pane_owns_keys = self.chrome_pane == ChromePane::Script
+            && !self.doc.script.is_empty()
+            && ui.ctx().memory(|m| m.focused().is_none());
+        if pane_owns_keys {
+            let (up, down) = ui.ctx().input_mut(|i| {
+                (
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown),
+                )
+            });
+            if up || down {
+                let rows = self.doc.script.len();
+                let next = match (self.script_sel, up) {
+                    (Some(i), true) => i.saturating_sub(1),
+                    (Some(i), false) => (i + 1).min(rows - 1),
+                    (None, _) => 0,
+                };
+                if self.script_sel != Some(next) {
+                    self.script_sel = Some(next);
+                    self.script_edit = self.doc.script[next].text.clone();
+                    self.dirty = true;
+                    self.pane_ops.set_rows(rows);
+                    self.pane_ops.cell_click(next as i32, 0, -2);
+                    self.pane_ops.pair_confirm(0, next as u16);
+                    self.pane_ops.set_selection(self.script_sel);
+                }
+            }
+        }
+
         // MENU 129's ⌘V byte twin (round 151): the pane paste (a focused
         // row edit keeps TextEdit's native inline paste).
         let clip = if self.chrome_pane == ChromePane::Script && !self.script_focus {

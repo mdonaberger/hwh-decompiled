@@ -5783,4 +5783,32 @@ the remaining ord12 forwarders (fwd_94/ad1/217/b78) into a pane-lane
 relay [VERIFY — slot semantics inferred; the leaf forwarders'
 EXE-side callers are unrendered].
 
+## 2026-11-12 round 157 (LIVE KEYBOARD SELECT — arrows ride the pair)
+
+- GUI KEYBOARD LANE (app.rs): the Script pane's Up/Down arrows move
+  the selection — the C++ list control's keyboard twin — riding the
+  round-156 ONE-STAGE pair lane verbatim: set_rows → PairSet45 arm
+  (row id, slot 0, −2) → PairApply45 apply; the pair cell + relight
+  ride the pane frame (round 153). THE KEY-OWNERSHIP LAW: the pane
+  owns the arrows ONLY while no widget holds egui's live focus
+  (`ctx.memory(focused().is_none())` — the edit zone's TextEdit, the
+  scene DragValue's native arrow stepping, a prompt zone). The
+  `script_focus` latch alone is NOT the guard: it is the one-shot arm
+  and stands cleared while the zone types, so an unguarded lane steals
+  arrows mid-typing and overwrites the live edit buffer with the
+  jumped row's text (the round-148 re-sync law's class).
+- Selection step: Some(i) + Up = i−1 (saturating), + Down = i+1 (clamped
+  to the row count), none = first row; the edit buffer follows the
+  selection, `dirty` stamps the frame.
+- Gates: workspace 1253/0; clippy --workspace --all-targets 0; demo
+  --first-shot-check PASS; GUI live 50 s smoke (no panic). Keyboard
+  input itself: no automated harness — the pair lane under the lane is
+  gated (round 156).
+
+Next: (a) Script-Editor polish per owner's call; (b) the Prop band
+(ord34 stage props) live twin = the chrome's scene well; (c) wiring
+the remaining ord12 forwarders (fwd_94/ad1/217/b78) into a pane-lane
+relay [VERIFY — slot semantics inferred; the leaf forwarders'
+EXE-side callers are unrendered].
+
 
