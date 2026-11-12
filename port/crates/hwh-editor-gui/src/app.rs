@@ -2628,9 +2628,18 @@ impl EditorApp {
                 // = MENU 129's eleven, Edit = MENU 130's eight, Online =
                 // the P3 stub row). The bar rides above (the seam's law).
                 let cols = hwh_host::editor_ui::menu_bar_cols(self.font_sans);
-                let (items, keys): (Vec<(String, String)>, bool) = if x < cols[0] {
-                    // The apple column (left of File): the About row.
-                    (vec![("About Hollywood High…".to_string(), String::new())], false)
+                // THE POPUP'S x (round 171): each column's popup rides
+                // its LABEL's pen x (the bar column law, MBAR 128) —
+                // canonical, so a click anywhere in the open label's
+                // range is the same popup the toggle recognizes.
+                let (items, keys, px): (Vec<(String, String)>, bool, i32) = if x < cols[0] {
+                    // The apple column (left of File): the About row,
+                    // riding File's pen (the bar's first x).
+                    (
+                        vec![("About Hollywood High…".to_string(), String::new())],
+                        false,
+                        cols[0],
+                    )
                 } else if x < cols[1] {
                     (
                         hwh_host::editor_ui::FILE_MENU_ITEMS
@@ -2638,6 +2647,7 @@ impl EditorApp {
                             .map(|(t, k, _)| (t.to_string(), k.to_string()))
                             .collect(),
                         true,
+                        cols[0],
                     )
                 } else if x < cols[2] {
                     (
@@ -2646,15 +2656,27 @@ impl EditorApp {
                             .map(|(t, k, _)| (t.to_string(), k.to_string()))
                             .collect(),
                         true,
+                        cols[1],
                     )
                 } else {
-                    (vec![("Subscribe…".to_string(), String::new())], false)
+                    (vec![("Subscribe…".to_string(), String::new())], false, cols[2])
                 };
+                if self
+                    .chrome_menu
+                    .as_ref()
+                    .is_some_and(|m| m.bar && m.x == px)
+                {
+                    // THE TOGGLE (round 171): clicking the OPEN label
+                    // closes its popup (Mac's click-again dismissal).
+                    self.chrome_menu = None;
+                    self.dirty = true;
+                    return;
+                }
                 self.chrome_menu = Some(ChromeMenu {
                     items: items.iter().map(|(t, _)| t.clone()).collect(),
                     keys: keys.then(|| items.iter().map(|(_, k)| k.clone()).collect()),
                     checked: None,
-                    x: x.clamp(cols[0], cols[2]),
+                    x: px,
                     y: hwh_host::editor_ui::MENU_BAR_H as i32,
                     pitch: hwh_host::editor_ui::CHAR_MENU_PITCH,
                     sel: None,
