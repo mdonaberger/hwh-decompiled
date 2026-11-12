@@ -6847,6 +6847,22 @@ unrendered].
   row whose head matches, FORWARD-CYCLING from sel + 1, wrapping).
 - Gates: workspace 1259/0 (doc-only diff).
 
+## 2026-11-12 round 204 (LIVE LANE REPORTS — the status law at the choke point)
+
+- STATUS (app.rs `select_script_row`, the one choke point): the pane
+  select lane now reports through the status law (180) —
+  `script row N → <head>`, the head riding the pane's OWN head law
+  (163: a Speak row's head is the CAST NAME at its speaker slot —
+  the same lookup `row_head_matches` uses, fallback the row text;
+  every other row is its own text). Fitted through ALL FIVE doors
+  at once: arrows, Backspace, type-ahead, block jump, first visit,
+  paste pick (the 202 folds made the lane the single binding).
+  Before, the pane lanes were the last silent keyboard lanes in the
+  census.
+- Gates: workspace 1259/0; clippy --workspace --all-targets 0; GUI
+  live 45 s smoke (no panic; logic crate untouched — first-shot PASS
+  stands from 172).
+
 Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
 — the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
 zero prop data); the only prop surface is the chrome model's TAG_PROP

@@ -1100,8 +1100,7 @@ impl EditorApp {
         // q3 = q1): r = idx − top — ANY walked row not already at
         // the pane top lands AT the top (walk-up slides the window
         // up with it); r = 0 (no-op) only when the row sits at the
-        // top. The thumb syncs
-        // with the top (the click lane's twin).
+        // top. The thumb syncs with the top (the click lane's twin).
         let fit = {
             let lines = self.chrome_lines();
             let from = self.chrome_scroll.min(lines.len());
@@ -1115,6 +1114,26 @@ impl EditorApp {
             self.chrome_scroll = self.scroll.top_for(want as u32) as usize;
             self.scroll.set_top(self.chrome_scroll as u32);
         }
+        // THE LANE REPORTS (round 204, the status law 180): the one
+        // choke point carries the status for EVERY door — arrows,
+        // type-ahead, block jump, first visit, paste pick. The row
+        // rides the pane's own head law (163: a Speak row's head is
+        // the cast name the pane prints, "Gus: …"; every other row
+        // is its own text).
+        self.status = {
+            let p = &self.doc.script[idx];
+            let head = if p.kind == ParaKind::Speak {
+                self.doc
+                    .cast
+                    .iter()
+                    .find(|m| m.slot == p.speaker_slot)
+                    .map(|m| m.name.as_str())
+                    .unwrap_or(p.text.as_str())
+            } else {
+                p.text.as_str()
+            };
+            format!("script row {} → {}", idx + 1, head)
+        };
     }
 
     /// THE TYPE-AHEAD HEAD (round 163): the Speak row's head char is
