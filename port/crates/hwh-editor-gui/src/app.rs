@@ -226,6 +226,13 @@ pub struct EditorApp {
     /// the scrollbar thumb is dragged — the top rides the inverse
     /// thumb law every drag frame (the Mac proportional scroller twin).
     pub thumb_grab: Option<i32>,
+    /// THE INSERT RECORD (round 160): the Mac classic text undo is the
+    /// LAST insert — ONE slot, and ⌘Z toggles it back and forth (the
+    /// EDIT MENU 130 "Undo ⌘Z" item). Some((row, text)) = the record;
+    /// `row_edited` marks that the focused row's text moved since the
+    /// last selection change (the record files on leaving).
+    pub undo_slot: Option<(usize, String)>,
+    pub row_edited: bool,
     pub vox: Vec<hwh_assets::tables::VoxVoice>,
     // ---- the BLTd gap-dialog state (GUI-7..GUI-11, round 108) -------------
     /// The close-guard baseline: the hash of the doc as last saved or
@@ -354,6 +361,8 @@ impl EditorApp {
             thumb_grab: None,
             saved_hash: None,
             pending_close: false,
+            undo_slot: None,
+            row_edited: false,
             close_bypass: false,
             name_prompt_edit: String::new(),
             voice_names: Vec::new(),
@@ -457,6 +466,8 @@ impl EditorApp {
                 // index is stale — drop the selection (the buffer with it).
                 self.script_sel = None;
                 self.script_edit.clear();
+                self.undo_slot = None; // the insert record rides the OLD doc
+                self.row_edited = false;
                 self.script_focus = false;
                 self.refresh_scroll();
                 self.mode = Mode::Edit;
@@ -527,6 +538,8 @@ impl EditorApp {
         self.selected = None;
         self.script_sel = None;
         self.script_edit.clear();
+        self.undo_slot = None; // the insert record rides the OLD doc
+        self.row_edited = false;
         self.scroll = hwh_editor::TextScroll::new(); // a fresh pane's line block
         self.mode = Mode::Edit;
         self.dirty = true;
@@ -1089,6 +1102,37 @@ impl eframe::App for EditorApp {
             self.save_play();
         }
 
+        // THE EDIT-MENU ⌘Z TWIN (round 160): Mac classic text undo is
+        // the LAST insert — ONE slot, and ⌘Z toggles the record and
+        // the row's text (EDIT MENU 130's "Undo" ⌘Z item; the menu
+        // key rides even while a widget is focused).
+        let cmd_undo = ui.ctx().input_mut(|i| {
+            i.consume_shortcut(&egui::KeyboardShortcut::new(
+                egui::Modifiers::COMMAND,
+                egui::Key::Z,
+            ))
+        });
+        if cmd_undo {
+            if let Some((idx, text)) = self.undo_slot.take() {
+                if let Some(para) = self.doc.script.get_mut(idx) {
+                    let cur = para.text.clone();
+                    match para.set_text(&text) {
+                        Ok(()) => {
+                            self.undo_slot = Some((idx, cur)); // the toggle
+                            self.row_edited = true; // leaving re-files it
+                            if self.script_sel == Some(idx) {
+                                self.script_edit = text;
+                            }
+                            self.refresh_scroll(); // the slot rides the edit
+                            self.dirty = true;
+                            self.error = None;
+                        }
+                        Err(e) => self.error = Some(e),
+                    }
+                }
+            }
+        }
+
         // THE KEYBOARD SELECT (round 157): the pane's Up/Down arrows
         // move the selection (the C++ list control's keyboard twin) —
         // the same one-stage pair lane a row click rides (round 156):
@@ -1124,6 +1168,16 @@ impl eframe::App for EditorApp {
                     (None, _) => 0,
                 };
                 if self.script_sel != Some(next) {
+                    // THE INSERT RECORD (round 160): the keyboard lane
+                    // files the edited row on leaving, same as a click.
+                    if self.row_edited {
+                        if let Some(old) = self.script_sel {
+                            if let Some(p) = self.doc.script.get(old) {
+                                self.undo_slot = Some((old, p.text.clone()));
+                            }
+                        }
+                        self.row_edited = false;
+                    }
                     self.script_sel = Some(next);
                     self.script_edit = self.doc.script[next].text.clone();
                     self.dirty = true;
@@ -1683,6 +1737,7 @@ impl eframe::App for EditorApp {
                             if let Some(para) = self.doc.script.get_mut(idx) {
                                 match para.set_text(&self.script_edit) {
                                     Ok(()) => {
+                                        self.row_edited = true; // the insert rides
                                         self.refresh_scroll(); // the slot rides the edit
                                         self.line_obj.load(&self.script_edit); // buffer rides typing
                                         self.dirty = true;
@@ -2302,6 +2357,17 @@ impl EditorApp {
                     let idx = self.chrome_scroll + pick;
                     if idx < self.doc.script.len() {
                         if self.script_sel != Some(idx) {
+                            // THE INSERT RECORD (round 160): leaving an
+                            // EDITED row files its text in the single
+                            // undo slot (the Mac last-insert record).
+                            if self.row_edited {
+                                if let Some(old) = self.script_sel {
+                                    if let Some(p) = self.doc.script.get(old) {
+                                        self.undo_slot = Some((old, p.text.clone()));
+                                    }
+                                }
+                                self.row_edited = false;
+                            }
                             self.script_sel = Some(idx);
                             self.script_edit = self.doc.script[idx].text.clone();
                             self.script_focus = true;

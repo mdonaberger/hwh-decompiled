@@ -5861,4 +5861,37 @@ the remaining ord12 forwarders (fwd_94/ad1/217/b78) into a pane-lane
 relay [VERIFY — slot semantics inferred; the leaf forwarders'
 EXE-side callers are unrendered].
 
+## 2026-11-12 round 160 (LIVE ⌘Z — the Mac single-slot insert undo)
+
+- GUI UNDO TWIN (app.rs): EDIT MENU 130's "Undo ⌘Z" item is LIVE —
+  Mac classic text undo is the LAST insert: ONE slot
+  (`undo_slot: Option<(row, text)>`), and ⌘Z TOGGLES it with the
+  row's text (press twice = back and forth, the classic single
+  record). THE FILING LAW: leaving an EDITED row files its text —
+  both selection lanes (the round-156 click, the round-157/159
+  keyboard) check `row_edited` (set by the commit lane's
+  `set_text(Ok)` = the insert rides) and file the row's text,
+  clearing the flag. THE SWAP LAW: `open_play`/`new_play` clear the
+  slot — a record indexes the OLD doc's rows, and ⌘Z after a swap
+  would graft doc A's text into doc B (⌘S makes it permanent). The
+  ⌘Z key rides even while a widget is focused (a menu command, the
+  Mac law); the apply re-syncs `refresh_scroll` + the edit buffer
+  when the row is the selected one, stamps `dirty`, and re-arms
+  `row_edited` so leaving files the toggled text (the toggle pair).
+- [INFERENCE] the record's granularity: Mac TEVO undo restores the
+  last insert unit (word-boundary chopping is TextEdit-internal);
+  the port files the row's FULL text at the last selection change =
+  the sentence-unit record (the pane edits whole cues — the
+  line-unit law, doc.rs).
+- Gates: workspace 1254/0; clippy --workspace --all-targets 0; demo
+  --first-shot-check PASS; GUI live 45 s smoke (no panic). ⌘Z
+  itself: no automated harness (the lane rides `set_text`, gated in
+  the doc suite).
+
+Next: (a) Script-Editor polish per owner's call; (b) the Prop band
+(ord34 stage props) live twin = the chrome's scene well; (c) wiring
+the remaining ord12 forwarders (fwd_94/ad1/217/b78) into a pane-lane
+relay [VERIFY — slot semantics inferred; the leaf forwarders'
+EXE-side callers are unrendered].
+
 
