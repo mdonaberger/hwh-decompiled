@@ -240,6 +240,9 @@ pub struct EditorApp {
     pub portrait_cache: std::collections::HashMap<u32, Option<hwh_assets::Im08Image>>,
     /// The script pane's scroll (line-granular; clamped at draw).
     pub chrome_scroll: usize,
+    /// THE THEATER PAUSE (round 190): SPACE freezes the head; the
+    /// wall-clock walk resumes at the audio cursor (the pump's law).
+    pub theater_paused: bool,
     /// THE LIVE TEXT SCROLL (round 148): the ord33 clip/seek law's
     /// production host (`hwh_editor::TextScroll`) — the pane's line
     /// block, the fn42 resize range, the fn44 top read, the fn46
@@ -434,6 +437,7 @@ impl EditorApp {
             pose_key: None,
             portrait_cache: std::collections::HashMap::new(),
             chrome_scroll: 0,
+            theater_paused: false,
             scroll: hwh_editor::TextScroll::new(),
             line_obj: hwh_editor::LineEdit::new(),
             picker_gate: hwh_editor::PickerGate::default(),
@@ -727,6 +731,7 @@ impl EditorApp {
         };
         let (t, _worker) = crate::theater::start(play, assets, root, audio, Some(placeholder));
         self.mode = Mode::Theater(Box::new(t));
+        self.theater_paused = false; // a fresh walk starts running
     }
 
     fn run_preview(&mut self) {
@@ -2266,11 +2271,40 @@ impl eframe::App for EditorApp {
             if self.dirty && matches!(self.mode, Mode::Preview(_)) {
                 self.mode = Mode::Edit;
             }
+            // THE THEATER KEYS (round 190): SPACE pauses/resumes the
+            // walk (the pump is wall-clock-anchored: the head FREEZES
+            // on the lit frame and resumes at the wall, the tape
+            // keeps running underneath — the port's pause law
+            // [INFERENCE]); ESCENDS back to the editor (the theater
+            // screen's Done button's keyboard twin). Both ride only
+            // in Theater mode, before the pump.
+            if matches!(self.mode, Mode::Theater(_)) {
+                let (space, esc) = ui.ctx().input_mut(|i| {
+                    (
+                        i.consume_key(egui::Modifiers::NONE, egui::Key::Space),
+                        i.consume_key(egui::Modifiers::NONE, egui::Key::Escape),
+                    )
+                });
+                if space {
+                    self.theater_paused = !self.theater_paused;
+                    self.status = if self.theater_paused {
+                        "theater: paused".into()
+                    } else {
+                        "theater: resuming at the audio cursor".into()
+                    };
+                }
+                if esc {
+                    self.mode = Mode::Edit;
+                    self.status = "back from the theater".into();
+                }
+            }
             // Theater branch (round 48): drain worker messages, sync
             // the head to the audio cursor, paint, and keep repainting
             // at the 30 Hz pump cadence.
             if let Mode::Theater(t) = &mut self.mode {
-                t.pump();
+                if !self.theater_paused {
+                    t.pump();
+                }
                 if let Some(e) = t.failed.clone() {
                     self.error = Some(e);
                     self.mode = Mode::Edit;
