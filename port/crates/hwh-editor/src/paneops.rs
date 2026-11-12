@@ -18,10 +18,14 @@
 // that puts the row at the window TOP (idx − top), 0xf = the delta that
 // puts it at the BOTTOM (idx + 1 − fit − top), 0x10 = the SUM cell;
 // q1 > q2 is the always-true arm (q1 − q2 = fit − 1), so the pane's
-// standing law is THE TOP-ALIGN: r = idx − top, new top = top + r =
+// STANDING LAW the top-align: the row lands at the window top (the hand
+// top/bottom clamp was the same law's two-window shrink; r = 0 = no-op).
 // idx. Production host of the `hwh_logic::textlist` TextPane port.
 
-use hwh_logic::textlist::{PaneHost, TextList, TextPane, EH_CELL_2C3A};
+use hwh_logic::textlist::{
+    PaneHost, TextList, TextPane, EH_CELL_2C3A, ORD35_1536, ORD35_15C4, ORD35_1646, ORD35_16C8,
+    ORD35_174A,
+};
 
 /// THE LIVE PANE OPS: the pane object + the layout-engine host (the
 /// +8 item array, the query answers in CALL ORDER, the routed-head
@@ -36,13 +40,39 @@ pub struct PaneOps {
 /// The ord42 layout engine + the head-slot recorder. Query answers are
 /// a QUEUE consumed in call order — the triple-query ORDER law is
 /// gated, not assumed.
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Clone)]
 pub struct OpsHost {
     items: Vec<u32>,
     queue: Vec<(u16, i32)>,
     qlog: Vec<u16>,
     routed: Vec<(u16, u32)>,
     asserts: usize,
+    /// the geometry cells the C++ ord42 engine owns: the selection
+    /// pair (Find42 — −1 = none), the viewport (Extents = first/count),
+    /// and the Sync42 census + the relink relight census.
+    selection: i32,
+    top: i32,
+    fit: i32,
+    syncs: usize,
+    relit: Vec<(u16, u32, u32)>,
+}
+
+impl Default for OpsHost {
+    fn default() -> Self {
+        // The Find42 pair default = the −1 sentinel (nothing selected).
+        Self {
+            items: Vec::new(),
+            queue: Vec::new(),
+            qlog: Vec::new(),
+            routed: Vec::new(),
+            asserts: 0,
+            selection: -1,
+            top: 0,
+            fit: 0,
+            syncs: 0,
+            relit: Vec::new(),
+        }
+    }
 }
 
 impl PaneOps {
@@ -70,6 +100,47 @@ impl PaneOps {
         } else {
             Some(r)
         }
+    }
+
+    /// THE PANE GEOMETRY (round 153): the ord42 cells the relink/epilog
+    /// lanes read — the viewport (first = top, count = fit).
+    pub fn set_geometry(&mut self, top: i32, fit: i32) {
+        self.host.top = top;
+        self.host.fit = fit;
+    }
+
+    /// The Find42 pair cell: the selected row id (−1 = nothing
+    /// selected); the relink's five-slot calls carry it as the pair.
+    pub fn set_selection(&mut self, sel: Option<usize>) {
+        self.host.selection = sel.map_or(-1, |i| i as i32);
+    }
+
+    /// THE RELIGHT (Relink45 via ShowHide45 flag 0): Find42 pair, then
+    /// per item the FIVE-slot copy law (the five-refetch law,
+    /// 0x0865..0x091d), then the +0x30 reload tail.
+    pub fn relight(&mut self) {
+        self.host.relit.clear(); // the census rides the LAST relight
+        self.pane.show_hide(0, &mut self.host);
+    }
+
+    /// The last relight's census (slot, item, pair).
+    pub fn relit(&self) -> &[(u16, u32, u32)] {
+        &self.host.relit
+    }
+
+    /// The Ord42Sync census.
+    pub fn syncs(&self) -> usize {
+        self.host.syncs
+    }
+
+    /// The current Find42 pair (−1 = none).
+    pub fn selection(&self) -> i32 {
+        self.host.selection
+    }
+
+    /// The viewport extents the engine reports.
+    pub fn geometry(&self) -> (i32, i32) {
+        (self.host.top, self.host.fit)
     }
 
     /// THE RAW DISPATCH: `DispId45` (NU05A9 fn10 0x05a9) — di == 3
@@ -132,27 +203,46 @@ impl PaneHost for OpsHost {
     fn ord12_call(&mut self, off: u16, item: u32) {
         self.routed.push((off, item)); // the five rendered heads
     }
-    fn ord35_call(&mut self, off: u16, item: u32, _pair: u32) {
+    fn ord35_call(&mut self, off: u16, item: u32, pair: u32) {
         self.routed.push((off, item)); // bx 2 = the 0x1536 pair relay
+        self.relit.push((off, item, pair)); // the five-slot copy law
     }
     fn assert29(&mut self, cell: u16) {
         debug_assert_eq!(cell, EH_CELL_2C3A, "the lane's assert cell");
         self.asserts += 1; // 0x07d9
     }
     fn text_release33(&mut self, _item: u32) {}
-    fn ord44_relink(&mut self, _this: &mut TextPane) {}
+    fn ord44_relink(&mut self, this: &mut TextPane) {
+        // Relink45 (NU05A9 fn11 0x080f): Find42, the FIVE-slot copy law
+        // per item, the +0x30 reload tail.
+        let pair = self.find42(this, 0);
+        let mut si: u16 = 0;
+        while (si as i16 as i32) < this.count {
+            let item = self.ord24_get(this.items_h8, si as i16 as i32);
+            for off in [ORD35_1536, ORD35_15C4, ORD35_1646, ORD35_16C8, ORD35_174A] {
+                self.ord35_call(off, item, pair);
+            }
+            si += 1;
+        }
+        if this.reload_src30 != 0 {
+            let v = this.reload_src30;
+            this.reload45(v);
+        }
+    }
     fn ord44_bind(&mut self, _this: &mut TextPane, _p0: u32, _w2: u16, _p4: u32, _c: u16, _d: u16) {}
     fn find5(&mut self, _lst: u32, _key: u32) -> i32 {
         -1
     }
     fn add5(&mut self, _lst: u32, _key: u32) {}
     fn find42(&mut self, _this: &mut TextPane, _zero: u32) -> u32 {
-        0
+        self.selection as u32 // the (dx:ax) pair LONG = the selected row
     }
     fn ord42_extents(&mut self, _this: &mut TextPane) -> (i32, i32) {
-        (0, 0)
+        (self.top, self.fit) // the viewport = (first visible, count)
     }
-    fn ord42_sync(&mut self, _this: &mut TextPane) {}
+    fn ord42_sync(&mut self, _this: &mut TextPane) {
+        self.syncs += 1;
+    }
     fn ord12_fwd3(&mut self, _off: u16, _a: u16, _b: u16, _c: u16) {}
     fn ord12_fwd4(&mut self, _off: u16, _a: u16, _b: u16, _c: u16, _d: u16) {}
     fn ord12_fwd2(&mut self, _off: u16, _a: u16, _b: u16) {}

@@ -1505,6 +1505,14 @@ impl eframe::App for EditorApp {
                         self.chrome_scroll = self.scroll.top_for(want as u32) as usize;
                         self.dirty = true;
                     }
+                    // THE PANE REDRAW (round 153): the geometry cells
+                    // ride the ord42 engine (Extents = viewport, Find42
+                    // = the selection pair) and the frame relights via
+                    // Relink45 — the five-slot copy law per row, the
+                    // pair carried.
+                    self.pane_ops.set_geometry(self.chrome_scroll as i32, fit as i32);
+                    self.pane_ops.set_selection(self.script_sel);
+                    self.pane_ops.relight();
                     let blocks = self.script_blocks();
                     if let Some(&(by, bh, bx)) = blocks.get(idx - self.chrome_scroll) {
                         // Re-sync the buffer when the para changed OUTSIDE

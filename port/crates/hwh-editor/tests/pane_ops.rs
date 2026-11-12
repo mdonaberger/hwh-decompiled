@@ -127,3 +127,48 @@ fn gui_lane_scrolls_the_selection_to_the_top() {
     assert_eq!(r, 0, "no scroll");
     assert_eq!(ops.qlog(), &[3, 0xf, 0x10]);
 }
+
+#[test]
+fn relight_is_the_five_slot_copy_law_with_the_pair() {
+    // Relink45 (fn11 0x080f): pair = Find42(0), then per item the FIVE
+    // slots (0x1536/15c4/1646/16c8/174a) with the pair carried, item =
+    // Ord24Get(+8, si) — the GUI pane redraw law.
+    let mut ops = PaneOps::default();
+    ops.set_rows(3);
+    ops.set_selection(Some(2));
+    ops.relight();
+    let relit = ops.relit();
+    assert_eq!(relit.len(), 5 * 3, "five slots per row");
+    for (row, group) in relit.chunks(5).enumerate() {
+        let slots = [0x1536u16, 0x15c4, 0x1646, 0x16c8, 0x174a];
+        for (j, s) in slots.iter().enumerate() {
+            assert_eq!(group[j], (*s, row as u32, 2), "row {row} slot {s:#x}");
+        }
+    }
+    // no selection → the pair LONG is the −1 sentinel:
+    ops.set_selection(None);
+    ops.relight();
+    assert_eq!(ops.relit()[0].2, u32::MAX, "the (dx:ax) pair = −1");
+    // the census rides the LAST relight:
+    ops.set_rows(1);
+    ops.relight();
+    assert_eq!(ops.relit().len(), 5);
+}
+
+#[test]
+fn geometry_cells_ride_the_ord42_engine() {
+    // Extents = (first visible, count) — the viewport; Sync counts the
+    // resync cell; the reload tail (+0x30 → +0x28) rides relink.
+    let mut ops = PaneOps::default();
+    ops.set_rows(10);
+    ops.set_geometry(4, 6);
+    assert_eq!(ops.geometry(), (4, 6));
+    assert_eq!(ops.selection(), -1, "no selection = the −1 pair");
+    ops.set_selection(Some(7));
+    ops.relight();
+    assert_eq!(ops.selection(), 7);
+    // the relink's tail: the reload law fires with a live +0x30 (the
+    // picker lane gates the value; here: the tail runs and stays).
+    ops.relight();
+    assert_eq!(ops.relit().len(), 50, "ten rows, five slots");
+}

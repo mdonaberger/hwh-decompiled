@@ -5677,3 +5677,32 @@ Next: (a) the ord42 layout-engine cells (Find42/Extents/Sync) as the
 pane geometry lane; (b) Script-Editor polish per owner's call; (c) the
 ord45 fn13-18 forwarders (fwd_94/ad1/b27/217/b5b/b78) live census.
 
+## 2026-11-12 round 153 (LIVE PANE RELIGHT — the frame rides Relink45)
+
+- `PaneOps` EXTENDED (paneops.rs): THE PANE GEOMETRY + RELIGHT — the
+  ord42 engine cells are LIVE: Find42 = the selection pair LONG (−1 =
+  nothing selected, the OpsHost default sentinel), Ord42Extents = the
+  viewport (first visible, count) = the pane's (top, fit), Ord42Sync =
+  the resync census; `relight` = ShowHide45(flag 0) → Relink45 (fn11
+  0x080f): Find42 pair, then per item the FIVE-slot copy law
+  (0x1536/15c4/1646/16c8/174a — the five-refetch law 0x0865..0x091d)
+  with the pair carried, item = Ord24Get(+8, si), then the +0x30
+  reload tail. The census (`relit`) rides the LAST relight; per-frame
+  cost = five pushes per row.
+- LIVE CALLER (GUI Script pane frame): after the make-visible op the
+  frame stamps the geometry (set_geometry(top, fit) + set_selection)
+  and `relight`s — the pane's redraw IS the C++ relink: every visible
+  frame the five-slot law re-lights every row slot with the selected
+  row's pair.
+- gates: `hwh-editor/tests/pane_ops.rs` +2 (the five-slot copy law
+  with the pair carried incl. the −1 sentinel and the last-relight
+  census; the geometry cells + the selection default). Suite 8.
+- Gates: workspace 1250/0; clippy --workspace --all-targets 0; demo
+  --first-shot-check PASS; GUI live 45 s smoke (no panic).
+
+Next: (a) the ord45 fn13-18 forwarders (fwd_94/ad1/b27/217/b5b/b78)
+live census through the head lanes; (b) Script-Editor polish per
+owner's call; (c) the Prop band (ord34 stage props) live twin = the
+chrome's scene well.
+
+
