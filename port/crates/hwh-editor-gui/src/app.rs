@@ -160,6 +160,13 @@ pub struct EditorApp {
     /// C++ pane's current-line ctor), typing re-`load`s (in-place
     /// re-init), `text()` is the TextDup2 display read.
     pub line_obj: hwh_editor::LineEdit,
+    /// THE LIVE PICKER GATE (round 150): the design-picker popup IS
+    /// the ord45 text-list pane — open ShowHide/Relink lights the
+    /// cells, a cell click arms the pair (PairSet45: d1 = the design
+    /// label LONG, d2 = the character slot) and confirms (PairApply45
+    /// binds, Ord24Get fetches the picked kid, Sync45 keys the popup
+    /// list), close-without-pick PairClear-disarms.
+    pub picker_gate: hwh_editor::PickerGate,
     /// The picker's selected indices.
     pub chrome_scene_sel: Option<usize>,
     pub chrome_char_sel: Option<usize>,
@@ -304,6 +311,7 @@ impl EditorApp {
             chrome_scroll: 0,
             scroll: hwh_editor::TextScroll::new(),
             line_obj: hwh_editor::LineEdit::new(),
+            picker_gate: hwh_editor::PickerGate::default(),
             chrome_scene_sel: None,
             chrome_char_sel: None,
             design_open: None,
@@ -611,6 +619,8 @@ impl EditorApp {
     fn open_design_picker(&mut self, slot: usize, anchor: egui::Pos2) {
         self.design_open = Some(slot);
         self.design_anchor = anchor;
+        self.picker_gate
+            .open(&self.thumbs.iter().map(|t| t.design).collect::<Vec<u32>>());
         if self.design_icons.len() != self.thumbs.len() && !self.thumbs.is_empty() {
             let Some(assets) = self.assets.as_ref() else {
                 // Honest failure, the banner convention (assets resolve
@@ -1664,6 +1674,12 @@ impl eframe::App for EditorApp {
                 // voice from the ACTR row, the palette slot lit, the
                 // member staged at center.
                 if let (Some(slot), Some(t)) = (self.design_open, self.thumbs.get(k)) {
+                    // THE ord45 PANE GATE (round 150): the click arms
+                    // the pair (design, slot) — PairSet45 — and the
+                    // confirm lane applies it: Ord44Bind, Ord24Get(di)
+                    // = the picked kid, Sync45 keys the popup list.
+                    self.picker_gate.arm(t.design as i32, slot as i32, -2);
+                    self.picker_gate.confirm(0, k as u16);
                     let voice = self
                         .db
                         .as_ref()
@@ -1675,6 +1691,7 @@ impl eframe::App for EditorApp {
                 }
                 self.design_open = None;
             } else if !open {
+                self.picker_gate.disarm(); // PairClear45 (fn6 0x0389)
                 self.design_open = None;
             }
         }

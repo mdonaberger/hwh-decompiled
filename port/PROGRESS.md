@@ -5564,3 +5564,41 @@ Next: (a) the ord45 pane pair-gates (PairSet/PairApply/Sync45 — the
 picker's cast-pair law) as the next live lane; (b) Script-Editor polish
 per owner's call; (c) /tmp/hh RE tooling is volatile — census7
 regenerates.
+
+## 2026-11-12 round 150 (LIVE PICKER GATE — ord45's pane in the popup)
+
+- NEW `hwh-editor/src/picker.rs`: THE LIVE PICKER GATE — the production
+  host of the ord45 TEXT-LIST PANE (round 141 farm, gid 0x1160). The
+  design-picker popup IS the C++ cast-screen pane: `open` = ShowHide45
+  (NT025C fn4 0x02ca — ReleaseAll census, the +0x91/+0x92 show bytes
+  with the 0x02f1/0x030c double write, +0xbb, Ord44Relink's FIVE-slot
+  relight per cell 0x1536/15c4/1646/16c8/174a, the +0x30 → Reload45 →
+  +0x28 tail); `arm` = PairSet45 (fn5 0x0324: d1-differs && unarmed gate,
+  chg+armed, the NEAR Gate45); `disarm` = PairClear45 (fn6 0x0389:
+  unarmed && d0 != 0); `confirm` = PairApply45 (fn7 0x03d1: the chg
+  gate, Ord44Bind with the GateSlot::w2 far-ptr off:seg split, the
+  d0 == 0 arm's Gate45((LONG)(int)si), Ord24Get(+8, di) = THE PICKED
+  KID, Sync45's Find5/Add5 keys the +0x38 list once per design, the
+  disarm); Gate45 (fn8 0x047c) = the signed-min law + the 0x12 → −2
+  terminal sentinel (the dead g == 0x12 arm carried). Pane/GateSlot/
+  PickerHost = the C's three disjoint participants (pane object, gate
+  far-cell, DGROUP-side recorder) — the trait-object borrows mirror the
+  far-call shapes.
+- LIVE CALLERS (GUI design picker): open_design_picker `open`s the
+  pane's cell array (the design ids, one cell per ACTR design — the
+  relink relights every stance cell); the cell click `arm`s the pair
+  (d1 = design label LONG, d2 = the character slot, the popup modal
+  gate −2) and runs `confirm` — the staging path below stays the
+  CastBtn twin (round 140 KEY-LANES); close-without-pick `disarm`s.
+- gates: `hwh-editor/tests/picker_gate.rs` 8 (the show-hide relight
+  census, the pair-set arm gate, the signed-min + sentinel law, the
+  pair-apply bind/kid/sync/disarm law + the d1-differs re-arm block,
+  the clear-then-confirm d0 == 0 gate, Sync45 once-per-design, the
+  relink reload tail, the two-kid popup session).
+- Gates: workspace 1236/0; clippy --workspace --all-targets 0; demo
+  --first-shot-check PASS; GUI live 12 s smoke (no panic).
+
+Next: (a) the ord45 DispId45 dispatch (NU05A9 fn10 0x05a9 — the di == 3
+triple-query max ladder + the 18-case table) as the pane's per-op lane;
+(b) Script-Editor polish per owner's call; (c) /tmp/hh RE tooling is
+volatile — census7 regenerates.
