@@ -84,11 +84,43 @@ pub struct ChromeMenu {
     pub x: i32,
     pub y: i32,
     pub pitch: f32,
+    /// THE MENU KEYBOARD (round 165): the highlighted row (arrows
+    /// step the REAL rows, skipping separators; Enter rides the same
+    /// MenuItem dispatch the mouse rides). `None` = nothing lit.
+    pub sel: Option<usize>,
     /// Draw the chrome menu bar above the popup (the File-menu seam's
     /// state; the dropdowns ride the editor chrome without a bar).
     pub bar: bool,
 }
 
+/// THE MENU STEP (round 165): arrows walk the popup's REAL rows,
+/// skipping the separators (the "" rows the popup draws as gaps);
+/// from no selection, Down takes the first real row, Up the last;
+/// the ends pin.
+fn step_menu(rows: &[String], cur: Option<usize>, up: bool) -> Option<usize> {
+    let real = |i: usize| rows.get(i).is_some_and(|t| !t.is_empty());
+    let cur = match cur {
+        Some(c) if real(c) => c,
+        _ => {
+            return if up {
+                (0..rows.len()).rev().find(|i| real(*i))
+            } else {
+                (0..rows.len()).find(|i| real(*i))
+            };
+        }
+    };
+    let mut i = cur as i32;
+    loop {
+        let n = i + if up { -1 } else { 1 };
+        if n < 0 || n as usize >= rows.len() {
+            return Some(cur);
+        }
+        i = n;
+        if real(i as usize) {
+            return Some(i as usize);
+        }
+    }
+}
 /// A doc snapshot's fingerprint (the close-guard's comparison key).
 fn fingerprint(bytes: &[u8]) -> u64 {
     use std::hash::{Hash, Hasher};
@@ -1127,6 +1159,7 @@ impl eframe::App for EditorApp {
                 x: 26,
                 y: hwh_host::editor_ui::MENU_BAR_H as i32,
                 pitch: hwh_host::editor_ui::CHAR_MENU_PITCH,
+                sel: None,
                 bar: true,
             });
             self.dirty = true;
@@ -1269,6 +1302,46 @@ impl eframe::App for EditorApp {
                 self.dirty = true;
                 if let Some(t) = self.thumbs.get(next) {
                     self.status = format!("cell {} · {}", next + 1, t.name);
+                }
+            }
+        }
+
+        // THE MENU KEYBOARD (round 165): an open popup answers Up/Down
+        // (stepping the REAL rows, skipping separator gaps — the Mac
+        // menu law), Enter picks the highlighted row (the SAME
+        // `MenuItem` dispatch the mouse rides), Esc closes it. The
+        // purple highlight band (the popup draw's law) rides `sel`.
+        if self.chrome_menu.is_some() {
+            let (up, down, enter, esc) = ui.ctx().input_mut(|i| {
+                (
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown),
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::Escape),
+                )
+            });
+            if esc {
+                self.chrome_menu = None;
+                self.dirty = true;
+            } else if enter {
+                if let Some(k) = self.chrome_menu.as_ref().and_then(|m| m.sel) {
+                    self.dispatch_hit(
+                        EditorHit::MenuItem(k),
+                        egui::Pos2::ZERO,
+                        egui::Rect::NOTHING,
+                        1.0,
+                    );
+                }
+            } else if up || down {
+                let (rows, cur) = match self.chrome_menu.as_ref() {
+                    Some(m) => (m.items.clone(), m.sel),
+                    None => (Vec::new(), None),
+                };
+                if let Some(next) = step_menu(&rows, cur, up) {
+                    if let Some(m) = self.chrome_menu.as_mut() {
+                        m.sel = Some(next);
+                    }
+                    self.dirty = true;
                 }
             }
         }
@@ -2207,7 +2280,7 @@ impl EditorApp {
                 .as_ref()
                 .map(|k| k.iter().map(|s| s.as_str()).collect()),
             checked: m.checked,
-            highlighted: None,
+            highlighted: m.sel,
             x: m.x,
             y: m.y,
             pitch: m.pitch,
@@ -2308,6 +2381,7 @@ impl EditorApp {
                     x: x.clamp(cols[0], cols[2]),
                     y: hwh_host::editor_ui::MENU_BAR_H as i32,
                     pitch: hwh_host::editor_ui::CHAR_MENU_PITCH,
+                    sel: None,
                     bar: true,
                 });
                 self.dirty = true;
@@ -2357,6 +2431,7 @@ impl EditorApp {
                     x: 3,
                     y: 307,
                     pitch: hwh_host::editor_ui::CHAR_MENU_PITCH,
+                    sel: None,
                     bar: false,
                 });
                 self.dirty = true;
@@ -2375,6 +2450,7 @@ impl EditorApp {
                     x: 168,
                     y: 307,
                     pitch: hwh_host::editor_ui::MOOD_MENU_PITCH,
+                    sel: None,
                     bar: false,
                 });
                 self.dirty = true;
@@ -2685,6 +2761,7 @@ impl EditorApp {
                         x: 220,
                         y: 356,
                         pitch: hwh_host::editor_ui::CHAR_MENU_PITCH,
+                        sel: None,
                         bar: false,
                     });
                 }
@@ -3117,5 +3194,27 @@ mod window_geom_tests {
         let avail_h = h - SHELL_TOP_H - SHELL_MARGIN_H;
         let zoom = (avail_w / f32::from(STAGE_W)).min(avail_h / f32::from(STAGE_H)).clamp(0.5, 2.5);
         assert_eq!(zoom, 1.0);
+    }
+
+    /// The File popup's REAL rows (ENGINE.RF MENU 129): arrows step
+    /// past the separator gaps, the ends pin, and an unlit popup opens
+    /// on its first (Down) / last (Up) real row (round 165).
+    #[test]
+    fn menu_step_skips_the_separator_gaps() {
+        let rows: Vec<String> = hwh_host::editor_ui::FILE_MENU_ITEMS
+            .iter()
+            .map(|(item, _, _)| item.to_string())
+            .collect();
+        // Close (2) → Save (4): the "" at 3 is a gap, not a row.
+        assert_eq!(step_menu(&rows, Some(2), false), Some(4));
+        // SaveAs (5) → PageSetup (7): the "" at 6 is a gap.
+        assert_eq!(step_menu(&rows, Some(5), false), Some(7));
+        // New (0) pins at the head, Quit (10) at the tail.
+        assert_eq!(step_menu(&rows, Some(0), true), Some(0));
+        assert_eq!(step_menu(&rows, Some(10), false), Some(10));
+        // No highlight: Down takes New, Up takes Quit.
+        assert_eq!(step_menu(&rows, None, false), Some(0));
+        assert_eq!(step_menu(&rows, None, true), Some(10));
+        assert_eq!(rows.len(), 11);
     }
 }

@@ -5996,4 +5996,27 @@ the remaining ord12 forwarders (fwd_94/ad1/217/b78) into a pane-lane
 relay [VERIFY — slot semantics inferred; the leaf forwarders'
 EXE-side callers are unrendered].
 
+## 2026-11-12 round 165 (LIVE MENU KEYBOARD — every popup takes keys)
+
+- MENU KEYBOARD (app.rs, the shared `ChromeMenu` lane = File popup +
+  MenuBar popups + Voice picker + Mood picker + Apple): Up/Down step
+  the popup's REAL rows — the separator "" rows are GAPS, not rows
+  (`step_menu`: from no highlight Down takes the first real row, Up
+  the last, the ends pin — the Mac menu law); Enter picks the
+  highlighted row through the SAME `MenuItem` dispatch the mouse
+  rides (no second staging path); Esc closes. The popup's PURPLE
+  HIGHLIGHT BAND (the `MenuState.highlighted` draw law, dead since
+  round 60) is now LIVE, fed by `ChromeMenu.sel`.
+- Gates: workspace 1256/0 (NEW inline gate
+  `menu_step_skips_the_separator_gaps` — the FILE_MENU_ITEMS 11 rows,
+  Close→Save / SaveAs→PageSetup gap-steps, end pins, unlit open
+  lands first/last); clippy --workspace --all-targets 0; demo
+  --first-shot-check PASS; GUI live 45 s smoke (no panic).
+
+Next: (a) Script-Editor polish per owner's call; (b) the Prop band
+(ord34 stage props) live twin = the chrome's scene well; (c) wiring
+the remaining ord12 forwarders (fwd_94/ad1/217/b78) into a pane-lane
+relay [VERIFY — slot semantics inferred; the leaf forwarders'
+EXE-side callers are unrendered].
+
 
