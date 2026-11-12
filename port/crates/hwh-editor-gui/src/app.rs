@@ -2216,6 +2216,15 @@ impl EditorApp {
                             self.script_sel = Some(idx);
                             self.script_edit = self.doc.script[idx].text.clone();
                             self.script_focus = true;
+                            // THE LIVE CELL CLICK (round 156): PairSet45
+                            // arms the pair slot on the row's id,
+                            // PairApply45 applies it — the one-stage
+                            // twin (bind + fetch + sync + disarm). The
+                            // selection relight rides the pane frame
+                            // (round 153).
+                            self.pane_ops.set_rows(self.doc.script.len());
+                            self.pane_ops.cell_click(idx as i32, 0, -2);
+                            self.pane_ops.pair_confirm(0, idx as u16);
                         }
                         self.dirty = true;
                     } else if self.doc.script.is_empty() {

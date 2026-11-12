@@ -193,3 +193,28 @@ fn scene_edit_relights_the_new_rows() {
     let pair = ops.selection() as u32;
     assert!(ops.relit().iter().all(|(_, _, p)| *p == pair), "pair carried");
 }
+
+#[test]
+fn cell_click_arms_and_applies_the_pair() {
+    // PairSet45 (NT025C fn5 0x0324): the slot takes the pair ONLY
+    // when d0 differs and it is unarmed — Gate45 rides the arm.
+    // PairApply45 (fn7 0x03d1): chg gates, Ord24Get fetches the
+    // clicked row's item, Sync45 keys it, the slot disarms.
+    let mut ops = PaneOps::default();
+    ops.set_rows(5);
+    assert!(ops.cell_click(2, 0, -2), "the first click arms");
+    assert_eq!(ops.slot_flags(), (1, 1), "chg + armed set");
+    assert_eq!(ops.armed_pair(), (2, 0), "pair = (row id, slot idx)");
+    assert_eq!(ops.gate(), -2, "Gate45(−2) rides the arm");
+    assert!(!ops.cell_click(4, 1, -2), "the armed slot blocks");
+    assert_eq!(ops.armed_pair(), (2, 0), "the blocked arm leaves the slot");
+    assert_eq!(ops.pair_confirm(0, 2), Some(2), "the apply fetches the row");
+    assert_eq!(ops.slot_flags(), (0, 0), "the slot disarms");
+    assert_eq!(ops.pair_confirm(0, 2), None, "nothing armed, nothing applied");
+    // re-arm on the same id now the slot is free (PairClear45 first):
+    ops.disarm();
+    assert_eq!(ops.armed_pair(), (0, 0), "the clear zeroes the pair");
+    assert_eq!(ops.pair_confirm(1, 0), Some(0), "the cleared pair applies (d0 == 0 arm)");
+    assert!(ops.cell_click(3, 0, 5), "re-arm takes the freed slot");
+    assert_eq!(ops.armed_pair(), (3, 0));
+}

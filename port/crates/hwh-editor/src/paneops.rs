@@ -23,8 +23,8 @@
 // idx. Production host of the `hwh_logic::textlist` TextPane port.
 
 use hwh_logic::textlist::{
-    PaneHost, TextList, TextPane, EH_CELL_2C3A, ORD35_1536, ORD35_15C4, ORD35_1646, ORD35_16C8,
-    ORD35_174A,
+    GateSlot, PaneHost, TextList, TextPane, EH_CELL_2C3A, ORD35_1536, ORD35_15C4, ORD35_1646,
+    ORD35_16C8, ORD35_174A,
 };
 
 /// THE LIVE PANE OPS: the pane object + the layout-engine host (the
@@ -35,6 +35,9 @@ use hwh_logic::textlist::{
 pub struct PaneOps {
     pane: TextPane,
     host: OpsHost,
+    /// the gate slot PairSet45 arms (the pane's click pair: d0 = the
+    /// clicked row's id, d4 = the slot index, chg/armed).
+    slot: GateSlot,
 }
 
 /// The ord42 layout engine + the head-slot recorder. Query answers are
@@ -136,6 +139,53 @@ impl PaneOps {
     /// The current Find42 pair (−1 = none).
     pub fn selection(&self) -> i32 {
         self.host.selection
+    }
+
+    /// THE LIVE CELL CLICK (`PairSet45`, NT025C fn5 0x0324): the slot
+    /// arms (chg, armed) ONLY when d0 differs and the slot is unarmed;
+    /// Gate45 rides the arm. The Script pane's row click arms the
+    /// pair on the row's id. Returns whether the slot took the pair.
+    pub fn cell_click(&mut self, design: i32, slot_idx: i32, gate_flag: i32) -> bool {
+        let took = (self.slot.d0 as i32) != design && self.slot.armed == 0;
+        self.pane
+            .pair_set(&mut self.slot, design, slot_idx, gate_flag, &mut self.host);
+        took
+    }
+
+    /// THE CLOSE-WITHOUT-PICK: `PairClear45` (NT025C fn6 0x0389) —
+    /// unarmed && d0 != 0: the pair zeroes, chg sets (no Gate call).
+    pub fn disarm(&mut self) {
+        TextPane::pair_clear(&mut self.slot);
+    }
+
+    /// THE APPLY (`PairApply45`, NT025C fn7 0x03d1): chg gates the
+    /// lane — Ord44Bind the armed pair, the d0 == 0 arm's Gate45(si),
+    /// Ord24Get(+8, di) fetches the clicked row's item, Sync45 keys
+    /// it into the +0x38 list, the slot disarms. Returns Some(item)
+    /// when the apply fired (None = nothing armed).
+    pub fn pair_confirm(&mut self, si: u16, di: u16) -> Option<u32> {
+        if self.slot.chg == 0 {
+            return None;
+        }
+        let item = *self.host.items.get(di as usize)?;
+        self.pane.pair_apply(&mut self.slot, si, di, &mut self.host);
+        Some(item)
+    }
+
+    /// The armed pair (d0, d4).
+    pub fn armed_pair(&self) -> (i32, i32) {
+        (self.slot.d0 as i32, self.slot.d4 as i32)
+    }
+
+    /// (chg, armed) — the slot flags.
+    pub fn slot_flags(&self) -> (u8, u8) {
+        (self.slot.chg, self.slot.armed)
+    }
+
+    /// +0x88 — the pane gate (armed while negative; Gate45's signed-
+    /// min law; the 18 → −2 sentinel).
+    pub fn gate(&self) -> i32 {
+        self.pane.gate88
     }
 
     /// The viewport extents the engine reports.

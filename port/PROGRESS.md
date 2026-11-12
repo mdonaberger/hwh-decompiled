@@ -5756,4 +5756,31 @@ the remaining ord12 forwarders (fwd_94/ad1/217/b78) into a pane-lane
 relay [VERIFY — slot semantics inferred; the leaf forwarders' EXE-side
 callers are unrendered].
 
+## 2026-11-12 round 156 (LIVE CELL CLICK — PairSet45 arms the pane)
+
+- `PaneOps` PAIR LANE (paneops.rs): the pane object's gate slot is
+  LIVE — `cell_click` = PairSet45 (NT025C fn5 0x0324): the slot takes
+  the pair ONLY when d0 differs and it is unarmed (0x033c/0x034a),
+  Gate45 rides the arm (0x0377); `disarm` = PairClear45 (fn6 0x0389);
+  `pair_confirm` = PairApply45 (fn7 0x03d1): chg gates, Ord44Bind the
+  armed pair (the far-ptr off:seg split rides GateSlot::w2), the
+  d0 == 0 arm's Gate45((LONG)(int)si), Ord24Get(+8, di) fetches the
+  clicked row's item, Sync45 keys it, the slot disarms. The GUI
+  Script pane's row click (the pane's existing hit lane) is the LIVE
+  CALLER: select → set_rows + arm(row id, slot 0, −2) + apply — the
+  one-stage twin (the popup's two-stage arm/confirm stays the cast
+  well's law); the selection relight rides the round-153 frame.
+- gates: `hwh-editor/tests/pane_ops.rs` +1 (the arm law: take/block
+  on d0 + armed, Gate45(−2) on the arm, the apply's row fetch,
+  disarm-clear, the cleared pair's d0 == 0 apply arm, re-arm on the
+  freed slot). Suite 10.
+- Gates: workspace 1253/0; clippy --workspace --all-targets 0; demo
+  --first-shot-check PASS; GUI live 50 s smoke (no panic).
+
+Next: (a) Script-Editor polish per owner's call; (b) the Prop band
+(ord34 stage props) live twin = the chrome's scene well; (c) wiring
+the remaining ord12 forwarders (fwd_94/ad1/217/b78) into a pane-lane
+relay [VERIFY — slot semantics inferred; the leaf forwarders'
+EXE-side callers are unrendered].
+
 
