@@ -7027,16 +7027,18 @@ the ord12 forwarders ride the pane-lane relay as the seg12 SOUND
 family's plumbing (Dur/Pan/Vol/Stop); the words' slot mapping and the
 0x1217 double-naming ride [VERIFY] until the handlers render.
 
-## 2026-11-12 round 212 (LIVE RECORD SHIFTS + REPORTING TAILS — undo rides structure)
+## 2026-11-12 round 212 (LIVE STRUCTURE INVALIDATION — the ⌘Z record rides the doc)
 
 
 - THE RECORD RIDES THE SHIFT (app.rs `script_row` structural arms,
-  207's lane): the ⌘Z insert record is INDEX-keyed (160), so
-  move-up, move-down, and remove STRAND the slot's text on the
-  shifted row — a later ⌘Z writes old text onto the wrong cue.
-  The three structural arms now clear `undo_slot` (the 589/692
-  doctrine: the record rides the OLD doc, and the structure).
-  The headline fix of the round; the status tails ride with it.
+  207's lane): the ⌘Z insert record is INDEX-keyed `(idx, text)`
+  (160), and the scaffold's remove/move-up/move-down arms shift
+  row contents under those indices — edit row 5, scaffold-delete
+  row 2, and ⌘Z writes row 5's stale text onto the now-shifted
+  slot. The three arms clear `undo_slot` before the laws run; the
+  doc-swap lanes (589/692: "the insert record rides the OLD doc")
+  are the precedent. THE HEADLINE FIX; the status tails ride with
+  it.
 - WELL REPORTS (app.rs `EditorHit::PoseThumb`): the pose-well thumb
   click — the MOUSE twin of the 188 keyboard pose cycle — now
   reports the apply_pose status law (672): `pose N — <db row name>`
@@ -7049,6 +7051,23 @@ family's plumbing (Dur/Pan/Vol/Stop); the words' slot mapping and the
   writer said `clear row N`, hiding the compound event; ⌘X now
   finishes with `cut row N` (the status law names the KEY's event,
   not its last sub-law).
+- Gates: workspace 1259/0 (bg_103, the post-fix tree); clippy
+  --workspace --all-targets 0; GUI live 45 s smoke (no panic;
+  logic crate untouched — first-shot PASS stands from 172).
+
+## 2026-11-12 round 213 (LIVE MIRROR REPORTS — the last silent well)
+
+- THE MIRROR REPORTS (app.rs `EditorHit::FlipBtn`): the flip
+  button's stance write set dirty with a silent status — the last
+  cast-side click lane lacking a report. It now says
+  `mirror on` / `mirror off` (the +50 arm law it applies, facing
+  0⇄1), closing the 212 status doctrine across the cast wells:
+  thumb (pose), flip (mirror), cast strip (slot), stage (staging)
+  all speak.
+- LEDGER: 212 retitled to its headline (Structure Invalidation —
+  the ⌘Z record rides the doc), concrete failure mode in the
+  bullet (edit row 5, scaffold-delete row 2, ⌘Z writes stale text
+  onto the shifted slot), gates cite the post-fix run.
 - Gates: workspace 1259/0; clippy --workspace --all-targets 0; GUI
   live 45 s smoke (no panic; logic crate untouched — first-shot PASS
   stands from 172).

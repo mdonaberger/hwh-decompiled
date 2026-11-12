@@ -3620,6 +3620,11 @@ impl EditorApp {
                             self.error = Some(e);
                         } else {
                             self.dirty = true;
+                            // THE MIRROR REPORTS (round 213): the
+                            // flip button is the mouse twin of the
+                            // mirror law; the wells ride the same
+                            // status doctrine as the pose well (212).
+                            self.status = format!("mirror {}", if facing == 1 { "on" } else { "off" });
                         }
                     }
                 }
