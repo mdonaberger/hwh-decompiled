@@ -5707,18 +5707,21 @@ chrome's scene well.
 
 ## 2026-11-12 round 154 (LIVE FORWARDER RELAY — the popup's list traffic)
 
-- `PickerGate` RELAY (picker.rs): the ord45 fn13-18 forwarders are
+- `PickerGate` RELAY (picker.rs): the ord45 fn13-18 forwarders ride
   LIVE on the cast-well popup lane — `arm` probes the current pair
   through FwdB5b (NU05A9 fn17 0x0a1d → Ord12x0b5b, two words: design,
   slot) and `confirm` writes the picked item through FwdB27 (NU05A9
-  fn15 0x09ec → Ord12x0b27, the Ord12Put slot: sel66, item, si, di —
-  the popup's current-item write-back to the list control). The
-  `PickerHost` fwd census records (slot, words) per relay call — the
-  live call ORDER is gated, not assumed.
+  fn15 0x09ec → Ord12x0b27, four words: sel66, item, si, di).
+  [VERIFY] The popup semantics (find-probe on the arm, Ord12Put
+  write-back on the apply) are [INFERENCE]: fn13-18 are the ord45
+  object's leaf API — the NU05A9 renders carry the definitions only,
+  EXE-side callers unrendered; the Rust lane rides the slot shapes
+  verbatim. The `PickerHost` fwd census records (slot, words) per
+  relay call — the live call ORDER is gated, not assumed.
 - LIVE CALLER: the GUI cast-well popup (round 141's staged kid) now
-  rides the full C++ traffic: cell-click arm → find probe, confirm →
-  pair apply + put. The GUI itself is unchanged (the lane was live;
-  the relay rides the existing arm/confirm calls).
+  rides the C++ traffic twin (cell-click arm → probe, confirm → pair
+  apply + put; the mapping [INFERENCE] per above). The GUI itself is
+  unchanged (the lane was live; the relay rides existing arm/confirm).
 - gates: `hwh-editor/tests/picker_gate.rs` +1 (the relay census: the
   find probe rides the arm, the put rides the apply, words in order).
   Suite 9.
@@ -5729,5 +5732,28 @@ Next: (a) Script-Editor polish per owner's call; (b) the Prop band
 (ord34 stage props) live twin = the chrome's scene well; (c) the
 remaining ord12 forwarders (fwd_94/ad1/217/b78) as the heads' relight
 tail census.
+
+## 2026-11-12 round 155 (SCENE-WELL RELIGHT — content edits relink)
+
+- GUI RELIGHT TAIL (app.rs `relight_script_pane`): a scene-well edit —
+  the SettingThumb row click and the Scene-id DragValue's lost_focus
+  apply, both through `doc::set_scene_row` → `rewrite_restage_op` —
+  EDITS pane content, and the frame now relinks: geometry cells
+  stamped (Extents = the live fit viewport, Find42 = the selection
+  pair), rows re-counted, Relink45's five-slot copy law re-lights
+  every row. fn11 relink is the law ridden (the round-153 lane); the
+  EDIT-frame trigger is [INFERENCE] — fn11's EXE-side callers are
+  unrendered (the survey found no src2 call sites).
+- gates: `hwh-editor/tests/pane_ops.rs` +1 (the scene-edit relight:
+  the new row count re-lights, the edit's viewport stamp stands, the
+  pair rides every slot). Suite 9.
+- Gates: workspace 1252/0; clippy --workspace --all-targets 0; demo
+  --first-shot-check PASS; GUI live 50 s smoke (no panic).
+
+Next: (a) Script-Editor polish per owner's call; (b) the Prop band
+(ord34 stage props) live twin = the chrome's scene well; (c) wiring
+the remaining ord12 forwarders (fwd_94/ad1/217/b78) into a pane-lane
+relay [VERIFY — slot semantics inferred; the leaf forwarders' EXE-side
+callers are unrendered].
 
 

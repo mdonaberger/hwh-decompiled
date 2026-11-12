@@ -776,6 +776,23 @@ impl EditorApp {
         self.scroll.set_lines(&texts);
     }
 
+    /// THE RELIGHT TAIL (round 155): the frame relinks after a content
+    /// edit — the geometry cells stamped (Extents = the live viewport,
+    /// Find42 = the selection pair) and Relink45's five-slot copy law
+    /// run. C++ law: a content edit (the restage rewrite from the
+    /// scene well) re-lights the list control's row slots.
+    fn relight_script_pane(&mut self) {
+        let fit = {
+            let lines = self.chrome_lines();
+            let from = self.chrome_scroll.min(lines.len());
+            hwh_host::editor_ui::script_fit(&lines[from..], self.font_serif).max(1)
+        };
+        self.pane_ops.set_rows(self.doc.script.len());
+        self.pane_ops.set_geometry(self.chrome_scroll as i32, fit as i32);
+        self.pane_ops.set_selection(self.script_sel);
+        self.pane_ops.relight();
+    }
+
     /// The visible lines' block geometry from `chrome_scroll` —
     /// `(top y, height, content x)` per line, the `draw_script_pane`
     /// layout: Scene/Speak content starts AFTER the drawn prefix at the
@@ -1212,6 +1229,7 @@ impl eframe::App for EditorApp {
                             self.error = Some(e);
                         } else {
                             self.dirty = true;
+                            self.relight_script_pane(); // scene edit relinks
                         }
                     }
                     ui.weak(format!(
@@ -2128,6 +2146,10 @@ impl EditorApp {
                     self.error = Some(e);
                 } else {
                     self.dirty = true;
+                    // THE SCENE-WELL RELIGHT (round 155): the restage
+                    // rewrite edited pane content — the frame relinks
+                    // (Relink45 five-slot law, geometry stamped).
+                    self.relight_script_pane();
                 }
             }
             EditorHit::CharacterThumb(i) => {

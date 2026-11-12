@@ -172,3 +172,24 @@ fn geometry_cells_ride_the_ord42_engine() {
     ops.relight();
     assert_eq!(ops.relit().len(), 50, "ten rows, five slots");
 }
+
+#[test]
+fn scene_edit_relights_the_new_rows() {
+    // Round 155: the scene well's restage rewrite EDITS pane content —
+    // the frame relinks after the edit: set_rows takes the new count,
+    // the geometry stamp (the viewport the edit scroll chose) sticks,
+    // and the five-slot law re-lights EVERY new row with the live
+    // selection pair.
+    let mut ops = PaneOps::default();
+    ops.set_rows(6);
+    ops.set_selection(Some(2));
+    ops.set_geometry(1, 4);
+    ops.relight();
+    assert_eq!(ops.relit().len(), 30, "six rows light first");
+    ops.set_rows(8); // the rewrite grew the script
+    ops.relight();
+    assert_eq!(ops.relit().len(), 40, "the new row count re-lights");
+    assert_eq!(ops.geometry(), (1, 4), "the edit's viewport stands");
+    let pair = ops.selection() as u32;
+    assert!(ops.relit().iter().all(|(_, _, p)| *p == pair), "pair carried");
+}
