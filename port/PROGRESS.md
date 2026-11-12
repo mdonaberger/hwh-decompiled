@@ -6019,4 +6019,40 @@ the remaining ord12 forwarders (fwd_94/ad1/217/b78) into a pane-lane
 relay [VERIFY — slot semantics inferred; the leaf forwarders'
 EXE-side callers are unrendered].
 
+## 2026-11-12 round 166 (LIVE POPUP TYPE-AHEAD — letters jump rows)
+
+- TYPE-AHEAD (app.rs, `menu_typed` + `seek_menu`): a printable key
+  (no ⌘ riding — `Event::Text` is egui's printable lane, arrows and
+  modifiers stay out) jumps the open popup's highlight to the NEXT
+  real row whose HEAD LETTER matches, case-insensitive, scanning
+  FORWARD and CYCLING past the tail — typing the same letter again
+  walks to the next match (the Mac type-select law). The lane rides
+  BOTH popups: the `ChromeMenu` list (File/MenuBar/Voice/Mood/Apple)
+  and the round-164 design grid (the design NAME is the row head —
+  the grid's cell cue status line rides the jump). The letter is
+  CONSUMED (`input_mut` + drop the `Text` events — the modal law:
+  the focused line edit under the popup must not also receive it).
+- GRID HIGHLIGHT IS VISIBLE (the round-164 arrow/type-ahead selection
+  now paints): the lit cell rides the theme's selection band —
+  the fill ALPHAed (`gamma_multiply(0.35)`: egui 0.37's theme fill is
+  an opaque `from_rgb`, unaltered it blanks the stance icon it marks)
+  under the selection stroke. MOOD/VOICE popups open LIT on the
+  checked row (System 7: arrows walk FROM the current value, Enter
+  alone re-selects it) — `sel: checked` at those constructions.
+- Gates: workspace 1257/0 (NEW inline gate
+  `menu_seek_cycles_from_the_highlight` — 's' from unlit lands Save,
+  re-typing CYCLES to SaveAs, forward-wrap, 'q'→Quit, a letter with
+  no row head changes nothing); clippy --workspace --all-targets 0;
+  demo --first-shot-check PASS; GUI live 45 s smoke WITH THE PICKER
+  OPEN (`HWH_EDITOR_PICKER_PROBE=0`, no panic).
+
+Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
+— the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
+zero prop data); the only prop surface is the chrome model's TAG_PROP
+census, gated in chrome_models;
+(c) wiring the remaining ord12 forwarders (fwd_94/ad1/217/b78) into
+the pane-lane
+relay [VERIFY — slot semantics inferred; the leaf forwarders'
+EXE-side callers are unrendered].
+
 

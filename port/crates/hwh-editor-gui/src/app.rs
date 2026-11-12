@@ -121,6 +121,51 @@ fn step_menu(rows: &[String], cur: Option<usize>, up: bool) -> Option<usize> {
         }
     }
 }
+
+/// THE POPUP TYPE-AHEAD (round 166): one printable key press (no
+/// ⌘ riding) is the letter Mac type-select seeks on. `Event::Text`
+/// is egui's printable lane — arrows and modifiers stay out. The
+/// popup CONSUMES the letter (the modal law: the focused line edit
+/// under the popup must not also receive it).
+fn menu_typed(ctx: &egui::Context) -> Option<char> {
+    ctx.input_mut(|i| {
+        if i.modifiers.command {
+            return None;
+        }
+        let hit = i
+            .events
+            .iter()
+            .find_map(|e| match e {
+                egui::Event::Text(t) => t.chars().next().filter(|c| !c.is_whitespace()),
+                _ => None,
+            });
+        if hit.is_some() {
+            i.events.retain(|e| !matches!(e, egui::Event::Text(_)));
+        }
+        hit
+    })
+}
+
+/// THE SEEK LAW (round 166): from the highlight, scan FORWARD
+/// (cycling past the tail) for the first real row whose head letter
+/// matches, case-insensitive — typing the same letter again walks to
+/// the NEXT match. `None` = no row starts with the letter.
+fn seek_menu(rows: &[String], cur: Option<usize>, ch: char) -> Option<usize> {
+    let n = rows.len();
+    if n == 0 {
+        return None;
+    }
+    let start = cur.map_or(0, |c| (c + 1) % n);
+    for k in 0..n {
+        let i = (start + k) % n;
+        if let Some(t) = rows.get(i) {
+            if t.chars().next().is_some_and(|c| c.eq_ignore_ascii_case(&ch)) {
+                return Some(i);
+            }
+        }
+    }
+    None
+}
 /// A doc snapshot's fingerprint (the close-guard's comparison key).
 fn fingerprint(bytes: &[u8]) -> u64 {
     use std::hash::{Hash, Hasher};
@@ -1303,6 +1348,19 @@ impl eframe::App for EditorApp {
                 if let Some(t) = self.thumbs.get(next) {
                     self.status = format!("cell {} · {}", next + 1, t.name);
                 }
+            } else if let Some(ch) = menu_typed(ui.ctx()) {
+                // THE GRID TYPE-AHEAD (round 166): the typed letter
+                // jumps the highlight to the NEXT design whose name
+                // starts with it (the same Mac type-select law).
+                let names: Vec<String> =
+                    self.thumbs.iter().map(|t| t.name.clone()).collect();
+                if let Some(next) = seek_menu(&names, self.design_sel, ch) {
+                    self.design_sel = Some(next);
+                    self.dirty = true;
+                    if let Some(t) = self.thumbs.get(next) {
+                        self.status = format!("cell {} · {}", next + 1, t.name);
+                    }
+                }
             }
         }
 
@@ -1338,6 +1396,20 @@ impl eframe::App for EditorApp {
                     None => (Vec::new(), None),
                 };
                 if let Some(next) = step_menu(&rows, cur, up) {
+                    if let Some(m) = self.chrome_menu.as_mut() {
+                        m.sel = Some(next);
+                    }
+                    self.dirty = true;
+                }
+            } else if let Some(ch) = menu_typed(ui.ctx()) {
+                // THE TYPE-AHEAD (round 166): the typed letter jumps
+                // to the NEXT real row whose head letter matches,
+                // cycling from the highlight (Mac type-select).
+                let (rows, cur) = match self.chrome_menu.as_ref() {
+                    Some(m) => (m.items.clone(), m.sel),
+                    None => (Vec::new(), None),
+                };
+                if let Some(next) = seek_menu(&rows, cur, ch) {
                     if let Some(m) = self.chrome_menu.as_mut() {
                         m.sel = Some(next);
                     }
@@ -2122,6 +2194,9 @@ impl eframe::App for EditorApp {
                 .design_open
                 .and_then(|i| self.thumbs.get(i))
                 .map(|t| t.design);
+            // The keyboard highlight (round 166): the lit cell rides
+            // the theme's selection band (the popup highlight family).
+            let lit_k = self.design_sel;
             let mut open = true;
             let mut picked: Option<usize> = None;
             let anchor = self.design_anchor;
@@ -2168,6 +2243,25 @@ impl eframe::App for EditorApp {
                                             stroke,
                                             egui::StrokeKind::Middle,
                                         );
+                                        if lit_k == Some(k) {
+                                            let sel =
+                                                &ui.style().visuals.selection;
+                                            ui.painter().rect_filled(
+                                                resp.rect,
+                                                2.0,
+                                                // The theme fill is OPAQUE
+                                                // (egui 0.37 `from_rgb`):
+                                                // alpha it so the stance
+                                                // icon shows through.
+                                                sel.bg_fill.gamma_multiply(0.35),
+                                            );
+                                            ui.painter().rect_stroke(
+                                                resp.rect,
+                                                2.0,
+                                                sel.stroke,
+                                                egui::StrokeKind::Middle,
+                                            );
+                                        }
                                         let label = egui::RichText::new(name).small();
                                         if selected {
                                             ui.label(label.strong());
@@ -2450,7 +2544,10 @@ impl EditorApp {
                     x: 168,
                     y: 307,
                     pitch: hwh_host::editor_ui::MOOD_MENU_PITCH,
-                    sel: None,
+                    // System 7 popups open lit on the checked row:
+                    // arrows walk from the current value, Enter alone
+                    // re-selects it (round 166).
+                    sel: checked,
                     bar: false,
                 });
                 self.dirty = true;
@@ -2761,7 +2858,7 @@ impl EditorApp {
                         x: 220,
                         y: 356,
                         pitch: hwh_host::editor_ui::CHAR_MENU_PITCH,
-                        sel: None,
+                        sel: Some(self.voice_sel.min(self.voice_names.len() - 1)),
                         bar: false,
                     });
                 }
@@ -3216,5 +3313,22 @@ mod window_geom_tests {
         assert_eq!(step_menu(&rows, None, false), Some(0));
         assert_eq!(step_menu(&rows, None, true), Some(10));
         assert_eq!(rows.len(), 11);
+    }
+
+    /// The same-file rows, type-ahead: 's' from no highlight lands
+    /// Save (the first match from the head), typing it again CYCLES
+    /// to SaveAs, letters wrap past the tail, and a letter no row
+    /// starts with changes nothing (round 166).
+    #[test]
+    fn menu_seek_cycles_from_the_highlight() {
+        let rows: Vec<String> = hwh_host::editor_ui::FILE_MENU_ITEMS
+            .iter()
+            .map(|(item, _, _)| item.to_string())
+            .collect();
+        assert_eq!(seek_menu(&rows, None, 's'), Some(4)); // Save
+        assert_eq!(seek_menu(&rows, Some(4), 'S'), Some(5)); // SaveAs, case-free
+        assert_eq!(seek_menu(&rows, Some(5), 's'), Some(4)); // wraps forward
+        assert_eq!(seek_menu(&rows, None, 'q'), Some(10)); // Quit
+        assert_eq!(seek_menu(&rows, Some(10), 'x'), None); // no X row
     }
 }
