@@ -572,6 +572,7 @@ impl EditorApp {
                 // selected).
                 self.chrome_char_sel = None;
                 self.chrome_scene_sel = None;
+                self.strip_base = 0; // the window rides the OLD vec
                 // The doc's line stream was replaced: the edit zone's cue
                 // index is stale — drop the selection (the buffer with it).
                 self.script_sel = None;
@@ -676,6 +677,7 @@ impl EditorApp {
         self.selected = None;
         self.chrome_char_sel = None; // the well lights ride the swap
         self.chrome_scene_sel = None;
+        self.strip_base = 0; // the window rides the OLD vec
         self.script_sel = None;
         self.script_edit.clear();
         self.undo_slot = None; // the insert record rides the OLD doc

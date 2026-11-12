@@ -6436,4 +6436,23 @@ forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
 semantics inferred; the leaf forwarders' EXE-side callers are
 unrendered].
 
+## 2026-11-12 round 184 (LIVE WINDOW RESET ON DOC SWAP)
+
+- SWAP RESETS (app.rs `open_play`/`new_play`, round 173's law): the
+  strip's seven-slot WINDOW (`strip_base`, round 182) joins the
+  swap-clear set — a doc swapped with the window slid past the first
+  seven opened the NEW play framed on thumbs 8..14 (the frame index
+  is window-relative; the new vec opens at its own head).
+- Gates: workspace 1257/0; clippy --workspace --all-targets 0; GUI
+  live 45 s smoke (no panic; logic crate untouched — first-shot PASS
+  stands from round 172).
+
+Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
+— the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
+zero prop data); the only prop surface is the chrome model's TAG_PROP
+census, gated in chrome_models; (c) wiring the remaining ord12
+forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
+semantics inferred; the leaf forwarders' EXE-side callers are
+unrendered].
+
 
