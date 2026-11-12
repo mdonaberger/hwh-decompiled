@@ -160,3 +160,31 @@ these bytes; the 9b/90 sites stay INERT (roll-7 ord48 law).
 | run [0x26ed,0x2817) | `dde_map_handle` → `dde_fpu_helper_run` | dde_post_advise ×4 (DDEML.80 @0x26f1/26fb/2706/2711), dde_fpu_ftol (seg1:0x11dd @0x2794) |
 | fn cs:0x0096 | `dde_band_fn0096` (wired into `dde_transaction_setup`) | dde_band_gdi58 (GDI.58 @0x00bb), dde_band_string_lookup (seg1:0x12cc @0x00c8/00e4/0100), dde_band_bind (GDI.88 @0x011f/012e), dde_band_free_data (DDEML.53 @0x0148) |
 | cs:0x2380 tail | `dde_map_abort_tail` | reuses dde_map_tail (the 0x231e seam; the span itself carries no fixup) |
+
+## Round 142 — THE SIX CENSUS RUNS byte-decoded (fixup rows)
+
+Verified against the same segment-3 bytes (md5 `8d06bad7…`) and the
+359-record fixup table (`soff = lcall site + 1` for `9a ff ff 00 00`;
+flg 0x0105 rows are the `mov cx,0xffff` GDI.113 probe LITERALS at soff).
+
+| run | fixup site → target | wire / note |
+|---|---|---|
+| [0x1cd0,0x1ea6) 470B fx9 | 0x1d06→0x1d07 GDI.113 · 0x1da4→0x1da5 GDI.19 · 0x1dc6→0x1dc7 GDI.16 · 0x1ddd→0x1dde GDI.18 · 0x1dff→0x1e00 GDI.113 · 0x1e61→0x1e62 GDI.113 · 0x1e7f→0x1e80 GDI.19 · 0x1e85→0x1e86 GDI.17 · 0x1e96→0x1e97 GDI.19 | THE DIB LOAD RUN: composer #1 reads the 14-B 'BM' header; composer #2 the 40-B BITMAPINFOHEADER; palette-count + biSizeImage normalization; GDI.19 lock-probe, GDI.16 realloc (LONG cb = palette + base + bits), GDI.18 bits-select; composers #3/#4 read the palette + bits; GDI.19 unlock, return si. Free pair (0x1e7e) = GDI.19 + GDI.17. |
+| [0x1ef7,0x1f2a) 51B fx1 | 0x1f0f→0x1f10 GDI.113 (probe literal) | THE READ-LOOP TAIL: `sub dword [bp+0xc]` count; the sign-extended add into the buf dword; loop; **`mov ax,1` return** — retires round 140's "count as u16" reading of the unrendered tail. |
+| [0x2046,0x2092) 76B fx0 | — none (near calls) | GUARD TAIL A: `call 0x15c` (Ord3Transform) → si; 0 → 0x15; the 6-word `call 0x2167` forwarder → [bp-4]; `call 0x1a1d` release; return [bp-4]. |
+| [0x20b9,0x2108) 79B fx0 | — none | GUARD TAIL B (SIB of A): +1 parity wire word, `call 0x219e` twin forwarder, `add sp,0xe`. |
+| [0x2677,0x2680) 9B fx0 | — none | THE INIT-RUN ZERO TAIL: `xor ax,ax; …retf` — byte-identical to the ord2 run [0x0153,0x015c) (SIB literal). |
+| [0x2b8b,0x2bb9) 46B fx1 | 0x2b99→0x2b9a KERNEL.92 | THE PROFILE MAP FRAME RUN (0x111 switch arm): `mov word [0x7d6],1`; SendMessage(si, 0x193, ds:0xb29 = 'Cancelling printing, please wait.' — bytes verified at the DGROUP base anchored by 0x0ad6 'Printing Band Number %d'); `mov ax,1; retf 0xa`. The 0x2bab `jmp 0x2bad`/`xor ax,ax` zero twin shares the epilogue. |
+
+### Port map (round 142, forms.rs)
+
+| run | port fn | seam(s) added |
+|---|---|---|
+| [0x1cd0,0x1ea6) | `dib_load_run` (new) | dib_read_header (composer #1), dib_file_read (#2–#4, the 0x1c2f walk), dib_mem_lock (GDI.19 @0x1da4), dib_mem_realloc (GDI.16 @0x1dc6), dib_bits_select (GDI.18 @0x1dde), dib_mem_unlock (GDI.19 @0x1e7f/@0x1e96), dib_obj_free (GDI.17 @0x1e85) |
+| [0x1ef7,0x1f2a) | `file_read_long` tail | — (return 1 per 0x1f1e) |
+| [0x2046,0x2092)+[0x20b9,0x2108) | `dde_window_guard` tails (twin flag rides the SIB row) | guard_release (the cs:0x1a1d wrapper) |
+| [0x2677,0x2680) | `dde_init_run` zero arm | — |
+| [0x2b8b,0x2bb9) | `dde_map_frame` 0x111 arm | dde_map_send193 (KERNEL.92 @0x2b9a) |
+
+With this the band 0x1c2f–0x2bf7 is FULLY ported: 24 fn rows +
+21 census runs, every run and fn riding a gated port.

@@ -5178,3 +5178,47 @@ Next: (a) the DB0000 DEVMODE fn 0x2a09-0x2a91 + 0x2b8b-0x2bb9 and the
 band's five gaps; (b) the ord32/ord33 lanes' first LIVE callers (the
 editor Save path rides roster today — rewiring it onto CastFlushDirty
 is the seam to prove); (c) Script-Editor polish per owner's call.
+
+## 2026-11-12 round 142 (DB0000-RUNS — the six census runs, band complete)
+
+- forms.rs — THE SIX CENSUS RUNS byte-decoded + ported (law:
+  DB0000-BAND.md round-142 fixup rows, segment-3 md5 8d06bad7, lcall =
+  soff−1, flg-0x105 = GDI.113 `mov cx,0xffff` probe literals):
+  * [0x1cd0,0x1ea6) 470B fx9 `dib_load_run` (NEW): composer #1 reads
+    the 14-B 'BM' header (magic gate 0x1ced), composer #2 the 40-B
+    BITMAPINFOHEADER (biSize==0xc gate); biClrUsed normalization (di =
+    word +0x20, `1 << bits` when 0, 0x18 keeps 0); biSizeImage
+    normalization ((bits·w + 0x1f) &!0x1f >>3 · h); **GDI.19** lock
+    probe @0x1da5 (AX unused), **GDI.16** realloc @0x1dc7 (LONG cb =
+    di<<2 + base + bits; AX = the [bp-4] gate, zero → the free probe),
+    **GDI.18** bits-select @0x1dde → dx:ax; composers #3/#4 read the
+    palette + bits (the 0x1e0f/0x1e6e dst math is a WORD add, no adc);
+    0x1e3e caller bits-position override; **GDI.19** unlock @0x1e97;
+    `mov ax,si` — the handle IS the result; free pair @0x1e7e = GDI.19
+    + GDI.17 @0x1e86
+  * [0x1ef7,0x1f2a) 51B fx1 — file_read_long's read-loop tail: the
+    count `sub dword`, the sign-extended (movsx/shld) buf add, loop;
+    **return 1** @0x1f1e (retires round 140's "count as u16")
+  * [0x2046,0x2092) + SIB [0x20b9,0x2108) — dde_window_guard tails
+    (twin flag rides the 0x2092 census row): near `call 0x15c` =
+    ord3_transform(hwnd, w8) → si; zero → 0x15; the 6-word cs:0x2167
+    (twin 0x219e, +1 parity word) forwarder = dde_execute_forward6;
+    near `call 0x1a1d` release (guard_release); returns [bp-4]
+  * [0x2677,0x2680) 9B fx0 — dde_init_run's zero tail (census cite;
+    byte-identical to the ord2 run [0x0153,0x015c), SIB literal)
+  * [0x2b8b,0x2bb9) 46B fx1 — dde_map_frame's 0x111 arm: [0x7d6]=1,
+    SendMessage(si, 0x193, ds:0xb29 'Cancelling printing, please
+    wait.'), return 1 (dde_map_send193; the d param is new)
+- 9 FormsSys seams (dib_read_header, dib_file_read, dib_mem_lock,
+  dib_mem_realloc, dib_bits_select, dib_mem_unlock, dib_obj_free,
+  guard_release, dde_map_send193); DB0000_TAIL_RUNS census const (6
+  rows); dde_window_guard/dde_map_frame signatures ride the tails.
+- gates: forms 56 → 62 (+3 dib_load_run arms, +1 guard tail, +1 map
+  run arm, +1 runs census); file_read_long/guard/map gates updated to
+  the run-ported behavior. THE BAND 0x1c2f–0x2bf7 IS FULLY PORTED:
+  24 fn rows + 21 census runs, every span gated.
+- Next: (d) DE0000 import-wrapper farm — expand the `dde_span` census
+  stub bodies fn-for-fn (32 rows, law DE0000.CPP render + the band's
+  fixup law); (e) Script-Editor polish per owner's call (the
+  picker/typing lanes are all live; Gui-4 #6 now ships the ✳ column +
+  real keys).

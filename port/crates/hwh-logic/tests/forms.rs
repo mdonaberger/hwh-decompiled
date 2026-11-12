@@ -91,6 +91,10 @@ struct Host {
     postadv: Vec<u16>,
     ftol_seen: Vec<f64>,
     ftol_ret: u16,
+    // DB0000 tail band round 142 (the six census runs)
+    dib_magic: u16,
+    dib_realloc_ret: u32,
+    dib_bits_ret: u32,
 }
 
 impl Host {
@@ -479,6 +483,38 @@ impl FormsSys for Host {
     fn dde_fill_map(&mut self, w: u16, map: &mut [u8]) {
         self.ops.push(format!("fillmap:{w}"));
         map[0] = self.fill_map_byte;
+    }
+    // -- DB0000 tail band round 142 (the six census runs) ------------------
+    fn dib_read_header(&mut self, pos: u32, hdr: &mut [u8; 14]) {
+        self.ops.push(format!("dibhdr:{pos:08x}"));
+        hdr[0..2].copy_from_slice(&self.dib_magic.to_le_bytes());
+    }
+    fn dib_file_read(&mut self, pos: u32, dst: FarPtr, count: u32) {
+        self.ops
+            .push(format!("dibread:{pos:08x}:{:08x}:{count}", dst.0));
+    }
+    fn dib_mem_lock(&mut self, si: u16) {
+        self.ops.push(format!("diblock:{si}"));
+    }
+    fn dib_mem_realloc(&mut self, si: u16, cb: u32) -> u32 {
+        self.ops.push(format!("dibrealloc:{si}:{cb:08x}"));
+        self.dib_realloc_ret
+    }
+    fn dib_bits_select(&mut self, si: u16) -> u32 {
+        self.ops.push(format!("dibsel:{si}"));
+        self.dib_bits_ret
+    }
+    fn dib_mem_unlock(&mut self, si: u16) {
+        self.ops.push(format!("dibunlock:{si}"));
+    }
+    fn dib_obj_free(&mut self, si: u16) {
+        self.ops.push(format!("dibfree:{si}"));
+    }
+    fn guard_release(&mut self, si: u16) {
+        self.ops.push(format!("guardrelease:{si}"));
+    }
+    fn dde_map_send193(&mut self, si: u16) {
+        self.ops.push(format!("mapsend193:{si}"));
     }
 
     // -- DB0000 tail band round 141 (the four phase-level spans) ----------
@@ -1641,6 +1677,18 @@ fn db0000_tail_band_census_is_24_rows() {
 }
 
 #[test]
+fn db0000_tail_runs_census_is_six_rows() {
+    // THE RUN ROWS (roll-1 census): all six ported by round 142 —
+    // 0x1cd0 dib_load_run, 0x1ef7 the file_read_long tail, 0x2046 +
+    // 0x20b9 the guard twin tails (ONE body, the SIB law), 0x2677 the
+    // dde_init_run zero arm, 0x2b8b the map_frame 0x111 arm.
+    assert_eq!(
+        DB0000_TAIL_RUNS,
+        [0x1cd0, 0x1ef7, 0x2046, 0x20b9, 0x2677, 0x2b8b]
+    );
+}
+
+#[test]
 fn byte_copy_walk_records_the_whole_run() {
     let mut h = Host::default();
     byte_copy_walk(&mut h, FarPtr(0x1234_5000), FarPtr(0x0056_7800), 0x10);
@@ -1665,9 +1713,89 @@ fn gdi_bitmap_farm_ladders_on_the_stock_handle() {
 }
 
 #[test]
+fn the_dib_load_run_frees_on_the_magic_and_size_gates() {
+    let mut h = Host::default(); // hdr magic slot stays 0 — not 'BM'
+    assert_eq!(dib_load_run(&mut h, 0x100, FarPtr(0x2000), 0x55, 0), 0);
+    assert_eq!(
+        h.ops,
+        ["dibhdr:00000100", "dibunlock:85", "dibfree:85"],
+        "the free pair 0x1e7e: GDI.19 then GDI.17, result 0"
+    );
+    let mut h = Host { dib_magic: 0x4d42, ..Default::default() };
+    h.mem.insert(0x2000, vec![12u8, 0, 0, 0]);
+    assert_eq!(dib_load_run(&mut h, 0x100, FarPtr(0x2000), 0x55, 0), 0);
+    assert_eq!(
+        h.ops,
+        ["dibhdr:00000100", "dibread:0000010e:00002000:40", "dibunlock:85", "dibfree:85"],
+        "the 0x1d25 biSize == 0xc gate rides the same pair"
+    );
+}
+
+#[test]
+fn the_dib_load_run_normalizes_reads_bits_and_hands_the_handle() {
+    let mut h = Host {
+        dib_magic: 0x4d42,
+        dib_realloc_ret: 0x1234_5678,
+        dib_bits_ret: 0x9000_0010,
+        ..Default::default()
+    };
+    let mut bih = vec![0u8; 0x40];
+    bih[0..4].copy_from_slice(&0x28u32.to_le_bytes()); // biSize
+    bih[4..8].copy_from_slice(&16u32.to_le_bytes()); // biWidth
+    bih[8..12].copy_from_slice(&4u32.to_le_bytes()); // biHeight
+    bih[0x0e..0x10].copy_from_slice(&1u16.to_le_bytes()); // biBitCount
+    h.mem.insert(0x2000, bih);
+    // di = 1<<1 = 2; biSizeImage = ((1·16 + 0x1f) & !0x1f) >> 3 · 4 = 24
+    assert_eq!(
+        dib_load_run(&mut h, 0x100, FarPtr(0x2000), 0x55, 0x800),
+        0x5678,
+        "the 0x1e9b mov ax,si — the new handle IS the result"
+    );
+    assert_eq!(
+        h.ops,
+        [
+            "dibhdr:00000100",
+            "dibread:0000010e:00002000:40",
+            "wd@20:00000002",
+            "wd@14:00000010",
+            "diblock:85",
+            "dibrealloc:85:00000040",
+            "dibsel:22136",
+            "dibread:00000136:90000038:8",
+            "dibread:00000900:90000018:16",
+            "dibunlock:22136",
+        ],
+        "composer ×4 + the realloc/select ladder, byte order"
+    );
+    let bih = &h.mem[&0x2000];
+    assert_eq!(u32::from_le_bytes([bih[0x20], bih[0x21], bih[0x22], bih[0x23]]), 2, "the biClrUsed fill");
+    assert_eq!(u32::from_le_bytes([bih[0x14], bih[0x15], bih[0x16], bih[0x17]]), 16, "the biSizeImage fill");
+}
+
+#[test]
+fn the_dib_load_run_frees_on_the_realloc_zero() {
+    let mut h = Host { dib_magic: 0x4d42, dib_realloc_ret: 0x1234_0000, ..Default::default() };
+    h.mem.insert(0x2000, vec![0x28u8, 0, 0, 0]); // biSize 0x28, bits 0
+    assert_eq!(dib_load_run(&mut h, 0x100, FarPtr(0x2000), 0x55, 0), 0);
+    assert_eq!(
+        h.ops,
+        [
+            "dibhdr:00000100",
+            "dibread:0000010e:00002000:40",
+            "wd@20:00000001",
+            "wd@14:00000000",
+            "diblock:85",
+            "dibrealloc:85:0000002c",
+            "dibfree:85",
+        ],
+        "the 0x1dd4 free probe (si = hmem, NO unlock)"
+    );
+}
+
+#[test]
 fn file_read_long_chunks_at_0x7fff() {
     let mut h = Host::default();
-    assert_eq!(file_read_long(&mut h, 7, FarPtr(0x1111_0000), 0x1_0000), 0);
+    assert_eq!(file_read_long(&mut h, 7, FarPtr(0x1111_0000), 0x1_0000), 1, "the run's 0x1f1e mov ax,1");
     assert_eq!(
         h.ops,
         ["fread:7:11110000:32767", "fread:7:11117fff:32767", "fread:7:1111fffe:2"],
@@ -1714,10 +1842,48 @@ fn dib_stride_size_is_the_dword_aligned_surface() {
 #[test]
 fn the_guard_pair_is_the_null_hwnd_probe() {
     let mut h = Host::default();
-    assert_eq!(dde_window_guard(&mut h, 0), Some(0x14), "the 0x203a mov ax,0x14");
+    let mut d = FormsDgroup::default();
+    assert_eq!(
+        dde_window_guard(&mut h, &mut d, 0, 0, 0, 0, 0, 0, 0, 0, false),
+        0x14,
+        "the 0x203a mov ax,0x14"
+    );
     assert!(h.ops.is_empty(), "the null arm touches no import");
-    assert_eq!(dde_window_guard(&mut h, 9), None, "the twin's nonzero arm rides the run");
+    assert_eq!(
+        dde_window_guard(&mut h, &mut d, 9, 0, 0, 0, 0, 0, 0, 0, true),
+        0x15,
+        "the 0x2092 twin tail: transform 0 → the 0x20ca mov ax,0x15"
+    );
     assert_eq!(h.ops, ["wguard:9"]);
+}
+
+#[test]
+fn the_guard_tail_transforms_forwards_and_releases() {
+    // THE TAIL RUNS [0x2046,0x2092): 0x15c transform → si, the cs:0x2167
+    // forwarder, the cs:0x1a1d release; the forwarder's composer chain
+    // short-circuits 0x14 on the h == 0 request arm (round 141).
+    let mut h = Host {
+        gdi: vec![0x000a_0100, 0x0000_3333],
+        ..Default::default()
+    };
+    let mut d = FormsDgroup::default();
+    let r = dde_window_guard(&mut h, &mut d, 9, 1, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff, false);
+    assert_eq!(r, 0x14, "the forwarder's composer result [bp-4]");
+    assert_eq!(
+        h.ops,
+        [
+            "wguard:9",
+            "transform1:9",
+            "gdi84:0:0:1",
+            "gdi84:0:0:2",
+            "dib_apply:0:000a0100:0",
+            "ww@00:00bb",
+            "band58",
+            "postclose:0:false",
+            "guardrelease:13107",
+        ],
+        "transform → forwarder → release, byte order (si = the pair's ax)"
+    );
 }
 
 #[test]
@@ -1932,12 +2098,23 @@ fn the_init_state_and_frame_run_share_the_flag() {
 #[test]
 fn the_profile_map_frame_builds_the_0x64_byte_map() {
     let mut h = Host { profile_byte: 0x2a, create_str_ret: 0x55, ..Default::default() };
-    assert_eq!(dde_map_frame(&mut h, 9, 0x110), 1, "the 0x2b7e mov ax,1");
+    let mut d = FormsDgroup::default();
+    assert_eq!(dde_map_frame(&mut h, &mut d, 9, 0x110), 1, "the 0x2b7e mov ax,1");
     assert_eq!(
         h.ops,
         ["profilestr:272", "sendmap:402:9", "createstr:9", "freestrhandle:85"],
         "the 0xb1d fill → KERNEL.92 0x192 → DDEML.22 → .23"
     );
+}
+
+#[test]
+fn the_map_frame_run_arm_sends_the_cancel_string() {
+    // THE RUN [0x2b8b,0x2bb9): the 0x111 switch arm.
+    let mut h = Host::default();
+    let mut d = FormsDgroup::default();
+    assert_eq!(dde_map_frame(&mut h, &mut d, 9, 0x111), 1, "the 0x2b9e mov ax,1");
+    assert_eq!(h.ops, ["mapsend193:9"], "the 0x2b99 KERNEL.92 SendMessage(si, 0x193)");
+    assert_eq!(d.init_7d6, 1, "the 0x2b8b mov word [0x7d6],1");
 }
 
 #[test]
