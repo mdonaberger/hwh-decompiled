@@ -870,6 +870,10 @@ impl EditorApp {
         } else {
             self.dirty = true;
             self.relight_script_pane();
+            // THE STRIP REPORTS THE SLOT (round 215): the thumb
+            // click is the mouse twin of the 175 `[`/`]` cycle —
+            // it reports the same law (2014), 1-based slot.
+            self.status = format!("setting strip → slot {}", i + 1);
         }
     }
 
@@ -3404,6 +3408,9 @@ impl EditorApp {
             EditorHit::EditSceneOval => {
                 self.chrome_pane = ChromePane::Setup;
                 self.dirty = true;
+                // THE OVAL SPEAKS LIKE THE KEY (round 215): the
+                // scene-Enter twin (2139) reports the flip.
+                self.status = "setup pane up (setting strip)".into();
             }
             EditorHit::TheaterOval => {
                 self.run_preview();

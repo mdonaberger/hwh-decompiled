@@ -7085,6 +7085,26 @@ family's plumbing (Dur/Pan/Vol/Stop); the words' slot mapping and the
 - Gates: workspace 1259/0; clippy --workspace --all-targets 0
   (doc-only diff; GUI smoke stands from 213).
 
+## 2026-11-12 round 215 (LIVE TWINS SPEAK — the mouse lanes finish the status law)
+
+- THE MOUSE TWINS REPORT (app.rs, closing the last gaps of the 180
+  status law across the chrome): `select_setting` (the 175 lane's
+  thumb click, twin of the `[`/`]` cycle) now says
+  `setting strip → slot N` (2014's exact law, 1-based), and
+  `EditorHit::EditSceneOval` — the scene-Enter twin (178) — says
+  `setup pane up (setting strip)` (2139's law). The remaining
+  silent-by-design lanes: the scroll arrows/trough (view-only,
+  the selection stays) and the dialog/pane openers (the modal
+  open lane, ActionBtn's precedent — the dialog's own keys speak).
+  Full-arm sweep over every `EditorHit`: doc-mutating lanes all
+  report now — pose thumb (212), mirror (213), setting strip +
+  scene oval (215), cast/stage/pane/mood/name/dialog lanes
+  (187/180/163/175-era).
+- Gates: workspace 1259/0; clippy --workspace --all-targets 0
+  (fresh explicit run confirms 211–215's clean chain); GUI live
+  45 s smoke (no panic; logic crate untouched — first-shot PASS
+  stands from 172).
+
 Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
 — the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
 zero prop data); the only prop surface is the chrome model's TAG_PROP
