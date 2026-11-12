@@ -1445,7 +1445,7 @@ impl eframe::App for EditorApp {
         // confirm, the round-150 gate), Esc closes it (the PairClear45
         // disarm twin). The grid owns the keys while it is open (the
         // Mac modal-popup law).
-        if self.design_open.is_some() && !self.thumbs.is_empty() {
+        if self.design_open.is_some() && !self.thumbs.is_empty() && matches!(self.mode, Mode::Edit) {
             let (up, down, left, right, enter, esc) = ui.ctx().input_mut(|i| {
                 (
                     i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
@@ -1498,7 +1498,7 @@ impl eframe::App for EditorApp {
         // menu law), Enter picks the highlighted row (the SAME
         // `MenuItem` dispatch the mouse rides), Esc closes it. The
         // purple highlight band (the popup draw's law) rides `sel`.
-        if self.chrome_menu.is_some() {
+        if self.chrome_menu.is_some() && matches!(self.mode, Mode::Edit) {
             let (up, down, enter, esc) = ui.ctx().input_mut(|i| {
                 (
                     i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
@@ -1554,7 +1554,7 @@ impl eframe::App for EditorApp {
         // (the true System 7 law): the Titles/Name-Prompt zones carry
         // their text in the app-side buffers, and `DialogOk` IS their
         // commit — focused field or not, the same dispatch applies.
-        if self.chrome_dialog != ChromeDialog::None {
+        if self.chrome_dialog != ChromeDialog::None && matches!(self.mode, Mode::Edit) {
             let (enter, esc) = ui.ctx().input_mut(|i| {
                 (
                     i.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
@@ -1582,7 +1582,7 @@ impl eframe::App for EditorApp {
         // Up/Down (clamped, the lit row bolds in the list), Enter picks
         // the lit row (the SAME stance lane the button click rides),
         // Esc closes (the modal law).
-        if self.action_open {
+        if self.action_open && matches!(self.mode, Mode::Edit) {
             let (up, down, enter, esc) = ui.ctx().input_mut(|i| {
                 (
                     i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
