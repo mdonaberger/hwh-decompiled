@@ -6863,6 +6863,22 @@ unrendered].
   live 45 s smoke (no panic; logic crate untouched — first-shot PASS
   stands from 172).
 
+## 2026-11-12 round 205 (LIVE EDIT RELIGHTS — undo and clear ride the twins)
+
+- RELIGHT + REPORT (app.rs `undo_toggle` 160/161 + `clear_sel_row`
+  159, the pane's two text-swap lanes): a content edit now runs the
+  Relink45 five-slot copy law through `relight_script_pane` (the
+  872 restage precedent — C++ law: a text change re-lights the list
+  control's row slots) and reports through the status law (180):
+  `undo → row N` / `clear row N`. Before, the swap repainted the
+  text via the dirty flag but the pane's slot census stayed dark —
+  the only two content-edit lanes with no relink.
+- KEY-LAW: the pane-select row carries the 204 report, the ⌘Z row
+  the 205 relink (the census/doc maintenance covenant, 198).
+- Gates: workspace 1259/0; clippy --workspace --all-targets 0; GUI
+  live 45 s smoke (no panic; logic crate untouched — first-shot PASS
+  stands from 172).
+
 Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
 — the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
 zero prop data); the only prop surface is the chrome model's TAG_PROP

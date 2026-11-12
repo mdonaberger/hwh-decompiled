@@ -18,7 +18,7 @@ in `Mode::Edit`; the theater/preview facades own their two keys). The
 | `⇧[` `⇧]` | block jump | hop a tens block; row clamps 0..=90 | focus | 181 |
 | `Enter` (scene) | scene enter | flip the pane to Setup (the oval's twin) | focus; cast lane consumes first | 178 |
 | `⇧↑` `⇧↓` | pose cycle | walk the design's `pose_ids`; `apply_pose` | modal set | 188/189 |
-| `↑` `↓` `PgUp` `PgDn` | pane select | row select + Make-Visible top-align (r = idx − top: any walked row not already at the pane top lands AT the top, walk-up slides the window up; r = 0 only at the top); page steps the pane fit | pane+mode | 157/159/192/201 |
+| `↑` `↓` `PgUp` `PgDn` | pane select | row select + Make-Visible top-align (r = idx − top: any walked row not already at the pane top lands AT the top, walk-up slides the window up; r = 0 only at the top); page steps the pane fit; reports `script row N → head` | pane+mode | 157/159/192/201/204 |
 | `⌘X` `⌘C` `⌘V` | pane census | Mac keystroke law on the edit zone | pane+mode | 162/192 |
 | Backspace | pane step-up | classic list-control law: walks the selection UP a row | pane+mode | 163 |
 | `a–z` (pane) | pane type-ahead | seek the next row whose head matches, FORWARD-CYCLING from sel + 1 (wraps to 0) | pane+mode | 163 |
@@ -28,7 +28,7 @@ in `Mode::Edit`; the theater/preview facades own their two keys). The
 | `F10` | bar opener | open the File column (the click law); zero-mouse bar entry | modal set+mode | 196 |
 | arrows `Enter` (grid) | picker keyboard | cell walk + type-ahead; Enter stages the highlight | grid+mode | 164/166/193 |
 | `↑` `↓` `Enter` `Esc` `Del` (actions) | actions popup | pose-list walk; Enter applies; Del disarms | actions+mode | 168/170/193 |
-| `⌘Z` | undo toggle | last-insert record (one slot) | unconditional (⌘-chord law) | 160 |
+| `⌘Z` | undo toggle | last-insert record (one slot); the swap relinks + reports (205) | unconditional (⌘-chord law) | 160/205 |
 | `⌘N` `⌘O` `⌘S` | file ops | MENU 129's items (live since 140) | unconditional | 140 |
 | `⌘W` `⌘Q` | close lane | MENU 129's W/Q bytes: unsaved → the 131 alert, else close | unconditional | 169 |
 | `Space` | theater pause | freeze the head; resume at the audio cursor | Theater/Preview | 190/191 |

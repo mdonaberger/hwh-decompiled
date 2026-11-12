@@ -1032,6 +1032,13 @@ impl EditorApp {
                             self.script_edit = text;
                         }
                         self.refresh_scroll(); // the slot rides the edit
+                        // THE CONTENT-EDIT LAWS (round 205): a text
+                        // swap relights the list control's row slots
+                        // (the Relink45 five-slot copy law, the 872
+                        // restage precedent) and reports through the
+                        // status law (180).
+                        self.relight_script_pane();
+                        self.status = format!("undo → row {}", idx + 1);
                         self.dirty = true;
                         self.error = None;
                     }
@@ -1061,6 +1068,10 @@ impl EditorApp {
                     Ok(()) => {
                         self.script_edit.clear();
                         self.refresh_scroll();
+                        // THE CONTENT-EDIT LAWS (round 205, the
+                        // undo lane's twin): relink + report.
+                        self.relight_script_pane();
+                        self.status = format!("clear row {}", idx + 1);
                         self.row_edited = true; // the clear is an insert twin
                         self.dirty = true;
                         self.error = None;
