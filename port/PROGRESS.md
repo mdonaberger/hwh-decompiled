@@ -6527,4 +6527,43 @@ forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
 semantics inferred; the leaf forwarders' EXE-side callers are
 unrendered].
 
+## 2026-11-12 round 188 (LIVE POSE CYCLE — ⇧↑ / ⇧↓ walk the wells)
+
+- POSE CYCLE (app.rs): ⇧↑ / ⇧↓ walk the selected member's pose
+  through its design's pose LIST (`pose_ids` — the four wells' row,
+  the well click's law on the keyboard: the stance stores the
+  design's OWN pose id, the cel law keys (design, id)). Rides
+  `apply_pose` (round 170's shared lane: stance + dirty + status,
+  closing the Actions popup — the row's own Enter law). The wells'
+  +57 red band follows (`selected_pose` mirrors the stance). The
+  Actions popup reaches the full pose table; this key walks the well
+  row itself. AMENDMENT (round 189): the key rides the full modal
+  gate — strip focus guard (163) PLUS grid/menu/dialog/actions all
+  closed (the round-174 set): the popup's plain ↑/↓ walk the same
+  list, and ⇧-verticals with the popup open mutated the pose behind
+  the modal and slammed it shut.
+- Gates: workspace 1257/0; clippy --workspace --all-targets 0; GUI
+  live 45 s smoke (no panic; logic crate untouched — first-shot PASS
+  stands from round 172).
+
+## 2026-11-12 round 189 (LIVE POSE CYCLE GATE — the modal set)
+
+- POSE GATE (app.rs, pre-freeze amendment to 188): ⇧↑/⇧↓ now ride
+  the round-174 modal set (grid/menu/dialog/actions all closed) on
+  top of the focus guard — the Actions popup's plain ↑/↓ walk the
+  same list, so the ⇧-verticals were mutating the pose BEHIND the
+  open popup (apply_pose then closed it). Census precedent: bare
+  keys need the modal set (round 179's Tab gate).
+- Gates: workspace 1257/0; clippy --workspace --all-targets 0; GUI
+  live 45 s smoke (no panic; logic crate untouched — first-shot PASS
+  stands from round 172).
+
+Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
+— the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
+zero prop data); the only prop surface is the chrome model's TAG_PROP
+census, gated in chrome_models; (c) wiring the remaining ord12
+forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
+semantics inferred; the leaf forwarders' EXE-side callers are
+unrendered].
+
 

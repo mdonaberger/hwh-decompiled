@@ -1903,6 +1903,61 @@ impl eframe::App for EditorApp {
             });
         }
 
+        // THE POSE CYCLE (round 188): ⇧↑ / ⇧↓ walk the lit member's
+        // pose through its design's pose LIST (the four wells'
+        // `pose_ids` — the well click's law on the keyboard; the
+        // stance stores the design's own pose id, the cel law keys
+        // (design, id)). The Actions popup (round 170) reaches the
+        // full 20-pose list; this key walks the well row itself.
+        // The well's +57 red band follows (selected_pose mirrors the
+        // member's stance). The consume rides the strip's focus
+        // guard; the pose law itself is the well click's (168).
+        if strip_owns
+            && self.selected.is_some()
+            && !self.pose_ids.is_empty()
+            && self.design_open.is_none()
+            && self.chrome_menu.is_none()
+            && self.chrome_dialog == ChromeDialog::None
+            && !self.action_open
+        {
+            let (pup, pdown) = ui.ctx().input_mut(|i| {
+                (
+                    i.consume_key(
+                        egui::Modifiers::SHIFT,
+                        egui::Key::ArrowUp,
+                    ),
+                    i.consume_key(
+                        egui::Modifiers::SHIFT,
+                        egui::Key::ArrowDown,
+                    ),
+                )
+            });
+            if pup || pdown {
+                let slot = self.selected;
+                let cur = self
+                    .doc
+                    .cast
+                    .iter()
+                    .find(|m| Some(m.slot) == slot)
+                    .and_then(|m| self.pose_ids.iter().position(|&p| p == m.pose))
+                    .unwrap_or(0);
+                let next = if pup {
+                    cur.saturating_sub(1)
+                } else {
+                    (cur + 1).min(self.pose_ids.len() - 1)
+                };
+                if let (Some(&pose), Some(m)) = (
+                    self.pose_ids.get(next),
+                    self.doc.cast.iter().find(|m| Some(m.slot) == slot),
+                ) {
+                    if pose != m.pose {
+                        let (mood, facing, name) = (m.mood, m.facing, m.name.clone());
+                        self.apply_pose(slot.unwrap(), mood, facing, pose, &name);
+                    }
+                }
+            }
+        }
+
         // THE EDIT-MENU ⌘Z TWIN (round 160): Mac classic text undo is
         // the LAST insert — ONE slot, and ⌘Z toggles the record and
         // the row's text (EDIT MENU 130's "Undo" ⌘Z item; the menu
