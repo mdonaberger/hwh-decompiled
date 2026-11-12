@@ -171,6 +171,10 @@ pub struct EditorApp {
     /// ClipPaste45 — CF_TEXT through the CR-strip copy loop, the rows
     /// append to the doc; "Label<quote" resolves the speaker.
     pub paste: hwh_editor::ScriptPaste,
+    /// THE LIVE PANE OPS (round 152): the Script pane's selection rides
+    /// the ord45 DispId45 di == 3 op — the triple-query max ladder
+    /// (ties fall to q3) lands the delta, the top rides top + r.
+    pub pane_ops: hwh_editor::PaneOps,
     /// The picker's selected indices.
     pub chrome_scene_sel: Option<usize>,
     pub chrome_char_sel: Option<usize>,
@@ -317,6 +321,7 @@ impl EditorApp {
             line_obj: hwh_editor::LineEdit::new(),
             picker_gate: hwh_editor::PickerGate::default(),
             paste: hwh_editor::ScriptPaste::default(),
+            pane_ops: hwh_editor::PaneOps::default(),
             chrome_scene_sel: None,
             chrome_char_sel: None,
             design_open: None,
@@ -1485,12 +1490,19 @@ impl eframe::App for EditorApp {
                     self.refresh_scroll();
                     self.scroll.set_view(fit as u32);
                     self.scroll.set_top(self.chrome_scroll as u32);
-                    if idx < self.chrome_scroll {
-                        self.chrome_scroll = self.scroll.top_for(idx as u32) as usize;
-                        self.dirty = true;
-                    } else if idx >= self.chrome_scroll + fit {
-                        self.chrome_scroll =
-                            self.scroll.top_for((idx + 1 - fit) as u32) as usize;
+                    // THE ord45 MAKE-VISIBLE OP (round 152, DispId45
+                    // di == 3): the triple-query engine answers the
+                    // top-align (id 3) / bottom-align (0xf) / sum (0x10)
+                    // deltas, the pinned max ladder picks r (ties fall
+                    // to q3), and the top rides top + r through the
+                    // fn44 ClipGet. q1 − q2 = fit − 1 > 0 makes the
+                    // STANDING LAW the top-align: the row lands at the
+                    // window top (the hand top/bottom clamp was the
+                    // same law's two-window shrink; r = 0 = no-op).
+                    self.pane_ops.set_rows(self.doc.script.len());
+                    if let Some(r) = self.pane_ops.make_visible(idx, self.chrome_scroll, fit) {
+                        let want = self.chrome_scroll as i32 + r;
+                        self.chrome_scroll = self.scroll.top_for(want as u32) as usize;
                         self.dirty = true;
                     }
                     let blocks = self.script_blocks();

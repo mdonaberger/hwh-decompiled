@@ -1,0 +1,129 @@
+// law: THE LIVE PANE OPS gates (round 152) — the ord45 DispId45
+// (NU05A9 fn10 0x05a9) driven through `hwh_editor::PaneOps` (the GUI
+// Script pane's scroll-until-visible law). Pins: the di == 3
+// TRIPLE-query in the pinned order [3, 0xf, 0x10] (0x05ff/0x0621/
+// 0x0643) vs the single query for other di, the max ladder's signed
+// arms (all zero → −1; q1 > q2 → q1; q2 > q3 → q2; TIES FALL TO q3 —
+// NOT a true max), the bx = di − 2 WORD-wrap + the bx > 0x11 UNSIGNED
+// Assert29(0x2c3a) arm, the five rendered heads routing the
+// Ord24Get(+8, si) item INSIDE the case (bx 0 → 0x0942, 1 → 0x09b8,
+// 2 → ord35 0x1536, 3 → 0x0b78, 4 → 0x091f), the [bp-6] result cell
+// (`r`), and the Make-Visible law (id 3 = the TOP-align delta idx −
+// top; q1 − q2 = fit − 1 makes the top-align arm the standing law —
+// the row lands at the window top).
+
+use hwh_editor::PaneOps;
+
+#[test]
+fn di3_is_the_triple_query_in_pinned_order() {
+    // 0x05ff/0x0621/0x0643: ids 3, 0xf, 0x10 — the order is the law,
+    // gated by the host's call census (the queue drains by id).
+    let mut ops = PaneOps::default();
+    ops.set_rows(20);
+    ops.set_queue(vec![(0x10, 16), (0xf, 6), (3, 10)]); // shuffled load
+    ops.op(3, 10, 0, 0); // the engine answers by id; the ORDER is the law
+    assert_eq!(ops.qlog(), &[3, 0xf, 0x10], "the triple-query order");
+    assert_eq!(ops.r(), 10, "q1 = 10 > q2 = 6 → r = q1");
+}
+
+#[test]
+fn ladder_arms_are_the_signed_pin() {
+    let mut ops = PaneOps::default();
+    ops.set_rows(9);
+    // all zero → −1 (the no-op arm):
+    ops.set_queue(vec![(3, 0), (0xf, 0), (0x10, 0)]);
+    ops.op(3, 4, 0, 0);
+    assert_eq!(ops.r(), -1, "r1|r2|r3 all zero → −1");
+    // q1 > q2 → q1:
+    ops.set_queue(vec![(3, 5), (0xf, 2), (0x10, 3)]);
+    ops.op(3, 4, 0, 0);
+    assert_eq!(ops.r(), 5);
+    // q2 > q3 (and q1 ≤ q2) → q2:
+    ops.set_queue(vec![(3, 2), (0xf, 7), (0x10, 4)]);
+    ops.op(3, 4, 0, 0);
+    assert_eq!(ops.r(), 7);
+    // ties fall to q3 (NOT a true max):
+    ops.set_queue(vec![(3, 2), (0xf, 2), (0x10, 9)]);
+    ops.op(3, 4, 0, 0);
+    assert_eq!(ops.r(), 9, "q1 == q2 == q3 → the q3 cell wins");
+    // single query for di != 3:
+    ops.set_queue(vec![(5, 42)]);
+    ops.op(5, 1, 0, 0);
+    assert_eq!(ops.qlog(), &[5], "ONE query");
+    assert_eq!(ops.r(), 42);
+}
+
+#[test]
+fn heads_route_the_per_case_item() {
+    // bx = di − 2: the five rendered heads fetch item = Ord24Get(+8, si)
+    // INSIDE the case (0x070b/0x0736/0x0762/0x0797/0x07c1).
+    let mut ops = PaneOps::default();
+    ops.set_rows(12);
+    for (di, off) in [(2u16, 0x0942u16), (3, 0x09b8), (5, 0x0b78), (6, 0x091f)] {
+        ops.clear_log();
+        ops.set_queue(vec![(di, 1), (0xf, 0), (0x10, 0)]);
+        ops.op(di, 7, 0, 0);
+        assert_eq!(ops.routed(), &[(off, 7)], "di {di} rides {off:#x}");
+    }
+    // bx 2 = the ord35 pair relay (0x0762 → 0x1536):
+    ops.clear_log();
+    ops.set_queue(vec![(4, 1), (0xf, 0), (0x10, 0)]);
+    ops.op(4, 7, 0, 0);
+    assert_eq!(ops.routed(), &[(0x1536, 7)], "the 0x1536 relay, item inside");
+}
+
+#[test]
+fn bx_range_rides_the_word_wrap_and_the_unsigned_ja() {
+    // bx = di − 2 (WORD): di 1 → bx 0xffff > 0x11 → Assert29, return;
+    // di 0x14 → bx 0x12 → assert; di 0x13 → bx 0x11 → NO assert (the
+    // 18-case table's shared default arm).
+    let mut ops = PaneOps::default();
+    ops.set_rows(4);
+    ops.set_queue(vec![(1, 0), (0xf, 0), (0x10, 0)]);
+    ops.op(1, 0, 0, 0);
+    assert_eq!(ops.asserts(), 1, "di 1 wraps past the table");
+    assert!(ops.routed().is_empty(), "the assert arm returns");
+    ops.clear_log();
+    ops.op(0x14, 0, 0, 0);
+    assert_eq!(ops.asserts(), 2, "di 0x14 = bx 0x12 > 0x11");
+    ops.clear_log();
+    ops.op(0x13, 2, 0, 0);
+    assert_eq!(ops.asserts(), 2, "di 0x13 = bx 0x11 is IN range");
+    assert!(ops.routed().is_empty(), "the default arm routes no head");
+}
+
+#[test]
+fn make_visible_is_the_top_align_law() {
+    // The GUI lane: q1 = idx − top (id 3), q2 = idx + 1 − fit − top
+    // (0xf), q3 = the sum; q1 > q2 is always true (q1 − q2 = fit − 1)
+    // → the standing law = THE TOP-ALIGN: r = idx − top, top' = idx.
+    let mut ops = PaneOps::default();
+    ops.set_rows(20);
+    // row below the window:
+    assert_eq!(ops.make_visible(10, 0, 5), Some(10), "delta = idx − top");
+    assert_eq!(ops.qlog(), &[3, 0xf, 0x10], "the triple-query order");
+    // row above the window:
+    assert_eq!(ops.make_visible(1, 6, 5), Some(-5), "upward delta");
+    // row at the top (fit > 1): delta 0 = the no-scroll law:
+    assert_eq!(ops.make_visible(6, 6, 5), Some(0));
+    // the all-zero −1 arm (fit == 1, row at top):
+    assert_eq!(ops.make_visible(6, 6, 1), None, "all-zero → −1");
+    // the routed head (bx 1 → 0x09b8) rode every op with the row's item:
+    assert_eq!(ops.routed(), &[(0x09b8, 6)], "the last op's head, item = si");
+}
+
+#[test]
+fn gui_lane_scrolls_the_selection_to_the_top() {
+    // The composed lane: top' = top + r (the delta law) — the GUI clamp
+    // rides the op, then the fn44 ClipGet (top_for) stamps the view.
+    let mut ops = PaneOps::default();
+    ops.set_rows(40);
+    let (idx, top, fit) = (23usize, 4usize, 8usize);
+    let r = ops.make_visible(idx, top, fit).unwrap();
+    assert_eq!(top as i32 + r, idx as i32, "the row lands at the pane top");
+    // no-op: already at the top:
+    ops.clear_log();
+    let r = ops.make_visible(idx, idx, fit).unwrap();
+    assert_eq!(r, 0, "no scroll");
+    assert_eq!(ops.qlog(), &[3, 0xf, 0x10]);
+}

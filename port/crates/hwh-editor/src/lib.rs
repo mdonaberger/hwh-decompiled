@@ -18,6 +18,7 @@
 
 pub mod doc;
 pub mod lineedit;
+pub mod paneops;
 pub mod pasteline;
 pub mod picker;
 pub mod savetable;
@@ -27,6 +28,7 @@ pub mod voice;
 
 pub use doc::{CastMember, Para, ParaKind, PlayDoc};
 pub use lineedit::LineEdit;
+pub use paneops::PaneOps;
 pub use pasteline::ScriptPaste;
 pub use picker::{PickerGate, PickerHost};
 pub use savetable::{FlushArm, SaveTable};

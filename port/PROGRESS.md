@@ -5638,3 +5638,42 @@ Next: (a) the ord45 DispId45 dispatch (NU05A9 fn10 0x05a9 — the di == 3
 triple-query max ladder + the 18-case table) as the pane's per-op lane;
 (b) Script-Editor polish per owner's call; (c) /tmp/hh RE tooling is
 volatile — census7 regenerates.
+
+## 2026-11-12 round 152 (LIVE PANE OPS — DispId45 drives the scroll)
+
+- `TextPane` +`r_bp6` — the [bp-6] ladder RESULT cell (the C carries r
+  to its epilogue; every disp_id arm writes it: −1 / q1 / q2 / q3 / the
+  single query).
+- NEW `hwh-editor/src/paneops.rs`: THE LIVE PANE OPS — the production
+  host of DispId45 (NU05A9 fn10 0x05a9, 578 B). di == 3 = the
+  TRIPLE-query in the pinned order 3 / 0xf / 0x10 (0x05ff/0x0621/
+  0x0643 — the engine's scroll-delta candidates; the host answers from
+  a QUEUE by id, so the ORDER is gated, not assumed) + the max ladder
+  (the 66-cmp/jle signed law: all zero → −1; q1 > q2 → q1; q2 > q3 →
+  q2; TIES FALL TO q3 — NOT a true max); other di run ONE query;
+  bx = di − 2 (WORD wrap), bx > 0x11 (ja — UNSIGNED) →
+  Assert29(0x2c3a); the table routes the five rendered heads (bx 0 →
+  ord12:0x0942, 1 → 0x09b8, 2 → ord35:0x1536 pair relay, 3 → 0x0b78,
+  4 → 0x091f), each fetching item = Ord24Get(+8, si) INSIDE the case.
+  The Make-Visible metric law ([INFERENCE] on values, BYTE-pinned on
+  order + ladder): id 3 = the TOP-align delta (idx − top), 0xf = the
+  BOTTOM-align delta (idx + 1 − fit − top), 0x10 = the SUM cell;
+  q1 − q2 = fit − 1 makes the top-align arm the STANDING LAW.
+- LIVE CALLER (GUI Script pane): the scroll-until-visible clamp IS the
+  di == 3 op — set_rows, the triple-query, the ladder, the top rides
+  top + r through the fn44 ClipGet (round 148); r = 0 = the no-op at
+  the window top; the hand two-window shrink (top-align above,
+  bottom-align below) collapses into the one pinned law: the row lands
+  at the window TOP.
+- gates: `hwh-editor/tests/pane_ops.rs` 6 (the triple-query order law,
+  the four ladder arms incl. the q3 tie fall-through + the single
+  query, the five-head routing with the per-case item, the bx
+  WORD-wrap/UNSIGNED ja arms incl. the 0x13 default, the top-align
+  make_visible law, the composed GUI lane top + r = idx).
+- Gates: workspace 1248/0; clippy --workspace --all-targets 0; demo
+  --first-shot-check PASS; GUI live 12 s smoke (no panic).
+
+Next: (a) the ord42 layout-engine cells (Find42/Extents/Sync) as the
+pane geometry lane; (b) Script-Editor polish per owner's call; (c) the
+ord45 fn13-18 forwarders (fwd_94/ad1/b27/217/b5b/b78) live census.
+

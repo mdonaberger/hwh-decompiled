@@ -743,6 +743,9 @@ pub struct TextPane {
     pub sel66: u32,
     /// +0x88 — THE GATE (LONG; armed while negative; 0x12 → −2 sentinel).
     pub gate88: i32,
+    /// [bp-0x6] — DispId45's pinned max-ladder RESULT slot (the C
+    /// carries it to its epilogue; the per-op lanes read it back).
+    pub r_bp6: i32,
     /// +0x91 — show byte (1 by show_hide — written TWICE, 0x02f1/0x030c).
     pub b91: u8,
     /// +0x92 — show byte (1).
@@ -770,6 +773,7 @@ impl Default for TextPane {
             sub60: 0,
             sel66: 0,
             gate88: -1,
+            r_bp6: 0,
             b91: 0,
             b92: 0,
             bbb: 0,
@@ -944,7 +948,7 @@ impl TextPane {
         } else {
             r = host.ord42_query(self, a, b, si, di); // 0x06d5
         }
-        let _ = r; // the [bp-6] result slot (the C carries it to its tail)
+        self.r_bp6 = r; // [bp-6] — the C carries it to its epilogue
         let bx = di.wrapping_sub(2); // 0x06e2
         if bx > 0x11 {
             // 0x06e7 ja
