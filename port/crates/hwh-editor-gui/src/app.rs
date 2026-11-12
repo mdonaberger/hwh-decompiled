@@ -1195,8 +1195,22 @@ impl EditorApp {
         if added > 0 {
             self.dirty = true;
             self.refresh_scroll();
+            // THE CONTENT-EDIT LAW (round 206, the 205 twins): the
+            // appended rows re-light the list control's slots.
+            self.relight_script_pane();
             self.status = format!("pasted {added} line(s) (ClipPaste45)");
         }
+    }
+
+    /// THE APPEND LAW (round 206): the `+ Speak` / `+ Direction` /
+    /// `+ Title` pushes ride the same content-edit twins as paste
+    /// (205/206): refresh the line slots, re-light the list control,
+    /// report through the status law (180), mark the doc dirty.
+    fn append_row_laws(&mut self, kind: &str) {
+        self.dirty = true;
+        self.refresh_scroll();
+        self.relight_script_pane();
+        self.status = format!("added {kind} row {}", self.doc.script.len());
     }
     /// THE LIVE TEXT SCROLL (round 148): rebuild the pane's line block
     /// from the doc's script (the lane owns the 256-B line slots — the
@@ -2432,16 +2446,19 @@ impl eframe::App for EditorApp {
                         let mut para = Para::new(ParaKind::Speak, 0);
                         para.set_text("").expect("empty text is valid");
                         self.doc.script.push(para);
+                        self.append_row_laws("Speak");
                     }
                     if ui.button("+ Direction").clicked() {
                         let mut para = Para::new(ParaKind::Direction, 0);
                         para.set_text("").expect("empty text is valid");
                         self.doc.script.push(para);
+                        self.append_row_laws("Direction");
                     }
                     if ui.button("+ Title").clicked() {
                         let mut para = Para::new(ParaKind::Title, 0);
                         para.set_text(&self.doc.title).expect("doc title is valid text");
                         self.doc.script.push(para);
+                        self.append_row_laws("Title");
                     }
                 });
             });

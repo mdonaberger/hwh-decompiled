@@ -6879,6 +6879,24 @@ unrendered].
   live 45 s smoke (no panic; logic crate untouched — first-shot PASS
   stands from 172).
 
+## 2026-11-12 round 206 (LIVE APPEND LAWS — paste and the + trio relight)
+
+- PASTE RELIGHT (app.rs `paste_paras`, the ClipPaste45 lane): the
+  appended rows now re-light the list control's slots (the 205
+  twins' content-edit law) — the paste was the last content-edit
+  lane whose slot census stayed dark.
+- APPEND LAW (the scaffold's `+ Speak` / `+ Direction` / `+ Title`
+  buttons, the pane's structure row): the three pushes were the
+  only edit doors with NO laws at all — no dirty, no line-slot
+  refresh, no relight, no status (the pane repainted them only
+  because the frame draws from the doc). They now ride a new
+  `append_row_laws(kind)` helper: dirty + `refresh_scroll` +
+  `relight_script_pane` + `added <Kind> row N` — the paste tail's
+  law sequence, one choke point.
+- Gates: workspace 1259/0; clippy --workspace --all-targets 0; GUI
+  live 45 s smoke (no panic; logic crate untouched — first-shot PASS
+  stands from 172).
+
 Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
 — the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
 zero prop data); the only prop surface is the chrome model's TAG_PROP
