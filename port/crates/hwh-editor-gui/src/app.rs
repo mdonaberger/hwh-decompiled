@@ -188,6 +188,12 @@ pub struct EditorApp {
     pub stage_tex: Option<TextureHandle>,
     pub hits: Vec<ActorHit>,
     pub dirty: bool,
+    /// The title bar's last-sent string (round 168): send the OS
+    /// command only on change.
+    pub shown_title: String,
+    /// The bar's dot state (round 168): the close-guard's unsaved
+    /// verdict, re-measured on the mutation frames only.
+    pub last_unsaved: bool,
     pub selected: Option<i16>,
     pub grab: Option<(f32, f32)>, // drag offset in stage pixels
     pub error: Option<String>,
@@ -389,8 +395,10 @@ impl EditorApp {
             stage_tex: None,
             hits: Vec::new(),
             dirty: true,
+            shown_title: String::new(),
             selected: None,
             grab: None,
+            last_unsaved: true,
             error: None,
             status: "ready".into(),
             vox: Vec::new(),
@@ -1162,6 +1170,27 @@ impl EditorApp {
 
 impl eframe::App for EditorApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        // THE DOCUMENT TITLE (round 168): the Mac classic document
+        // window — the play file's name in the title bar, and the
+        // unsaved-changes dot (the close box's ● rides the bar while
+        // the record has UNSAVED changes — the close-guard's own
+        // fingerprint law, `unsaved_changes`, measured on the mutation
+        // frames the repaint flag names; `dirty` alone is a repaint
+        // flag, not the document state). Sent only when the string
+        // changes.
+        if self.dirty {
+            self.last_unsaved = self.unsaved_changes();
+        }
+        let want_title = format!(
+            "{}{}",
+            window_title(&self.path),
+            if self.last_unsaved { " \u{25cf}" } else { "" }
+        );
+        if self.shown_title != want_title {
+            self.shown_title = want_title.clone();
+            ui.ctx()
+                .send_viewport_cmd(egui::ViewportCommand::Title(want_title));
+        }
         // HWH_EDITOR_PICKER_PROBE=<slot>: the GUI smoke seam — open the
         // design picker on the first frame (a click-free capture path;
         // the value is the character-slot index, clamped to the row).
@@ -1421,10 +1450,10 @@ impl eframe::App for EditorApp {
         // THE DIALOG KEYBOARD (round 167): the open chrome dialog
         // answers Enter with its DEFAULT button (the thick-bordered
         // one = DialogOk, the mouse OK's law) and Esc with the Cancel
-        // button (System 7: the leftmost). Enter yields to a focused
-        // egui field (the Titles/Name-Prompt edit zones commit natively
-        // on Enter — the field's own law); Esc rides over them (the
-        // fields never consume it).
+        // button (System 7: the leftmost). Enter rides UNCONDITIONALLY
+        // (the true System 7 law): the Titles/Name-Prompt zones carry
+        // their text in the app-side buffers, and `DialogOk` IS their
+        // commit — focused field or not, the same dispatch applies.
         if self.chrome_dialog != ChromeDialog::None {
             let (enter, esc) = ui.ctx().input_mut(|i| {
                 (
@@ -1439,7 +1468,7 @@ impl eframe::App for EditorApp {
                     egui::Rect::NOTHING,
                     1.0,
                 );
-            } else if enter && ui.ctx().memory(|m| m.focused().is_none()) {
+            } else if enter {
                 self.dispatch_hit(
                     EditorHit::DialogOk,
                     egui::Pos2::ZERO,

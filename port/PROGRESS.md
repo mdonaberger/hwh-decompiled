@@ -6061,10 +6061,10 @@ EXE-side callers are unrendered].
   its DEFAULT button (the thick-bordered one — the mouse OK rides the
   SAME `DialogOk` dispatch: Titles commit, Name-Prompt rename, Voice
   apply, Profile, alert buttons) and ESC with the Cancel button
-  (System 7's leftmost). Enter YIELDS to a focused egui field (the
-  Titles/Name-Prompt edit zones commit natively on Enter — the
-  field's own law wins while focused); Esc rides over them, the
-  fields never consume it.
+  (System 7's leftmost). Enter rides UNCONDITIONALLY — the
+  Titles/Name-Prompt zones carry their text in the app-side buffers
+  and `DialogOk` IS their commit, focused field or not (the zone
+  docs' own "commit = DialogOk" law).
 - The keyboard family is now COMPLETE across every live surface:
   script pane (163), design grid (164/166), every popup (165/166),
   dialogs (167).
@@ -6073,6 +6073,33 @@ EXE-side callers are unrendered].
   OPEN (`HWH_EDITOR_ALERT_PROBE=130` — the close-guard's three-button
   alert, no panic). Keys: no automated harness (dispatch is the
   mouse-gated lane's, rounds 139/141).
+
+Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
+— the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
+zero prop data); the only prop surface is the chrome model's TAG_PROP
+census, gated in chrome_models; (c) wiring the remaining ord12
+forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
+semantics inferred; the leaf forwarders' EXE-side callers are
+unrendered].
+
+## 2026-11-12 round 168 (LIVE DOCUMENT TITLE — name + dirty dot)
+
+- DOCUMENT TITLE (app.rs): the OS title bar now carries the Mac
+  classic document-window law — the play file's name (the
+  `window_title` law, the theater facade's twin: file name, "untitled"
+  on an empty path) plus the UNSAVED-CHANGES DOT (` ●` on the bar
+  while the record has unsaved changes — the close-guard's own
+  `unsaved_changes` fingerprint verdict, re-measured on the mutation
+  frames (the repaint flag alone is not the document state). The
+  command is sent through `ViewportCommand::Title` ONLY on change
+  (`shown_title` remembers the last string).
+- 167 AMENDMENT: the dialog Enter law rides UNCONDITIONALLY (the
+  focus-yield gate was a fabricated twin — the zones' commit IS
+  `DialogOk`, buffers carrying the text; the lane now dispatches it
+  focused-field-or-not).
+- Gates: workspace 1257/0; clippy --workspace --all-targets 0; demo
+  --first-shot-check PASS; GUI live 45 s smoke WITH THE 130 ALERT
+  OPEN (no panic).
 
 Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
 — the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
