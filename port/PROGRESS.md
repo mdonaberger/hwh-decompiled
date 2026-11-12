@@ -7072,6 +7072,19 @@ family's plumbing (Dur/Pan/Vol/Stop); the words' slot mapping and the
   live 45 s smoke (no panic; logic crate untouched — first-shot PASS
   stands from 172).
 
+## 2026-11-12 round 214 (LIVE CENSUS SYNC — KEY-LAW rides the lane changes)
+
+- KEY-LAW.md CENSUS SYNC (the doc's own doctrine: a lane change
+  updates the row and the round row together): header range
+  157→212; the ⌘Z row now carries the 212 structure law (the
+  index-keyed slot, invalidated by the three structural arms —
+  the record rides the OLD doc, 589/692); the scrub row carries
+  the 211 stepped predicate (one frame per press, tail/simul
+  no-ops) and its true gate (paused, frames non-empty, Theater
+  only). Space/pause and scrub rows already rode 208/209.
+- Gates: workspace 1259/0; clippy --workspace --all-targets 0
+  (doc-only diff; GUI smoke stands from 213).
+
 Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
 — the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
 zero prop data); the only prop surface is the chrome model's TAG_PROP

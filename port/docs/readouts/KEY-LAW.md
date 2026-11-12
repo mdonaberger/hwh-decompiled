@@ -1,4 +1,4 @@
-# KEY-LAW — the editor keyboard census (condensed from PROGRESS.md rounds 157–202)
+# KEY-LAW — the editor keyboard census (condensed from PROGRESS.md rounds 157–212)
 
 One row per live key lane in `hwh-editor-gui` (`app.rs`). Two gates ride
 every lane: the **focus guard** (round 163: a focused/armed row edit keeps
@@ -28,11 +28,11 @@ in `Mode::Edit`; the theater/preview facades own their two keys). The
 | `F10` | bar opener | open the File column (the click law); zero-mouse bar entry | modal set+mode | 196 |
 | arrows `Enter` (grid) | picker keyboard | cell walk + type-ahead; Enter stages the highlight | grid+mode | 164/166/193 |
 | `↑` `↓` `Enter` `Esc` `Del` (actions) | actions popup | pose-list walk; Enter applies; Del disarms | actions+mode | 168/170/193 |
-| `⌘Z` | undo toggle | last-insert record (one slot); the swap relinks + reports (205) | unconditional (⌘-chord law) | 160/205 |
+| `⌘Z` | undo toggle | last-insert record (one slot, index-keyed); the swap relinks + reports (205); structural arms (remove, both moves) INVALIDATE the slot — the record rides the OLD doc (212, the 589/692 law) | unconditional (⌘-chord law) | 160/205/212 |
 | `⌘N` `⌘O` `⌘S` | file ops | MENU 129's items (live since 140) | unconditional | 140 |
 | `⌘W` `⌘Q` | close lane | MENU 129's W/Q bytes: unsaved → the 131 alert, else close | unconditional | 169 |
 | `Space` | theater pause | TRUE freeze: head + tape stop (audio: the cpal stream; silent: sync gate + wall re-anchor 209b); resume continues from the frozen position | Theater/Preview | 190/191/209 |
-| `←` `→` (paused) | theater scrub | step the head across the buffered frames — a VIEWING lane: resume snaps the head to the resumed tick's frame (tape-seek is a future round) | paused | 208/209 |
+| `←` `→` (paused) | theater scrub | ONE frame per press, stepped predicate gates step + report together (211: → at the frame tail is a no-op; simultaneous arrows no-op) — a VIEWING lane: resume snaps the head to the resumed tick's frame (tape-seek is a future round) | paused, frames non-empty, Theater only | 208/209/211 |
 | `Esc` (facade) | leave facade | back to the editor | Theater/Preview | 190/191 |
 
 Gate column: `+mode` = the round-192/193 mode axis (Edit only) on top
