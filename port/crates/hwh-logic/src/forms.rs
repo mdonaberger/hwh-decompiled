@@ -409,6 +409,16 @@ pub struct FormsDgroup {
     /// The push-0xf resource handle pair [0x55ec]/[0x55ee] (Ord4ResLoad
     /// 0x1b84-0x1b94).
     pub res_h_55ec: FarPtr,
+    /// THE RECORD-PAIR cell [0x631a]:[0x631c] — the first file's
+    /// record list far (the round-146 record lane, fn1c84 0x1c94).
+    pub rec_pair_631a: FarPtr,
+    /// The record-count cell [0x631e] (fn1d99 0x1e15 `inc`, fn1e2d
+    /// 0x1ec7 zero).
+    pub rec_count_631e: u16,
+    /// The composer pair cells [0x62d2]:[0x62d4] (fn1e2d 0x1e8a).
+    pub comp_pair_62d2: FarPtr,
+    /// The writer pair cells [0x1498]:[0x149a] (fn1e2d 0x1eb4).
+    pub wr_pair_1498: FarPtr,
     /// THE OPEN-PUBLISH FARM [0x0b6a] — 8-B records {+0 handle dword,
     /// +4 record pair} (round 143 fn0000 scan/terminate law; the first
     /// zero-record slot terminates the farm).
@@ -512,6 +522,10 @@ impl FormsDgroup {
             res_loaded_62e9: 0,
             res_h_55f0: FarPtr::NULL,
             res_h_55ec: FarPtr::NULL,
+            rec_pair_631a: FarPtr::NULL,
+            rec_count_631e: 0,
+            comp_pair_62d2: FarPtr::NULL,
+            wr_pair_1498: FarPtr::NULL,
             seen_fee: 0,
             farm_b6a: [(0, 0); 16],
             page_from_b66: 0,
@@ -1193,6 +1207,9 @@ pub trait FormsSys {
     fn write_word(&mut self, p: FarPtr, off: u16, v: u16);
     /// Dword write at the C field offset (DI0000 Ord8Ctor 0x001c/0x0028).
     fn write_dword(&mut self, p: FarPtr, off: u16, v: u32);
+    /// Byte write at the C field offset (the round-146 record lane's
+    /// +0x14 dirty flag, fn1d99 0x1dca / fn1e2d 0x1e57).
+    fn write_byte(&mut self, p: FarPtr, off: u16, v: u8);
     // -- DE0000 band 0x0000…0x06ff + the 0x0c66 trio (round 143) ----------
     //    (census7 fix map, 258 records: lcall site = soff − 1; the
     //    seg-24 (gid 0x1018) listing is scripts/ne_disasm.py --seg 4.)
@@ -1332,6 +1349,41 @@ pub trait FormsSys {
     /// fn1800 0x1815 / fn1821 0x1836: push [bp+8],[bp+6]; lcall;
     /// add sp,4 → dx:ax = the return (the 33-B SIB pair). [VERIFY].
     fn dde_far16(&mut self, data: FarPtr) -> u32;
+    // -- DE0000 stub band (round 146): the record lane ---------------------
+    /// fn1c51 0x1c5c: chk(0) RETURNS AX = the record index (the
+    /// seg1:0x41cb helper's dx:ax, the band's chk-return law).
+    fn dde_chk0_ret(&mut self) -> u16;
+    /// fn1c51 0x1c78: seg11:0x65d (push es:[bx+2], es:[bx]; add sp,4)
+    /// over the [0x55ec] farm entry = the second-file record pair wire
+    /// → dx:ax. [VERIFY] target.
+    fn res2_wire(&mut self, entry: FarPtr) -> u32;
+    /// fn1c84/1cb6/1d2a 0x1c9f/0x1ccf/0x1d45: seg1e:0x61e (push
+    /// [0x631c],[0x631a],[bp+6]; add sp,6) over the [0x631a]:[0x631c]
+    /// record-pair cell → dx:ax = the record far. [VERIFY] target.
+    fn rec_wire(&mut self, pair: FarPtr, w6: u16) -> u32;
+    /// fn1ceb/1d5a 0x1d15/0x1d84: the SAME seg1e:0x61e wire with the
+    /// count word pushed FIRST (push ax(cnt),[0x631c],[0x631a],[bp+6]).
+    fn rec_wire_cnt(&mut self, pair: FarPtr, w6: u16, cnt: u16) -> u32;
+    /// fn1d99 0x1dfd / fn1e2d 0x1e79,0x1f1f: seg1:0x480f (push
+    /// es:[bx+2], es:[bx]+2, dst, CX = 8) — the 8-byte record dumper
+    /// (the band's field-copy stub class). [VERIFY] target.
+    fn rec_dup8(&mut self, src: FarPtr, dst: FarPtr);
+    /// fn1d99 0x1e0d / fn1e2d 0x1e9f: seg24:0xcc8 (push -2, -2, the
+    /// far/&capsule; add sp,8) — the grow lane. [VERIFY] target.
+    fn rec_grow(&mut self, dst: FarPtr);
+    /// fn1d99 0x1e1f: seg15:0x0000 (push the far; add sp,4) — the
+    /// record free. [VERIFY] target.
+    fn rec_free(&mut self, far: FarPtr);
+    /// fn1e2d 0x1e8a: seg13:0x0000 (push [0x62d4],[0x62d2],
+    /// ss:&capsule[bp-0x14]; add sp,8) — the composer opener.
+    /// [VERIFY] target.
+    fn rec_open(&mut self, pair: FarPtr);
+    /// fn1e2d 0x1eb4: seg14:0x1060 (push ss:&capsule[bp-0xe],
+    /// [0x149a],[0x1498]; add sp,8) — the composer writer. [VERIFY].
+    fn rec_write(&mut self, pair: FarPtr);
+    /// fn1e2d 0x1ec1: seg13:0x003a (push ss:&capsule[bp-0x14];
+    /// add sp,4) — the composer closer. [VERIFY] target.
+    fn rec_close(&mut self);
     /// The far-pointer load `p = es:[bx]` (the head/next cells; the
     /// (off, seg) word pair packed per the port's [`FarPtr`] order).
     fn read_far(&mut self, p: FarPtr) -> FarPtr {
@@ -3485,14 +3537,133 @@ pub fn ord4_fn1c25<S: FormsSys>(s: &mut S, d: &mut FormsDgroup, w_6: u16, w_8: u
     let r = s.res_item_wire(w_8, w_6, pair.seg(), pair.off()); // 0x1c36-0x1c48
     (r as u16) + 1 // 0x1c4a `inc ax`
 }
-pub fn ord4_fn1c51<S: FormsSys>(s: &mut S) { s.dde_span(0x1c51); } // [0x1c51,0x1c84) 51B (FUN_1018_1c51)
-pub fn ord4_fn1c84<S: FormsSys>(s: &mut S) { s.dde_span(0x1c84); } // [0x1c84,0x1cb6) 50B fx2
-pub fn ord4_fn1cb6<S: FormsSys>(s: &mut S) { s.dde_span(0x1cb6); } // [0x1cb6,0x1ceb) 53B fx2
-pub fn ord4_fn1ceb<S: FormsSys>(s: &mut S) { s.dde_span(0x1ceb); } // [0x1ceb,0x1d2a) 63B fx2
-pub fn ord4_fn1d2a<S: FormsSys>(s: &mut S) { s.dde_span(0x1d2a); } // [0x1d2a,0x1d5a) 48B fx2
-pub fn ord4_fn1d5a<S: FormsSys>(s: &mut S) { s.dde_span(0x1d5a); } // [0x1d5a,0x1d99) 63B fx2
-pub fn ord4_fn1d99<S: FormsSys>(s: &mut S) { s.dde_span(0x1d99); } // [0x1d99,0x1e2d) 148B fx5
-pub fn ord4_fn1e2d<S: FormsSys>(s: &mut S) { s.dde_span(0x1e2d); } // [0x1e2d,0x1f3e) 273B fx8 — the band's tail
+/// fn [0x1c51,0x1c84) 51B fx2 (FUN_1018_1c51) — THE SECOND-FILE
+/// RECORD WIRE: chk(0) RETURNS the record index (AX); the [0x55ec]
+/// farm entry at 4·idx is the pair (BX += idx·4, push es:[bx+2],
+/// es:[bx]); seg11:0x65d → dx:ax = the return.
+pub fn ord4_fn1c51<S: FormsSys>(s: &mut S, d: &FormsDgroup) -> u32 {
+    s.dde_span(0x1c51); // chk(0) @0x1c5c
+    let idx = s.dde_chk0_ret(); // 0x1c5c lcall return AX = the index
+    // 0x1c61-0x1c71: les bx,[0x55ec]; les si,[bp+6] (SIB); BX += idx·4
+    let entry = s.read_dword(d.res_h_55ec, idx.wrapping_mul(4));
+    s.res2_wire(FarPtr(entry)) // 0x1c78 (add sp,4; the retf returns dx:ax)
+}
+/// fn [0x1c84,0x1cb6) 50B fx2 — THE +0x10 TAGGER: the record wire over
+/// the [0x631a]:[0x631c] pair with the caller's far; the returned
+/// record far becomes es:bx and the caller's SEG word lands at +0x10.
+pub fn ord4_fn1c84<S: FormsSys>(s: &mut S, d: &mut FormsDgroup, t: FarPtr) {
+    s.dde_span(0x1c84); // chk(0) @0x1c8f
+    let far = s.rec_wire(d.rec_pair_631a, t.off()); // 0x1c9f → dx:ax
+    // 0x1ca7-0x1caf: mov bx,[bp+8]; mov es,dx; xchg ax,bx; es:[bx+0x10]=ax
+    s.write_word(FarPtr(far), 0x10, t.seg());
+}
+/// fn [0x1cb6,0x1ceb) 53B fx2 — THE +6 FAR TAGGER (32-bit twin: the
+/// caller's FULL far dword lands at +6 of the returned record).
+pub fn ord4_fn1cb6<S: FormsSys>(s: &mut S, d: &mut FormsDgroup, t: FarPtr) {
+    s.dde_span(0x1cb6); // chk(0) @0x1cc1
+    let far = s.rec_wire(d.rec_pair_631a, t.off()); // 0x1ccf → dx:ax
+    // 0x1cd7-0x1ce4: mov ebx,[bp+8]; mov es,dx; xchg eax,ebx;
+    // es:[bx+6] = eax (the caller's 32-B far)
+    s.write_dword(FarPtr(far), 6, t.0);
+}
+/// fn [0x1ceb,0x1d2a) 63B fx2 — THE +0x0e COUNTER: `push cs; call`
+/// fn1c25 (the SIB nested law) for the second file's count, then the
+/// count-carrying record wire; the count lands at +0x0e of the
+/// returned record and the retf returns it (pop ax restores AX).
+pub fn ord4_fn1ceb<S: FormsSys>(
+    s: &mut S,
+    d: &mut FormsDgroup,
+    t: FarPtr,
+    w_8: u16,
+    w_a: u16,
+) -> u16 {
+    s.dde_span(0x1ceb); // chk(0) @0x1cf7
+    let cnt = ord4_fn1c25(s, d, w_8, w_a); // 0x1d03 (push cs; call)
+    let far = s.rec_wire_cnt(d.rec_pair_631a, t.off(), cnt); // 0x1d15
+    s.write_word(FarPtr(far), 0x0e, cnt); // 0x1d1b-0x1d25 (mov bx,ax;
+    cnt // pop ax = the return)
+}
+/// fn [0x1d2a,0x1d5a) 48B fx2 — THE +0x0e GETTER: the plain record
+/// wire; return es:[bx+0x0e] (the count read twin).
+pub fn ord4_fn1d2a<S: FormsSys>(s: &mut S, d: &mut FormsDgroup, t: FarPtr) -> u16 {
+    s.dde_span(0x1d2a); // chk(0) @0x1d37
+    let far = s.rec_wire(d.rec_pair_631a, t.off()); // 0x1d45
+    s.read_word(FarPtr(far), 0x0e) // 0x1d51
+}
+/// fn [0x1d5a,0x1d99) 63B fx2 — THE +0x12 COUNTER (fn1ceb twin at
+/// +0x12; the nested call lands on the 21-B stub at 0x1c23 → the
+/// count is the stub's 0).
+pub fn ord4_fn1d5a<S: FormsSys>(s: &mut S, d: &mut FormsDgroup, t: FarPtr) {
+    s.dde_span(0x1d5a); // chk(0) @0x1d66
+    let cnt = ord4_stub(); // 0x1d70 (push cs; call 0x1c23 = the stub)
+    let far = s.rec_wire_cnt(d.rec_pair_631a, t.off(), cnt); // 0x1d83
+    s.write_word(FarPtr(far), 0x12, cnt); // 0x1d89-0x1d91
+}
+/// fn [0x1d99,0x1e2d) 148B fx5 — THE RECORD APPEND: chk(8); the
+/// count<4 arm; the record wire → the far is SAVED at [bp-6]:[bp-4];
+/// the +0x14 DIRTY flag is SET; the 8-B dumper (seg1:0x480f, CX = 8)
+/// copies record+2 into the [0x6320] array slot; the grow lane
+/// (seg24:0xcc8, push -2,-2,dst); count++; free (seg15:0) the
+/// wire's temporary record.
+pub fn ord4_fn1d99<S: FormsSys>(s: &mut S, d: &mut FormsDgroup, w_6: u16) {
+    s.dde_span(0x1d99); // chk(8) @0x1da6
+    if d.rec_count_631e >= 4 {
+        return; // 0x1da9 `cmp [0x631e],4; jge 0x1e24`
+    }
+    let far = s.rec_wire(d.rec_pair_631a, w_6); // 0x1dbb → [bp-6]:[bp-4]
+    s.write_byte(FarPtr(far), 0x14, 1); // 0x1dca the dirty flag
+    // 0x1dcf-0x1ddf: dst = ds:0x6320 + 8·count (the array slot far)
+    let dst = FarPtr(0x6320 + u32::from(d.rec_count_631e) * 8);
+    s.rec_dup8(FarPtr(far).add_word(2), dst); // 0x1dfd (CX = 8)
+    s.rec_grow(dst); // 0x1e0d (push -2,-2,[bp-8]:[bp-6] = the slot)
+    d.rec_count_631e += 1; // 0x1e15
+    s.rec_free(FarPtr(far)); // 0x1e1f (push the saved far)
+}
+/// fn [0x1e2d,0x1f3e) 273B fx8 — THE RECOMPACT COMPOSER (the band's
+/// tail): the record wire → +0x14 DIRTY is CLEARED; the dumper copies
+/// record+2 into the [bp-0xe] ss-capsule; the composer chain opens
+/// (seg13:0 over the [0x62d2] pair + the [bp-0x14] capsule), grows
+/// (seg24:0xcc8, -2,-2,&capsule), WRITES (seg14:0x1060 over the
+/// [0x1498] pair), closes (seg13:0x3a); the count cell ZEROES; then
+/// the FIRST file's records are swept from the SECOND-newest (the
+/// entry jumps to the tail decrement — record n-1, the newest, is
+/// SKIPPED) while count < 5, re-dumping every DIRTY record into the
+/// [0x6320] array slots.
+pub fn ord4_fn1e2d<S: FormsSys>(s: &mut S, d: &mut FormsDgroup, w_6: u16) {
+    s.dde_span(0x1e2d); // chk(0x12) @0x1e39
+    let far = s.rec_wire(d.rec_pair_631a, w_6); // 0x1e48 → [bp-6]:[bp-4]
+    s.write_byte(FarPtr(far), 0x14, 0); // 0x1e57 the CLEAN flag
+    s.rec_dup8(FarPtr(far).add_word(2), FarPtr(0)); // 0x1e79 (dst = the
+    //   [bp-0xe] ss-capsule, opaque)
+    s.rec_open(d.comp_pair_62d2); // 0x1e8a (push [0x62d4],[0x62d2],
+    //   ss:&[bp-0x14])
+    s.rec_grow(FarPtr(0)); // 0x1e9f (push -2,-2, ss:&[bp-0xe])
+    s.rec_write(d.wr_pair_1498); // 0x1eb4 (push ss:&[bp-0xe],[0x149a],
+    //   [0x1498])
+    s.rec_close(); // 0x1ec1 (push ss:&[bp-0x14])
+    d.rec_count_631e = 0; // 0x1ec7
+    // 0x1ecd: SI = the first file's count − 1; the entry jumps to the
+    // tail (0x1f29), so the first visited record is n−2.
+    let mut si = s.read_word(d.rec_pair_631a, 0).wrapping_sub(1) as i16;
+    loop {
+        si -= 1; // 0x1f29 `dec si`
+        if si < 0 {
+            break; // 0x1f2c `or si,si; jl 0x1f35`
+        }
+        // 0x1ed9-0x1eed: the record far = es:[bx+4]:es:[bx+2],
+        // BX = [0x631a] + 4·SI
+        let rec = s.read_dword(d.rec_pair_631a, (4 * si as u16) + 2);
+        if s.read_byte(FarPtr(rec), 0x14) != 0 {
+            // 0x1ef9-0x1f23: dst = ds:0x6320 + 8·count; CX = 8
+            let dst = FarPtr(0x6320 + u32::from(d.rec_count_631e) * 8); // 0x1ef9
+            s.rec_dup8(FarPtr(rec).add_word(2), dst); // 0x1f1f
+            d.rec_count_631e += 1; // 0x1f26
+        }
+        if d.rec_count_631e >= 5 {
+            break; // 0x1f2e `cmp [0x631e],5; jl 0x1ed9`
+        }
+    }
+}
 
 // ---------------------------------------------------------------------------
 // gid 0x1020 — DF0000: the scene-effects band.
@@ -4253,7 +4424,8 @@ pub const DF0000_MID2_BAND: &[u16] = &[
 /// [bp-0xa] rect pair, so the extents gate ends it there (no 05af).
 /// Round 144's mid band adds the relay/forwarder nestings:
 /// fn134a→fn12ed, fn1378→fn12ed, fn14d8→fn1429+fn152b, and the
-/// sandwich legs fn152b/fn15a1→fn13a3 twice. 68 entries.
+/// sandwich legs fn152b/fn15a1→fn13a3 twice. Round 146's stub band adds
+/// fn1ceb→fn1c25 (the 21-B-stub twin fn1d5a rides no span). 69 entries.
 pub const DE0000_BANDS: &[u16] = &[
     0x0000, 0x0089, 0x01cb, 0x02c9, 0x0089, 0x03df, 0x02c9, 0x0089, 0x04d3, 0x051a,
     0x05af, 0x051a, 0x0613, 0x05af, 0x051a, 0x06b6, 0x0613, 0x0bf0, 0x0c66, 0x0c8a,
@@ -4261,7 +4433,7 @@ pub const DE0000_BANDS: &[u16] = &[
     0x12ed, 0x134a, 0x12ed, 0x1378, 0x12ed, 0x13a3, 0x1406, 0x1429, 0x14d8, 0x1429,
     0x152b, 0x13a3, 0x13a3, 0x152b, 0x13a3, 0x13a3, 0x15a1, 0x13a3, 0x13a3, 0x1672,
     0x16e0, 0x174d, 0x1888, 0x1987, 0x1a26, 0x1a9e, 0x1b5d, 0x1b99, 0x1bf0, 0x1c25,
-    0x1c51, 0x1c84, 0x1cb6, 0x1ceb, 0x1d2a, 0x1d5a, 0x1d99, 0x1e2d,
+    0x1c51, 0x1c84, 0x1cb6, 0x1ceb, 0x1c25, 0x1d2a, 0x1d5a, 0x1d99, 0x1e2d,
 ];
 
 /// DI0000's window fn band (0x00a9…0x1343), segment order (the SIB

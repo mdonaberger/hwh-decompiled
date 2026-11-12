@@ -122,6 +122,9 @@ struct Host {
     far16_res: u32,
     caps_res: u32,
     txn_res: u32,
+    chk_ret: u16,
+    rec_wire_res: u32,
+    rec2_wire_res: u32,
 }
 
 impl Host {
@@ -359,6 +362,13 @@ impl FormsSys for Host {
         let i = off as usize;
         if i + 4 <= slot.len() {
             slot[i..i + 4].copy_from_slice(&bytes);
+        }
+    }
+    fn write_byte(&mut self, p: FarPtr, off: u16, v: u8) {
+        self.ops.push(format!("wb@{off:02x}:{v:02x}"));
+        let slot = self.slot(p);
+        if let Some(b) = slot.get_mut(off as usize) {
+            *b = v;
         }
     }
     // -- DB0000 tail band 0x1c2f…0x2bf7 (round 140, DB0000-BAND.md) --------
@@ -749,6 +759,46 @@ impl FormsSys for Host {
     fn dde_far16(&mut self, data: FarPtr) -> u32 {
         self.ops.push(format!("ddefar:{data:08x}", data = data.0));
         self.far16_res
+    }
+    // -- DE0000 stub band (round 146) --------------------------------------
+    fn dde_chk0_ret(&mut self) -> u16 {
+        self.ops.push("chk0ret".into());
+        self.chk_ret
+    }
+    fn res2_wire(&mut self, entry: FarPtr) -> u32 {
+        self.ops.push(format!("res2wire:{entry:08x}", entry = entry.0));
+        self.rec2_wire_res
+    }
+    fn rec_wire(&mut self, pair: FarPtr, w6: u16) -> u32 {
+        self.ops
+            .push(format!("recwire:{pair:08x}:{w6:04x}", pair = pair.0));
+        self.rec_wire_res
+    }
+    fn rec_wire_cnt(&mut self, pair: FarPtr, w6: u16, cnt: u16) -> u32 {
+        self.ops.push(format!(
+            "recwire:{pair:08x}:{w6:04x}+{cnt:04x}",
+            pair = pair.0
+        ));
+        self.rec_wire_res
+    }
+    fn rec_dup8(&mut self, src: FarPtr, dst: FarPtr) {
+        self.ops
+            .push(format!("dup8:{src:08x}>{dst:08x}", src = src.0, dst = dst.0));
+    }
+    fn rec_grow(&mut self, dst: FarPtr) {
+        self.ops.push(format!("grow:{dst:08x}", dst = dst.0));
+    }
+    fn rec_free(&mut self, far: FarPtr) {
+        self.ops.push(format!("recfree:{far:08x}", far = far.0));
+    }
+    fn rec_open(&mut self, pair: FarPtr) {
+        self.ops.push(format!("recopen:{pair:08x}", pair = pair.0));
+    }
+    fn rec_write(&mut self, pair: FarPtr) {
+        self.ops.push(format!("recwrite:{pair:08x}", pair = pair.0));
+    }
+    fn rec_close(&mut self) {
+        self.ops.push("recclose".into());
     }
 }
 
@@ -1814,8 +1864,14 @@ fn de0000_bands_walk_in_segment_order() {
         ord4_fn1b99(&mut h, &mut d),
         ord4_fn1bf0(&mut h, &mut d),
         ord4_fn1c25(&mut h, &mut d, 0, 0),
-        ord4_fn1c51(&mut h), ord4_fn1c84(&mut h), ord4_fn1cb6(&mut h), ord4_fn1ceb(&mut h),
-        ord4_fn1d2a(&mut h), ord4_fn1d5a(&mut h), ord4_fn1d99(&mut h), ord4_fn1e2d(&mut h),
+        ord4_fn1c51(&mut h, &d),
+        ord4_fn1c84(&mut h, &mut d, FarPtr(0)),
+        ord4_fn1cb6(&mut h, &mut d, FarPtr(0)),
+        ord4_fn1ceb(&mut h, &mut d, FarPtr(0), 0, 0),
+        ord4_fn1d2a(&mut h, &mut d, FarPtr(0)),
+        ord4_fn1d5a(&mut h, &mut d, FarPtr(0)),
+        ord4_fn1d99(&mut h, &mut d, 0),
+        ord4_fn1e2d(&mut h, &mut d, 0),
     );
     let got: Vec<u16> = h
         .ops
@@ -3252,4 +3308,196 @@ fn the_resource_pair_lane_loads_frees_and_locks() {
         ["dde_span:1c25", "reswire:0000:0000:0002:0001"],
         "the wire over the [0x55ec] pair"
     );
+}
+
+// ---------------------------------------- DE0000 stub band (round 146)
+
+#[test]
+fn the_second_file_wire_rides_the_chk_index() {
+    let mut h = Host { chk_ret: 3, rec2_wire_res: 0x0040_0010, ..Host::default() };
+    let mut d = FormsDgroup::empty();
+    d.res_h_55ec = FarPtr(0x6000_0000);
+    h.mem.insert(0x6000_0000, {
+        let mut v = vec![0u8; 0x40];
+        v[12..16].copy_from_slice(&0x0030_0020u32.to_le_bytes()); // farm entry 3
+        v
+    });
+    assert_eq!(
+        ord4_fn1c51(&mut h, &d),
+        0x0040_0010,
+        "the retf returns the wire's dx:ax"
+    );
+    assert_eq!(
+        h.ops,
+        [
+            "dde_span:1c51",
+            "chk0ret",
+            "res2wire:00300020",
+        ],
+        "BX += 4·idx picks the [0x55ec] farm entry, the pair wires"
+    );
+}
+
+#[test]
+fn the_record_taggers_stamp_the_returned_record() {
+    let mut h = Host { rec_wire_res: 0x8000_0010, ..Host::default() };
+    let mut d = FormsDgroup::empty();
+    d.rec_pair_631a = FarPtr(0x7000_0000);
+    ord4_fn1c84(&mut h, &mut d, FarPtr(0x1234_5678));
+    assert_eq!(
+        h.ops,
+        [
+            "dde_span:1c84",
+            "recwire:70000000:5678",
+            "ww@10:1234",
+        ],
+        "the wire far becomes es:bx; the caller's SEG lands at +0x10"
+    );
+    h.ops.clear();
+    ord4_fn1cb6(&mut h, &mut d, FarPtr(0x1234_5678));
+    assert_eq!(
+        h.ops,
+        [
+            "dde_span:1cb6",
+            "recwire:70000000:5678",
+            "wd@06:12345678",
+        ],
+        "the 32-bit twin stores the caller's FULL far at +6"
+    );
+}
+
+#[test]
+fn the_counter_pair_stores_and_reads_the_count() {
+    // fn1ceb: the nested `push cs; call` fn1c25, the count-carrying
+    // wire, the +0x0e store; the retf returns the count.
+    let mut h = Host {
+        item_wire_res: 0x0000_0004,
+        rec_wire_res: 0x8000_0010,
+        ..Host::default()
+    };
+    let mut d = FormsDgroup::empty();
+    let cnt = ord4_fn1ceb(&mut h, &mut d, FarPtr(0x0000_0099), 0x01, 0x02);
+    assert_eq!(cnt, 5, "the return = the nested count (LOWORD+1)");
+    assert_eq!(
+        h.ops,
+        [
+            "dde_span:1ceb",
+            "dde_span:1c25",
+            "reswire:0002:0001:0000:0000",
+            "recwire:00000000:0099+0005",
+            "ww@0e:0005",
+        ],
+        "1c25 first (push cs; call), then the count rides the wire AND +0x0e"
+    );
+    // fn1d2a: the getter twin reads +0x0e back.
+    h.mem.insert(0x8000_0010, {
+        let mut v = vec![0u8; 0x40];
+        v[0x0e..0x10].copy_from_slice(&7u16.to_le_bytes());
+        v
+    });
+    h.ops.clear();
+    assert_eq!(
+        ord4_fn1d2a(&mut h, &mut d, FarPtr(0)),
+        7,
+        "es:[bx+0x0e] is the return"
+    );
+    assert_eq!(h.ops, ["dde_span:1d2a", "recwire:00000000:0000"]);
+    // fn1d5a: the +0x12 twin, the nested 21-B stub count = 0.
+    h.ops.clear();
+    ord4_fn1d5a(&mut h, &mut d, FarPtr(0x0000_0077));
+    assert_eq!(
+        h.ops,
+        [
+            "dde_span:1d5a",
+            "recwire:00000000:0077+0000",
+            "ww@12:0000",
+        ],
+        "the stub (0x1c23) count wires and stamps +0x12"
+    );
+}
+
+#[test]
+fn the_record_append_copies_grows_and_frees() {
+    let mut h = Host { rec_wire_res: 0x8000_0010, ..Host::default() };
+    let mut d = FormsDgroup::empty();
+    d.rec_count_631e = 1;
+    ord4_fn1d99(&mut h, &mut d, 0x07);
+    assert_eq!(d.rec_count_631e, 2, "the count cell incremented");
+    assert_eq!(
+        h.ops,
+        [
+            "dde_span:1d99",
+            "recwire:00000000:0007",
+            "wb@14:01",
+            "dup8:80000012>00006328",
+            "grow:00006328",
+            "recfree:80000010",
+        ],
+        "wire, dirty, dump into slot 1 (ds:0x6320 + 8·1), grow, count++, free"
+    );
+    // The full arm: count 4 exits before the wire.
+    let mut h = Host::default();
+    let mut d = FormsDgroup::empty();
+    d.rec_count_631e = 4;
+    ord4_fn1d99(&mut h, &mut d, 0);
+    assert_eq!(h.ops, ["dde_span:1d99"], "the count ≥ 4 arm skips the lane");
+}
+
+#[test]
+fn the_recompact_composer_sweeps_the_first_file() {
+    // The composer chain + the sweep from n−2 (the newest record rides
+    // the wire and is SKIPPED by the entry-jumps-to-tail law), dirty
+    // records only, count < 5.
+    let mut h = Host { rec_wire_res: 0x8000_0030, ..Host::default() };
+    let mut d = FormsDgroup::empty();
+    d.rec_pair_631a = FarPtr(0x7700_0000);
+    d.comp_pair_62d2 = FarPtr(0x0002_0001);
+    d.wr_pair_1498 = FarPtr(0x0009_0008);
+    h.mem.insert(0x7700_0000, {
+        let mut v = vec![0u8; 0x40];
+        v[0..2].copy_from_slice(&3u16.to_le_bytes()); // count word = 3
+        v[2..6].copy_from_slice(&0x8000_0010u32.to_le_bytes()); // rec 0
+        v[6..10].copy_from_slice(&0x8000_0020u32.to_le_bytes()); // rec 1
+        v[10..14].copy_from_slice(&0x8000_0030u32.to_le_bytes()); // rec 2 (newest)
+        v
+    });
+    for base in [0x8000_0010u32, 0x8000_0020] {
+        h.mem.insert(base, {
+            let mut v = vec![0u8; 0x40];
+            v[0x14] = 1; // dirty
+            v
+        });
+    }
+    h.mem.insert(0x8000_0030, vec![0xFFu8; 0x40]); // newest dirty, skipped
+    ord4_fn1e2d(&mut h, &mut d, 0x07);
+    assert_eq!(
+        h.ops,
+        [
+            "dde_span:1e2d",
+            "recwire:77000000:0007",
+            "wb@14:00",
+            "dup8:80000032>00000000",
+            "recopen:00020001",
+            "grow:00000000",
+            "recwrite:00090008",
+            "recclose",
+            "dup8:80000022>00006320",
+            "dup8:80000012>00006328",
+        ],
+        "wire, CLEAN, capsule dump, open/grow/write/close, count = 0, then \
+         rec 1 and rec 0 (n−2 down), newest skipped, dirties land in the slots"
+    );
+    assert_eq!(d.rec_count_631e, 2, "two dirties swept in");
+    // The clean record is skipped and the cap stops the sweep.
+    let mut h = Host::default();
+    let mut d = FormsDgroup::empty();
+    d.rec_pair_631a = FarPtr(0x7700_0000);
+    h.mem.insert(0x7700_0000, {
+        let mut v = vec![0u8; 0x40];
+        v[0..2].copy_from_slice(&4u16.to_le_bytes()); // count = 4
+        v
+    });
+    // all recs read far = 0 → byte 0x14 of slot(0) is 0 = clean.
+    ord4_fn1e2d(&mut h, &mut d, 0);
+    assert_eq!(d.rec_count_631e, 0, "the clean sweep lands nowhere");
 }

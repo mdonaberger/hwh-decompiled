@@ -5386,3 +5386,54 @@ Next: (a) the DE0000 tail stubs [0x1c51,0x1f3e) (8 bodies, the band's
 last); (b) the DB0000 band's four remaining gaps; (c) the ord32/ord33
 lanes' first LIVE callers (the editor Save path onto CastFlushDirty);
 (d) Script-Editor polish per owner's call.
+
+## 2026-11-12 round 146 (DE0000-STUBS — the 0x1c51-0x1f3e band closes)
+
+- forms.rs DE0000 STUB BAND [0x1c51,0x1f3e) — 8 bodies, the band's
+  last stubs expanded fn-for-fn (bytes = HH16.EXE seg 4, fixups via
+  census7.ne_segments/fix_targets; run md5s re-verified on the seg
+  before decoding):
+  * fn1c51 THE SECOND-FILE RECORD WIRE: chk(0) RETURNS the record
+    index (AX, the seg1:0x41cb chk-return law); BX = [0x55ec] + 4·idx
+    (shl 2 + add bx,ax), push es:[bx+2],es:[bx] → seg11:0x65d;
+    the retf returns the wire's dx:ax.
+  * fn1c84/fn1cb6 THE RECORD TAGGERS: the seg1e:0x61e wire over the
+    [0x631a]:[0x631c] pair with the caller's far; the returned record
+    far becomes es:bx — the 16-B twin stamps the caller's SEG at
+    +0x10 (0x1ca7 xchg law), the 32-B twin (66-ops) the caller's FULL
+    far dword at +6.
+  * fn1ceb/fn1d5a THE COUNTERS: fn1c25 nested (`push cs; call` SIB
+    law; fn1d5a calls the 21-B stub at 0x1c23 → count 0), the
+    count-carrying wire (push ax FIRST), the count lands at +0x0e
+    (+0x12 twin) and fn1ceb's retf RETURNS it (pop ax).
+  * fn1d2a THE +0x0e GETTER (the wire, return es:[bx+0x0e]).
+  * fn1d99 THE RECORD APPEND: chk(8); count<4 arm; the wire → far
+    SAVED; +0x14 DIRTY set; the seg1:0x480f 8-byte dumper (CX = 8)
+    copies record+2 into ds:0x6320 + 8·count (the dst far rides the
+    count cell FRESH — no stored-slot array); seg24:0xcc8 grow
+    (push -2,-2,dst); count++; seg15:0 free of the wire's temporary.
+  * fn1e2d THE RECOMPACT COMPOSER (273B fx8, the band's tail): the
+    wire → +0x14 CLEAN; the dumper fills the [bp-0xe] ss-capsule;
+    open (seg13:0 over [0x62d2] + the [bp-0x14] capsule) → grow
+    (seg24:0xcc8) → write (seg14:0x1060 over [0x1498]) → close
+    (seg13:0x3a); count cell ZEROED; then the FIRST file is swept
+    from n−2 DOWN (the entry jumps to the tail `dec si` — the NEWEST
+    record is skipped), dirty records only, re-dumped into the slot
+    math while count < 5 (0x1f2e cmp/jl).
+  SEAMS +10: dde_chk0_ret, res2_wire, rec_wire, rec_wire_cnt,
+  rec_dup8, rec_grow, rec_free, rec_open, rec_write, rec_close (+
+  the lane's write_byte trait addition). FormsDgroup +=
+  rec_pair_631a, rec_count_631e, comp_pair_62d2, wr_pair_1498.
+- DE0000_BANDS 68 → 69 entries (fn1ceb→fn1c25 nesting inserted;
+  fn1d5a's stub twin rides no span); the walk gate re-anchored.
+- gates: forms 87 → 92 (the chk-index farm-entry wire, the tagger
+  pair's +0x10/+6 stamp laws, the counter trio incl. the nested
+  1c25 span + the return-count, the append ladder + the count≥4 arm,
+  the composer chain + the n−2 sweep with the newest-skip, dirty
+  filter, and slot math).
+- Gates: workspace 1207/0; clippy --workspace --all-targets 0; demo
+  --first-shot-check PASS. DE0000 (0x0048-0x1f3e) is now FULLY PORTED.
+
+Next: (a) the DB0000 band's four remaining gaps; (b) the ord32/ord33
+lanes' first LIVE callers (the editor Save path onto CastFlushDirty);
+(c) Script-Editor polish per owner's call.
