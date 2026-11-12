@@ -1103,17 +1103,24 @@ impl eframe::App for EditorApp {
             && !self.doc.script.is_empty()
             && ui.ctx().memory(|m| m.focused().is_none());
         if pane_owns_keys {
-            let (up, down) = ui.ctx().input_mut(|i| {
+            let (up, down, pgup, pgdn) = ui.ctx().input_mut(|i| {
                 (
                     i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
                     i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown),
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::PageUp),
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::PageDown),
                 )
             });
-            if up || down {
+            if up || down || pgup || pgdn {
                 let rows = self.doc.script.len();
-                let next = match (self.script_sel, up) {
-                    (Some(i), true) => i.saturating_sub(1),
-                    (Some(i), false) => (i + 1).min(rows - 1),
+                // THE PAGE LAW (round 159): the page keys step the
+                // pane's own fit (the same fit the scroll thumbs) —
+                // the C++ list control's page-key twin.
+                let (fit, _) = self.script_page();
+                let step = if pgup || pgdn { fit.max(1) } else { 1 };
+                let next = match (self.script_sel, up || pgup) {
+                    (Some(i), true) => i.saturating_sub(step),
+                    (Some(i), false) => (i + step).min(rows - 1),
                     (None, _) => 0,
                 };
                 if self.script_sel != Some(next) {

@@ -5841,4 +5841,24 @@ the remaining ord12 forwarders (fwd_94/ad1/217/b78) into a pane-lane
 relay [VERIFY — slot semantics inferred; the leaf forwarders'
 EXE-side callers are unrendered].
 
+## 2026-11-12 round 159 (LIVE PAGE KEYS — the selection pages the fit)
+
+- Keyboard lane EXTENDED (app.rs, round 157's lane): PageUp/PageDown
+  join Up/Down — THE PAGE LAW: the page keys step the pane's own
+  FIT (the same fit the scroll thumbs, `script_page`), the arrows
+  step 1; saturating up, clamped down, none = first row. All four
+  ride the ONE-STAGE pair lane (PairSet45 arm + PairApply45 apply,
+  round 156) and the key-ownership law (no focused widget, round
+  157). C++ twin = the list control's page-key stepping [INFERENCE:
+  the page = the viewport's fit law is ours, verified; the key
+  binding is the standard Mac list-control twin].
+- Gates: workspace 1254/0; clippy --workspace --all-targets 0; demo
+  --first-shot-check PASS; GUI live 45 s smoke (no panic).
+
+Next: (a) Script-Editor polish per owner's call; (b) the Prop band
+(ord34 stage props) live twin = the chrome's scene well; (c) wiring
+the remaining ord12 forwarders (fwd_94/ad1/217/b78) into a pane-lane
+relay [VERIFY — slot semantics inferred; the leaf forwarders'
+EXE-side callers are unrendered].
+
 
