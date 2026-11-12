@@ -225,6 +225,10 @@ pub struct EditorApp {
     pub pose_ids: Vec<i16>,
     /// The char strip's Actions… well: opens the design's pose list.
     pub action_open: bool,
+    /// THE STRIP ART STAMP (round 185): `base:designs…` — the strip
+    /// thumbs rebuild when the WINDOW, the cast, or a design moves
+    /// (the pose wells' live re-resolution law on the strip's art).
+    pub strip_stamp: String,
     /// THE ACTIONS POPUP HIGHLIGHT (round 170): the lit row's index
     /// in the pose list (Enter applies it, the button's lane).
     pub action_sel: Option<usize>,
@@ -422,6 +426,7 @@ impl EditorApp {
             font_mini: hwh_assets::faces::Face::Mini.atlas(),
             scene_thumbs: Vec::new(),
             char_thumbs: Vec::new(),
+            strip_stamp: String::new(),
             pose_thumbs: Vec::new(),
             pose_ids: Vec::new(),
             action_open: false,
@@ -3408,10 +3413,36 @@ impl EditorApp {
                     self.scene_thumbs.push(resolver.scene_thumb((id / 10) as i16));
                 }
             }
+            // THE LIVE STRIP ART (round 185): the seven thumbs are
+            // the WINDOW's members' own portrait icons (the RF's
+            // finished cel +0, 80x48 — the picker slot's 1:1 art);
+            // slots past the cast tail fall back to the demo seven
+            // (designs 11..17, the golden strip). The rebuild is
+            // STAMPED (window + cast designs) — the pose wells'
+            // re-resolution law, paid only when it changes.
+            let stamp = format!(
+                "{}:{}",
+                self.strip_base,
+                self.doc
+                    .cast
+                    .iter()
+                    .map(|m| m.design.to_string())
+                    .collect::<Vec<_>>()
+                    .join(",")
+            );
+            if self.strip_stamp != stamp {
+                self.strip_stamp = stamp;
+                self.char_thumbs.clear();
+            }
             if self.char_thumbs.is_empty() {
-                for d in 11..=17u32 {
-                    // The RF's own finished portrait icon (cel +0, 80x48 —
-                    // the picker slot's 1:1 art).
+                for k in 0..7usize {
+                    let d = self
+                        .doc
+                        .cast
+                        .get(self.strip_base * 7 + k)
+                        .map(|m| m.design)
+                        .filter(|&d| d != 0)
+                        .unwrap_or(11 + k as u32);
                     self.char_thumbs.push(resolver.portrait_cel(d));
                 }
             }
