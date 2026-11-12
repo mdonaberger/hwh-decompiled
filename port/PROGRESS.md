@@ -6323,4 +6323,25 @@ forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
 semantics inferred; the leaf forwarders' EXE-side callers are
 unrendered].
 
+## 2026-11-12 round 179 (LIVE PANE FLIP KEY — TAB toggles the pane)
+
+- PANE FLIP (app.rs): TAB toggles the pane Setup ↔ Script — the
+  ScriptOval/SceneOval twin under the keyboard (the two-variant
+  match IS the ovals' toggle law, 2878). The key rides
+  UNCONDITIONALLY: the round-160 census law — a focused row edit
+  yields the field to the pane it lives in (the classic Mac panel
+  ring). [INFERENCE: the TAB semantics are classic-Mac convention;
+  the C's TAB handling is unrendered — noted for the census doc.]
+- Gates: workspace 1257/0; clippy --workspace --all-targets 0; GUI
+  live 45 s smoke (no panic; logic crate untouched — first-shot PASS
+  stands from round 172).
+
+Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
+— the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
+zero prop data); the only prop surface is the chrome model's TAG_PROP
+census, gated in chrome_models; (c) wiring the remaining ord12
+forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
+semantics inferred; the leaf forwarders' EXE-side callers are
+unrendered].
+
 

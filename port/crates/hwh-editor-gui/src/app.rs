@@ -1781,6 +1781,23 @@ impl eframe::App for EditorApp {
             }
         }
 
+        // THE PANE FLIP KEY (round 179): TAB toggles the pane —
+        // Setup ↔ Script — the ScriptOval/SceneOval twin under the
+        // keyboard. The key rides UNCONDITIONALLY (the ⌘Z census law,
+        // round 160: a focused row edit yields the field to the pane
+        // it lives in, the classic Mac panel ring). [INFERENCE: the
+        // panel-ring semantics are classic-Mac convention; the C's
+        // TAB handling is unrendered.]
+        let tab = ui.ctx().input_mut(|i| {
+            i.consume_key(egui::Modifiers::NONE, egui::Key::Tab)
+        });
+        if tab {
+            self.chrome_pane = match self.chrome_pane {
+                ChromePane::Setup => ChromePane::Script,
+                ChromePane::Script => ChromePane::Setup,
+            };
+        }
+
         // THE EDIT-MENU ⌘Z TWIN (round 160): Mac classic text undo is
         // the LAST insert — ONE slot, and ⌘Z toggles the record and
         // the row's text (EDIT MENU 130's "Undo" ⌘Z item; the menu
