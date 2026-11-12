@@ -6806,6 +6806,25 @@ unrendered].
   live 45 s smoke (no panic; logic crate untouched — first-shot PASS
   stands from 172).
 
+## 2026-11-12 round 202 (LIVE LANE FOLDS — one select lane, four doors)
+
+- FIRST-VISIT FOLD (script_probe binding, facade-return pane click):
+  para 0 binds through `select_script_row` (163) — the pair arm/
+  apply (156/157/159) and the walk-scroll law (201) ride the first
+  click like any walked row; a stale sel == 0 no-ops in the lane,
+  the focus stays the probe's own binding. Before, first visit set
+  sel/edit/focus raw — the pane's pair slots never armed on the
+  click that opens the pane.
+- PASTE-PICK FOLD (the paste line's visible-line pick, 161/171): the
+  pick's inlined leaving-row INSERT RECORD (160) + sel/edit set +
+  pair arm/apply (156) — the lane's own body verbatim — collapsed
+  onto `select_script_row(idx)`; the focus stays the pick's binding
+  (typing extends the last VISIBLE line). One lane, four doors:
+  arrows, type-ahead, block-jump, first visit, paste pick.
+- Gates: workspace 1259/0; clippy --workspace --all-targets 0; GUI
+  live 45 s smoke (no panic; logic crate untouched — first-shot PASS
+  stands from 172).
+
 Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
 — the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
 zero prop data); the only prop surface is the chrome model's TAG_PROP

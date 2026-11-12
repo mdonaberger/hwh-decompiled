@@ -1374,10 +1374,13 @@ impl eframe::App for EditorApp {
             self.script_probe = false;
             self.chrome_pane = ChromePane::Script;
             if !self.doc.script.is_empty() {
-                // The ScriptPane click's own binding (select para 0, load
-                // the edit buffer, focus the zone).
-                self.script_sel = Some(0);
-                self.script_edit = self.doc.script[0].text.clone();
+                // THE SHARED LANE TAKES FIRST VISIT (round 202):
+                // para 0 binds through `select_script_row` (163) —
+                // the pair arm/apply + the walk-scroll law (201)
+                // ride the first click like any walked row; a stale
+                // sel == 0 is a no-op there, the focus is the
+                // probe's own binding.
+                self.select_script_row(0);
                 self.script_focus = true;
             }
             self.dirty = true;
@@ -3492,29 +3495,16 @@ impl EditorApp {
                     let idx = self.chrome_scroll + pick;
                     if idx < self.doc.script.len() {
                         if self.script_sel != Some(idx) {
-                            // THE INSERT RECORD (round 160): leaving an
-                            // EDITED row files its text in the single
-                            // undo slot (the Mac last-insert record).
-                            if self.row_edited {
-                                if let Some(old) = self.script_sel {
-                                    if let Some(p) = self.doc.script.get(old) {
-                                        self.undo_slot = Some((old, p.text.clone()));
-                                    }
-                                }
-                                self.row_edited = false;
-                            }
-                            self.script_sel = Some(idx);
-                            self.script_edit = self.doc.script[idx].text.clone();
+                            // THE SHARED LANE TAKES THE PASTE PICK
+                            // (round 203): the leaving-row INSERT
+                            // RECORD (160), the pair arm/apply (156/
+                            // 163) and the walk-scroll law (201) all
+                            // ride — the paste pick behaves exactly
+                            // like a walked row; the focus is the
+                            // pick's own binding (typing extends the
+                            // last VISIBLE line).
+                            self.select_script_row(idx);
                             self.script_focus = true;
-                            // THE LIVE CELL CLICK (round 156): PairSet45
-                            // arms the pair slot on the row's id,
-                            // PairApply45 applies it — the one-stage
-                            // twin (bind + fetch + sync + disarm). The
-                            // selection relight rides the pane frame
-                            // (round 153).
-                            self.pane_ops.set_rows(self.doc.script.len());
-                            self.pane_ops.cell_click(idx as i32, 0, -2);
-                            self.pane_ops.pair_confirm(0, idx as u16);
                         }
                         self.dirty = true;
                     } else if self.doc.script.is_empty() {
