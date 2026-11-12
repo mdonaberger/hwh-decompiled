@@ -225,6 +225,9 @@ pub struct EditorApp {
     pub pose_ids: Vec<i16>,
     /// The char strip's Actions… well: opens the design's pose list.
     pub action_open: bool,
+    /// THE ACTIONS POPUP HIGHLIGHT (round 170): the lit row's index
+    /// in the pose list (Enter applies it, the button's lane).
+    pub action_sel: Option<usize>,
     /// (design, facing, current pose) — flipping re-resolves the wells
     /// (mirrored art) and a pose/mood change moves the +57 red band.
     pub pose_key: Option<(u32, i16, Option<i16>)>,
@@ -417,6 +420,7 @@ impl EditorApp {
             pose_thumbs: Vec::new(),
             pose_ids: Vec::new(),
             action_open: false,
+            action_sel: None,
             pose_key: None,
             portrait_cache: std::collections::HashMap::new(),
             chrome_scroll: 0,
@@ -637,6 +641,19 @@ impl EditorApp {
             self.chrome_dialog = ChromeDialog::Alert(131);
         } else {
             self.pending_close = true;
+        }
+    }
+
+    /// THE POSE LANE (round 170): `set_member_stance` with the design's
+    /// own pose id — mood/facing ride through untouched. The window's
+    /// button row and the keyboard Enter share this law.
+    fn apply_pose(&mut self, slot: i16, mood: i16, facing: i16, pose: i16, name: &str) {
+        if let Err(e) = self.doc.set_member_stance(slot, pose, mood, facing) {
+            self.error = Some(e);
+        } else {
+            self.dirty = true;
+            self.status = format!("pose {pose} — {name}");
+            self.action_open = false;
         }
     }
 
@@ -1519,6 +1536,68 @@ impl eframe::App for EditorApp {
             }
         }
 
+        // THE ACTIONS POPUP KEYBOARD (round 170): the pose list answers
+        // Up/Down (clamped, the lit row bolds in the list), Enter picks
+        // the lit row (the SAME stance lane the button click rides),
+        // Esc closes (the modal law).
+        if self.action_open {
+            let (up, down, enter, esc) = ui.ctx().input_mut(|i| {
+                (
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown),
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::Escape),
+                )
+            });
+            if esc {
+                self.action_open = false;
+                self.action_sel = None;
+                self.dirty = true;
+            } else if up || down || enter {
+                let target = self
+                    .selected
+                    .and_then(|s| self.doc.cast.iter().find(|m| m.slot == s))
+                    .map(|m| (m.slot, m.design, m.mood, m.facing))
+                    .filter(|&(_, d, _, _)| d != 0);
+                if let Some((slot, design, mood, facing)) = target {
+                    let rows: Vec<(i16, String)> = self
+                        .db
+                        .as_ref()
+                        .map(|db| {
+                            (0..8i16)
+                                .filter_map(|p| {
+                                    db.poses.get(&(design, p as u16)).map(|r| (p, r.name.clone()))
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    if !rows.is_empty() {
+                        if enter {
+                            if let Some((pose, name)) =
+                                rows.get(self.action_sel.unwrap_or(0).min(rows.len() - 1))
+                            {
+                                let (pose, name) = (*pose, name.clone());
+                                self.apply_pose(slot, mood, facing, pose, &name);
+                                self.action_sel = None;
+                            }
+                        } else {
+                            let cur = self.action_sel.unwrap_or(0).min(rows.len() - 1);
+                            let next = if up {
+                                cur.saturating_sub(1)
+                            } else {
+                                (cur + 1).min(rows.len() - 1)
+                            };
+                            self.action_sel = Some(next);
+                            self.dirty = true;
+                            if let Some((pose, name)) = rows.get(next) {
+                                self.status = format!("pose {pose} — {name}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // THE EDIT-MENU ⌘Z TWIN (round 160): Mac classic text undo is
         // the LAST insert — ONE slot, and ⌘Z toggles the record and
         // the row's text (EDIT MENU 130's "Undo" ⌘Z item; the menu
@@ -2234,17 +2313,19 @@ impl eframe::App for EditorApp {
                                     if rows.is_empty() {
                                         ui.weak("this design ships no POSE rows");
                                     }
-                                    for (pose, name) in rows {
-                                        if ui.button(format!("{pose} — {name}")).clicked() {
-                                            if let Err(e) =
-                                                self.doc.set_member_stance(slot, pose, mood, facing)
-                                            {
-                                                self.error = Some(e);
-                                            } else {
-                                                self.dirty = true;
-                                                self.status = format!("pose {pose} — {name}");
-                                                self.action_open = false;
-                                            }
+                                    for (k, (pose, name)) in rows.iter().enumerate() {
+                                        // THE LIT ROW (round 170): the
+                                        // keyboard highlight rides the
+                                        // list's own row (bold ink).
+                                        let rich =
+                                            egui::RichText::new(format!("{pose} — {name}"));
+                                        let rich = if self.action_sel == Some(k) {
+                                            rich.strong()
+                                        } else {
+                                            rich
+                                        };
+                                        if ui.add(egui::Button::new(rich)).clicked() {
+                                            self.apply_pose(slot, mood, facing, *pose, name);
                                         }
                                     }
                                 });
@@ -2802,6 +2883,7 @@ impl EditorApp {
                 // (the design's pose list over the canvas; cel-903 art
                 // carries the pressed state via `action_open`).
                 self.action_open = !self.action_open;
+                self.action_sel = None; // a fresh list opens unlit
             }
             EditorHit::SettingThumb(i) => {
                 // The row's scene i: the doc's row-space law (stage_backdrop_cel).

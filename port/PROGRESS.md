@@ -6129,4 +6129,28 @@ forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
 semantics inferred; the leaf forwarders' EXE-side callers are
 unrendered].
 
+## 2026-11-12 round 170 (LIVE ACTIONS POPUP KEYBOARD — the pose list)
+
+- ACTIONS… KEYBOARD (app.rs): the char strip's pose list (the design's
+  POSE rows over the canvas) answers Up/Down (clamped), Enter applies
+  the lit row, Esc closes (the modal law the design grid rides). The
+  lit row BOLDS in the list (the popup highlight family, twin of the
+  grid's selection band); opening through the well's ActionBtn resets
+  the highlight (a fresh list opens unlit).
+- POSE LANE extracted (`apply_pose`): `set_member_stance` with the
+  design's own pose id — mood/facing ride through untouched. The
+  window's button row and the keyboard Enter ride the SAME fn (no
+  second staging path, the round-164 extraction pattern).
+- Gates: workspace 1257/0; clippy --workspace --all-targets 0; demo
+  --first-shot-check PASS; GUI live 45 s smoke (no panic). Keys: no
+  automated harness (the stance lane under it is gated, rounds 40+).
+
+Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
+— the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
+zero prop data); the only prop surface is the chrome model's TAG_PROP
+census, gated in chrome_models; (c) wiring the remaining ord12
+forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
+semantics inferred; the leaf forwarders' EXE-side callers are
+unrendered].
+
 
