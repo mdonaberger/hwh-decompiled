@@ -6482,13 +6482,39 @@ unrendered].
 
 - SCENE ART (app.rs, the round-185 twin): the six setting thumbs are
   the CURRENT BLOCK's rows (base..base+5 — select_setting's row law;
-  the RF's finished thumbs, cel row*10+2, 94x48); rows the RF has no
-  art for fall back to the golden picker set
-  (DEFAULT_SCENE_PICKER), so the demo at row 10 renders IDENTICALLY.
+  the RF's finished thumbs, cel row*10+2, 94x48). AMENDMENT
+  (pre-commit probe, throwsaway example): the demo's row is 20 (the
+  doc_model pin, op-18 scene-space), and rows 20..25 ALL resolve
+  thumbs — so the demo strip MEASURABLY repaints from the golden
+  picker set (rows 35..40, `DEFAULT_SCENE_PICKER`) to the play's own
+  six settings; measured, not tuned (the goldendiff law). Rows the
+  RF has no art for keep the golden fallback.
   The rebuild stamp is now COMPOSITE — `base:designs|Srow` — one
   clear repaints BOTH strips (the ⇧block jump and the cast window
   each repaint their own strip, the restage rewrite repaints the
   scene art).
+- Gates: workspace 1257/0; clippy --workspace --all-targets 0; GUI
+  live 45 s smoke (no panic; logic crate untouched — first-shot PASS
+  stands from round 172).
+
+Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
+— the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
+zero prop data); the only prop surface is the chrome model's TAG_PROP
+census, gated in chrome_models; (c) wiring the remaining ord12
+forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
+semantics inferred; the leaf forwarders' EXE-side callers are
+unrendered].
+
+## 2026-11-12 round 187 (LIVE CLICK SELECTS — the strip's wells follow)
+
+- CLICK SELECT (app.rs CharacterThumb consumer): a strip thumb click
+  now STAGES THE MEMBER as the selection (the wells' mirror repaints
+  role/hobby/voice/pose) and lights the clicked thumb's red frame,
+  then opens the design grid as before (the picker-slot law, round
+  183's windowed position). Before, the grid opened for the clicked
+  slot while the wells kept the PREVIOUS member's data. The probe
+  example `strip_art_probe` (round 186's amendment evidence) rides
+  this commit.
 - Gates: workspace 1257/0; clippy --workspace --all-targets 0; GUI
   live 45 s smoke (no panic; logic crate untouched — first-shot PASS
   stands from round 172).

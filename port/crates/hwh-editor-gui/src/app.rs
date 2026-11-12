@@ -3220,6 +3220,15 @@ impl EditorApp {
                 // design is reachable, the slot's current design framed.
                 // The cell click takes the staging path verbatim
                 // (add_cast_member — the CastBtn law, in the popup block).
+                // THE CLICK SELECTS (round 187): the windowed member
+                // becomes the selection (the wells' mirror follows
+                // it — role/hobby/voice/pose all repaint), the red
+                // frame rides the clicked thumb, and the grid opens.
+                if let Some(m) = self.doc.cast.get(self.strip_base * 7 + i) {
+                    self.selected = Some(m.slot);
+                    self.chrome_char_sel = Some(i);
+                    self.status = format!("cast strip → {} (slot {})", m.name, m.slot);
+                }
                 self.open_design_picker(self.strip_base * 7 + i, p);
             }
             EditorHit::ScrollUp => {
