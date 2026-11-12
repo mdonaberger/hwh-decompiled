@@ -1367,16 +1367,23 @@ impl EditorApp {
         // (180).
         if move_up && idx > 0 {
             self.doc.script.swap(idx - 1, idx);
+            // THE RECORD RIDES THE SHIFT (round 212, the 589/692
+            // doctrine — the insert record rides the structure):
+            // the ⌘Z slot is INDEX-keyed (160), so a swap/remove
+            // strands its text on the shifted row — invalidate.
+            self.undo_slot = None;
             self.row_edit_laws(format!("row {} moved up", idx + 1));
             return; // this row's contents moved up; done for this frame
         }
         if move_down && idx + 1 < self.doc.script.len() {
             self.doc.script.swap(idx, idx + 1);
+            self.undo_slot = None;
             self.row_edit_laws(format!("row {} moved down", idx + 1));
             return;
         }
         if remove {
             self.doc.script.remove(idx);
+            self.undo_slot = None;
             self.row_edit_laws(format!("removed row {}", idx + 1));
             return;
         }
@@ -2283,6 +2290,12 @@ impl eframe::App for EditorApp {
             if cut {
                 self.copy_sel_row();
                 self.clear_sel_row(); // Cut = copy + clear (the Mac law)
+                // THE CUT REPORTS THE CUT (round 212): the copy +
+                // clear chain's last writer said "clear row N";
+                // the compound key is its own event.
+                if let Some(idx) = self.script_sel {
+                    self.status = format!("cut row {}", idx + 1);
+                }
             } else if copy {
                 self.copy_sel_row();
             } else if all {
@@ -3565,11 +3578,26 @@ impl EditorApp {
                 };
                 if let Some(slot) = self.selected {
                     if let Some(m) = self.doc.cast.iter().find(|m| m.slot == slot) {
-                        let (mood, facing) = (m.mood, m.facing);
+                        let (mood, facing, design) = (m.mood, m.facing, m.design);
                         if let Err(e) = self.doc.set_member_stance(slot, pose, mood, facing) {
                             self.error = Some(e);
                         } else {
                             self.dirty = true;
+                            // THE WELL REPORTS (round 212): the
+                            // thumb click rides the apply_pose
+                            // status law (672: `pose N — name`,
+                            // the db row's name; the well is the
+                            // mouse twin of the 188 keyboard cycle).
+                            let name = self
+                                .db
+                                .as_ref()
+                                .and_then(|db| db.poses.get(&(design, pose as u16)))
+                                .map_or_else(String::new, |r| r.name.clone());
+                            self.status = if name.is_empty() {
+                                format!("pose {pose}")
+                            } else {
+                                format!("pose {pose} — {name}")
+                            };
                         }
                     }
                 }

@@ -7027,4 +7027,38 @@ the ord12 forwarders ride the pane-lane relay as the seg12 SOUND
 family's plumbing (Dur/Pan/Vol/Stop); the words' slot mapping and the
 0x1217 double-naming ride [VERIFY] until the handlers render.
 
+## 2026-11-12 round 212 (LIVE RECORD SHIFTS + REPORTING TAILS — undo rides structure)
+
+
+- THE RECORD RIDES THE SHIFT (app.rs `script_row` structural arms,
+  207's lane): the ⌘Z insert record is INDEX-keyed (160), so
+  move-up, move-down, and remove STRAND the slot's text on the
+  shifted row — a later ⌘Z writes old text onto the wrong cue.
+  The three structural arms now clear `undo_slot` (the 589/692
+  doctrine: the record rides the OLD doc, and the structure).
+  The headline fix of the round; the status tails ride with it.
+- WELL REPORTS (app.rs `EditorHit::PoseThumb`): the pose-well thumb
+  click — the MOUSE twin of the 188 keyboard pose cycle — now
+  reports the apply_pose status law (672): `pose N — <db row name>`
+  (`pose N` when the design's row carries no name). Before, the
+  stance moved with a silent status; only the apply_pose lane
+  (button row / actions-Enter) spoke. The design id is hoisted
+  into the arm's destructure (the name lookup borrows `self.db`
+  after the stance write drops the cast borrow).
+- CUT REPORTS THE CUT (the ⌘X arm): the copy + clear chain's last
+  writer said `clear row N`, hiding the compound event; ⌘X now
+  finishes with `cut row N` (the status law names the KEY's event,
+  not its last sub-law).
+- Gates: workspace 1259/0; clippy --workspace --all-targets 0; GUI
+  live 45 s smoke (no panic; logic crate untouched — first-shot PASS
+  stands from 172).
+
+Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
+— the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
+zero prop data); the only prop surface is the chrome model's TAG_PROP
+census, gated in chrome_models; (c) RESOLVED round 200, UPGRADED 211 —
+the ord12 forwarders ride the pane-lane relay as the seg12 SOUND
+family's plumbing (Dur/Pan/Vol/Stop); the words' slot mapping and the
+0x1217 double-naming ride [VERIFY] until the handlers render.
+
 
