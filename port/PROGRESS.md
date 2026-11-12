@@ -6172,4 +6172,27 @@ forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
 semantics inferred; the leaf forwarders' EXE-side callers are
 unrendered].
 
+## 2026-11-12 round 172 (LIVE CAST CYCLE KEYS — the strip takes arrows)
+
+- CAST CYCLE (app.rs): ← / → walk the cast strip in the CAST VECTOR's
+  order — the wells and the stage's +57 red band follow the selection
+  (the strip-click twin, no drag grab: the keys only point). No
+  member lit → the first arrow takes the first member. The one-row
+  list-control reading is [INFERENCE — the original's strip key
+  semantics are unrendered: `FUN_1110_19ca` forwards to an unrendered
+  handler; the `FUN_1098_04fb` census row rides [VERIFY]]. The
+  CONSUME rides the round-163 focus guard, so a focused/armed script
+  edit keeps its own ←/→ cursor.
+- Gates: workspace 1257/0; clippy --workspace --all-targets 0; demo
+  --first-shot-check PASS; GUI live 45 s smoke (no panic). Keys: no
+  automated harness (the selection lane under it is gated, rounds 40+).
+
+Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
+— the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
+zero prop data); the only prop surface is the chrome model's TAG_PROP
+census, gated in chrome_models; (c) wiring the remaining ord12
+forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
+semantics inferred; the leaf forwarders' EXE-side callers are
+unrendered].
+
 

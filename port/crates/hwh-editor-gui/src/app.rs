@@ -1598,6 +1598,40 @@ impl eframe::App for EditorApp {
             }
         }
 
+        // THE CAST CYCLE KEYS (round 172): ← / → walk the cast strip
+        // in the CAST VECTOR's order (the strip is a one-row list
+        // control [INFERENCE — the original's strip key semantics are
+        // unrendered: `FUN_1110_19ca` forwards to an unrendered
+        // handler, the `FUN_1098_04fb` census row rides [VERIFY]]),
+        // the wells and the stage's +57 red band follow the selection
+        // (the strip-click twin; no drag grab — the keys only point).
+        // The CONSUME rides the focus guard (the round-163 pair), so
+        // a focused/armed script edit keeps its own ←/→ cursor.
+        let cast_owns_arrows = !self.script_focus && !self.script_focused;
+        let (cleft, cright) = ui.ctx().input_mut(|i| {
+            (
+                cast_owns_arrows && i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowLeft),
+                cast_owns_arrows && i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowRight),
+            )
+        });
+        if (cleft || cright) && !self.doc.cast.is_empty() {
+            let n = self.doc.cast.len();
+            let cur = self
+                .selected
+                .and_then(|s| self.doc.cast.iter().position(|m| m.slot == s));
+            let next = match (cur, cleft) {
+                (Some(i), true) => i.saturating_sub(1),
+                (Some(i), false) => (i + 1).min(n - 1),
+                (None, _) => 0,
+            };
+            if let Some(m) = self.doc.cast.get(next) {
+                let (slot, name) = (m.slot, m.name.clone());
+                self.selected = Some(slot);
+                self.dirty = true;
+                self.status = format!("cast strip → {name} (slot {slot})");
+            }
+        }
+
         // THE EDIT-MENU ⌘Z TWIN (round 160): Mac classic text undo is
         // the LAST insert — ONE slot, and ⌘Z toggles the record and
         // the row's text (EDIT MENU 130's "Undo" ⌘Z item; the menu
