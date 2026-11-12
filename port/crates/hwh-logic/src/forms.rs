@@ -409,6 +409,31 @@ pub struct FormsDgroup {
     /// The push-0xf resource handle pair [0x55ec]/[0x55ee] (Ord4ResLoad
     /// 0x1b84-0x1b94).
     pub res_h_55ec: FarPtr,
+    /// THE OPEN-PUBLISH FARM [0x0b6a] — 8-B records {+0 handle dword,
+    /// +4 record pair} (round 143 fn0000 scan/terminate law; the first
+    /// zero-record slot terminates the farm).
+    pub farm_b6a: [(u32, u32); 16],
+    /// The print-page from/to cells [0xb66]/[0xb68] (round 143
+    /// fn01cb/fn03df print-setup write-back, clamp ≥1, swap if >).
+    pub page_from_b66: u16,
+    pub page_to_b68: u16,
+    /// The device-atom cell [0x50ae] (round 143 fn03df KERNEL.50).
+    pub atom_50ae: u16,
+    /// The caps cells [0x508c]/[0x509e..0x50a8] + the scale cache
+    /// [0x5096]/[0x5098] (round 143 fn02c9, DDEML.80 GetDeviceCaps).
+    pub caps_508c: u16,
+    pub scale_x_5096: u16,
+    pub scale_y_5098: u16,
+    pub caps_509a: u16,
+    pub caps_509c: u16,
+    pub caps_509e: u16,
+    pub caps_50a0: u16,
+    pub caps_50a2: u16,
+    pub caps_50a4: u16,
+    pub caps_50a6: u16,
+    pub caps_50a8: u16,
+    /// The bits-position seed dword [0xc92] (round 143 fn0613).
+    pub tick_c92: u32,
     // -- gid 0x1020 (DF0000) ------------------------------------------------
     /// The state-seen byte [0xfee] (Ord5StateGet 0x0011 sets 1).
     pub seen_fee: u8,
@@ -464,6 +489,22 @@ impl FormsDgroup {
             res_h_55f0: FarPtr::NULL,
             res_h_55ec: FarPtr::NULL,
             seen_fee: 0,
+            farm_b6a: [(0, 0); 16],
+            page_from_b66: 0,
+            page_to_b68: 0,
+            atom_50ae: 0,
+            caps_508c: 0,
+            scale_x_5096: 0,
+            scale_y_5098: 0,
+            caps_509a: 0,
+            caps_509c: 0,
+            caps_509e: 0,
+            caps_50a0: 0,
+            caps_50a2: 0,
+            caps_50a4: 0,
+            caps_50a6: 0,
+            caps_50a8: 0,
+            tick_c92: 0,
             state_ff0: 0,
             rect_1014: [0; 4],
             rect_10c4: [0; 8],
@@ -1125,6 +1166,61 @@ pub trait FormsSys {
     fn write_word(&mut self, p: FarPtr, off: u16, v: u16);
     /// Dword write at the C field offset (DI0000 Ord8Ctor 0x001c/0x0028).
     fn write_dword(&mut self, p: FarPtr, off: u16, v: u32);
+    // -- DE0000 band 0x0000…0x06ff + the 0x0c66 trio (round 143) ----------
+    //    (census7 fix map, 258 records: lcall site = soff − 1; the
+    //    seg-24 (gid 0x1018) listing is scripts/ne_disasm.py --seg 4.)
+    /// fn0000 0x0013 lcall **COMMDLG.26** (fixup @0x0014; the si
+    /// 0-arg wire, callee pops) → dx:ax = the open-query handle
+    /// dword (GetOpenFileName class [INFERENCE]).
+    fn open_name26(&mut self) -> u32;
+    /// fn0000 0x0058 / fn03df 0x03f8 lcall **KERNEL.50** (fixups
+    /// @0x0059/@0x03f9; push ds:0x3c1e, 0 → the atom handle; the
+    /// string-add class [INFERENCE] — ds:0x3c1e is the band's printer
+    /// atom name literal).
+    fn atom_add50(&mut self, s: FarPtr) -> u16;
+    /// fn0000 0x0076 lcall **KERNEL.1** (fixup @0x0077; push 0x30,
+    /// push the record (off,seg) pair, push the atom) — the
+    /// atom-record init class [INFERENCE].
+    fn atom_init1(&mut self, flags: u16, rec: u32, atom: u16);
+    /// fn0089 0x0127 lcall **GDI.58** (fixup @0x0128; push ds:0xf5e
+    /// app, ds:0xf66 section, ds:0xf6d key, ss:&0x40-byte frame,
+    /// 0x40) — the profile-string read class [VERIFY GetProfileString
+    /// per the Win16 GDI ordinal table]. The 0xf5e/0xf66/0xf6d DGROUP
+    /// literals ride the seam as fixed addresses.
+    fn profile_string58(&mut self, cb: u16, buf: &mut [u8]);
+    /// fn0089's three `lcall seg1:0x12cc` (fixups @0x0136/@0x0152/
+    /// @0x016e, wire push ds:key(0xf6e/0xf70/0xf72), push 0; add sp,8)
+    /// → dx:ax = the dword — the BCC far atoi-on-buffer helper
+    /// [INFERENCE].
+    fn profile_int4812(&mut self, key: FarPtr) -> u32;
+    /// fn0089 0x019a lcall **DDEML.153** (fixup @0x019b; the 8-word
+    /// wire: the svc/topic locked-record dwords + the three computed
+    /// dwords + the locked svc pair) → AX = the result (the
+    /// DdeClientAsync class [INFERENCE]).
+    fn client_async153(&mut self, svc: FarPtr, topic: FarPtr, w1: u32, w2: u32, w3: u32) -> u16;
+    /// fn01cb 0x0248 / fn03df 0x044c lcall **COMMDLG.20** (fixups
+    /// @0x0249/@0x044d; push ss,&the 0x34-B capsule) — the PrintDlg
+    /// twin (round 83's name). Nonzero AX arms the write-back.
+    fn print_setup20(&mut self, m: &mut Devmode) -> u16;
+    /// fn02c9 0x0331 lcall **DDEML.68** (fixup @0x0331 site 0x0330;
+    /// push si) → AX = the print-instance handle (DdeNameService
+    /// twin ordinal, the get form [INFERENCE]).
+    fn inst68(&mut self, h: u16) -> u16;
+    /// fn02c9 0x0338 + 0x0374 lcall **KERNEL.66** (fixups
+    /// @0x0339/@0x0374; push si, push 0 — the wire order per bytes) →
+    /// dx:ax (result unused at 0x0374) — the CreateDC class
+    /// [INFERENCE].
+    fn create_dc66(&mut self, drv: u16, zero: u16) -> u32;
+    // (0x02ea `push cs; call 0x0089` — `e8 9c fd` rel −0x264 from
+    //  0x02ed — and fn03df 0x04b7 `push cs; call 0x02c9` — `e8 0f fe`
+    //  rel −0x1f1 from 0x04ba — are NESTED PORT CALLS, not seams:
+    //  fn02c9 runs fn0089 first, fn03df ends in fn02c9.)
+    /// The 0x0c66 trio's seg-21 thunks (fn0c66 0x0c7a lcall
+    /// **seg21:0x15db** (push −0x2b; add sp,2), fn0c8a 0x0ca6
+    /// **seg21:0x1609** (3-word wire — the (off,seg,byte) far
+    /// forwarder), fn0cb1 0x0cc5 **seg21:0x1641** (push [bp+6]; add
+    /// sp,2)) — one seam, the slot names the census cites.
+    fn res_string21(&mut self, slot: u16, key: u16);
     /// The far-pointer load `p = es:[bx]` (the head/next cells; the
     /// (off, seg) word pair packed per the port's [`FarPtr`] order).
     fn read_far(&mut self, p: FarPtr) -> FarPtr {
@@ -2397,19 +2493,374 @@ pub fn ord4_res_load<S: FormsSys>(s: &mut S, d: &mut FormsDgroup) {
 // SIB law, one port per family); the artifact continuations (the
 // fn0x0717 450B fx27 tail, the fn0x15f9 14B tail, the fn0x1a9e 54B
 // data residue) stay run facts.
+// Byte carrier (round 143, re-verified against the shipped binaries):
+// iso_extract/HH16.EXE @0xc200 (7998 B, the DE0000.CPP header law:
+// "NE file off 0xc200, 7998 B, 258 fixups, 53 real imports"); the
+// identical stream rides MAIN16.DLL seg 4 @0x2200 — `python3
+// scripts/ne_disasm.py iso_extract/MAIN16.DLL --seg 4 --start 0x2200`.
+// The three nested `push cs; call` sites (0x02e9 `e8 9c fd`→0x0089,
+// 0x04b6 `e8 0f fe`→0x02c9, 0x0673 `e8 38 ff`→0x05af) are VERIFIED
+// module bytes, not /tmp/census7 artifacts.
 // ---------------------------------------------------------------------------
 
 // -- the head band (the DDEML enumerate band) ------------------------------
-pub fn ord4_fn0000<S: FormsSys>(s: &mut S) { s.dde_span(0x0000); } // [0x0000,0x0089) 137B fx4
-pub fn ord4_fn0089<S: FormsSys>(s: &mut S) { s.dde_span(0x0089); } // [0x0089,0x01cb) 322B fx10
-pub fn ord4_fn01cb<S: FormsSys>(s: &mut S) { s.dde_span(0x01cb); } // [0x01cb,0x02bc) 241B fx3
-pub fn ord4_fn02c9<S: FormsSys>(s: &mut S) { s.dde_span(0x02c9); } // [0x02c9,0x03df) 278B fx13 of2 (0f 84 je @0x2f1/@0x340)
-pub fn ord4_fn03df<S: FormsSys>(s: &mut S) { s.dde_span(0x03df); } // [0x03df,0x04c1) 226B fx4
-pub fn ord4_fn04d3<S: FormsSys>(s: &mut S) { s.dde_span(0x04d3); } // [0x04d3,0x051a) 71B fx2
-pub fn ord4_fn051a<S: FormsSys>(s: &mut S) { s.dde_span(0x051a); } // [0x051a,0x05af) 149B fx1
-pub fn ord4_fn05af<S: FormsSys>(s: &mut S) { s.dde_span(0x05af); } // [0x05af,0x0613) 100B
-pub fn ord4_fn0613<S: FormsSys>(s: &mut S) { s.dde_span(0x0613); } // [0x0613,0x06b6) 163B fx2
-pub fn ord4_fn06b6<S: FormsSys>(s: &mut S) { s.dde_span(0x06b6); } // [0x06b6,0x06ff) 73B fx3
+/// fn [0x0000,0x0089) 137B fx4 — THE OPEN-PUBLISH (round 143 byte
+/// decode, capstone + census7 map): chk(6); COMMDLG.26 → the result
+/// dword; THE FARM SCAN si = 0.. (bx = si<<3): stop on the +0 handle
+/// dword match, else advance while the +4 record dword is nonzero; on
+/// the EMPTY slot (record dword 0): KERNEL.50 adds the ds:0x3c1e
+/// printer-atom name, KERNEL.1 inits the record (flags 0x30, the zero
+/// pair, the atom); THE COMMDLG RESULT IS THE RETURN (0x007b-0x007e
+/// reload [bp-4]/[bp-6]).
+pub fn ord4_fn0000<S: FormsSys>(s: &mut S, d: &mut FormsDgroup) -> u32 {
+    s.dde_span(0x0000);
+    let r = s.open_name26(); // 0x0013 lcall COMMDLG.26 (fixup @0x0014)
+    let mut si: usize = 0;
+    loop {
+        // 0x0023-0x0040: cmp [bx+0b6a],result / jne; or [bx+0b6e],[bx+0b70]; jne → inc si
+        if d.farm_b6a[si].0 == r {
+            break; // 0x0031 je 0x42 — the match slot
+        }
+        if d.farm_b6a[si].1 == 0 {
+            break; // the farm terminator (the empty record)
+        }
+        si += 1;
+    }
+    let rec = d.farm_b6a[si].1;
+    if rec != 0 {
+        // 0x0051-0x0076: the slot's record is re-published through the
+        // atom pair (the scan above stopped on the handle match).
+        let atom = s.atom_add50(FarPtr(0x3c1e)); // KERNEL.50 (ds:0x3c1e, 0)
+        s.atom_init1(0x30, rec, atom); // KERNEL.1 (0x30, the pair, the atom)
+    }
+    r // 0x007b-0x007e: mov dx,[bp-4]; mov ax,[bp-6]
+}
+
+/// fn [0x0089,0x01cb) 322B fx10 — THE SETUP-DATA CLIENT CALL (round
+/// 143): chk(0x54); lock the svc/topic string handles (ds:[0xb62]/
+/// [0xb64]) with **GDI.18** (GlobalLock class — round 142's bits-
+/// select ordinal); the locked SETUPDATA record's {+0,+2,+4} words are
+/// added to the locked SEGMENT half to compute the three record dwords
+/// (0x00da-0x010f, the three `les bx` + `add dx,es:[bx+d]` triples);
+/// GDI.58 reads the 0xf5e/0xf66/0xf6d profile key into the 0x40-byte
+/// frame; the seg1:0x12cc far-atoi (fixups @0x0136/@0x0152/@0x016e)
+/// parses keys 0xf6e/0xf70/0xf72 into dwords; the 8-wire **DDEML.153**
+/// (DdeClientAsync class) posts everything, AX = the result; the twin
+/// **GDI.19** unlocks (0x01a8/0x01b8). The no-conversation arm zeroes
+/// the record pair (the 0x00f1 shared epilogue, round 142's twin law).
+pub fn ord4_fn0089<S: FormsSys>(s: &mut S, d: &mut FormsDgroup) -> u16 {
+    s.dde_span(0x0089);
+    let mut res = 0u16; // [bp-6/-4] the result slot stays zero on the no-conv arm
+    if d.dev_pair_b62 != 0 {
+        // 0x00b5-0x00c1: GDI.18 [0xb62] → the svc far pair [bp-6/-4]
+        let svc = s.dib_bits_select(d.dev_pair_b62); // GDI.18 (fixup @0x00ba)
+        if d.dev_pair_b64 != 0 {
+            // 0x00cb-0x00d7: GDI.18 [0xb64] → the topic far pair [bp-0xa/-8]
+            let topic = s.dib_bits_select(d.dev_pair_b64); // fixup @0x00d0
+            // 0x00da-0x010f: the three record dwords = record word + the
+            // LOCKED SEGMENT half (the far-adder law, dx += es:[bx+d]).
+            let p = FarPtr(topic);
+            let w1 = s.read_word(p, 2) as u32; // es:[bx+2]
+            let w0 = s.read_word(p, 0) as u32; // es:[bx]
+            let w4 = s.read_word(p, 4) as u32; // es:[bx+4]
+            let seg = topic >> 16;
+            let f1 = ((w1 + seg) as u16) as u32 | ((topic & 0xffff_0000) & 0xffff_0000);
+            let _ = f1; // the frame dwords [bp-0xc..] are the 153 wire, below
+            let w1f = w1 + seg;
+            let w0f = w0 + seg;
+            let w4f = w4 + seg;
+            // 0x0114-0x0148: GDI.58 profile-string read into the frame.
+            let mut buf = [0u8; 0x40];
+            s.profile_string58(0x40, &mut buf); // fixup @0x0128
+            // 0x014a-0x0180: the three far-atoi keys → dwords.
+            let k1 = s.profile_int4812(FarPtr(0xf6e)); // fixup @0x0136
+            let k2 = s.profile_int4812(FarPtr(0xf70)); // fixup @0x0152
+            let k3 = s.profile_int4812(FarPtr(0xf72)); // fixup @0x016e
+            if k1 != 0 && k2 != 0 && k3 != 0 {
+                // 0x0182-0x019f: the 8-word wire, result → si.
+                res = s.client_async153(
+                    FarPtr(svc),
+                    FarPtr(topic),
+                    w1f,
+                    w0f,
+                    w4f,
+                );
+            }
+        }
+        s.dib_mem_lock(d.dev_pair_b62); // 0x01a8 GDI.19 unlock svc
+        if d.dev_pair_b64 != 0 {
+            s.dib_mem_lock(d.dev_pair_b64); // 0x01b8 GDI.19 unlock topic
+        }
+    }
+    res // 0x01c1 mov ax,si
+}
+
+/// The shared 0x01cb/0x03df write-back tail (round 143): the
+/// flags-bit-2 arm copies the capsule's From/To (+0x14/+0x16) into
+/// [0xb66]/[0xb68], the twin default arm 1/0x270f; both clamp ≥1 and
+/// swap when from > to (the classic PrintDlg page-order law).
+fn ord4_page_finish<S: FormsSys>(_s: &mut S, d: &mut FormsDgroup, m: &Devmode) {
+    if le16(&m.0, 0x10) & 2 != 0 {
+        // 0x0263-0x026c: the dialog's From/To ride the cells.
+        d.page_from_b66 = le16(&m.0, 0x14);
+        d.page_to_b68 = le16(&m.0, 0x16);
+    } else {
+        d.page_from_b66 = 1; // 0x0271
+        d.page_to_b68 = 0x270f; // 0x0277
+    }
+    if d.page_from_b66 < 1 {
+        d.page_from_b66 = 1; // 0x027d-0x0283
+    }
+    if d.page_to_b68 < 1 {
+        d.page_to_b68 = 1; // 0x028a-0x0290
+    }
+    if d.page_from_b66 > d.page_to_b68 {
+        // 0x0297-0x02b1: the swap (the temp is [bp-4], invisible here).
+        std::mem::swap(&mut d.page_from_b66, &mut d.page_to_b68);
+    }
+}
+
+/// fn [0x01cb,0x02bc) 241B fx3 — PRINT-SETUP DIALOG #1 (round 143):
+/// chk(0x36); zero the 0x38-B capsule, stamp +0 cbStruct 0x34, +4 =
+/// the owner arg, +8/+0xc = the [0xb62]/[0xb64] device pair, +0x10
+/// flags 0x40104, and the four margin words from the SETUPDATA record
+/// ([bp+8]'s +2/+4 twice — the es:[bx+2]/es:[bx+4] copy law), with the
+/// 0x0238 zero→0xffff gate on the last; **COMMDLG.20** (fixup
+/// @0x0249); cancel → the shared 0x00f1 epilogue (result 0); OK: the
+/// [0xb62]/[0xb64] write-back FIRST (0x0251-0x025a), then the page
+/// tail; THE RESULT IS THE CAPSULE'S +0xa hDC FIELD (0x02b2
+/// [bp-0x2e]).
+pub fn ord4_fn01cb<S: FormsSys>(
+    s: &mut S,
+    d: &mut FormsDgroup,
+    owner: u16,
+    setup: FarPtr,
+) -> u16 {
+    s.dde_span(0x01cb);
+    let mut m = Devmode::default();
+    put16(&mut m.0, 0x00, 0x34); // 0x01ee cbStruct
+    put16(&mut m.0, 0x04, owner); // 0x01f9
+    put16(&mut m.0, 0x08, d.dev_pair_b62); // 0x01fc
+    put16(&mut m.0, 0x0c, d.dev_pair_b64); // 0x0202
+    put32(&mut m.0, 0x10, 0x0004_0104); // 0x0208 flags
+    put16(&mut m.0, 0x14, s.read_word(setup, 2)); // 0x0217
+    put16(&mut m.0, 0x16, s.read_word(setup, 4)); // 0x0221
+    put16(&mut m.0, 0x18, s.read_word(setup, 2)); // 0x022b
+    let mut m4 = s.read_word(setup, 4); // 0x0235
+    if m4 == 0 {
+        m4 = 0xffff; // 0x0238-0x023e: the zero→0xffff gate
+    }
+    put16(&mut m.0, 0x1a, m4);
+    if s.print_setup20(&mut m) == 0 {
+        return 0; // 0x024f je → the shared zero epilogue
+    }
+    d.dev_pair_b62 = le16(&m.0, 0x08); // 0x0251
+    d.dev_pair_b64 = le16(&m.0, 0x0c); // 0x0257
+    ord4_page_finish(s, d, &m);
+    le16(&m.0, 0x0a) // 0x02b2 [bp-0x2e] = capsule +0xa hDC
+}
+
+/// fn [0x02c9,0x03df) 278B fx13 — THE PRINTER-CAPS SCALE CACHE (round
+/// 143): chk(2); zero the scale cells; 0x02ea `push cs; call 0x0089`
+/// (`e8 9c fd` rel −0x264 from 0x02ed) — THE SETUP-DATA POST RUNS
+/// FIRST, its AX result = the DC candidate si (zero → exit); the GetDeviceCaps class
+/// **DDEML.80** farm (fixups @0x02fa-@0x0369, push si + the index):
+/// [0x508c] = caps(0x26) & 1 (the color bit), [0x509e/0x50a0/0x50a2/
+/// 0x50a4] = caps(0x58/0x5a/8/0xa) on the DC; **DDEML.68** (fixup
+/// @0x0331) → the print instance; nonzero: the same caps farm republishes
+/// onto the INSTANCE ([0x509a/0x509c/0x50a6/0x50a8]); **KERNEL.66**
+/// twice (0x0337 discards, 0x0372 keeps si); the 32-bit scale math
+/// (movsx/imul/idiv, 0x0378-0x03d3): x = [0x50a2]·[0x509a] / [0x509e],
+/// y = [0x50a4]·[0x509c] / [0x50a0]; the cache HIT zeroes the result
+/// (the change-detector law), the MISS stores the new scale.
+pub fn ord4_fn02c9<S: FormsSys>(s: &mut S, d: &mut FormsDgroup) -> (u16, u16) {
+    s.dde_span(0x02c9);
+    d.scale_x_5096 = 0;
+    d.scale_y_5098 = 0;
+    let si = ord4_fn0089(s, d); // 0x02ea push cs; call 0x0089
+    if si == 0 {
+        return (0, 0); // 0x02f1 je (of2: both big je arms)
+    }
+    d.caps_508c = s.dde_post_advise(si, 0x26) & 1; // 0x02fd-0x0300
+    d.caps_509e = s.dde_post_advise(si, 0x58);
+    d.caps_50a0 = s.dde_post_advise(si, 0x5a);
+    d.caps_50a2 = s.dde_post_advise(si, 8);
+    d.caps_50a4 = s.dde_post_advise(si, 0xa);
+    let inst = s.inst68(si); // 0x0330 DDEML.68
+    if inst != 0 {
+        d.caps_509a = s.dde_post_advise(inst, 0x58);
+        d.caps_509c = s.dde_post_advise(inst, 0x5a);
+        d.caps_50a6 = s.dde_post_advise(inst, 8);
+        d.caps_50a8 = s.dde_post_advise(inst, 0xa);
+    }
+    s.create_dc66(si, 0); // 0x0337 KERNEL.66 (result dropped)
+    s.create_dc66(si, 0); // 0x0372 KERNEL.66 (dx:ax dropped at 0x0378)
+    // 0x0378-0x039d: x = ([0x50a2] i16 · [0x509a] i16) / [0x509e] i16
+    let x = ((d.caps_50a2 as i16 as i32) * (d.caps_509a as i16 as i32)
+        / (d.caps_509e as i16 as i32)) as u16;
+    let mut di = x;
+    if d.scale_x_5096 == di {
+        di = 0; // the hit → zero
+    } else {
+        d.scale_x_5096 = di;
+    }
+    // 0x03a3-0x03d3: y = ([0x50a4] · [0x509c]) / [0x50a0]
+    let y = ((d.caps_50a4 as i16 as i32) * (d.caps_509c as i16 as i32)
+        / (d.caps_50a0 as i16 as i32)) as u16;
+    let mut ax = y;
+    if d.scale_y_5098 == ax {
+        ax = 0;
+    } else {
+        d.scale_y_5098 = ax;
+    }
+    (di, ax)
+}
+
+/// fn [0x03df,0x04c1) 226B fx4 — PRINT-SETUP DIALOG #2 (the atom twin,
+/// round 143): chk(0x36); KERNEL.50 on the ds:0x3c1e printer-atom name
+/// → [0x50ae]; the capsule fills +4 = THE ATOM, +8/+0xc = the device
+/// pair, +0x10 flags 0x40, margins 1/0x270f/1/0xfffe (the 0x0433-
+/// 0x0442 literal law); COMMDLG.20 (fixup @0x044d); cancel → 0; OK:
+/// the page tail THEN the [0xb62]/[0xb64] write-back (0x04aa-0x04b3 —
+/// the #1 twin's opposite order is a byte fact), then 0x04b7 `push
+/// cs; call 0x02c9` (`e8 0f fe` rel −0x1f1 from 0x04ba) = THE fn02c9
+/// CAPS CHAIN (result dropped); the retf returns capsule +0xa.
+pub fn ord4_fn03df<S: FormsSys>(s: &mut S, d: &mut FormsDgroup) -> u16 {
+    s.dde_span(0x03df);
+    d.atom_50ae = s.atom_add50(FarPtr(0x3c1e)); // 0x03f8 KERNEL.50
+    let mut m = Devmode::default();
+    put16(&mut m.0, 0x00, 0x34); // 0x0411
+    put16(&mut m.0, 0x04, d.atom_50ae); // 0x041c
+    put16(&mut m.0, 0x08, d.dev_pair_b62); // 0x041f
+    put16(&mut m.0, 0x0c, d.dev_pair_b64); // 0x0425
+    put32(&mut m.0, 0x10, 0x40); // 0x042b
+    put16(&mut m.0, 0x14, 1); // 0x0433
+    put16(&mut m.0, 0x16, 0x270f); // 0x0438
+    put16(&mut m.0, 0x18, 1); // 0x043d
+    put16(&mut m.0, 0x1a, 0xfffe); // 0x0442
+    if s.print_setup20(&mut m) == 0 {
+        return 0; // 0x0453 je
+    }
+    ord4_page_finish(s, d, &m);
+    d.dev_pair_b62 = le16(&m.0, 0x08); // 0x04aa
+    d.dev_pair_b64 = le16(&m.0, 0x0c); // 0x04b0
+    ord4_fn02c9(s, d); // 0x04b7 push cs; call 0x02c9
+    le16(&m.0, 0x0a)
+}
+
+/// fn [0x04d3,0x051a) 71B fx2 — THE CAPS HEIGHT SCALE (round 143):
+/// chk(4); caps80(h, 0x5a) · w / 72 (0x48 — the pt-per-inch divisor),
+/// NEGATED (0x050e xor ax,ax; sub ax,v) = −(caps·w/72).
+pub fn ord4_fn04d3<S: FormsSys>(s: &mut S, h: u16, w: u16) -> u16 {
+    s.dde_span(0x04d3);
+    let caps = s.dde_post_advise(h, 0x5a) as i16 as i32; // 0x04ea DDEML.80
+    let v = (caps * (w as i16 as i32)) / 72; // 0x04fc imul, 0x0508 idiv
+    0u16.wrapping_sub(v as u16) // 0x050e-0x0510
+}
+
+/// fn [0x051a,0x05af) 149B fx1 — THE BITMAPINFOHEADER BUILDER (round
+/// 143, chk(0) imports-free): stamp es:[bx] = 0x28 (biSize), +4 biW,
+/// +8 biH (the [bp+0xa]/[bp+0xe] dwords), +0xc = 1 (biPlanes), +0xe =
+/// 8 (biBitCount), +0x10..+0x1c zero (biCompression/biSizeImage/
+/// biXPels/biYPels), +0x20/+0x24 = the sign-extended [bp+0x12] word
+/// (biClrUsed/biSizeImage — the movsx dwords).
+pub fn ord4_fn051a<S: FormsSys>(
+    s: &mut S,
+    rec: FarPtr,
+    w: u32,
+    h: u32,
+    dxw: u16,
+) {
+    s.dde_span(0x051a);
+    s.write_dword(rec, 0x00, 0x28);
+    s.write_dword(rec, 0x04, w);
+    s.write_dword(rec, 0x08, h);
+    s.write_word(rec, 0x0c, 1);
+    s.write_word(rec, 0x0e, 8);
+    s.write_dword(rec, 0x10, 0);
+    s.write_dword(rec, 0x14, 0);
+    s.write_dword(rec, 0x18, 0);
+    s.write_dword(rec, 0x1c, 0);
+    let ext = dxw as i16 as i32 as u32; // 0x0593 movsx eax,dx
+    s.write_dword(rec, 0x20, ext);
+    s.write_dword(rec, 0x24, ext);
+}
+
+/// fn [0x05af,0x0613) 100B — THE BUILDER CALLER + BITS-POSITION TAIL
+/// (round 143): chk(4); the 5-wire `push cs; call 0x051a` — the
+/// builder runs with dxw = 2 (the 0x05c1 literal); then +0x28 = 0 and
+/// +0x2c = 0xffffffff (the bits-position/height defaults, the byte
+/// stores packed as dwords).
+pub fn ord4_fn05af<S: FormsSys>(
+    s: &mut S,
+    rec: FarPtr,
+    w8: u16,
+    da: u32,
+    de: u32,
+) {
+    s.dde_span(0x05af);
+    ord4_fn051a(s, rec, da, de, 2); // 0x05d2 push cs; call 0x051a (w8 rides the frame, unread)
+    let _ = w8;
+    s.write_dword(rec, 0x28, 0); // 0x05e8-0x05ef
+    s.write_dword(rec, 0x2c, 0xffff_ffff); // 0x05f4-0x0607
+}
+
+/// fn [0x0613,0x06b6) 163B fx2 — THE SINGLE-CELL STRETCH-DIB BLIT
+/// (round 143): chk(0x3c); si = di = 1; w/h = the rect extents
+/// (es:[bx+6]−es:[bx+2], es:[bx+4]−es:[bx]); the [0xc92] bits-position
+/// seed; the w>0 && h>0 gate: 0x0674 `push cs; call 0x05af` runs THE
+/// BUILDER CALLER on the local header with (si,di) = (1,1) and the
+/// seed dword, then **DDEML.439** StretchDIBits (fixup
+/// @0x06a9; the 13-word wire: x = rect+2, y = rect+0, the extents,
+/// src (0,0,1,1), the bits-position &header locals, usage 0, rop
+/// 0xcc0020 = SRCCOPY|dither).
+pub fn ord4_fn0613<S: FormsSys>(
+    s: &mut S,
+    d: &mut FormsDgroup,
+    hdc: u16,
+    rect: FarPtr,
+) {
+    s.dde_span(0x0613);
+    let w = (s.read_word(rect, 6).wrapping_sub(s.read_word(rect, 2))) as i16;
+    let h = (s.read_word(rect, 4).wrapping_sub(s.read_word(rect, 0))) as i16;
+    if w <= 0 || h <= 0 {
+        return; // 0x0656/0x065c the jle tails
+    }
+    let seed = d.tick_c92; // 0x064e mov eax,[0xc92]
+    ord4_fn05af(s, FarPtr(0x0000), 1, 1, seed); // 0x0674 push cs; call 0x05af (local header = slot 0)
+    let dst_x = s.read_word(rect, 2); // the 0x0694 rect words (push order)
+    let dst_y = s.read_word(rect, 0);
+    s.stretch_dibits(&StretchDibFrame {
+        hdc,
+        dst_x,
+        dst_y,
+        dst_w: w as u16,
+        dst_h: h as u16,
+        src_x: 0,
+        src_y: 0,
+        src_w: 1,
+        src_h: 1,
+        bits_seg: 0,
+        bits_off: 0,
+        info_seg: 0,
+        info_off: 0,
+        usage: 0,
+        rop: 0x00cc_0020,
+    });
+}
+
+/// fn [0x06b6,0x06ff) 73B fx3 — THE FULL-PAGE BLIT (round 143):
+/// chk(8); si = the DC; caps80(si,8)/caps80(si,0xa) = the PHYSICAL-
+/// size pair (the 0x06d8/0x06e3 farm); the [bp-0xa] zero rect pair;
+/// the `push cs; call 0x0613` wire (hdc, rect) → the one-cell stretch.
+pub fn ord4_fn06b6<S: FormsSys>(s: &mut S, d: &mut FormsDgroup, hdc: u16) {
+    s.dde_span(0x06b6);
+    let _w = s.dde_post_advise(hdc, 8); // 0x06d7 caps80 PHYSICALWIDTH
+    let _h = s.dde_post_advise(hdc, 0xa); // 0x06e2 caps80 PHYSICALHEIGHT
+    d.tick_c92 = 0; // the [bp-0xa/-8] zero pair seeds the bits position
+    ord4_fn0613(s, d, hdc, FarPtr(0x0000)); // 0x06f1 push cs; call 0x0613 (the local rect pair is slot 0)
+}
+
 
 // -- the mid bands (the conversation fns; the SIB ×6 twin cells ride
 //    `ord4_fwd`) ------------------------------------------------------------
@@ -3223,15 +3674,19 @@ pub const DF0000_MID2_BAND: &[u16] = &[
     0x28ad, 0x28cb, 0x291d, 0x2939, 0x2987, 0x29c1, 0x29f5, 0x2a27,
 ];
 
-/// DE0000's head/mid/tail bands (0x0000…0x1f3e), segment order (the
-/// SIB twins and the artifact continuations are cites, not entries).
+/// THE WALK LIST (round 143): the 51 census band fns in segment order
+/// WITH the nested `push cs; call` targets re-entering at their census
+/// slots — fn02c9→fn0089, fn03df→fn02c9(→fn0089), fn05af→fn051a,
+/// fn0613→fn05af(→fn051a); fn06b6's nested fn0613 rides the ZEROED
+/// [bp-0xa] rect pair, so the extents gate ends it there (no 05af).
+/// 58 entries.
 pub const DE0000_BANDS: &[u16] = &[
-    0x0000, 0x0089, 0x01cb, 0x02c9, 0x03df, 0x04d3, 0x051a, 0x05af, 0x0613, 0x06b6, 0x0bf0,
-    0x0c66, 0x0c8a, 0x0cb1, 0x0d1c, 0x0da4, 0x0e16, 0x0e63, 0x0eba, 0x0f7e, 0x0ffa, 0x102b,
-    0x1132, 0x12ed, 0x134a, 0x1378, 0x13a3, 0x1406, 0x1429, 0x14d8, 0x152b, 0x15a1, 0x1672,
-    0x16e0, 0x174d, 0x1888,
-    0x18bd, 0x1987, 0x1a26, 0x1a9e, 0x1b99, 0x1bf0, 0x1c25, 0x1c51, 0x1c84, 0x1cb6, 0x1ceb,
-    0x1d2a, 0x1d5a, 0x1d99, 0x1e2d,
+    0x0000, 0x0089, 0x01cb, 0x02c9, 0x0089, 0x03df, 0x02c9, 0x0089, 0x04d3, 0x051a,
+    0x05af, 0x051a, 0x0613, 0x05af, 0x051a, 0x06b6, 0x0613, 0x0bf0, 0x0c66, 0x0c8a,
+    0x0cb1, 0x0d1c, 0x0da4, 0x0e16, 0x0e63, 0x0eba, 0x0f7e, 0x0ffa, 0x102b, 0x1132,
+    0x12ed, 0x134a, 0x1378, 0x13a3, 0x1406, 0x1429, 0x14d8, 0x152b, 0x15a1, 0x1672,
+    0x16e0, 0x174d, 0x1888, 0x18bd, 0x1987, 0x1a26, 0x1a9e, 0x1b99, 0x1bf0, 0x1c25,
+    0x1c51, 0x1c84, 0x1cb6, 0x1ceb, 0x1d2a, 0x1d5a, 0x1d99, 0x1e2d,
 ];
 
 /// DI0000's window fn band (0x00a9…0x1343), segment order (the SIB

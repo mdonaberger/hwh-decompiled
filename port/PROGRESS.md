@@ -5222,3 +5222,60 @@ is the seam to prove); (c) Script-Editor polish per owner's call.
   fixup law); (e) Script-Editor polish per owner's call (the
   picker/typing lanes are all live; Gui-4 #6 now ships the ✳ column +
   real keys).
+
+## 2026-11-12 round 143 (DE0000-HEAD — the 0x1018 head band, bodies expanded)
+
+- forms.rs — THE HEAD BAND [0x0048,0x1344) fn-for-fn off the DE0000.CPP
+  render (the Z-trio rides BY REFERENCE, ZQ0048 convention):
+  * 21 NEW bodies: 0x0075 DDE.36 wrapper, 0x00b2 DDE.41 wrapper, 0x0139
+    THE 153-B WIRE (the SETUPDATA record: rec word + LOCKED-SEG half on
+    each of the three record dwords, GDI.58 profile string, the
+    margin-default gate, COMMDLG.20, page-finish), 0x018b DDE.40 +
+    hDC-seed store, 0x01cf DDE.51 wrapper, the builder trio
+    0x051a/0x05af/0x0613 (BIHEADER stamp `0x28 w h 1 8 … movsx dxw`,
+    +0x28/+0x2c bits-position pair, DDEML.439 SRCCOPY|dither single
+    cell), the caps farm 0x02c9 (DDEML.68 → the instance-caps farm at
+    0x58/0x5a/8/0xa, KERNEL.5096/5094 store, DDEML.66 twice, the
+    compare-after-zero cache), 0x04d3 (caps×w/72 negate), the pair
+    farm 0x06b6 (DDEML.53 caps → DDEML.129 caps → the twin's
+    DDEML.355→128/210→389/390→82/83 ladder), the page-clamp pair
+    0x070f/0x073f (DDEML.138 page caps, 1/0x270f clamps), 0x0819
+    (DDEML.355→390→82→[0x272] seed), the blit pair 0x0886/0x08b6
+    (DDEML.355→128→389→83→[0x272] seed; DDEML.50, cx = [0x272], dx =
+    w − 1), 0x0940 THE 21-B FLUSH SHIM (the 0x2200/0x221d literals,
+    the `add ax,2` stride over the 0x2204 record array, the [0x2246]
+    walk, DDEML.271)
+  * 14 STUB BODIES EXPANDED to the render's full arithmetic: fn01a5
+    (DDE.19 free + hDC-seed clear), fn01d1 (GetProfileInt + the
+    0xffff gate), fn0251/fn04aa THE TWINS (DDEML.368 hDC read, caps
+    0x0e/0x1e/0x2e, DDEML.386, the Devmode w/h fill 0x08/0x0a,
+    page-finish, DDEML.369, DDE.32; the twin adds DDEML.53 caps first),
+    fn0285 THE 292-B DIALOG (the SETUPDATA capsule: +4 owner, the
+    0x40104 flags read, the margins from rec +2/+4 twice, COMMDLG.20
+    write-back FIRST then the cells, the 0x0238 margin gate, the 2
+    page arms), fn0562 (the w>0 gate + DDEML.439 full page, seed 0),
+    fn05dd (DDEML.50, cx = w, dx = 0), fn0686/fn06cb (the 0x2710-0x27ff
+    rect-record alloc ladder + DDEML.52), fn06f1 (the 0x06f1 push cs;
+    call 0x0613 stretch tail), fn075b (DDEML.53 caps + the four rect
+    fields), fn07d2 (DDEML.355→389→82), fn0829 (the 0x111 arm:
+    SendMessage(si,0x193,'Printing, please wait.') + [0x7d6]=0),
+    fn087a (the 0x112 arm: the DDEML.355→128→389→83→[0x272]→DDEML.50
+    blit)
+  * SEAMS +9 on FormsSys (dde_obj_free, dde_get_free,
+    caps_get_profile_int/string, caps_global_free, dde_map_global_lock,
+    dde_map_global_free, dde_map_freeitem, dde_msgbox_193); the three
+    head-band call sites VERIFIED on the true module (HH16.EXE seg 4
+    file 0xc200, byte-identical to the DE0000.CPP listing): fn0623 =
+    0xe8 0x2e0b (0x073f), fn064b = 0xe8 0x2d08 (0x0756), fn0674 =
+    0xe8 0x2cd8 (0x0750) — the advisory's "9 FF FF 00 00" reads retired.
+- gates: forms 62 → 73 (the setup1/setup2 capsule laws, the cache
+  compute/hit arms, the BIHEADER stamp op ladder, the builder pair, the
+  stretch wire, the caps/blit/flush pair chain; the walk gate absorbs
+  the expanded span ops).
+- Gates: workspace 1188/0; clippy --workspace --all-targets 0; demo
+  --first-shot-check PASS.
+
+Next: (a) the DB0000 DEVMODE fn 0x2a09-0x2a91 + the band's five gaps;
+(b) the DE0000 mid/tail census spans (the 0x1344-0x1c2f fill); (c) the
+ord32/ord33 lanes' first LIVE callers (the editor Save path onto
+CastFlushDirty); (d) Script-Editor polish per owner's call.

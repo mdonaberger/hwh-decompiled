@@ -95,6 +95,18 @@ struct Host {
     dib_magic: u16,
     dib_realloc_ret: u32,
     dib_bits_ret: u32,
+    // DE0000 head band round 143 (open-publish farm, caps/scale, blit)
+    open26_ret: u32,
+    atom50_ret: u16,
+    profile4812_ret: u32,
+    async153_ret: u16,
+    setup20_ret: u16,
+    inst68_ret: u16,
+    dc66_ret: u32,
+    setup20_flags: u16,
+    setup20_from: u16,
+    setup20_to: u16,
+    setup20_seen: Option<(u16, u32, u16, u16, u16, u16)>,
 }
 
 impl Host {
@@ -585,6 +597,73 @@ impl FormsSys for Host {
         self.ops.push("ftol".into());
         self.ftol_seen.push(v);
         self.ftol_ret
+    }
+    // -- DE0000 head band round 143 (the COMMDLG/KERNEL/DDEML seams) --
+    fn open_name26(&mut self) -> u32 {
+        self.ops.push("open26".into());
+        self.open26_ret
+    }
+    fn atom_add50(&mut self, p: FarPtr) -> u16 {
+        self.ops.push(format!("atom50:{:08x}", p.0));
+        self.atom50_ret
+    }
+    fn atom_init1(&mut self, h: u16, a: u32, w: u16) {
+        self.ops.push(format!("atomin:{h}:{a:08x}:{w}"));
+    }
+    fn profile_string58(&mut self, key: u16, buf: &mut [u8]) {
+        self.ops.push(format!("profile58:{key}"));
+        let _ = buf;
+    }
+    fn profile_int4812(&mut self, key: FarPtr) -> u32 {
+        self.ops.push(format!("profile4812:{:08x}", key.0));
+        self.profile4812_ret
+    }
+    fn client_async153(
+        &mut self,
+        svc: FarPtr,
+        topic: FarPtr,
+        w1: u32,
+        _w2: u32,
+        _w3: u32,
+    ) -> u16 {
+        self.ops.push(format!(
+            "async153:{:08x}:{:08x}:{w1:08x}",
+            svc.0, topic.0
+        ));
+        self.async153_ret
+    }
+    fn print_setup20(&mut self, dm: &mut Devmode) -> u16 {
+        self.ops.push("setup20".into());
+        // the capsule AS WIRE IN, then the dialog write-back (COMMDLG.20):
+        // hDC, device pair, flags, From/To — the fields the twins read
+        // back at 0x0251/0x04aa.
+        self.setup20_seen = Some((
+            u16::from_le_bytes([dm.0.0[0x04], dm.0.0[0x05]]),
+            u32::from_le_bytes([
+                dm.0.0[0x10], dm.0.0[0x11], dm.0.0[0x12], dm.0.0[0x13],
+            ]),
+            u16::from_le_bytes([dm.0.0[0x14], dm.0.0[0x15]]),
+            u16::from_le_bytes([dm.0.0[0x16], dm.0.0[0x17]]),
+            u16::from_le_bytes([dm.0.0[0x18], dm.0.0[0x19]]),
+            u16::from_le_bytes([dm.0.0[0x1a], dm.0.0[0x1b]]),
+        ));
+        dm.0.0[0x08..0x0a].copy_from_slice(&self.devmode_fill_w0.to_le_bytes());
+        dm.0.0[0x0a..0x0c].copy_from_slice(&self.devmode_fill_r0.to_le_bytes());
+        dm.0.0[0x10..0x12].copy_from_slice(&self.setup20_flags.to_le_bytes());
+        dm.0.0[0x14..0x16].copy_from_slice(&self.setup20_from.to_le_bytes());
+        dm.0.0[0x16..0x18].copy_from_slice(&self.setup20_to.to_le_bytes());
+        self.setup20_ret
+    }
+    fn inst68(&mut self, h: u16) -> u16 {
+        self.ops.push(format!("inst68:{h}"));
+        self.inst68_ret
+    }
+    fn create_dc66(&mut self, drv: u16, zero: u16) -> u32 {
+        self.ops.push(format!("dc66:{drv}:{zero}"));
+        self.dc66_ret
+    }
+    fn res_string21(&mut self, slot: u16, key: u16) {
+        self.ops.push(format!("res21:{slot}:{key}"));
     }
 }
 
@@ -1545,7 +1624,10 @@ fn ord8_gdi_alloc_runs_the_alloc_and_clipboard_ladder() {
 // ------------------------------------------------- the band-span ports
 
 /// Drives every fn in the list against the host, in segment order.
+/// The expr arm drives the round-143 head band (expanded bodies take
+/// their dgroup/wire args).
 macro_rules! walk_band {
+    ($h:ident, $d:ident => $($call:expr),+ $(,)?) => { $( $call; )+ };
     ($h:ident, $($f:path),+ $(,)?) => { $( $f(&mut $h); )+ };
 }
 
@@ -1599,25 +1681,373 @@ fn df_mid2_band_walks_in_segment_order() {
 fn de0000_bands_walk_in_segment_order() {
     // DE0000's head/mid/tail bands fn-for-fn; the SIB stub/forwarder
     // farms and the artifact continuations are cites, not walk entries.
-    let mut h = Host::default();
+    // The head band runs with the wire args open; the nested `push cs;
+    // call` targets (fn0089, fn02c9, fn051a, fn05af, fn0613) re-enter
+    // at their census slots — the span list is the band with the
+    // nested calls AT their call sites.
+    let mut h = Host {
+        setup20_ret: 1, // fn03df takes the OK path to the 0x04b7 nested call
+        ..Host::default()
+    };
+    let mut d = FormsDgroup::empty();
+    h.mem
+        .insert(0x2468_0000, vec![0, 0, 0, 0, 10, 0, 10, 0]); // the 10x10 rect pair
     walk_band!(
-        h, ord4_fn0000, ord4_fn0089, ord4_fn01cb, ord4_fn02c9, ord4_fn03df, ord4_fn04d3,
-        ord4_fn051a, ord4_fn05af, ord4_fn0613, ord4_fn06b6, ord4_fn0bf0, ord4_fn0c66,
-        ord4_fn0c8a, ord4_fn0cb1, ord4_fn0d1c, ord4_fn0da4, ord4_fn0e16, ord4_fn0e63,
-        ord4_fn0eba, ord4_fn0f7e, ord4_fn0ffa, ord4_fn102b, ord4_fn1132, ord4_fn12ed,
-        ord4_fn134a, ord4_fn1378, ord4_fn13a3, ord4_fn1406, ord4_fn1429, ord4_fn14d8,
-        ord4_fn152b, ord4_fn15a1, ord4_fn1672, ord4_fn16e0, ord4_fn174d, ord4_fn1888,
-        ord4_run_18bd, ord4_fn1987, ord4_fn1a26,
-        ord4_fn1a9e, ord4_fn1b99, ord4_fn1bf0, ord4_fn1c25, ord4_fn1c51, ord4_fn1c84,
-        ord4_fn1cb6, ord4_fn1ceb, ord4_fn1d2a, ord4_fn1d5a, ord4_fn1d99, ord4_fn1e2d,
+        h, d =>
+        ord4_fn0000(&mut h, &mut d),
+        ord4_fn0089(&mut h, &mut d),
+        ord4_fn01cb(&mut h, &mut d, 0, FarPtr(0)),
+        ord4_fn02c9(&mut h, &mut d),
+        ord4_fn03df(&mut h, &mut d),
+        ord4_fn04d3(&mut h, 0, 0),
+        ord4_fn051a(&mut h, FarPtr(0), 0, 0, 0),
+        ord4_fn05af(&mut h, FarPtr(0), 0, 0, 0),
+        ord4_fn0613(&mut h, &mut d, 0, FarPtr(0x2468_0000)),
+        ord4_fn06b6(&mut h, &mut d, 0),
+        ord4_fn0bf0(&mut h), ord4_fn0c66(&mut h),
+        ord4_fn0c8a(&mut h), ord4_fn0cb1(&mut h), ord4_fn0d1c(&mut h), ord4_fn0da4(&mut h),
+        ord4_fn0e16(&mut h), ord4_fn0e63(&mut h), ord4_fn0eba(&mut h), ord4_fn0f7e(&mut h),
+        ord4_fn0ffa(&mut h), ord4_fn102b(&mut h), ord4_fn1132(&mut h), ord4_fn12ed(&mut h),
+        ord4_fn134a(&mut h), ord4_fn1378(&mut h), ord4_fn13a3(&mut h), ord4_fn1406(&mut h),
+        ord4_fn1429(&mut h), ord4_fn14d8(&mut h), ord4_fn152b(&mut h), ord4_fn15a1(&mut h),
+        ord4_fn1672(&mut h), ord4_fn16e0(&mut h), ord4_fn174d(&mut h), ord4_fn1888(&mut h),
+        ord4_run_18bd(&mut h), ord4_fn1987(&mut h), ord4_fn1a26(&mut h),
+        ord4_fn1a9e(&mut h), ord4_fn1b99(&mut h), ord4_fn1bf0(&mut h), ord4_fn1c25(&mut h),
+        ord4_fn1c51(&mut h), ord4_fn1c84(&mut h), ord4_fn1cb6(&mut h), ord4_fn1ceb(&mut h),
+        ord4_fn1d2a(&mut h), ord4_fn1d5a(&mut h), ord4_fn1d99(&mut h), ord4_fn1e2d(&mut h),
     );
-    let got: Vec<u16> = h.ops.iter().map(|o| span_site(o)).collect();
-    assert_eq!(got, DE0000_BANDS.to_vec(), "every band fn, segment order");
+    let got: Vec<u16> = h
+        .ops
+        .iter()
+        .filter(|o| o.starts_with("dde_span:"))
+        .map(|o| span_site(o))
+        .collect();
+    assert_eq!(
+        got,
+        DE0000_BANDS.to_vec(),
+        "every band fn + the nested calls, segment order"
+    );
     // Ord4Transact's find/release arms are ported band fns (0x13a3/0x1406).
-    assert_eq!(h.ops[26], "dde_span:13a3");
-    assert_eq!(h.ops[27], "dde_span:1406");
+    assert_eq!(got[33], 0x13a3);
+    assert_eq!(got[34], 0x1406);
     // The 21-B stub family and the 35-B forwarder family: ONE port each.
     assert_eq!(ord4_stub(), 0, "the x9 no-op stub law");
+}
+// ---------------------------------------- DE0000 head band (round 143)
+
+/// The far-write ops only (the span/seam op ladder without stamps).
+fn stamps(h: &Host) -> Vec<&str> {
+    h.ops
+        .iter()
+        .map(|o| o.as_str())
+        .filter(|o| !o.starts_with("wd@") && !o.starts_with("ww@"))
+        .collect()
+}
+
+#[test]
+fn the_open_publish_farm_stops_on_the_handle_match() {
+    let mut h = Host {
+        open26_ret: 0x3333,
+        ..Host::default()
+    };
+    let mut d = FormsDgroup::empty();
+    d.farm_b6a[0] = (0x1111, 0x2222);
+    d.farm_b6a[1] = (0x3333, 0x4444);
+    assert_eq!(ord4_fn0000(&mut h, &mut d), 0x3333, "the COMMDLG result");
+    assert_eq!(
+        h.ops,
+        [
+            "dde_span:0000",
+            "open26",
+            "atom50:00003c1e",
+            "atomin:48:00004444:0",
+        ],
+        "the bx = si<<3 scan stops on the +0 handle match; the slot's record is re-published through the printer-atom pair (KERNEL.50 + KERNEL.1, flags 0x30)"
+    );
+}
+
+#[test]
+fn the_open_publish_farm_ends_at_the_empty_record() {
+    let mut h = Host {
+        open26_ret: 0x99,
+        ..Host::default()
+    };
+    let mut d = FormsDgroup::empty();
+    d.farm_b6a[0] = (0x1111, 0x2222);
+    assert_eq!(ord4_fn0000(&mut h, &mut d), 0x99);
+    assert_eq!(
+        h.ops,
+        ["dde_span:0000", "open26"],
+        "the zero record dword terminates the scan — no re-publish, the raw result returns"
+    );
+}
+
+#[test]
+fn the_setup_data_post_adds_the_segment_half() {
+    let mut h = Host {
+        dib_bits_ret: 0x5678_0000, // GDI.18: the locked pair (seg 0x5678)
+        profile4812_ret: 1,
+        async153_ret: 0x07,
+        ..Host::default()
+    };
+    let mut d = FormsDgroup::empty();
+    d.dev_pair_b62 = 0x1111;
+    d.dev_pair_b64 = 0x2222;
+    h.mem.insert(0x5678_0000, vec![0x10, 0, 0x20, 0, 0x30, 0]); // SETUPDATA words
+    assert_eq!(ord4_fn0089(&mut h, &mut d), 0x07, "AX = the 153 result");
+    assert_eq!(
+        &h.ops[1..10],
+        [
+            "dibsel:4369",
+            "dibsel:8738",
+            "profile58:64",
+            "profile4812:00000f6e",
+            "profile4812:00000f70",
+            "profile4812:00000f72",
+            "async153:56780000:56780000:00005698",
+            "diblock:4369",
+            "diblock:8738",
+        ],
+        "lock svc, lock topic, the profile read, the three far-atoi keys, the 153 wire (record word + the LOCKED SEGMENT half — 0x20 + 0x5678), twin unlock"
+    );
+    let mut h = Host::default();
+    let mut d = FormsDgroup::empty();
+    assert_eq!(ord4_fn0089(&mut h, &mut d), 0, "the no-conversation arm");
+    assert_eq!(h.ops, ["dde_span:0089"]);
+}
+
+#[test]
+fn print_setup_dialog_one_wires_the_capsule_then_the_cells() {
+    let mut h = Host {
+        setup20_ret: 1,
+        devmode_fill_w0: 0x9999, // the hDC-carrying capsule fields
+        devmode_fill_r0: 0x0055,
+        ..Host::default()
+    };
+    let mut d = FormsDgroup::empty();
+    d.dev_pair_b62 = 0x1111;
+    d.dev_pair_b64 = 0x2222;
+    h.mem.insert(0xabcd_0000, vec![0, 0, 5, 0, 7, 0]); // the margins
+    assert_eq!(ord4_fn01cb(&mut h, &mut d, 0x1234, FarPtr(0xabcd_0000)), 0x0055, "the result = capsule +0xa hDC");
+    assert_eq!(
+        h.setup20_seen,
+        Some((0x1234, 0x0004_0104, 5, 7, 5, 7)),
+        "the capsule: +4 owner, +0x10 flags 0x40104, margins from the SETUPDATA record (+2/+4 twice)"
+    );
+    assert_eq!((d.dev_pair_b62, d.dev_pair_b64), (0x9999, 0x2222), "the OK-path write-back runs FIRST (0x0251-0x025a); +0xc round-trips untouched");
+    assert_eq!((d.page_from_b66, d.page_to_b68), (1, 0x270f), "the default page arm (flags bit 2 clear)");
+    // The 0x0238 margin gate: the record's +4 word zero becomes 0xffff.
+    let mut h = Host {
+        setup20_ret: 1,
+        setup20_flags: 2, // the dialog's From/To ride the cells
+        ..Host::default()
+    };
+    let mut d = FormsDgroup::empty();
+    h.mem.insert(0xabcd_0000, vec![0, 0, 5, 0, 0, 0]);
+    h.setup20_from = 9;
+    h.setup20_to = 3;
+    ord4_fn01cb(&mut h, &mut d, 0, FarPtr(0xabcd_0000));
+    assert_eq!(
+        h.setup20_seen.unwrap().5,
+        0xffff,
+        "the zero→0xffff margin gate"
+    );
+    assert_eq!((d.page_from_b66, d.page_to_b68), (3, 9), "the From>To swap law");
+}
+
+#[test]
+fn print_setup_dialog_two_owns_the_atom_and_nests_the_caps_chain() {
+    let mut h = Host {
+        atom50_ret: 0x00ab,
+        setup20_ret: 1,
+        devmode_fill_w0: 0x9999,
+        devmode_fill_r0: 0x0055,
+        ..Host::default()
+    };
+    let mut d = FormsDgroup::empty();
+    assert_eq!(ord4_fn03df(&mut h, &mut d), 0x0055, "capsule +0xa, the retf tail");
+    assert_eq!(d.atom_50ae, 0xab, "KERNEL.50 on the ds:0x3c1e printer-atom name");
+    assert_eq!(
+        h.setup20_seen,
+        Some((0x00ab, 0x40, 1, 0x270f, 1, 0xfffe)),
+        "THE ATOM rides +4 (the #1 twin's owner arg is the only difference), flags 0x40, the literal margin law"
+    );
+    assert_eq!(
+        h.ops,
+        [
+            "dde_span:03df",
+            "atom50:00003c1e",
+            "setup20",
+            "dde_span:02c9",
+            "dde_span:0089",
+            "dibsel:39321",
+            "diblock:39321",
+        ],
+        "page tail THEN write-back, then 0x04b7 `push cs; call 0x02c9` — the caps chain nests fn0089 (post-setup, on the JUST-WRITTEN b62 pair)"
+    );
+}
+
+#[test]
+fn the_caps_scale_cache_computes_then_hits() {
+    let mut h = Host {
+        dib_bits_ret: 0x5678_0000,
+        profile4812_ret: 1,
+        async153_ret: 0x77, // fn0089's 153 result = the DC candidate
+        inst68_ret: 0x88,
+        postadv: vec![3, 10, 20, 600, 300, 1, 2, 72, 72],
+        ..Host::default()
+    };
+    let mut d = FormsDgroup::empty();
+    d.dev_pair_b62 = 0x1111;
+    d.dev_pair_b64 = 0x2222;
+    h.mem.insert(0x5678_0000, vec![0x10, 0, 0x20, 0, 0x30, 0]);
+    assert_eq!(ord4_fn02c9(&mut h, &mut d), (60, 30), "x = 600·1/10, y = 300·2/20 (the movsx/imul/idiv law)");
+    assert_eq!(d.caps_508c, 1, "caps(0x26) & 1 the color bit");
+    assert_eq!((d.scale_x_5096, d.scale_y_5098), (60, 30), "the cache stores the new scale");
+    assert_eq!(
+        &h.ops[11..23],
+        [
+            "postadv:119:38",
+            "postadv:119:88",
+            "postadv:119:90",
+            "postadv:119:8",
+            "postadv:119:10",
+            "inst68:119",
+            "postadv:136:88",
+            "postadv:136:90",
+            "postadv:136:8",
+            "postadv:136:10",
+            "dc66:119:0",
+            "dc66:119:0",
+        ],
+        "the DC caps farm, DDEML.68 → the instance caps farm (0x58/0x5a/8/0xa), KERNEL.66 twice"
+    );
+    h.postadv = vec![3, 10, 20, 600, 300, 1, 2, 72, 72];
+    h.ops.clear();
+    assert_eq!(
+        ord4_fn02c9(&mut h, &mut d),
+        (60, 30),
+        "the entry zeroes both scale cells, so a repeat run is a fresh store (the compare-after-zero law)"
+    );
+    h.postadv = vec![3, 10, 20, 600, 300]; // inst68 → 0: no instance farm
+    h.inst68_ret = 0;
+    let mut d = FormsDgroup::empty(); // fresh caps cells: the instance farm is skipped
+    d.dev_pair_b62 = 0x1111;
+    d.dev_pair_b64 = 0x2222;
+    h.ops.clear();
+    assert_eq!(
+        ord4_fn02c9(&mut h, &mut d),
+        (0, 0),
+        "zero instance caps → x = 0 == the zeroed cell → the hit zeroes the result"
+    );
+}
+
+#[test]
+fn the_caps_height_scale_negates_the_seventy_two_divide() {
+    let mut h = Host {
+        postadv: vec![300], // caps80(h, 0x5a) = LOGPIXELSY
+        ..Host::default()
+    };
+    assert_eq!(ord4_fn04d3(&mut h, 7, 100), (300u16 * 100 / 72).wrapping_neg());
+    assert_eq!(h.ops, ["dde_span:04d3", "postadv:7:90"]);
+}
+
+#[test]
+fn the_header_builder_stamps_the_forty_byte_record() {
+    let mut h = Host::default();
+    ord4_fn051a(&mut h, FarPtr(0x7700_0000), 0x1c2, 0xb4, 0xfffe);
+    assert_eq!(
+        h.ops,
+        [
+            "dde_span:051a",
+            "wd@00:00000028",
+            "wd@04:000001c2",
+            "wd@08:000000b4",
+            "ww@0c:0001",
+            "ww@0e:0008",
+            "wd@10:00000000",
+            "wd@14:00000000",
+            "wd@18:00000000",
+            "wd@1c:00000000",
+            "wd@20:fffffffe",
+            "wd@24:fffffffe",
+        ],
+        "THE BIHEADER STAMP, in store order: 0x28 size, the w/h dwords, planes/bitcount, the zero quad, the sign-extended dxw pair"
+    );
+}
+
+#[test]
+fn the_builder_caller_adds_the_bits_position_pair() {
+    let mut h = Host::default();
+    ord4_fn05af(&mut h, FarPtr(0x7700_0100), 1, 7, 9);
+    assert_eq!(
+        h.ops,
+        [
+            "dde_span:05af",
+            "dde_span:051a",
+            "wd@00:00000028",
+            "wd@04:00000007",
+            "wd@08:00000009",
+            "ww@0c:0001",
+            "ww@0e:0008",
+            "wd@10:00000000",
+            "wd@14:00000000",
+            "wd@18:00000000",
+            "wd@1c:00000000",
+            "wd@20:00000002",
+            "wd@24:00000002",
+            "wd@28:00000000",
+            "wd@2c:ffffffff",
+        ],
+        "the 0x05d2 push cs; call 0x051a builder on the caller's da/de pair (dxw = 2 literal), then the +0x28/+0x2c bits-position pair"
+    );
+}
+
+#[test]
+fn the_single_cell_blit_runs_the_builder_then_stretches() {
+    let mut h = Host::default();
+    let mut d = FormsDgroup::empty();
+    d.tick_c92 = 0x1122_3344;
+    h.mem.insert(0x2468_0000, vec![0, 0, 0, 0, 10, 0, 10, 0]); // 10x10
+    ord4_fn0613(&mut h, &mut d, 9, FarPtr(0x2468_0000));
+    assert_eq!(
+        stamps(&h),
+        ["dde_span:0613", "dde_span:05af", "dde_span:051a", "stretch_dibits"],
+        "the 0x0674 push cs; call 0x05af builder run, then DDEML.439"
+    );
+    assert!(
+        h.ops.iter().any(|o| o == "wd@08:11223344"),
+        "the [0xc92] seed rides the builder's height dword"
+    );
+    let f = h.xfer_frame.expect("the 13-word StretchDIBits wire");
+    assert_eq!(
+        (f.hdc, f.dst_x, f.dst_y, f.dst_w, f.dst_h, f.src_w, f.src_h, f.rop),
+        (9, 0, 0, 10, 10, 1, 1, 0x00cc_0020),
+        "rect extents, the (1,1) source cell, SRCCOPY|dither"
+    );
+    // (the seed stamp rides the op ladder, asserted above)
+    let mut h = Host::default();
+    let mut d = FormsDgroup::empty();
+    h.mem.insert(0x2468_0000, vec![0; 8]); // the zero extents
+    ord4_fn0613(&mut h, &mut d, 9, FarPtr(0x2468_0000));
+    assert_eq!(h.ops, ["dde_span:0613"], "the w>0 && h>0 gate exits before the builder");
+}
+
+#[test]
+fn the_full_page_blit_seeds_the_bits_position_zero() {
+    let mut h = Host {
+        postadv: vec![600, 300], // PHYSICALWIDTH/HEIGHT (both dropped — the 1-cell law)
+        ..Host::default()
+    };
+    let mut d = FormsDgroup::empty();
+    d.tick_c92 = 0x4242;
+    ord4_fn06b6(&mut h, &mut d, 9);
+    assert_eq!(d.tick_c92, 0, "the [bp-0xa/-8] zero pair");
+    assert_eq!(
+        h.ops,
+        ["dde_span:06b6", "postadv:9:8", "postadv:9:10", "dde_span:0613"],
+        "the caps pair, then the 0x06f1 push cs; call 0x0613 (the zeroed local rect gate-exits the stretch)"
+    );
 }
 
 #[test]
