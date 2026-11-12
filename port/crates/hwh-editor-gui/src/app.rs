@@ -1736,6 +1736,37 @@ impl eframe::App for EditorApp {
             }
         }
 
+        // THE STRIP TYPE-AHEAD (round 177): a letter JUMPS the strip to
+        // the next member whose name starts with it (the round-166
+        // seek law: from the lit slot, scan forward cycling past the
+        // tail; the same letter again walks to the NEXT match) and
+        // lights the wells with it — the strip is the cast screen's
+        // list control. The letter rides the round-166 consume law:
+        // the strip takes it BEFORE the focused edit zone can.
+        if strip_owns
+            && !self.doc.cast.is_empty()
+            && self.design_open.is_none()
+            && self.chrome_menu.is_none()
+            && self.chrome_dialog == ChromeDialog::None
+            && !self.action_open
+        {
+            if let Some(ch) = menu_typed(ui.ctx()) {
+                let names: Vec<String> =
+                    self.doc.cast.iter().map(|m| m.name.clone()).collect();
+                let cur = self.selected.and_then(|s| {
+                    self.doc.cast.iter().position(|m| m.slot == s)
+                });
+                if let Some(pos) = seek_menu(&names, cur, ch) {
+                    if let Some(m) = self.doc.cast.get(pos) {
+                        let name = m.name.clone();
+                        self.selected = Some(m.slot);
+                        self.chrome_char_sel = Some(pos.min(6));
+                        self.status = format!("strip type-ahead {name}");
+                    }
+                }
+            }
+        }
+
         // THE EDIT-MENU ⌘Z TWIN (round 160): Mac classic text undo is
         // the LAST insert — ONE slot, and ⌘Z toggles the record and
         // the row's text (EDIT MENU 130's "Undo" ⌘Z item; the menu

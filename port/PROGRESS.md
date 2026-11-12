@@ -6279,4 +6279,27 @@ forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
 semantics inferred; the leaf forwarders' EXE-side callers are
 unrendered].
 
+## 2026-11-12 round 177 (LIVE STRIP TYPE-AHEAD — the seek law rides)
+
+- STRIP TYPE-AHEAD (app.rs): a letter jumps the cast strip to the
+  NEXT member whose name starts with it — the round-166 seek law
+  (`seek_menu` verbatim: from the lit slot scan forward, cycling past
+  the tail; the same letter walks the matches) on the cast vec's
+  names, with the round-166 consume law (the strip takes the letter
+  before the focused edit zone). The hit lights the slot AND the
+  Character well's frame — the strip is the cast screen's list
+  control [INFERENCE: the wells' co-lighting is the port's law; the
+  C renders the red frame, the co-move unpinned].
+- Gates: workspace 1257/0; clippy --workspace --all-targets 0; GUI
+  live 45 s smoke (no panic; logic crate untouched — first-shot PASS
+  stands from round 172).
+
+Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
+— the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
+zero prop data); the only prop surface is the chrome model's TAG_PROP
+census, gated in chrome_models; (c) wiring the remaining ord12
+forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
+semantics inferred; the leaf forwarders' EXE-side callers are
+unrendered].
+
 
