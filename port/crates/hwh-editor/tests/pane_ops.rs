@@ -218,3 +218,38 @@ fn cell_click_arms_and_applies_the_pair() {
     assert!(ops.cell_click(3, 0, 5), "re-arm takes the freed slot");
     assert_eq!(ops.armed_pair(), (3, 0));
 }
+
+#[test]
+fn forwarder_relay_forwards_the_exact_words() {
+    // NU05A9 fn13 0x0982 / fn14 0x09a8 / fn16 0x09f7 (38 B, 3 words,
+    // add sp,6) and fn18 0x0a40 (35 B, 2 words): each leaf is a pure
+    // forwarder — the census must show ONE call onto the pinned ord12
+    // target with the words UNTOUCHED, in the caller's order.
+    let mut ops = PaneOps::default();
+    ops.fwd94(1, 2, 3);
+    ops.fwd_ad1(4, 5, 6);
+    ops.fwd_217(7, 8, 9);
+    ops.fwd_b78(10, 11);
+    assert_eq!(
+        ops.fwd_calls(),
+        &[
+            (0x0a2e, vec![1, 2, 3]),
+            (0x0ad1, vec![4, 5, 6]),
+            (0x1217, vec![7, 8, 9]),
+            (0x0b78, vec![10, 11]),
+        ],
+        "the relay forwards target + words verbatim, in order"
+    );
+}
+
+#[test]
+fn forwarder_census_rides_the_per_op_log_clear() {
+    // The GUI runs one lane event per op: clear_log drops the relay
+    // census with the qlog/routed/queue (the one-event law).
+    let mut ops = PaneOps::default();
+    ops.fwd_b78(1, 2);
+    ops.clear_log();
+    assert!(ops.fwd_calls().is_empty(), "the relay census clears per op");
+    ops.fwd94(9, 9, 9);
+    assert_eq!(ops.fwd_calls().len(), 1, "and refills from empty");
+}

@@ -58,6 +58,11 @@ pub struct OpsHost {
     fit: i32,
     syncs: usize,
     relit: Vec<(u16, u32, u32)>,
+    /// THE FORWARDER RELAY (round 200): (ord12 target, words) per leaf
+    /// forwarder call — the NU05A9 fn13/14/16/18 census (the target
+    /// handlers are unrendered; the census pins the call + words only,
+    /// the slot semantics ride [VERIFY]).
+    fwd: Vec<(u16, Vec<u16>)>,
 }
 
 impl Default for OpsHost {
@@ -74,6 +79,7 @@ impl Default for OpsHost {
             fit: 0,
             syncs: 0,
             relit: Vec::new(),
+            fwd: Vec::new(),
         }
     }
 }
@@ -224,6 +230,7 @@ impl PaneOps {
         self.host.qlog.clear();
         self.host.routed.clear();
         self.host.queue.clear();
+        self.host.fwd.clear();
     }
 
     /// Load the layout engine's answers for a raw `op` (the gates drive
@@ -235,6 +242,36 @@ impl PaneOps {
     /// Assert29(0x2c3a) hits (the bx > 0x11 arm).
     pub fn asserts(&self) -> usize {
         self.host.asserts
+    }
+
+    /// THE FORWARDER RELAY (round 200): the four leaf forwarders of
+    /// the NU05A9 band (fn13 0x0982 Fwd94 → Ord12x0a2e, fn14 0x09a8
+    /// FwdAd1 → Ord12x0ad1, fn16 0x09f7 Fwd217 → Ord12x1217, fn18
+    /// 0x0a40 FwdB78 → Ord12x0b78) as the pane lane's entry points —
+    /// each leaf forwards its words through `PaneHost::ord12_fwd*`
+    /// (byte-pinned call + stack discipline: 38 B / 38 B / 38 B /
+    /// 35 B, `add sp,6`/`add sp,4`). The ord12 TARGETS (0x0a2e,
+    /// 0x0ad1, 0x1217, 0x0b78) are unrendered: the words' slot
+    /// semantics ride [VERIFY] (b78's target is the bx-3 head of the
+    /// DispId45 table, this file's law header; b5b/b27 — the find/put
+    /// pair — are relayed by the picker gate lane, round 154).
+    pub fn fwd94(&mut self, a: u16, b: u16, c: u16) {
+        hwh_logic::textlist::fwd_94(&mut self.host, a, b, c);
+    }
+    pub fn fwd_ad1(&mut self, a: u16, b: u16, c: u16) {
+        hwh_logic::textlist::fwd_ad1(&mut self.host, a, b, c);
+    }
+    pub fn fwd_217(&mut self, a: u16, b: u16, c: u16) {
+        hwh_logic::textlist::fwd_217(&mut self.host, a, b, c);
+    }
+    pub fn fwd_b78(&mut self, a: u16, b: u16) {
+        hwh_logic::textlist::fwd_b78(&mut self.host, a, b);
+    }
+
+    /// The forwarder-relay census: (ord12 target, words) per call,
+    /// in call order (cleared with the per-op logs).
+    pub fn fwd_calls(&self) -> &[(u16, Vec<u16>)] {
+        &self.host.fwd
     }
 }
 
@@ -293,9 +330,15 @@ impl PaneHost for OpsHost {
     fn ord42_sync(&mut self, _this: &mut TextPane) {
         self.syncs += 1;
     }
-    fn ord12_fwd3(&mut self, _off: u16, _a: u16, _b: u16, _c: u16) {}
-    fn ord12_fwd4(&mut self, _off: u16, _a: u16, _b: u16, _c: u16, _d: u16) {}
-    fn ord12_fwd2(&mut self, _off: u16, _a: u16, _b: u16) {}
+    fn ord12_fwd3(&mut self, off: u16, a: u16, b: u16, c: u16) {
+        self.fwd.push((off, vec![a, b, c])); // the relay census
+    }
+    fn ord12_fwd4(&mut self, off: u16, a: u16, b: u16, c: u16, d: u16) {
+        self.fwd.push((off, vec![a, b, c, d]));
+    }
+    fn ord12_fwd2(&mut self, off: u16, a: u16, b: u16) {
+        self.fwd.push((off, vec![a, b]));
+    }
     fn ord2_insert(&mut self, _sel: u32, _s: &[u8], _a: i32, _b: i32, _c: i32, _d: i32, _e: i32) {}
     fn ord8_add(&mut self, _sel: u32, _item: &TextList) {}
     fn ord10_show(&mut self, _pair: &[u8]) {}

@@ -6769,12 +6769,31 @@ unrendered].
 - Gates: GUI build clean; workspace 1257/0; clippy 0 (comment-only
   diff — logic crate untouched, first-shot PASS stands from 172).
 
+## 2026-11-12 round 200 (LIVE FORWARDER RELAY — the ord12 leaves land)
+
+- RELAY (paneops.rs, Next-(c) closed): the four NU05A9 leaf
+  forwarders — fn13 0x0982 `Fwd94` → Ord12x0a2e, fn14 0x09a8 `FwdAd1`
+  → Ord12x0ad1, fn16 0x09f7 `Fwd217` → Ord12x1217, fn18 0x0a40
+  `FwdB78` → Ord12x0b78 — are now the pane lane's entry points
+  (`PaneOps::fwd94/fwd_ad1/fwd_217/fwd_b78`): each forwards its
+  words through `PaneHost::ord12_fwd*` (38 B / 38 B / 38 B / 35 B
+  leaves, `add sp,6`/`add sp,4`), OpsHost records the (target, words)
+  census (`fwd_calls()`, cleared with the per-op logs). The ord12
+  TARGETS stay unrendered — the slot semantics ride [VERIFY] (b78's
+  target is the DispId45 bx-3 head, the paneops law; b5b/b27 were
+  relayed by the picker gate lane in 154). The EXE-side callers
+  remain unrendered; GUI lanes ride these entry points as the
+  evidence pins them, no invented semantics.
+- Gates: workspace 1259/0 (the two relay gates: verbatim words +
+  order; the one-event clear law); clippy --workspace --all-targets
+  0; GUI live 45 s smoke (no panic; logic crate untouched —
+  first-shot PASS stands from 172).
+
 Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
 — the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
 zero prop data); the only prop surface is the chrome model's TAG_PROP
-census, gated in chrome_models; (c) wiring the remaining ord12
-forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
-semantics inferred; the leaf forwarders' EXE-side callers are
-unrendered].
+census, gated in chrome_models; (c) RESOLVED round 200 — the ord12
+forwarders ride the pane-lane relay; the four targets' slot semantics
+stay [VERIFY] until the ord12 handlers render.
 
 
