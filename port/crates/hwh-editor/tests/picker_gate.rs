@@ -116,6 +116,26 @@ fn clear_then_confirm_rides_the_d0_zero_gate() {
 }
 
 #[test]
+fn relay_rides_the_fwd_forwarders() {
+    // Round 154: the popup's list-control traffic — the ARM probes
+    // through FwdB5b (Ord12x0b5b, two words: design, slot) and the
+    // CONFIRM puts the current item through FwdB27 (Ord12x0b27, four
+    // words: sel66, item, si, di). The relay census is the live call.
+    let mut g = popup();
+    assert!(g.arm(7, 2, -3));
+    assert_eq!(g.fwd(), &[(0x0b5b, vec![7, 2])], "the find probe rides the arm");
+    assert_eq!(g.confirm(1, 1), Some(5));
+    assert_eq!(
+        g.fwd(),
+        &[
+            (0x0b5b, vec![7, 2]),
+            (0x0b27, vec![0, 5, 1, 1]), // sel66 = 0, item = design
+        ],
+        "the put rides the apply"
+    );
+}
+
+#[test]
 fn sync45_visits_each_design_once() {
     // fn9 0x0536: Find5 hit → 1 (no Add5); miss → Add5 → 0. The popup
     // re-confirming a design (clear + apply) does not duplicate the key.

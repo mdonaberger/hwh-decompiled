@@ -45,6 +45,10 @@ pub struct PickerHost {
     relit: Vec<(u16, u32)>,
     /// Release45/TextRelease33 census (the show-hide release pass).
     released: usize,
+    /// THE FORWARDER RELAY census (round 154): (slot offset, words) —
+    /// FwdB5b's find probe on the arm, FwdB27's Ord12Put on the apply
+    /// (the popup's list-control write-back through the ord12 twin).
+    fwd: Vec<(u16, Vec<u16>)>,
     /// Assert29 hits (the disp_id 0x2c3a arm; the picker's di ∈
     /// [2,0x13] keeps this empty — a hit is a lane bug).
     asserts: usize,
@@ -75,6 +79,10 @@ impl PickerGate {
         let took = (self.slot.d0 as i32) != design && self.slot.armed == 0;
         let PickerGate { pane, slot, host } = self;
         pane.pair_set(slot, design, slot_idx, gate_flag, host);
+        // THE FIND RELAY (round 154): FwdB5b (NU05A9 fn17 0x0a1d) →
+        // Ord12x0b5b — the C++ popup's find-current pair probe, two
+        // words through the ord12 twin.
+        host.ord12_fwd2(0x0b5b, design as u16, slot_idx as u16);
         took
     }
 
@@ -97,6 +105,10 @@ impl PickerGate {
         let item = *self.host.items.get(di as usize)?;
         let PickerGate { pane, slot, host } = self;
         pane.pair_apply(slot, si, di, host);
+        // THE PUT RELAY (round 154): FwdB27 (NU05A9 fn15 0x09ec) →
+        // Ord12x0b27 — the Ord12Put slot: the popup writes the picked
+        // pair (sel, item, si, di) back to the list control.
+        host.ord12_fwd4(0x0b27, pane.sel66 as u16, item as u16, si, di);
         Some(item)
     }
 
@@ -146,6 +158,13 @@ impl PickerGate {
     /// The Release45 pass census.
     pub fn released(&self) -> usize {
         self.host.released
+    }
+
+    /// The forwarder relay census (slot, words) — the popup's list
+    /// control traffic (the find probe on the arm + the current-item
+    /// put on the apply).
+    pub fn fwd(&self) -> &[(u16, Vec<u16>)] {
+        &self.host.fwd
     }
 
     /// Assert29 hits.
@@ -215,9 +234,15 @@ impl PaneHost for PickerHost {
         self.relit.push((off, item));
     }
     fn ord12_call(&mut self, _off: u16, _item: u32) {}
-    fn ord12_fwd3(&mut self, _off: u16, _a: u16, _b: u16, _c: u16) {}
-    fn ord12_fwd4(&mut self, _off: u16, _a: u16, _b: u16, _c: u16, _d: u16) {}
-    fn ord12_fwd2(&mut self, _off: u16, _a: u16, _b: u16) {}
+    fn ord12_fwd3(&mut self, off: u16, a: u16, b: u16, c: u16) {
+        self.fwd.push((off, vec![a, b, c]));
+    }
+    fn ord12_fwd4(&mut self, off: u16, a: u16, b: u16, c: u16, d: u16) {
+        self.fwd.push((off, vec![a, b, c, d]));
+    }
+    fn ord12_fwd2(&mut self, off: u16, a: u16, b: u16) {
+        self.fwd.push((off, vec![a, b]));
+    }
     fn assert29(&mut self, _cell: u16) {
         self.asserts += 1;
     }

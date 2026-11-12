@@ -5705,4 +5705,29 @@ live census through the head lanes; (b) Script-Editor polish per
 owner's call; (c) the Prop band (ord34 stage props) live twin = the
 chrome's scene well.
 
+## 2026-11-12 round 154 (LIVE FORWARDER RELAY — the popup's list traffic)
+
+- `PickerGate` RELAY (picker.rs): the ord45 fn13-18 forwarders are
+  LIVE on the cast-well popup lane — `arm` probes the current pair
+  through FwdB5b (NU05A9 fn17 0x0a1d → Ord12x0b5b, two words: design,
+  slot) and `confirm` writes the picked item through FwdB27 (NU05A9
+  fn15 0x09ec → Ord12x0b27, the Ord12Put slot: sel66, item, si, di —
+  the popup's current-item write-back to the list control). The
+  `PickerHost` fwd census records (slot, words) per relay call — the
+  live call ORDER is gated, not assumed.
+- LIVE CALLER: the GUI cast-well popup (round 141's staged kid) now
+  rides the full C++ traffic: cell-click arm → find probe, confirm →
+  pair apply + put. The GUI itself is unchanged (the lane was live;
+  the relay rides the existing arm/confirm calls).
+- gates: `hwh-editor/tests/picker_gate.rs` +1 (the relay census: the
+  find probe rides the arm, the put rides the apply, words in order).
+  Suite 9.
+- Gates: workspace 1251/0; clippy --workspace --all-targets 0; demo
+  --first-shot-check PASS; GUI live 50 s smoke (no panic).
+
+Next: (a) Script-Editor polish per owner's call; (b) the Prop band
+(ord34 stage props) live twin = the chrome's scene well; (c) the
+remaining ord12 forwarders (fwd_94/ad1/217/b78) as the heads' relight
+tail census.
+
 
