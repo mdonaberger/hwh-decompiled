@@ -5811,4 +5811,34 @@ the remaining ord12 forwarders (fwd_94/ad1/217/b78) into a pane-lane
 relay [VERIFY — slot semantics inferred; the leaf forwarders'
 EXE-side callers are unrendered].
 
+## 2026-11-12 round 158 (LIVE THUMB DRAG — the size box inverse)
+
+- `script_thumb_top_to_scroll` (editor_ui.rs): THE SIZE-BOX INVERSE —
+  the drag law inverting `script_thumb_rect`'s travel law (travel =
+  trough 103 − thumb 17 − 2 = 84, `ty = 319 + t·84/max`): top =
+  `(y − 319)·max / 84`, clamped to the resize range. [INFERENCE] the
+  C++ size box is the classic Mac proportional scroller (the geometry
+  is the golden measurement; the integer arithmetic rides the same
+  division law as the forward map).
+- GUI THUMB DRAG (app.rs): a drag-start press ON the thumb (hit
+  trough + pointer inside `script_thumb_rect`) grabs it — `thumb_grab
+  = Some(offset into the thumb)`; every drag frame the pointer row
+  minus the offset IS the thumb top and the scroll top rides the
+  inverse law (dirty stamps the frame); drag-stop releases, the thumb
+  keeps the top it rode to. Presses below/above the thumb stay the
+  page-toward law. The round-152/153 frame (ClipGet top_for, make-
+  visible, relight) rides the drag like any scroll move.
+- gates: `hwh-host/tests/editor_ui.rs` +1 (the inverse size box:
+  endpoints round-trip, monotone clamp, EVERY trough row resolves
+  into the thumb whose 17-row body covers the press row, above/below
+  clamps, no-travel pins 0). Suite 17.
+- Gates: workspace 1254/0; clippy --workspace --all-targets 0; demo
+  --first-shot-check PASS; GUI live 50 s smoke (no panic).
+
+Next: (a) Script-Editor polish per owner's call; (b) the Prop band
+(ord34 stage props) live twin = the chrome's scene well; (c) wiring
+the remaining ord12 forwarders (fwd_94/ad1/217/b78) into a pane-lane
+relay [VERIFY — slot semantics inferred; the leaf forwarders'
+EXE-side callers are unrendered].
+
 

@@ -499,6 +499,26 @@ pub fn script_thumb_rect(total: usize, scroll: usize, fit: usize) -> (i32, i32, 
     (thx, ty, thw, thh as u32)
 }
 
+/// THE SIZE-BOX INVERSE (round 158): the drag law — a thumb-top row
+/// `ty` (the pointer y minus the grab offset into the thumb) maps
+/// back to the scroll TOP the thumb stands for. The exact inverse
+/// scale of [`script_thumb_rect`]'s law (travel = trough − thumb − 2,
+/// `t * travel / max`); the 16-bit integer division rides the same
+/// arithmetic ([INFERENCE] — the C++ size box is the classic Mac
+/// proportional scroller; the trough/thumb geometry is the golden
+/// measurement). Clamped to the resize range (`total − fit`).
+pub fn script_thumb_top_to_scroll(ty: i32, total: usize, fit: usize) -> usize {
+    let (_, sby, _, sbh) = SCRIPT_SCROLLBAR;
+    let (_, _, _, thh) = SCRIPT_THUMB;
+    let travel = (sbh as i32 - thh as i32 - 2).max(0);
+    let max_scroll = total.saturating_sub(fit);
+    if travel == 0 {
+        return 0;
+    }
+    let dy = (ty - (sby + 1)).max(0);
+    ((dy * max_scroll as i32) / travel).min(max_scroll as i32) as usize
+}
+
 // ---- menus ------------------------------------------------------------------
 
 /// The menu bar (editor-11: bar height 20, bg 213; menus Apple/File/Edit/

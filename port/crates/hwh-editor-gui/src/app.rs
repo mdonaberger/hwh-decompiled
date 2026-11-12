@@ -222,6 +222,10 @@ pub struct EditorApp {
     /// (a rejected write keeps the typing for the owner to fix); on
     /// blur it re-syncs from the para (another edit path may have won).
     pub script_focused: bool,
+    /// THE SIZE-BOX GRAB (round 158): Some(offset into the thumb) while
+    /// the scrollbar thumb is dragged — the top rides the inverse
+    /// thumb law every drag frame (the Mac proportional scroller twin).
+    pub thumb_grab: Option<i32>,
     pub vox: Vec<hwh_assets::tables::VoxVoice>,
     // ---- the BLTd gap-dialog state (GUI-7..GUI-11, round 108) -------------
     /// The close-guard baseline: the hash of the doc as last saved or
@@ -347,6 +351,7 @@ impl EditorApp {
             script_edit: String::new(),
             script_focus: false,
             script_focused: false,
+            thumb_grab: None,
             saved_hash: None,
             pending_close: false,
             close_bypass: false,
@@ -1454,9 +1459,43 @@ impl eframe::App for EditorApp {
                         }
                     }
                 }
+                if matches!(hit_now, Some(EditorHit::ScrollTrough(_))) {
+                    // THE SIZE-BOX GRAB (round 158): a press ON the thumb
+                    // grabs it (the offset into the thumb rides the
+                    // drag); below/above stay the page-toward law.
+                    if let Some(p) = response.interact_pointer_pos() {
+                        let (px, py) = canvas_pt(p);
+                        let (fit, len) = self.script_page();
+                        let max = len.saturating_sub(fit);
+                        let (tx, ty, tw, th) = hwh_host::editor_ui::script_thumb_rect(
+                            len,
+                            self.chrome_scroll.min(max),
+                            fit,
+                        );
+                        let _ = (tx, tw);
+                        if px >= tx && py >= ty && py < ty + th as i32 {
+                            self.thumb_grab = Some(py - ty);
+                        }
+                    }
+                }
             }
             if response.dragged() {
-                if let (Some(slot), Some((gx, gy))) = (self.selected, self.grab) {
+                if let Some(off) = self.thumb_grab {
+                    // THE THUMB DRAG (round 158): the size box inverse —
+                    // the pointer row minus the grab offset IS the thumb
+                    // top; the scroll top rides the inverse scale, the
+                    // clamp is the thumb law's own (resize range).
+                    if let Some(p) = response.interact_pointer_pos() {
+                        let (_, py) = canvas_pt(p);
+                        let (fit, len) = self.script_page();
+                        let top =
+                            hwh_host::editor_ui::script_thumb_top_to_scroll(py - off, len, fit);
+                        if top != self.chrome_scroll {
+                            self.chrome_scroll = top;
+                            self.dirty = true;
+                        }
+                    }
+                } else if let (Some(slot), Some((gx, gy))) = (self.selected, self.grab) {
                     if let Some(p) = response.interact_pointer_pos() {
                         let (sx, sy) = theater_pt(p);
                         if let Err(e) =
@@ -1473,6 +1512,10 @@ impl eframe::App for EditorApp {
                 if let (Some(p), Some(hit)) = (response.interact_pointer_pos(), hit_now.clone()) {
                     self.dispatch_hit(hit, p, rect, zoom);
                 }
+            }
+            if response.drag_stopped() {
+                // THE SIZE-BOX RELEASE: the thumb keeps the top it rode to.
+                self.thumb_grab = None;
             }
 
             // The invisible interaction zones: an egui TextEdit floats over

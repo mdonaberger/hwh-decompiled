@@ -609,3 +609,36 @@ fn file_menu_popup_draws_the_cmd_key_column() {
     let _ = keys;
 }
 
+#[test]
+fn thumb_drag_rides_the_inverse_size_box() {
+    // Round 158: the drag law inverts the travel law (travel 84,
+    // trough top 319): the endpoints round-trip, the map is monotone,
+    // every trough row resolves into the thumb it drags, and the
+    // clamp is the resize range.
+    let (total, fit) = (20usize, 6usize); // max scroll 14
+    assert_eq!(editor_ui::script_thumb_top_to_scroll(319, total, fit), 0, "top");
+    assert_eq!(
+        editor_ui::script_thumb_top_to_scroll(319 + 84, total, fit),
+        14,
+        "bottom round-trips"
+    );
+    // monotone + in range:
+    let mut last = 0usize;
+    for y in 319..=(319 + 84) {
+        let t = editor_ui::script_thumb_top_to_scroll(y, total, fit);
+        assert!(t >= last && t <= 14, "monotone clamp at y {y}");
+        last = t;
+    }
+    // every press row lands on the thumb it selects: the resolved
+    // top renders a thumb whose 17-row body covers the press row.
+    for y in 319..=(319 + 84) {
+        let t = editor_ui::script_thumb_top_to_scroll(y, total, fit);
+        let (_, ty, _, th) = editor_ui::script_thumb_rect(total, t, fit);
+        assert!(ty <= y && y < ty + th as i32, "row {y} rides thumb at {ty}");
+    }
+    // above the trough = 0; below = max; total <= fit pins 0.
+    assert_eq!(editor_ui::script_thumb_top_to_scroll(100, total, fit), 0);
+    assert_eq!(editor_ui::script_thumb_top_to_scroll(900, total, fit), 14);
+    assert_eq!(editor_ui::script_thumb_top_to_scroll(360, 5, 6), 0, "no travel");
+}
+
