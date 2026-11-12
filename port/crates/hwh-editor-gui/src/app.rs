@@ -1723,7 +1723,12 @@ impl eframe::App for EditorApp {
                     .and_then(|s| self.doc.cast.iter().position(|m| m.slot == s))
                 {
                     self.ensure_assets();
-                    self.open_design_picker(pos.min(6), self.design_anchor);
+                    // The picker rides the cast VECTOR's position
+                    // (the thumb click's windowed law, round 182) —
+                    // the min(6) clamp is the seven THUMB art's, not
+                    // the staging slot's: windowed members stage
+                    // themselves, not slot 6.
+                    self.open_design_picker(pos, self.design_anchor);
                 }
             }
         }

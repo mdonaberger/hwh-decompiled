@@ -6415,4 +6415,25 @@ forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
 semantics inferred; the leaf forwarders' EXE-side callers are
 unrendered].
 
+## 2026-11-12 round 183 (LIVE PICKER SLOT LAW — windowed staging)
+
+- PICKER SLOT (app.rs Strip Enter, 174): the design grid opens for
+  the member's CAST-VECTOR POSITION, not `pos.min(6)` — the clamp
+  belongs to the seven THUMB art (the picker's slot param IS the vec
+  position the cell click stages into). Windowed members (8th+) now
+  restage THEMSELVES from the grid; before this, Enter on a
+  windowed member restaged slot 6. One-line law fix, the round-182
+  window made it reachable.
+- Gates: workspace 1257/0; clippy --workspace --all-targets 0; GUI
+  live 45 s smoke (no panic; logic crate untouched — first-shot PASS
+  stands from round 172).
+
+Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
+— the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
+zero prop data); the only prop surface is the chrome model's TAG_PROP
+census, gated in chrome_models; (c) wiring the remaining ord12
+forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
+semantics inferred; the leaf forwarders' EXE-side callers are
+unrendered].
+
 
