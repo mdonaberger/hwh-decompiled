@@ -5279,3 +5279,51 @@ Next: (a) the DB0000 DEVMODE fn 0x2a09-0x2a91 + the band's five gaps;
 (b) the DE0000 mid/tail census spans (the 0x1344-0x1c2f fill); (c) the
 ord32/ord33 lanes' first LIVE callers (the editor Save path onto
 CastFlushDirty); (d) Script-Editor polish per owner's call.
+
+## 2026-11-12 round 144 (DEVMODE true span + DE0000-MID — the 0x1132-0x15f9 band)
+
+- forms.rs — TWO halves:
+  * DB0000 `ord3_devmode` THE TRUE SPAN: the census ARTIFACT row
+    (walk-end 0x2a25) is closed — the run [0x2a25,0x2a91) is
+    CONTINUATION: `16 8d 46 ca 50 9a` = push ss,&m; lcall COMMDLG.20
+    PrintDlg at the fn tail. Body law: memset(&m,0,0x34) (the CRT
+    lcall seg1:0x1410 @0x2a1b-0x2a29), size = 0x34 (0x2a2c dword),
+    +4 = 0, w0/w1 = [0xb62]/[0xb64] at +6/+8, flags = 0x40102|0xc
+    (0x2a45/0x2a4d), the 0x2a54-0x2a5e stores are EXPLICIT +0x10/
+    +0x12/+0x14 zero fills (the memset-alias question closed) +
+    +0x16 = 0xfffe, zero AX → 0 (`je 0x2a88`), else the
+    hDevMode/hDevNames write-back and return m.+0xa (the hdc
+    PrintDlg returned, 0x2a7e). FormsSys seam: `devmode_query
+    (&mut Devmode) -> u16` (capsule by VALUE); the gate asserts the
+    capsule FIELD-BY-FIELD via `devmode_seen`.
+  * DE0000 THE MID BAND [0x1132,0x15f9) fn-for-fn, 10 bodies + the
+    0x11f7 filter law expanded: fn1132 THE NODE RELAY (splice the
+    ds:0xf76 sentinel +0/+4 from node next/prev, refresh
+    [0xf76] = head, the key-pair probe → 0x0f7e, arm seg1:0x40be,
+    return AX); fn12ed THE DRAIN (in-fn walk→relay→re-walk loop to
+    empty, the 7-word wire via DrainCtx{mask,key,di,w_e,w_10,w_12});
+    fn134a/fn1378 THE FORWARDERS (the 0x1a / 0x10 mask arms of the
+    drain); fn13a3 THE FONT SANDWICH (save [gfont]@seg21:0x16cf, set
+    the node +0x3f font / the -1 arm AND the null record set
+    [0xf74], the `eb 13`→0x13f6 default leg verified on bytes);
+    fn1406 THE RELEASE (set [saved]); fn1429 THE STRING MEASURE
+    (filter mask 5 walk, the 0x14c5 nonzero-exit, delta = si − rec
+    +0x10 + rec +0x14); fn14d8 THE DEFAULT PAIR (1429, fall to 152b);
+    fn152b/fn15a1 THE SANDWICHES (13a3 legs + seg25:0x134c measure /
+    seg25:0x13e3 data around, dx:ax is the return).
+    SEAMS +3: gport_string_measure, gport_string_data,
+    resident_client_arm. FormsDgroup += list_head_f76, inst_f74.
+- DE0000_BANDS 47 → 68 entries; the walk gate re-anchored (got[35]/
+  [36] = the transact find/release arms 0x13a3/0x1406).
+- gates: forms 73 → 79 (relay splice+probe, drain-to-empty ladder,
+  forwarder masks, font save/set/release chain incl. the -1 arm,
+  measure sandwich 0x21c delta, data sandwich, string-measure
+  single-node exit + the 14d8 fall-through ladder, the node_scale
+  field grid + scale table, the devmode capsule true span).
+- Gates: workspace 1194/0; clippy --workspace --all-targets 0; demo
+  --first-shot-check PASS.
+
+Next: (a) the DE0000 tail census spans (the 0x15f9-0x1c2f fill);
+(b) the DB0000 band's four remaining gaps; (c) the ord32/ord33
+lanes' first LIVE callers (the editor Save path onto CastFlushDirty);
+(d) Script-Editor polish per owner's call.

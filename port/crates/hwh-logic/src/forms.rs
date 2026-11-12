@@ -1198,6 +1198,27 @@ pub trait FormsSys {
     /// dwords + the locked svc pair) → AX = the result (the
     /// DdeClientAsync class [INFERENCE]).
     fn client_async153(&mut self, svc: FarPtr, topic: FarPtr, w1: u32, w2: u32, w3: u32) -> u16;
+    /// THE MID-BAND GPort pair (round 144): fn13a3 0x13b5 lcall
+    /// **seg21:0x16cf** (argless; fixup @0x13b5) → AX = the current
+    /// font (GP_GETFONT class [INFERENCE]).
+    fn gport_get_font(&mut self) -> u16;
+    /// fn13a3 0x13ed/0x13fb + fn1406 0x141e lcall **seg21:0x1745**
+    /// (push font; add sp,2) — the set twin (GP_SETFONT class
+    /// [INFERENCE]).
+    fn gport_set_font(&mut self, font: u16);
+    /// fn1429 0x149d / fn152b 0x1574 lcall **seg25:0x134c** (push the
+    /// computed width word, push the data dword; add sp,6) → dx:ax =
+    /// the measured extent — the MAIN16 ord-25 band's OB0DD0 tail fn
+    /// (string-measure class [INFERENCE]).
+    fn gport_string_measure(&mut self, data: FarPtr, w: u16) -> u32;
+    /// fn15a1 0x15cd lcall **seg25:0x13e3** (push w, push the data
+    /// dword; add sp,6) → dx:ax — the RS136D band's string-data twin
+    /// [INFERENCE].
+    fn gport_string_data(&mut self, data: FarPtr, w: u16) -> u32;
+    /// fn1132 0x1196 lcall **seg1:0x40be** (push seg, push off; add
+    /// sp,4) → AX — the resident relay (the seg1 thunk; the
+    /// DdeClient-transaction arm class [INFERENCE]).
+    fn resident_client_arm(&mut self, node: FarPtr) -> u16;
     /// fn01cb 0x0248 / fn03df 0x044c lcall **COMMDLG.20** (fixups
     /// @0x0249/@0x044d; push ss,&the 0x34-B capsule) — the PrintDlg
     /// twin (round 83's name). Nonzero AX arms the write-back.
@@ -2877,22 +2898,251 @@ pub fn ord4_fn0eba<S: FormsSys>(s: &mut S) { s.dde_span(0x0eba); } // [0x0eba,0x
 pub fn ord4_fn0f7e<S: FormsSys>(s: &mut S) { s.dde_span(0x0f7e); } // [0x0f7e,0x0ffa) 124B fx5
 pub fn ord4_fn0ffa<S: FormsSys>(s: &mut S) { s.dde_span(0x0ffa); } // [0x0ffa,0x102b) 49B fx2
 pub fn ord4_fn102b<S: FormsSys>(s: &mut S) { s.dde_span(0x102b); } // [0x102b,0x1132) 263B fx3
-pub fn ord4_fn1132<S: FormsSys>(s: &mut S) { s.dde_span(0x1132); } // [0x1132,0x11a4) 114B fx2
+/// fn [0x1132,0x11a4) 114B fx2 — THE NODE RELAY (round 144): chk(8);
+/// the +0/+4 splice (next = rec->+0, prev = rec->+4; prev->+0 = next,
+/// prev->+4 = rec); if the rec key pair (+8) is nonzero the 0x0f7e
+/// near-probe rides (push word+0xa, word+8); then the seg1:0x40be
+/// resident arm (push the node pair; add sp,4) → AX. THE drain loop's
+/// per-node mutation (the list splice is what makes the re-filter
+/// terminate).
+pub fn ord4_fn1132<S: FormsSys>(s: &mut S, node: FarPtr) -> u16 {
+    s.dde_span(0x1132); // chk(8) @0x113b
+    let next = s.read_dword(node, 0); // 0x1144-0x114a → [bp-6]
+    let prev = FarPtr(s.read_dword(node, 4)); // 0x114c-0x1155 → [bp-0xa]
+    s.write_dword(prev, 0, next); // 0x1156-0x115f
+    s.write_dword(prev, 4, node.0); // 0x1160-0x116f
+    if s.read_dword(node, 8) != 0 {
+        // 0x117d-0x1185: push word[+0xa], word[+8]; push cs; call 0x0f79
+        ord4_fn0f7e(s);
+    }
+    s.resident_client_arm(node) // 0x118d-0x119b lcall seg1:0x40be
+}
 
 // -- the tail band -----------------------------------------------------------
-pub fn ord4_fn12ed<S: FormsSys>(s: &mut S) { s.dde_span(0x12ed); } // [0x12ed,0x134a) 93B fx1
-pub fn ord4_fn134a<S: FormsSys>(s: &mut S) { s.dde_span(0x134a); } // [0x134a,0x1378) 46B
-pub fn ord4_fn1378<S: FormsSys>(s: &mut S) { s.dde_span(0x1378); } // [0x1378,0x13a3) 43B
-/// fn [0x13a3,0x1406) 99B fx4 — the find arm `Ord4Transact` near-calls
-/// at 0x1617 (census span).
-pub fn ord4_fn13a3<S: FormsSys>(s: &mut S) { s.dde_span(0x13a3); }
-/// fn [0x1406,0x1429) 35B fx2 — the release arm `Ord4Transact`
-/// near-calls at 0x1638 (census span).
-pub fn ord4_fn1406<S: FormsSys>(s: &mut S) { s.dde_span(0x1406); }
-pub fn ord4_fn1429<S: FormsSys>(s: &mut S) { s.dde_span(0x1429); } // [0x1429,0x14d8) 175B fx2 (FUN_1018_1429)
-pub fn ord4_fn14d8<S: FormsSys>(s: &mut S) { s.dde_span(0x14d8); } // [0x14d8,0x152b) 83B (FUN_1018_14d8)
-pub fn ord4_fn152b<S: FormsSys>(s: &mut S) { s.dde_span(0x152b); } // [0x152b,0x15a1) 118B fx2
-pub fn ord4_fn15a1<S: FormsSys>(s: &mut S) { s.dde_span(0x15a1); } // [0x15a1,0x15f9) 88B fx2
+/// fn12ed's wire record (the drain context; the callee-clean frame
+/// reads [bp+6..0x12] — 9 words, the 134a/1378 callers ship 7-word
+/// wire and the tail slots read the caller's own frame, the BCC
+/// far-call surplus pattern).
+#[derive(Clone, Copy)]
+pub struct DrainCtx {
+    /// [bp+6] — the filter mask (si).
+    pub mask: u16,
+    /// [bp+8] dword — the filter key (the data far).
+    pub key: u32,
+    /// [bp+0xc] — the range probe (di = the filter's lo).
+    pub di: u16,
+    /// [bp+0xe] — the filter hi word.
+    pub w_e: u16,
+    /// [bp+0x10]/[bp+0x12] — the surplus wire words.
+    pub w_10: u16,
+    pub w_12: u16,
+}
+
+/// fn [0x12ed,0x134a) 93B fx1 — THE NODE DRAIN (round 144): chk(4);
+/// loop: `push cs; call 0x11fa` = THE FILTER WALK (the entry+2
+/// variant; mask = si, list 0L = the ds:0xf76 head, key = the data
+/// dword, lo = di) → dx:ax; zero → return; the 0x1335 `push cs; call
+/// 0x1130` NO-OP far-call shim (the run tail `4d cb`); re-filter
+/// WHILE the walk lands (the relay splice + resident arm advance the
+/// list; the mask-1 key law retires each drained node). THE
+/// drain-until-empty law.
+pub fn ord4_fn12ed<S: FormsSys>(
+    s: &mut S,
+    d: &mut FormsDgroup,
+    cx: &DrainCtx,
+) -> FarPtr {
+    s.dde_span(0x12ed); // chk(4) @0x12f5
+    let mut p;
+    loop {
+        // 0x1305-0x1320: the 9-word wire (the surplus words = the
+        // caller's frame, cited).
+        p = ord4_filter(s, d, cx.mask, FarPtr(0), cx.key, cx.di, cx.w_e);
+        if !p.is_null() {
+            ord4_fn1132(s, p); // 0x1335 push cs; call 0x1134 (the entry+2 relay)
+            // THE SENTINEL ADVANCE [VERIFY]: the relay's splice writes
+            // the node's prev (the ds:0xf76 sentinel slot) ->+0 = next,
+            // so the head cell moves; the port mirrors the cell.
+            d.list_head_f76 = FarPtr(s.read_dword(FarPtr(0xf76), 0));
+            // 0x133d jne 0x1309: re-filter while the last walk landed.
+            continue;
+        }
+        break;
+    }
+    p // 0x133a: return dx:ax (the zeroed result on exit)
+}
+
+/// fn [0x134a,0x1378) 46B — THE 0x1a-MASK DRAIN FORWARDER: chk(0);
+/// the 7-word wire (push [bp+0x10],[bp+0xe],[bp+0xc],[bp+0xa],
+/// dword[bp+6], 0x1a; add sp,0xe) = fn12ed with mask 0x1a (the
+/// key-set + containment pair).
+pub fn ord4_fn134a<S: FormsSys>(
+    s: &mut S,
+    d: &mut FormsDgroup,
+    key: FarPtr,
+    di: u16,
+    w_e: u16,
+    w_10: u16,
+    w_12: u16,
+) -> FarPtr {
+    s.dde_span(0x134a); // chk(0) @0x1352
+    ord4_fn12ed(
+        s,
+        d,
+        &DrainCtx { mask: 0x1a, key: key.0, di, w_e, w_10, w_12 },
+    ) // 0x1370 push cs; call 0x12ef (the entry+2 variant)
+}
+
+/// fn [0x1378,0x13a3) 43B — THE 0x10-MASK DRAIN FORWARDER: chk(0);
+/// the 7-word wire (push [bp+8],[bp+6],0,0,0L,0x10) = fn12ed mask
+/// 0x10 (the pair-guard arm only; the data far rides the key).
+pub fn ord4_fn1378<S: FormsSys>(s: &mut S, d: &mut FormsDgroup, data: FarPtr) -> FarPtr {
+    s.dde_span(0x1378); // chk(0) @0x1380
+    ord4_fn12ed(
+        s,
+        d,
+        &DrainCtx { mask: 0x10, key: data.0, di: 0, w_e: 0, w_10: 0, w_12: 0 },
+    ) // 0x1396 push cs; call 0x12eb
+}
+
+/// fn [0x13a3,0x1406) 99B fx4 — THE FONT SAVE/SET (round 144): chk(0);
+/// lcall seg21:0x16cf → *result = AX (0x13b5-0x13bb, the GP_GETFONT
+/// save); rec = [bp+0xa] (the `Ord4Transact` find-arm shape): rec==0
+/// or rec->+8 (the node LONG) == 0 → lcall seg21:0x1745([0xf74])
+/// (THE default-font arm, 0x13f2-0x13fe); else node = rec->+8,
+/// node->+0x3f == -1 → THE SAME default arm (0x13df `jne 0x13e7`
+/// selects set(node+0x3f)); else set(node+0x3f) (0x13e7-0x13f2).
+/// THE GP_SETFONT sandwich leg the measure fns ride twice.
+pub fn ord4_fn13a3<S: FormsSys>(
+    s: &mut S,
+    d: &FormsDgroup,
+    result: &mut u16,
+    rec: FarPtr,
+) {
+    s.dde_span(0x13a3); // chk(0) @0x13ae
+    *result = s.gport_get_font(); // 0x13b5 lcall seg21:0x16cf; 0x13bc mov es:[bx],ax
+    if rec.is_null() {
+        s.gport_set_font(d.inst_f74); // 0x13f5-0x13fe: push [0xf74]; lcall
+        return;
+    }
+    let node = s.read_dword(rec, 8); // 0x13d0-0x13d6: cmp dword es:[bx+8],0
+    if node == 0 {
+        s.gport_set_font(d.inst_f74);
+        return;
+    }
+    let font = s.read_word(FarPtr(node), 0x3f); // 0x13dd-0x13e4: cmp es:[bx+0x3f],-1
+    if font != 0xffff {
+        s.gport_set_font(font); // 0x13e7-0x13f1: push es:[bx+0x3f]; lcall 0x1745
+    } else {
+        s.gport_set_font(d.inst_f74); // 0x13f8: the -1 arm takes the default too
+    }
+}
+
+/// fn [0x1406,0x1429) 35B fx2 — THE FONT RELEASE: chk(0); les
+/// bx,[bp+6]; push es:[bx]; lcall seg21:0x1745; add sp,2 = THE
+/// restore leg (set the saved font; the `Ord4Transact` release arm).
+pub fn ord4_fn1406<S: FormsSys>(s: &mut S, result: &u16) {
+    s.dde_span(0x1406); // chk(0) @0x140e
+    s.gport_set_font(*result); // 0x1418-0x1423
+}
+
+/// fn [0x1429,0x14d8) 175B fx2 (FUN_1018_1429) — THE NODE-MEASURE
+/// LOOP (round 144): chk(0xa); loop: `push cs; call 0x11f9` = THE
+/// FILTER WALK (mask 5, list = the data far, key = the LAST result
+/// pair, lo = si — the wire's chain-from-previous law) → dx:ax = the
+/// node; zero → return the running dx:ax; the 0x1486/0x14b6
+/// `push cs; call 0x13aa` (the entry+7 variant) sandwich = THE FONT
+/// SAVE/SET on the node (result slot [bp-0xc]); delta = si −
+/// node+0x10 + node+0x14 (0x1489-0x1493, the record's lo/hi pair);
+/// lcall seg25:0x134c(data, delta) → dx:ax = THE MEASURE, stored as
+/// the running result AND the next key; the sandwich leg repeats
+/// (0x14af); the 0x14bf/0x14c7 double-zero tests retire the loop.
+pub fn ord4_fn1429<S: FormsSys>(
+    s: &mut S,
+    d: &FormsDgroup,
+    data: FarPtr,
+    si: u16,
+) -> u32 {
+    s.dde_span(0x1429); // chk(0xa) @0x1431
+    let mut result: u32 = 0; // [bp-4]/[bp-2] = the running measure
+    let mut key: u32 = 0; // [bp-8]/[bp-6] = the chain-from-previous node
+    loop {
+        let node = ord4_filter(s, d, 5, data, key, si, 0); // 0x1456-0x1467
+        key = node.0;
+        if node.is_null() {
+            break; // 0x146d je 0x14b6 — the running result is the return
+        }
+        let mut saved: u16 = 0; // [bp-0xc]
+        ord4_fn13a3(s, d, &mut saved, node); // 0x1473-0x148b (entry+7 wire)
+        let delta = si
+            .wrapping_sub(s.read_word(node, 0x10))
+            .wrapping_add(s.read_word(node, 0x14)); // 0x1489-0x1493
+        result = s.gport_string_measure(data, delta); // 0x149d-0x14a8 → dx:ax
+        ord4_fn13a3(s, d, &mut saved, node); // 0x14af-0x14bf (the second leg)
+        if result != 0 {
+            break; // 0x14c5: the node rides non-null, a nonzero measure exits
+        }
+        // 0x14cf je 0x1450: zero measure re-filters on the updated key.
+    }
+    result // 0x14d1: return dx:ax
+}
+
+/// fn [0x14d8,0x152b) 83B (FUN_1018_14d8) — THE MEASURE-DEFAULT
+/// PAIR: chk(4); THE NODE-MEASURE LOOP (0x1501 `push cs; call 0x1433`
+/// = the entry+10 variant, si + data wire); nonzero → return it;
+/// ELSE lcall seg4:0x152b (0x1510, wire push 0L, si, data) = THE
+/// FONT-SANDWICH MEASURE with the null record (the no-node default).
+pub fn ord4_fn14d8<S: FormsSys>(s: &mut S, d: &FormsDgroup, data: FarPtr, si: u16) -> u32 {
+    s.dde_span(0x14d8); // chk(4) @0x14e0
+    let r = ord4_fn1429(s, d, data, si); // 0x14fb-0x1504
+    if r != 0 {
+        return r; // 0x1508 jne 0x151f
+    }
+    ord4_fn152b(s, d, data, si, FarPtr(0)) // 0x150a-0x1518
+}
+
+/// fn [0x152b,0x15a1) 118B fx2 (FUN_1018_152b) — THE FONT-SANDWICH
+/// MEASURE: chk(6); THE FONT SAVE/SET (0x1550 `push cs; call 0x13a3`,
+/// wire push [bp+0xe],[bp+0xc] = the record, result slot [bp-8]);
+/// delta = rec null ? si : si − rec+0x10 + rec+0x14 (0x1558-0x156d);
+/// lcall seg25:0x134c(data, delta) → dx:ax = [bp-4]/[bp-2]; THE
+/// SANDWICH's SECOND leg (0x1588 `push cs; call 0x13aa` = the
+/// entry+7 variant, the SAME record wire = the set repeats, the save
+/// slot is re-stamped); return dx:ax (0x159a).
+pub fn ord4_fn152b<S: FormsSys>(
+    s: &mut S,
+    d: &FormsDgroup,
+    data: FarPtr,
+    si: u16,
+    rec: FarPtr,
+) -> u32 {
+    s.dde_span(0x152b); // chk(6) @0x1531
+    let mut saved: u16 = 0; // [bp-8]
+    ord4_fn13a3(s, d, &mut saved, rec); // 0x1548-0x1557 (full entry)
+    let delta = if rec.is_null() {
+        si // 0x156c: the null-record arm measures raw
+    } else {
+        si.wrapping_sub(s.read_word(rec, 0x10)).wrapping_add(s.read_word(rec, 0x14)) // 0x155d-0x156b
+    };
+    let r = s.gport_string_measure(data, delta); // 0x1574-0x157d
+    ord4_fn13a3(s, d, &mut saved, rec); // 0x1581-0x1590: the entry+7 wire
+    r // 0x1596: return dx:ax
+}
+
+/// fn [0x15a1,0x15f9) 88B fx2 (FUN_1018_15a1) — THE STRING-DATA
+/// SANDWICH: chk(6); THE FONT SAVE/SET with the NULL record
+/// (0x15c9 `push cs; call 0x13a8` = the entry+5 variant → the
+/// [0xf74] default font); lcall seg25:0x13e3 (0x15cd, wire push
+/// [bp+0xa] = the count word, push the data dword) → dx:ax =
+/// [bp-4]/[bp-2]; THE SECOND LEG (0x15e8, the same null-record
+/// sandwich); return dx:ax.
+pub fn ord4_fn15a1<S: FormsSys>(s: &mut S, d: &FormsDgroup, data: FarPtr, w: u16) -> u32 {
+    s.dde_span(0x15a1); // chk(6) @0x15a9
+    let mut saved: u16 = 0; // [bp-8]
+    ord4_fn13a3(s, d, &mut saved, FarPtr(0)); // 0x15c2-0x15cc (entry+5 wire)
+    let r = s.gport_string_data(data, w); // 0x15cd-0x15d6
+    ord4_fn13a3(s, d, &mut saved, FarPtr(0)); // 0x15e4-0x15f0
+    r // return dx:ax
+}
 // [0x163a,0x1648): the fn0x15f9 artifact continuation; the 21-B stub
 // twins 0x1648/0x165d + 0x1765/0x177a and the 35-B/39-B/33-B SIB farms
 // ride the ported `ord4_stub`/`ord4_fwd` laws (the census SIB law).
@@ -3679,12 +3929,15 @@ pub const DF0000_MID2_BAND: &[u16] = &[
 /// slots — fn02c9→fn0089, fn03df→fn02c9(→fn0089), fn05af→fn051a,
 /// fn0613→fn05af(→fn051a); fn06b6's nested fn0613 rides the ZEROED
 /// [bp-0xa] rect pair, so the extents gate ends it there (no 05af).
-/// 58 entries.
+/// Round 144's mid band adds the relay/forwarder nestings:
+/// fn134a→fn12ed, fn1378→fn12ed, fn14d8→fn1429+fn152b, and the
+/// sandwich legs fn152b/fn15a1→fn13a3 twice. 68 entries.
 pub const DE0000_BANDS: &[u16] = &[
     0x0000, 0x0089, 0x01cb, 0x02c9, 0x0089, 0x03df, 0x02c9, 0x0089, 0x04d3, 0x051a,
     0x05af, 0x051a, 0x0613, 0x05af, 0x051a, 0x06b6, 0x0613, 0x0bf0, 0x0c66, 0x0c8a,
     0x0cb1, 0x0d1c, 0x0da4, 0x0e16, 0x0e63, 0x0eba, 0x0f7e, 0x0ffa, 0x102b, 0x1132,
-    0x12ed, 0x134a, 0x1378, 0x13a3, 0x1406, 0x1429, 0x14d8, 0x152b, 0x15a1, 0x1672,
+    0x12ed, 0x134a, 0x12ed, 0x1378, 0x12ed, 0x13a3, 0x1406, 0x1429, 0x14d8, 0x1429,
+    0x152b, 0x13a3, 0x13a3, 0x152b, 0x13a3, 0x13a3, 0x15a1, 0x13a3, 0x13a3, 0x1672,
     0x16e0, 0x174d, 0x1888, 0x18bd, 0x1987, 0x1a26, 0x1a9e, 0x1b99, 0x1bf0, 0x1c25,
     0x1c51, 0x1c84, 0x1cb6, 0x1ceb, 0x1d2a, 0x1d5a, 0x1d99, 0x1e2d,
 ];

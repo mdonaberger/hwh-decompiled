@@ -107,6 +107,10 @@ struct Host {
     setup20_from: u16,
     setup20_to: u16,
     setup20_seen: Option<(u16, u32, u16, u16, u16, u16)>,
+    gfont: u16,
+    gmeas: u32,
+    gdata: u32,
+    res_arm: u16,
 }
 
 impl Host {
@@ -653,6 +657,25 @@ impl FormsSys for Host {
         dm.0.0[0x14..0x16].copy_from_slice(&self.setup20_from.to_le_bytes());
         dm.0.0[0x16..0x18].copy_from_slice(&self.setup20_to.to_le_bytes());
         self.setup20_ret
+    }
+    fn gport_get_font(&mut self) -> u16 {
+        self.ops.push("gfont:get".into());
+        self.gfont
+    }
+    fn gport_set_font(&mut self, font: u16) {
+        self.ops.push(format!("gfont:set:{font:04x}"));
+    }
+    fn gport_string_measure(&mut self, data: FarPtr, w: u16) -> u32 {
+        self.ops.push(format!("gmeas:{data:08x}:{w:04x}", data = data.0));
+        self.gmeas
+    }
+    fn gport_string_data(&mut self, data: FarPtr, w: u16) -> u32 {
+        self.ops.push(format!("gdata:{data:08x}:{w:04x}", data = data.0));
+        self.gdata
+    }
+    fn resident_client_arm(&mut self, node: FarPtr) -> u16 {
+        self.ops.push(format!("resarm:{node:08x}", node = node.0));
+        self.res_arm
     }
     fn inst68(&mut self, h: u16) -> u16 {
         self.ops.push(format!("inst68:{h}"));
@@ -1707,9 +1730,17 @@ fn de0000_bands_walk_in_segment_order() {
         ord4_fn0bf0(&mut h), ord4_fn0c66(&mut h),
         ord4_fn0c8a(&mut h), ord4_fn0cb1(&mut h), ord4_fn0d1c(&mut h), ord4_fn0da4(&mut h),
         ord4_fn0e16(&mut h), ord4_fn0e63(&mut h), ord4_fn0eba(&mut h), ord4_fn0f7e(&mut h),
-        ord4_fn0ffa(&mut h), ord4_fn102b(&mut h), ord4_fn1132(&mut h), ord4_fn12ed(&mut h),
-        ord4_fn134a(&mut h), ord4_fn1378(&mut h), ord4_fn13a3(&mut h), ord4_fn1406(&mut h),
-        ord4_fn1429(&mut h), ord4_fn14d8(&mut h), ord4_fn152b(&mut h), ord4_fn15a1(&mut h),
+        ord4_fn0ffa(&mut h), ord4_fn102b(&mut h),
+        ord4_fn1132(&mut h, FarPtr(0)),
+        ord4_fn12ed(&mut h, &mut d, &DrainCtx { mask: 0, key: 0, di: 0, w_e: 0, w_10: 0, w_12: 0 }),
+        ord4_fn134a(&mut h, &mut d, FarPtr(0), 0, 0, 0, 0),
+        ord4_fn1378(&mut h, &mut d, FarPtr(0)),
+        ord4_fn13a3(&mut h, &d, &mut 0u16, FarPtr(0)),
+        ord4_fn1406(&mut h, &0u16),
+        ord4_fn1429(&mut h, &d, FarPtr(0), 0),
+        ord4_fn14d8(&mut h, &d, FarPtr(0), 0),
+        ord4_fn152b(&mut h, &d, FarPtr(0), 0, FarPtr(0)),
+        ord4_fn15a1(&mut h, &d, FarPtr(0), 0),
         ord4_fn1672(&mut h), ord4_fn16e0(&mut h), ord4_fn174d(&mut h), ord4_fn1888(&mut h),
         ord4_run_18bd(&mut h), ord4_fn1987(&mut h), ord4_fn1a26(&mut h),
         ord4_fn1a9e(&mut h), ord4_fn1b99(&mut h), ord4_fn1bf0(&mut h), ord4_fn1c25(&mut h),
@@ -1728,8 +1759,8 @@ fn de0000_bands_walk_in_segment_order() {
         "every band fn + the nested calls, segment order"
     );
     // Ord4Transact's find/release arms are ported band fns (0x13a3/0x1406).
-    assert_eq!(got[33], 0x13a3);
-    assert_eq!(got[34], 0x1406);
+    assert_eq!(got[35], 0x13a3);
+    assert_eq!(got[36], 0x1406);
     // The 21-B stub family and the 35-B forwarder family: ONE port each.
     assert_eq!(ord4_stub(), 0, "the x9 no-op stub law");
 }
@@ -2716,4 +2747,204 @@ fn the_map_abort_tail_is_the_no_op_seam() {
     let mut h = Host::default();
     dde_map_abort_tail(&mut h);
     assert_eq!(h.ops, ["maptail"], "the 0x231e cs:0x2380 span rides the cited seam");
+}
+
+// ---------------------------------------- DE0000 mid band (round 144)
+
+#[test]
+fn the_node_relay_splices_arms_and_probes() {
+    let mut h = Host { res_arm: 0x0007, ..Host::default() };
+    // node: +0 = next, +4 = the ds:0xf76 sentinel, +8/+0xa = the key pair
+    h.mem.insert(0x5000_0000, {
+        let mut v = vec![0u8; 0x40];
+        v[0..4].copy_from_slice(&0x6000_0000u32.to_le_bytes());
+        v[4..8].copy_from_slice(&0x0000_0f76u32.to_le_bytes());
+        v[8..12].copy_from_slice(&0x0000_1111u32.to_le_bytes());
+        v
+    });
+    assert_eq!(
+        ord4_fn1132(&mut h, FarPtr(0x5000_0000)),
+        0x0007,
+        "the resident arm's AX is the relay's return"
+    );
+    assert_eq!(
+        h.ops,
+        [
+            "dde_span:1132",
+            "wd@00:60000000",
+            "wd@04:50000000",
+            "dde_span:0f7e",
+            "resarm:50000000",
+        ],
+        "the splice writes the sentinel, the key pair is nonzero → the 0x0f7e probe rides, then seg1:0x40be"
+    );
+    let s = &h.mem[&0xf76];
+    assert_eq!(
+        (
+            u32::from_le_bytes([s[0], s[1], s[2], s[3]]),
+            u32::from_le_bytes([s[4], s[5], s[6], s[7]]),
+        ),
+        (0x6000_0000, 0x5000_0000),
+        "the splice: sentinel->+0 = next, sentinel->+4 = the node"
+    );
+}
+
+#[test]
+fn the_drain_walks_the_list_to_empty() {
+    let mut h = Host::default();
+    let mut d = FormsDgroup::empty();
+    d.list_head_f76 = FarPtr(0x5000_0000);
+    h.mem.insert(0xf76, {
+        let mut v = vec![0u8; 0x40];
+        v[0..4].copy_from_slice(&0x5000_0000u32.to_le_bytes());
+        v
+    });
+    h.mem.insert(0x5000_0000, {
+        let mut v = vec![0u8; 0x40];
+        v[0..4].copy_from_slice(&0x6000_0000u32.to_le_bytes());
+        v[4..8].copy_from_slice(&0x0000_0f76u32.to_le_bytes());
+        v
+    });
+    h.mem.insert(0x6000_0000, {
+        let mut v = vec![0u8; 0x40];
+        v[4..8].copy_from_slice(&0x0000_0f76u32.to_le_bytes());
+        v
+    });
+    let p = ord4_fn12ed(
+        &mut h,
+        &mut d,
+        &DrainCtx { mask: 0, key: 0, di: 0, w_e: 0, w_10: 0, w_12: 0 },
+    );
+    assert!(p.is_null(), "the drain exits on the empty walk");
+    assert_eq!(d.list_head_f76, FarPtr::NULL, "the sentinel splice drained both cells");
+    assert_eq!(
+        h.ops,
+        [
+            "dde_span:12ed",
+            "dde_span:1132",
+            "wd@00:60000000",
+            "wd@04:50000000",
+            "resarm:50000000",
+            "dde_span:1132",
+            "wd@00:00000000",
+            "wd@04:60000000",
+            "resarm:60000000",
+        ],
+        "the in-fn loop: walk, splice, arm, splice, arm — the wire is the drain itself"
+    );
+}
+
+#[test]
+fn the_forwarders_ride_their_masks() {
+    let mut h = Host::default();
+    let mut d = FormsDgroup::empty();
+    assert!(ord4_fn134a(&mut h, &mut d, FarPtr(0), 0, 0, 0, 0).is_null());
+    assert_eq!(h.ops, ["dde_span:134a", "dde_span:12ed"], "the 0x1a-mask nesting");
+    h.ops.clear();
+    assert!(ord4_fn1378(&mut h, &mut d, FarPtr(0)).is_null());
+    assert_eq!(h.ops, ["dde_span:1378", "dde_span:12ed"], "the 0x10-mask nesting");
+}
+
+#[test]
+fn the_font_save_set_walks_the_record_chain() {
+    let mut h = Host { gfont: 0x1234, ..Host::default() };
+    let mut d = FormsDgroup::empty();
+    d.inst_f74 = 0x0042;
+    let mut saved = 0xffff;
+    ord4_fn13a3(&mut h, &d, &mut saved, FarPtr(0));
+    assert_eq!(saved, 0x1234, "the save leg rides seg21:0x16cf");
+    assert_eq!(
+        h.ops,
+        ["dde_span:13a3", "gfont:get", "gfont:set:0042"],
+        "the null record takes the [0xf74] default font"
+    );
+    h.mem.insert(0x1000_0000, {
+        let mut v = vec![0u8; 0x40];
+        v[8..12].copy_from_slice(&0x2000_0000u32.to_le_bytes());
+        v
+    });
+    h.mem.insert(0x2000_0000, {
+        let mut v = vec![0u8; 0x44];
+        v[0x3f..0x41].copy_from_slice(&0x0707u16.to_le_bytes());
+        v
+    });
+    h.ops.clear();
+    ord4_fn13a3(&mut h, &d, &mut saved, FarPtr(0x1000_0000));
+    assert_eq!(h.ops.last().map(|o| o.as_str()), Some("gfont:set:0707"), "the node's +0x3f font");
+    // The -1 font arm falls through to the same [0xf74] default.
+    h.mem.insert(0x3000_0000, {
+        let mut v = vec![0u8; 0x44];
+        v[0x3f..0x41].copy_from_slice(&0xffffu16.to_le_bytes());
+        v
+    });
+    h.mem.insert(0x1000_0000, {
+        let mut v = vec![0u8; 0x40];
+        v[8..12].copy_from_slice(&0x3000_0000u32.to_le_bytes());
+        v
+    });
+    h.ops.clear();
+    ord4_fn13a3(&mut h, &d, &mut saved, FarPtr(0x1000_0000));
+    assert_eq!(h.ops.last().map(|o| o.as_str()), Some("gfont:set:0042"), "font == -1 → the default");
+    let saved = saved;
+    h.ops.clear();
+    ord4_fn1406(&mut h, &saved);
+    assert_eq!(h.ops, ["dde_span:1406", "gfont:set:1234"], "the release sets the saved word");
+}
+
+#[test]
+fn the_measure_sandwich_sets_measures_and_resets() {
+    let mut h = Host { gfont: 0x0042, gmeas: 0x0001_002a, ..Host::default() };
+    let mut d = FormsDgroup::empty();
+    d.inst_f74 = 0x0042;
+    h.mem.insert(0x1000_0000, {
+        let mut v = vec![0u8; 0x40];
+        v[0x10..0x12].copy_from_slice(&100u16.to_le_bytes());
+        v[0x14..0x16].copy_from_slice(&140u16.to_le_bytes());
+        v
+    });
+    let r = ord4_fn152b(&mut h, &d, FarPtr(0x9000_0000), 500, FarPtr(0x1000_0000));
+    assert_eq!(r, 0x0001_002a, "the dx:ax measure is the return");
+    assert!(
+        h.ops.iter().any(|o| o == "gmeas:90000000:021c"),
+        "delta = 500 − 100 + 140 = 0x21c rides the seg25:0x134c wire: {ops:?}",
+        ops = h.ops
+    );
+    assert_eq!(
+        h.ops.iter().filter(|o| o.starts_with("dde_span:")).count(),
+        3,
+        "the sandwich: 152b + the 13a3 leg twice (the set repeats, the save re-stamps)"
+    );
+    h.ops.clear();
+    let r = ord4_fn15a1(&mut h, &d, FarPtr(0x9000_0000), 0x0a);
+    assert_eq!(r, 0, "gdata unset → the dx:ax pair is zero");
+    assert!(h.ops.iter().any(|o| o == "gdata:90000000:000a"), "the seg25:0x13e3 wire: {ops:?}", ops = h.ops);
+}
+
+#[test]
+fn the_string_measure_walks_one_node_and_returns() {
+    let mut h = Host { gfont: 0x0042, gmeas: 0x0002_0000, ..Host::default() };
+    let mut d = FormsDgroup::empty();
+    d.inst_f74 = 0x0042;
+    d.list_head_f76 = FarPtr(0x5000_0000);
+    h.mem.insert(0x5000_0000, {
+        let mut v = vec![0u8; 0x40];
+        v[0x10..0x12].copy_from_slice(&100u16.to_le_bytes());
+        v[0x12..0x14].copy_from_slice(&900u16.to_le_bytes());
+        v[0x14..0x16].copy_from_slice(&40u16.to_le_bytes());
+        v
+    });
+    let r = ord4_fn1429(&mut h, &d, FarPtr(0), 500);
+    assert_eq!(r, 0x0002_0000, "the first measured node exits (0x14c5)");
+    assert!(h.ops.iter().any(|o| o == "gmeas:00000000:01b8"), "delta = 500 − 100 + 40 = 0x1b8: {ops:?}", ops = h.ops);
+    // The default pair: empty walk → the null-record sandwich measures raw.
+    let mut h = Host { gmeas: 0x0001_0007, ..Host::default() };
+    let mut d = FormsDgroup::empty();
+    let r = ord4_fn14d8(&mut h, &d, FarPtr(0), 0x20);
+    assert_eq!(r, 0x0001_0007, "the empty walk falls through to the 0x152b default");
+    assert!(h.ops.iter().any(|o| o == "gmeas:00000000:0020"), "the null record measures si raw: {ops:?}", ops = h.ops);
+    assert_eq!(
+        h.ops.iter().filter(|o| o.starts_with("dde_span:")).map(|o| o.as_str()).collect::<Vec<_>>(),
+        ["dde_span:14d8", "dde_span:1429", "dde_span:152b", "dde_span:13a3", "dde_span:13a3"],
+        "the fall-through ladder, sandwich legs included"
+    );
 }
