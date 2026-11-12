@@ -6650,4 +6650,21 @@ forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
 semantics inferred; the leaf forwarders' EXE-side callers are
 unrendered].
 
+## 2026-11-12 round 194 (KEY-LAW CENSUS DOC)
+
+- DOC (`port/docs/readouts/KEY-LAW.md`): the editor keyboard census
+  condensed from rounds 157–193 — one row per live lane (key, law,
+  gate, origin round), the two-axis gate law stated once (focus
+  guard 163; mode axis 192/193; modal set 174), and the status-law /
+  well-light / modal-persistence footnotes. No behavior change.
+- Gates: workspace 1257/0 (suite stands; docs-only commit).
+
+Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
+— the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
+zero prop data); the only prop surface is the chrome model's TAG_PROP
+census, gated in chrome_models; (c) wiring the remaining ord12
+forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
+semantics inferred; the leaf forwarders' EXE-side callers are
+unrendered].
+
 
