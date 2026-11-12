@@ -6302,4 +6302,25 @@ forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
 semantics inferred; the leaf forwarders' EXE-side callers are
 unrendered].
 
+## 2026-11-12 round 178 (LIVE SCENE ENTER — the Setup pane opens)
+
+- SCENE ENTER (app.rs): Enter with the setting strip lit flips the
+  pane to Setup — the EditSceneOval twin. The cast strip's
+  round-174 Enter lane consumes FIRST when the cast is lit, so the
+  precedence (cast over scene) is the consume ORDER [INFERENCE]; a
+  dark cast strip lets the setting strip take the key. The setting
+  lane is keyboard-complete: [ / ] walk the slots (175), Enter opens
+  the Setup pane the row rides.
+- Gates: workspace 1257/0; clippy --workspace --all-targets 0; GUI
+  live 45 s smoke (no panic; logic crate untouched — first-shot PASS
+  stands from round 172).
+
+Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
+— the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
+zero prop data); the only prop surface is the chrome model's TAG_PROP
+census, gated in chrome_models; (c) wiring the remaining ord12
+forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
+semantics inferred; the leaf forwarders' EXE-side callers are
+unrendered].
+
 

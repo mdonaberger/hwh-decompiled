@@ -1767,6 +1767,20 @@ impl eframe::App for EditorApp {
             }
         }
 
+        // THE SCENE ENTER (round 178): Enter with the setting strip
+        // lit (and the cast strip's Enter lane silent — it consumes
+        // first) flips the pane to Setup: the EditSceneOval twin.
+        // The setting lane is keyboard-complete now: [ / ] walk the
+        // slots (175), Enter opens the Setup pane the row rides.
+        if strip_owns && self.chrome_scene_sel.is_some() {
+            let enter = ui.ctx().input_mut(|i| {
+                i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
+            });
+            if enter {
+                self.chrome_pane = ChromePane::Setup;
+            }
+        }
+
         // THE EDIT-MENU ⌘Z TWIN (round 160): Mac classic text undo is
         // the LAST insert — ONE slot, and ⌘Z toggles the record and
         // the row's text (EDIT MENU 130's "Undo" ⌘Z item; the menu
