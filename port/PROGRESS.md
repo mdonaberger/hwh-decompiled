@@ -6589,4 +6589,43 @@ forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
 semantics inferred; the leaf forwarders' EXE-side callers are
 unrendered].
 
+## 2026-11-12 round 191 (LIVE PREVIEW KEYS — the twin rides)
+
+- PREVIEW KEYS (app.rs): the round-190 lane now matches
+  `Theater | Preview` — ESCENDS the PREVIEW facade back to the
+  editor (the silent wall-clock twin of the theater screen), and
+  SPACE toggles the shared pause flag (a no-op on the frozen
+  first-frame surface, honest under the shared law). The preview
+  entry resets the flag — a fresh frame starts lit. The mode-axis
+  gap this exposed (the mutating key lanes firing under the facade)
+  is closed by round 192.
+- Gates: workspace 1257/0; clippy --workspace --all-targets 0; GUI
+  live 45 s smoke (no panic; logic crate untouched — first-shot PASS
+  stands from round 172).
+
+## 2026-11-12 round 192 (LIVE MODE-AXIS GATE — keys belong to Edit)
+
+- MODE GATE (app.rs): the three key-owning predicates —
+  `cast_owns_arrows` (cast cycle + strip window), `strip_owns`
+  (brackets, block jump, Del, type-ahead, scene Enter, Tab, pose
+  cycle) and `pane_owns_keys` (pane arrows/pages + the ⌘X/⌘C/⌘V
+  census) — now open with `matches!(self.mode, Mode::Edit)`. Under
+  the Theater/Preview facades the chrome is HIDDEN (the facade
+  paints over it), so the lanes were mutating unseen: a mid-play
+  ⌘X deleted script rows the user could not see until exiting. The
+  theater keys (190/191) ride the other axis; the modal set (174)
+  rides within Edit. The census standard from rounds 179/188: bare
+  keys need their axis gated.
+- Gates: workspace 1257/0; clippy --workspace --all-targets 0; GUI
+  live 45 s smoke (no panic; logic crate untouched — first-shot PASS
+  stands from round 172).
+
+Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
+— the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
+zero prop data); the only prop surface is the chrome model's TAG_PROP
+census, gated in chrome_models; (c) wiring the remaining ord12
+forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
+semantics inferred; the leaf forwarders' EXE-side callers are
+unrendered].
+
 

@@ -756,6 +756,7 @@ impl EditorApp {
                 );
                 self.error = None;
                 self.mode = Mode::Preview(Box::new(p));
+                self.theater_paused = false; // the twin starts lit (191)
             }
             Err(e) => self.error = Some(e),
         }
@@ -1648,7 +1649,9 @@ impl eframe::App for EditorApp {
         // (the strip-click twin; no drag grab — the keys only point).
         // The CONSUME rides the focus guard (the round-163 pair), so
         // a focused/armed script edit keeps its own ←/→ cursor.
-        let cast_owns_arrows = !self.script_focus && !self.script_focused;
+        let cast_owns_arrows = matches!(self.mode, Mode::Edit)
+            && !self.script_focus
+            && !self.script_focused;
         let (cleft, cright) = ui.ctx().input_mut(|i| {
             (
                 cast_owns_arrows && i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowLeft),
@@ -1751,7 +1754,9 @@ impl eframe::App for EditorApp {
         // family per row block) and the pane relinks (the restage
         // rewrite, the Relink45 five-slot law). The consume rides the
         // focus guard: a focused row edit keeps [ and ] as TYPE.
-        let strip_owns = !self.script_focus && !self.script_focused;
+        let strip_owns = matches!(self.mode, Mode::Edit)
+            && !self.script_focus
+            && !self.script_focused;
         let (brk_l, brk_r) = ui.ctx().input_mut(|i| {
             (
                 strip_owns && i.consume_key(egui::Modifiers::NONE, egui::Key::OpenBracket),
@@ -1987,7 +1992,8 @@ impl eframe::App for EditorApp {
         // scene DragValue's native arrow stepping, a prompt zone).
         // The script_focus latch is only the one-shot arm: it stands
         // cleared while the zone types, so it alone cannot gate.
-        let pane_owns_keys = self.chrome_pane == ChromePane::Script
+        let pane_owns_keys = matches!(self.mode, Mode::Edit)
+            && self.chrome_pane == ChromePane::Script
             && !self.doc.script.is_empty()
             && ui.ctx().memory(|m| m.focused().is_none());
         if pane_owns_keys {
@@ -2276,9 +2282,11 @@ impl eframe::App for EditorApp {
             // on the lit frame and resumes at the wall, the tape
             // keeps running underneath — the port's pause law
             // [INFERENCE]); ESCENDS back to the editor (the theater
-            // screen's Done button's keyboard twin). Both ride only
-            // in Theater mode, before the pump.
-            if matches!(self.mode, Mode::Theater(_)) {
+            // screen's Done button's keyboard twin). The lane rides
+            // Theater AND Preview (round 191 — the silent wall-clock
+            // twin: the same keys drive the same pause law), before
+            // the pump.
+            if matches!(self.mode, Mode::Theater(_) | Mode::Preview(_)) {
                 let (space, esc) = ui.ctx().input_mut(|i| {
                     (
                         i.consume_key(egui::Modifiers::NONE, egui::Key::Space),
