@@ -6934,6 +6934,36 @@ unrendered].
   live 45 s smoke (no panic; logic crate untouched — first-shot PASS
   stands from 172).
 
+## 2026-11-12 round 209 (LIVE TAPE FREEZE — the pause is a true freeze)
+
+- TAPE STOP (playback.rs `Playing::set_paused` + app.rs space arm):
+  the theater pause now stops the CPAL STREAM with the head (the
+  Mac tape deck stops with the freeze). The cursor rides the
+  stream, so the audio lane's display tick freezes with it;
+  resume continues from the frozen position — 190's law made
+  COHERENT (before: the head froze on the lit frame while the
+  audio ran underneath, the 197-era [INFERENCE], now retired).
+- SILENT LANE FREEZE (app.rs theater paint branch + space arm,
+  209b): `sync_head` rides the pause gate so the head stops
+  crawling during a pause, AND the space arm re-anchors the wall
+  clock (`Theater::pause_pos` latches `wall.elapsed()` at pause;
+  resume sets `wall = now − elapsed`) so the silent lane's
+  `display_tick` CONTINUES from the frozen tick on resume — no
+  forward jump. Both lanes now resume from the frozen position
+  (audio: stream paused, cursor frozen; silent: wall re-anchored);
+  190's named law made true for both. The cpal error rides the
+  error cell.
+- SCRUB IS A VIEWING LANE (KEY-LAW reworded): the 208 scrub moves
+  the head, but RESUME re-snaps it to the resumed tick's frame
+  (`sync_head`) — the scrub does not seek the tape; a true
+  tape-seek is a future round. The 208 entry's "the tape keeps
+  running underneath" is superseded: the tape now FREEZES (209).
+- KEY-LAW: the Space row carries the true-freeze law (both lanes)
+  and the scrub row the viewing-lane truth.
+- Gates: workspace 1259/0; clippy --workspace --all-targets 0; GUI
+  live 45 s smoke (no panic; logic crate untouched — first-shot PASS
+  stands from 172).
+
 Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
 — the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
 zero prop data); the only prop surface is the chrome model's TAG_PROP

@@ -200,6 +200,21 @@ pub struct Playing {
     pub buffer_len: u64,
 }
 
+impl Playing {
+    /// THE TAPE FREEZE (round 209): the GUI theater pause stops the
+    /// device stream with the head (cpal `StreamTrait`), so the
+    /// cursor — and the display tick derived from it — freezes;
+    /// `play()` continues from the frozen position.
+    pub fn set_paused(&mut self, paused: bool) -> Result<(), String> {
+        use cpal::traits::StreamTrait;
+        if paused {
+            self.stream.pause().map_err(|e| format!("cpal pause: {e}"))
+        } else {
+            self.stream.play().map_err(|e| format!("cpal play: {e}"))
+        }
+    }
+}
+
 /// The non-blocking sibling of [`play_mixdown`]: build the stream,
 /// start it, and return immediately with the live cursor (the GUI
 /// theater syncs video ticks to `cursor × 30 / device_rate`).

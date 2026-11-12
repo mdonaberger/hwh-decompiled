@@ -77,6 +77,10 @@ pub struct Theater {
     pub head: usize,
     /// The wall clock start (t₀ for the silent fallback).
     pub wall: Instant,
+    /// THE SILENT FREEZE (round 209b): the elapsed span latched at
+    /// pause; resume re-anchors `wall` to `now − pause_pos` so the
+    /// wall clock STOPS with the head (no forward jump on resume).
+    pub pause_pos: Option<std::time::Duration>,
     /// The audio lane's Ready landed (the cursor — live stream or the
     /// silent wall clock — is the display's master from here). Until
     /// then the display holds the frame frontier (GUI-5: no fake
@@ -362,6 +366,7 @@ pub fn start(
             frames: Vec::new(),
             head: 0,
             wall: Instant::now(),
+            pause_pos: None,
             ready: false,
             status: "orchestrating…".to_string(),
             done: false,

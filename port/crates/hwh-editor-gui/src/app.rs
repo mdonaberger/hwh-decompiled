@@ -2569,8 +2569,34 @@ impl eframe::App for EditorApp {
                 }
                 if space {
                     self.theater_paused = !self.theater_paused;
+                    // THE TAPE RIDES THE FREEZE (round 209): the
+                    // cpal stream PAUSES with the head (the 197-era
+                    // "audio runs underneath" [INFERENCE] is retired
+                    // — the Mac tape deck stops with the freeze).
+                    // The cursor rides the stream, so the display
+                    // tick freezes too; resume continues from the
+                    // frozen position (190's law, now coherent).
+                    if let Mode::Theater(t) = &mut self.mode {
+                        if let Some(p) = t.playing.as_mut() {
+                            if let Err(e) = p.set_paused(self.theater_paused) {
+                                self.error = Some(e); // the cpal lane
+                            }
+                        } else {
+                            // THE SILENT FREEZE (round 209b): with
+                            // no stream to stop, the WALL stops —
+                            // pause latches the elapsed span,
+                            // resume re-anchors `wall` to the latch
+                            // so the display tick CONTINUES from
+                            // the frozen tick (no forward jump).
+                            if self.theater_paused {
+                                t.pause_pos = Some(t.wall.elapsed());
+                            } else if let Some(elapsed) = t.pause_pos.take() {
+                                t.wall = std::time::Instant::now() - elapsed;
+                            }
+                        }
+                    }
                     self.status = if self.theater_paused {
-                        "theater: paused".into()
+                        "theater: paused (tape stopped)".into()
                     } else {
                         "theater: resuming at the audio cursor".into()
                     };
@@ -2594,7 +2620,14 @@ impl eframe::App for EditorApp {
                     return;
                 }
                 let tick = if t.ready { t.display_tick() } else { t.frontier_tick() };
-                t.sync_head(tick);
+                // THE FREEZE IS A TRUE FREEZE (round 209): the head
+                // sync rides the pause gate — the silent wall-clock
+                // lane no longer crawls the head during a pause
+                // (190's named law, made real for both lanes: audio
+                // freezes via the stream, silent via this gate).
+                if !self.theater_paused {
+                    t.sync_head(tick);
+                }
                 let view = t
                     .frames
                     .get(t.head)

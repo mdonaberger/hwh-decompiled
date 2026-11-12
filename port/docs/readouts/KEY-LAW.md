@@ -31,8 +31,8 @@ in `Mode::Edit`; the theater/preview facades own their two keys). The
 | `⌘Z` | undo toggle | last-insert record (one slot); the swap relinks + reports (205) | unconditional (⌘-chord law) | 160/205 |
 | `⌘N` `⌘O` `⌘S` | file ops | MENU 129's items (live since 140) | unconditional | 140 |
 | `⌘W` `⌘Q` | close lane | MENU 129's W/Q bytes: unsaved → the 131 alert, else close | unconditional | 169 |
-| `Space` | theater pause | freeze the head; resume at the audio cursor | Theater/Preview | 190/191 |
-| `←` `→` (paused) | theater scrub | step the head across the buffered frames (the tape runs underneath; resume re-syncs) | paused | 208 |
+| `Space` | theater pause | TRUE freeze: head + tape stop (audio: the cpal stream; silent: sync gate + wall re-anchor 209b); resume continues from the frozen position | Theater/Preview | 190/191/209 |
+| `←` `→` (paused) | theater scrub | step the head across the buffered frames — a VIEWING lane: resume snaps the head to the resumed tick's frame (tape-seek is a future round) | paused | 208/209 |
 | `Esc` (facade) | leave facade | back to the editor | Theater/Preview | 190/191 |
 
 Gate column: `+mode` = the round-192/193 mode axis (Edit only) on top
