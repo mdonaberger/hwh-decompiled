@@ -5602,3 +5602,39 @@ Next: (a) the ord45 DispId45 dispatch (NU05A9 fn10 0x05a9 — the di == 3
 triple-query max ladder + the 18-case table) as the pane's per-op lane;
 (b) Script-Editor polish per owner's call; (c) /tmp/hh RE tooling is
 volatile — census7 regenerates.
+
+## 2026-11-12 round 151 (LIVE PASTE LINE — ClipPaste45 on ⌘V)
+
+- NEW `hwh-editor/src/pasteline.rs`: THE LIVE PASTE LINE — the
+  production host of the ord45 pane's ClipPaste45 (round 141 farm,
+  NX133D fn23 0x133d, 1486 B). ARM B (the GUI's path): U139Fetch
+  CF_TEXT → K20Size → Grow34(size+1) → THE CR-STRIP COPY LOOP (0x14df
+  — skip 0x0a, KEEP 0x0d: CRLF text becomes CR-broken rows) → Ord34End1
+  (SyncLen) → the single Ord2Insert of the WHOLE Grow34 buffer (0x1570
+  — cap = size+2 bytes: string + NUL + slack, the list control's rows
+  are the CR-split) → U138Close → the release ladder (the −4
+  gInstCount quirk, 0x1496). ARM A: U142Fetch 0x3a19 → lock →
+  TextListInit → −4 → the SECOND U137Open (0x1423) → ARM C's walk (the
+  0x3c single-check at last_idx = 0 admits ONE block-1 pass: Ord10Show
+  the label pair + Ord2Insert, Ord8Add census 0 — the render law).
+  Epilogue: the +0x60 dirty byte, Ord42Extents x2 (+ the opening one =
+  3), Ord42Sync, the vt +0xc redraw, the API +0x290 close, the OList48
+  scope-end pair (0x1a then 0xe, flag 2 — [INFERENCE] order).
+- LIVE CALLERS (GUI ⌘V): the Script pane (unfocused row) consumes
+  ⌘COMMAND-V → `paste_paras` — the rows append through Para::new (the
+  op-7 seeding law); a row's "Label<quote" pair (Ord10Show/Ord2Insert
+  fused) resolves the speaker by cast name (case-insensitive), a
+  marker-less row rides the STANDING label (the pane's current
+  speaker); a focused edit keeps TextEdit's native inline paste.
+- gates: `hwh-editor/tests/paste_line.rs` 6 (the CR-strip single-insert
+  law + the Grow34 buffer shape, the ctor + −4-quirk tally, the
+  empty-clipboard early epilogue + the OList48 scope law, the ARM A
+  second-open + one-step walk (Ord8Add census 0), the GUI
+  Label-quote/standing-label law, the epilogue refresh census).
+- Gates: workspace 1242/0; clippy --workspace --all-targets 0; demo
+  --first-shot-check PASS; GUI live 12 s smoke (no panic).
+
+Next: (a) the ord45 DispId45 dispatch (NU05A9 fn10 0x05a9 — the di == 3
+triple-query max ladder + the 18-case table) as the pane's per-op lane;
+(b) Script-Editor polish per owner's call; (c) /tmp/hh RE tooling is
+volatile — census7 regenerates.

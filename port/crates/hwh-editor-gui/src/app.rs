@@ -167,6 +167,10 @@ pub struct EditorApp {
     /// binds, Ord24Get fetches the picked kid, Sync45 keys the popup
     /// list), close-without-pick PairClear-disarms.
     pub picker_gate: hwh_editor::PickerGate,
+    /// THE LIVE PASTE LINE (round 151): ⌘V runs the ord45 pane's
+    /// ClipPaste45 — CF_TEXT through the CR-strip copy loop, the rows
+    /// append to the doc; "Label<quote" resolves the speaker.
+    pub paste: hwh_editor::ScriptPaste,
     /// The picker's selected indices.
     pub chrome_scene_sel: Option<usize>,
     pub chrome_char_sel: Option<usize>,
@@ -312,6 +316,7 @@ impl EditorApp {
             scroll: hwh_editor::TextScroll::new(),
             line_obj: hwh_editor::LineEdit::new(),
             picker_gate: hwh_editor::PickerGate::default(),
+            paste: hwh_editor::ScriptPaste::default(),
             chrome_scene_sel: None,
             chrome_char_sel: None,
             design_open: None,
@@ -726,6 +731,37 @@ impl EditorApp {
         rows
     }
 
+    /// THE ⌘V LANE (round 151): ClipPaste45's rows append to the doc —
+    /// a row's "Label<quote" pair (the Ord10Show/Ord2Insert law)
+    /// resolves the speaker by cast name; a marker-less row rides the
+    /// standing label (the pane's current speaker).
+    fn paste_paras(&mut self, text: &str) {
+        let rows = self.paste.paste_text(text);
+        let added = rows.len();
+        let standing = self.paste.label(); // the pane's current speaker
+        for row in rows {
+            let (label, body) = match row.split_once('<') {
+                Some((l, rest)) => (l.trim(), rest.trim_end_matches('>').trim()),
+                None => (standing.as_str(), row.as_str()),
+            };
+            let slot = self
+                .doc
+                .cast
+                .iter()
+                .find(|m| m.name.eq_ignore_ascii_case(label))
+                .map(|m| m.slot)
+                .or_else(|| self.doc.script.last().map(|p| p.speaker_slot))
+                .unwrap_or(0);
+            let mut para = Para::new(ParaKind::Speak, slot); // the op-7
+            para.text = body.to_string(); // seeding law (the writer's
+            self.doc.script.push(para); // canonical bytes)
+        }
+        if added > 0 {
+            self.dirty = true;
+            self.refresh_scroll();
+            self.status = format!("pasted {added} line(s) (ClipPaste45)");
+        }
+    }
     /// THE LIVE TEXT SCROLL (round 148): rebuild the pane's line block
     /// from the doc's script (the lane owns the 256-B line slots — the
     /// C's line records). Cheap (an O(lines) slot refill), so the pane
@@ -1024,6 +1060,31 @@ impl eframe::App for EditorApp {
             self.new_play();
         } else if cmd_save {
             self.save_play();
+        }
+
+        // MENU 129's ⌘V byte twin (round 151): the pane paste (a focused
+        // row edit keeps TextEdit's native inline paste).
+        let clip = if self.chrome_pane == ChromePane::Script && !self.script_focus {
+            ui.ctx().input_mut(|i| {
+                if i.consume_shortcut(&egui::KeyboardShortcut::new(
+                    egui::Modifiers::COMMAND,
+                    egui::Key::V,
+                )) {
+                    i.events.iter().find_map(|e| match e {
+                        egui::Event::Paste(s) => Some(s.clone()),
+                        _ => None,
+                    })
+                } else {
+                    None
+                }
+            })
+        } else {
+            None
+        };
+        if let Some(clip) = clip {
+            if !clip.is_empty() {
+                self.paste_paras(&clip);
+            }
         }
 
         // ---- top bar -----------------------------------------------------
