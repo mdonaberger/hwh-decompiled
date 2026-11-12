@@ -6237,4 +6237,25 @@ forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
 semantics inferred; the leaf forwarders' EXE-side callers are
 unrendered].
 
+## 2026-11-12 round 175 (LIVE SCENE CYCLE KEYS — [ / ] walk the strip)
+
+- SCENE CYCLE (app.rs): [ and ] walk the setting strip's six slots —
+  the doc row rides the strip's own law (the tens base of the current
+  row + the slot, the backdrop-cel family per row block) and the pane
+  RELINKS through the restage rewrite (the Relink45 five-slot law).
+  The thumb click and the keys ride ONE fn (`select_setting`, the
+  round-164/170 extraction pattern). The consume rides the focus
+  guard: a focused row edit keeps [ and ] as TYPE.
+- Gates: workspace 1257/0; clippy --workspace --all-targets 0; GUI
+  live 45 s smoke (no panic; logic crate untouched — first-shot PASS
+  stands from round 172).
+
+Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
+— the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
+zero prop data); the only prop surface is the chrome model's TAG_PROP
+census, gated in chrome_models; (c) wiring the remaining ord12
+forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
+semantics inferred; the leaf forwarders' EXE-side callers are
+unrendered].
+
 

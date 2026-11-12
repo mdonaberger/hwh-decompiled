@@ -832,6 +832,21 @@ impl EditorApp {
         self.design_sel = None;
     }
 
+    /// THE SETTING LANE (round 175): the setting strip's slot i — the
+    /// doc's row-space law (stage_backdrop_cel): the tens base of the
+    /// current row + the slot. The thumb click and the [ / ] keys ride
+    /// this ONE fn; the restage rewrite relinks the pane (Relink45).
+    fn select_setting(&mut self, i: usize) {
+        self.chrome_scene_sel = Some(i);
+        let base = self.doc.scene_row - self.doc.scene_row % 10;
+        if let Err(e) = self.doc.set_scene_row(base + i as i16) {
+            self.error = Some(e);
+        } else {
+            self.dirty = true;
+            self.relight_script_pane();
+        }
+    }
+
     // ---- canvas interaction ----------------------------------------------
 
     /// Topmost actor under a stage point (compose's z law: ascending z,
@@ -1667,6 +1682,28 @@ impl eframe::App for EditorApp {
                     self.open_design_picker(pos.min(6), self.design_anchor);
                 }
             }
+        }
+
+        // THE SCENE CYCLE KEYS (round 175): [ and ] walk the setting
+        // strip (six slots) — the doc row rides the strip's law (the
+        // tens base of the current row + the slot: the backdrop-cel
+        // family per row block) and the pane relinks (the restage
+        // rewrite, the Relink45 five-slot law). The consume rides the
+        // focus guard: a focused row edit keeps [ and ] as TYPE.
+        let strip_owns = !self.script_focus && !self.script_focused;
+        let (brk_l, brk_r) = ui.ctx().input_mut(|i| {
+            (
+                strip_owns && i.consume_key(egui::Modifiers::NONE, egui::Key::OpenBracket),
+                strip_owns && i.consume_key(egui::Modifiers::NONE, egui::Key::CloseBracket),
+            )
+        });
+        if brk_l || brk_r {
+            let next = match self.chrome_scene_sel {
+                Some(i) if brk_l => i.saturating_sub(1),
+                Some(i) => (i + 1).min(5),
+                None => 0,
+            };
+            self.select_setting(next);
         }
 
         // THE EDIT-MENU ⌘Z TWIN (round 160): Mac classic text undo is
@@ -2978,20 +3015,7 @@ impl EditorApp {
                 self.action_open = !self.action_open;
                 self.action_sel = None; // a fresh list opens unlit
             }
-            EditorHit::SettingThumb(i) => {
-                // The row's scene i: the doc's row-space law (stage_backdrop_cel).
-                self.chrome_scene_sel = Some(i);
-                let base = self.doc.scene_row - self.doc.scene_row % 10;
-                if let Err(e) = self.doc.set_scene_row(base + i as i16) {
-                    self.error = Some(e);
-                } else {
-                    self.dirty = true;
-                    // THE SCENE-WELL RELIGHT (round 155): the restage
-                    // rewrite edited pane content — the frame relinks
-                    // (Relink45 five-slot law, geometry stamped).
-                    self.relight_script_pane();
-                }
-            }
+            EditorHit::SettingThumb(i) => self.select_setting(i),
             EditorHit::CharacterThumb(i) => {
                 // THE CAST PICKER'S SLOT CLICK opens the design grid (the
                 // C's cast screen look — one cell per ACTR design 1..22)
