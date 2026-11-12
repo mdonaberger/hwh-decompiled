@@ -811,6 +811,50 @@ impl EditorApp {
         }
     }
 
+    /// THE SHARED SELECT LANE (round 163): file the leaving row's
+    /// insert record, take the row, ride the one-stage pair lane
+    /// (PairSet45 arm + PairApply45 apply — rounds 156/157/159).
+    fn select_script_row(&mut self, idx: usize) {
+        if idx >= self.doc.script.len() || self.script_sel == Some(idx) {
+            return;
+        }
+        if self.row_edited {
+            if let Some(old) = self.script_sel {
+                if let Some(p) = self.doc.script.get(old) {
+                    self.undo_slot = Some((old, p.text.clone()));
+                }
+            }
+            self.row_edited = false;
+        }
+        self.script_sel = Some(idx);
+        self.script_edit = self.doc.script[idx].text.clone();
+        self.dirty = true;
+        self.pane_ops.set_rows(self.doc.script.len());
+        self.pane_ops.cell_click(idx as i32, 0, -2);
+        self.pane_ops.pair_confirm(0, idx as u16);
+        self.pane_ops.set_selection(self.script_sel);
+    }
+
+    /// THE TYPE-AHEAD HEAD (round 163): the Speak row's head char is
+    /// the CAST NAME at its speaker slot (the pane prints "Name:");
+    /// every other row's head is its own text.
+    fn row_head_matches(&self, c: char, k: usize) -> bool {
+        let Some(p) = self.doc.script.get(k) else {
+            return false;
+        };
+        let head = if p.kind == ParaKind::Speak {
+            self.doc
+                .cast
+                .iter()
+                .find(|m| m.slot == p.speaker_slot)
+                .map(|m| m.name.as_str())
+                .unwrap_or(p.text.as_str())
+        } else {
+            p.text.as_str()
+        };
+        head.chars().next().is_some_and(|h| h.eq_ignore_ascii_case(&c))
+    }
+
     /// THE ⌘V LANE (round 151): ClipPaste45's rows append to the doc —
     /// a row's "Label<quote" pair (the Ord10Show/Ord2Insert law)
     /// resolves the speaker by cast name; a marker-less row rides the
@@ -1207,25 +1251,7 @@ impl eframe::App for EditorApp {
                     (Some(i), false) => (i + step).min(rows - 1),
                     (None, _) => 0,
                 };
-                if self.script_sel != Some(next) {
-                    // THE INSERT RECORD (round 160): the keyboard lane
-                    // files the edited row on leaving, same as a click.
-                    if self.row_edited {
-                        if let Some(old) = self.script_sel {
-                            if let Some(p) = self.doc.script.get(old) {
-                                self.undo_slot = Some((old, p.text.clone()));
-                            }
-                        }
-                        self.row_edited = false;
-                    }
-                    self.script_sel = Some(next);
-                    self.script_edit = self.doc.script[next].text.clone();
-                    self.dirty = true;
-                    self.pane_ops.set_rows(rows);
-                    self.pane_ops.cell_click(next as i32, 0, -2);
-                    self.pane_ops.pair_confirm(0, next as u16);
-                    self.pane_ops.set_selection(self.script_sel);
-                }
+                self.select_script_row(next);
             }
             // THE EDIT-MENU KEY BYTES (round 162, MENU 130's ⌘ column):
             // the pane-key census (Mac keystroke law — a focused field
@@ -1255,6 +1281,42 @@ impl eframe::App for EditorApp {
                 self.copy_sel_row();
             } else if all {
                 self.status = "select all: the pane rides one pair slot".into();
+            }
+            // THE MAC LIST KEYS (round 163): Backspace selects the row
+            // ABOVE (the classic list-control law), Delete = Clear (the
+            // MENU 130 item lane). TYPE-AHEAD: a plain character jumps
+            // to the NEXT row whose head starts with it, wrapping
+            // [INFERENCE — the Mac type-select over the pane's heads:
+            // the Speak row's head is its speaker's cast name].
+            let bs = ui.ctx().input_mut(|i| {
+                i.consume_key(egui::Modifiers::NONE, egui::Key::Backspace)
+            });
+            let del = ui.ctx().input_mut(|i| {
+                i.consume_key(egui::Modifiers::NONE, egui::Key::Delete)
+            });
+            if bs {
+                if let Some(i) = self.script_sel {
+                    self.select_script_row(i.saturating_sub(1));
+                }
+            } else if del {
+                self.clear_sel_row();
+            } else {
+                let ch = ui.ctx().input(|i| {
+                    i.events.iter().find_map(|e| match e {
+                        egui::Event::Text(t) => t.chars().next(),
+                        _ => None,
+                    })
+                });
+                if let Some(c) = ch {
+                    let rows = self.doc.script.len();
+                    let start = self.script_sel.map_or(0, |i| i + 1);
+                    let hit = (start..rows)
+                        .find(|&k| self.row_head_matches(c, k))
+                        .or_else(|| (0..rows.min(start)).find(|&k| self.row_head_matches(c, k)));
+                    if let Some(k) = hit {
+                        self.select_script_row(k);
+                    }
+                }
             }
         }
 
