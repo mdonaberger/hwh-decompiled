@@ -155,6 +155,11 @@ pub struct EditorApp {
     /// block, the fn42 resize range, the fn44 top read, the fn46
     /// select seek (stride Move1 refills the row slot).
     pub scroll: hwh_editor::TextScroll,
+    /// THE LIVE LINE-EDIT OBJECT (round 149): the edited row IS the
+    /// ord34 TextList object — select `load`s the slot's bytes (the
+    /// C++ pane's current-line ctor), typing re-`load`s (in-place
+    /// re-init), `text()` is the TextDup2 display read.
+    pub line_obj: hwh_editor::LineEdit,
     /// The picker's selected indices.
     pub chrome_scene_sel: Option<usize>,
     pub chrome_char_sel: Option<usize>,
@@ -298,6 +303,7 @@ impl EditorApp {
             portrait_cache: std::collections::HashMap::new(),
             chrome_scroll: 0,
             scroll: hwh_editor::TextScroll::new(),
+            line_obj: hwh_editor::LineEdit::new(),
             chrome_scene_sel: None,
             chrome_char_sel: None,
             design_open: None,
@@ -1433,6 +1439,7 @@ impl eframe::App for EditorApp {
                             self.scroll.sync_line_len(idx);
                             self.scroll.seek_row(idx);
                             self.script_edit = self.scroll.row_text(idx as u32);
+                            self.line_obj.load(&self.script_edit); // ord34 row ctor
                         }
                         let (tx, _, tw, _) = hwh_host::editor_ui::SCRIPT_TEXT_AREA;
                         let right = tx + tw as i32 - 8;
@@ -1479,6 +1486,7 @@ impl eframe::App for EditorApp {
                                 match para.set_text(&self.script_edit) {
                                     Ok(()) => {
                                         self.refresh_scroll(); // the slot rides the edit
+                                        self.line_obj.load(&self.script_edit); // buffer rides typing
                                         self.dirty = true;
                                         self.error = None;
                                     }

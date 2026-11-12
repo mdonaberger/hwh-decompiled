@@ -17,12 +17,14 @@
 #![allow(dead_code)]
 
 pub mod doc;
+pub mod lineedit;
 pub mod savetable;
 pub mod stage;
 pub mod textscroll;
 pub mod voice;
 
 pub use doc::{CastMember, Para, ParaKind, PlayDoc};
+pub use lineedit::LineEdit;
 pub use savetable::{FlushArm, SaveTable};
 pub use stage::{render_stage, render_stage_index, stage_frame_of, StageFrame};
 pub use textscroll::TextScroll;

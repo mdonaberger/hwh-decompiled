@@ -5518,3 +5518,49 @@ lane's first LIVE caller; (c) Script-Editor polish per owner's call.
 Next: (a) the ord33 DynArray-family lanes' live callers (textlist/
 caption stream onto the DA twins); (b) Script-Editor polish per owner's
 call; (c) /tmp/hh RE tooling is gone (volatile) — census7 regenerates.
+
+## 2026-11-12 round 149 (LIVE LINE-EDIT — ord34's text object in the GUI)
+
+- NEW `hwh-editor/src/lineedit.rs`: THE LIVE LINE-EDIT OBJECT — the
+  production host of the ord34 TextList class (round 141 farm, gid
+  0x1108). The C++ text-list pane's CURRENT LINE is one of these:
+  `new` = TextAlloc2 (KB12CC 0x12cc open shape), `load` = TextListInit
+  (JW0E42 0x0e42 — every select/typing re-inits in place, the C's
+  leak-on-reinit census rides `tally`), `text` = TextDup2 display read,
+  `insert_at` = Splice (KG1907 0x1907: Grow34 ja gate, tail SHIFT loop
+  with the hit-stop, fragment COPY, len RE-DERIVE from the NUL — an
+  embedded NUL in the fragment PINS what pastes), `append` = EntryQuery
+  (KC13E5 0x1486 NUL-inclusive concat — the Z-trio placement lane's
+  cell), `find_char` = the KD14FA 0x15e2 SINGLE position check, `scan`
+  = the NX133D 0x15f9/0x166f ladder (first occurrence, terminator
+  cell), `upper`/`lower` = the KE1668 0xe0 8-bit-WRAP / 0x20 maps (the
+  loops run to LEN, not the NUL), `reset`/`sync_len`/`grow` = the
+  KE1668/KC13E5 law trio.
+- C FAR-HEAP SLACK MODEL (textlist.rs, cite-pinned): the Grow34 ja gate
+  may leave cap == m+n (no grow) while the splice loops write up to
+  (WORD)(m+n) into the far block's slack; TextDup2's Move1 is
+  SRC-driven (copies Len1+1 bytes into the (WORD)cap HAlloc block —
+  len == cap rides the slack, [VERIFY] marked). The port sizes the Vec
+  to the write window; the cap CELL and the gates (textlist_models 9/9)
+  stand.
+- LIVE CALLERS (GUI Script pane): the edited row IS the object — the
+  fn46 select lane `load`s the stride-copied slot's text (the C++
+  current-line ctor), typing commits `load` the edited buffer (the
+  in-place re-init), the display reads back through `text()`.
+- gates: `hwh-editor/tests/line_edit.rs` 13 (the alloc open shape, the
+  init load law + ctor census, the NUL display read, the splice
+  insertion law at head/mid/tail + the empty-fragment early return +
+  the NUL-truncated fragment, the entry_query concat, the single-check
+  + the scan ladder, the case-map windows, reset keeps cap, the grow
+  UNSIGNED gate + len RE-DERIVE, the tally census, the pane lane round
+  trip).
+- Gates: workspace 1228/0; clippy --workspace --all-targets 0; demo
+  --first-shot-check PASS; GUI live 12 s smoke (no panic).
+- NOTE: the C's ONE gInstCount cell is modeled per-lane (SaveTable,
+  TextScroll, LineEdit each own a Tally instance — the ctor census per
+  lane); the single-cell aggregation is plumbing deferred.
+
+Next: (a) the ord45 pane pair-gates (PairSet/PairApply/Sync45 — the
+picker's cast-pair law) as the next live lane; (b) Script-Editor polish
+per owner's call; (c) /tmp/hh RE tooling is volatile — census7
+regenerates.

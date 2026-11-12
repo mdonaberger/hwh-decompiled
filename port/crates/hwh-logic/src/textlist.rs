@@ -236,11 +236,16 @@ impl TextList {
     /// HAlloc((WORD)cap); Move1(h, +8); return h — a raw duplicate of the
     /// buffer (the caller owns the handle; the port returns the bytes).
     pub fn dup_buffer(&self) -> Vec<u8> {
+        // 0x15b5 HAlloc((WORD)cap); 0x15cd Move1(h, +8) — the C's Move1
+        // is SRC-driven: it copies Len1+1 bytes into the (WORD)cap-sized
+        // block (len == cap rides the far-heap slack; [VERIFY] the C's
+        // own block, not the port's law). The port sizes the Vec to the
+        // write window; the cap CELL is untouched.
         let size = (self.cap as u16) as usize;
-        let mut h = vec![0u8; size];
-        let n = (len1(&self.buf) as usize).min(size.saturating_sub(1));
+        let n = len1(&self.buf) as usize;
+        let mut h = vec![0u8; size.max(n + 1)];
         h[..n].copy_from_slice(&self.buf[..n]);
-        h[n] = 0;
+        h[n] = 0; // the NUL the display read stops at
         h
     }
 
@@ -319,6 +324,14 @@ impl TextList {
             return; // 0x01932 jbe
         }
         self.grow(m.wrapping_add(n)); // 0x0194f near
+        // C far-heap model: the ja gate may leave cap == m + n (no grow)
+        // while the shift/copy loops write up to (WORD)(m + n) into the
+        // block's slack. The port extends the Vec to that window; the
+        // cap cell and the Grow34 law stand.
+        let need = (m.wrapping_add(n).wrapping_add(1) & 0xffff) as usize;
+        if self.buf.len() < need {
+            self.buf.resize(need, 0);
+        }
         let mut k = m; // 0x01956
         let mut hit = false; // 0x0195e
         while k >= at && !hit {
