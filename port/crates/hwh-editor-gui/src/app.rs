@@ -1706,6 +1706,36 @@ impl eframe::App for EditorApp {
             self.select_setting(next);
         }
 
+        // THE STRIP DELETE (round 176): Delete strikes the lit strip
+        // slot — the Mac one-row list control's clear twin (round 163's
+        // Del law on the script pane). The member leaves the cast (the
+        // vec shifts), the live save table marks the slot DIRTY (the
+        // round-147 law), and the selection keeps the lit slot: the
+        // SUCCESSOR slides into it and rides lit, the classic list law
+        // (the tail falls back to the last member).
+        if strip_owns && !self.doc.cast.is_empty() && self.selected.is_some() {
+            let del = ui.ctx().input_mut(|i| {
+                i.consume_key(egui::Modifiers::NONE, egui::Key::Delete)
+            });
+            if del {
+                if let Some(pos) = self
+                    .selected
+                    .and_then(|s| self.doc.cast.iter().position(|m| m.slot == s))
+                {
+                    let struck = self.doc.cast.remove(pos);
+                    self.doc.stage_cast_slot(struck.slot);
+                    self.selected = self
+                        .doc
+                        .cast
+                        .get(pos)
+                        .or_else(|| self.doc.cast.last())
+                        .map(|m| m.slot);
+                    self.dirty = true;
+                    self.status = format!("struck {} (slot {})", struck.name, struck.slot);
+                }
+            }
+        }
+
         // THE EDIT-MENU ⌘Z TWIN (round 160): Mac classic text undo is
         // the LAST insert — ONE slot, and ⌘Z toggles the record and
         // the row's text (EDIT MENU 130's "Undo" ⌘Z item; the menu

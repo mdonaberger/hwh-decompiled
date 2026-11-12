@@ -6258,4 +6258,25 @@ forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
 semantics inferred; the leaf forwarders' EXE-side callers are
 unrendered].
 
+## 2026-11-12 round 176 (LIVE STRIP DELETE — the clear twin)
+
+- STRIP DELETE (app.rs): Delete strikes the lit strip slot — the Mac
+  one-row list control's clear twin (the script pane's Del law, round
+  163, riding the strip). The member leaves the cast (the vec
+  shifts), the live save table marks the slot DIRTY (the round-147
+  `stage_cast_slot` law — the struck member's cells flush on the next
+  Save), and the selection KEEPS the lit slot: the successor slides
+  in and rides lit (the classic list Del law; the tail falls back to
+  the last member). The consume rides the round-163 focus guard.
+- Gates: workspace 1257/0; clippy --workspace --all-targets 0; demo
+  --first-shot-check PASS; GUI live 45 s smoke (no panic).
+
+Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
+— the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
+zero prop data); the only prop surface is the chrome model's TAG_PROP
+census, gated in chrome_models; (c) wiring the remaining ord12
+forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
+semantics inferred; the leaf forwarders' EXE-side callers are
+unrendered].
+
 
