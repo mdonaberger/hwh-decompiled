@@ -5437,3 +5437,43 @@ lanes' first LIVE callers (the editor Save path onto CastFlushDirty);
 Next: (a) the DB0000 band's four remaining gaps; (b) the ord32/ord33
 lanes' first LIVE callers (the editor Save path onto CastFlushDirty);
 (c) Script-Editor polish per owner's call.
+
+## 2026-11-12 round 147 (LIVE SAVE TABLE — ord32's first production SaveSys)
+
+- NEW `hwh-editor/src/savetable.rs`: THE LIVE SAVE TABLE — the editor's
+  production `SaveSys` host over the ported ord-32 farm (round 141).
+  The C++ object graph at the C's shapes: the five-cell SubCell cast
+  table (CAST_CELLS = 5 = the cast wells, cell `di = slot mod 5`
+  [INFERENCE] on the CallScan21 key law), each cell's FarList IS the
+  ord-24/5 data block (`push_cell` = OrdPut5 0x0593, count rides the
+  vec; `list_fetch24` seg24:0x0ec1 reads the REAL cells, not a FIFO),
+  0x24-B entry records in `entries` (SaveEntry field offsets), 0x22-B
+  DUPREC payloads with THE DIRTY BYTE at +0x14 (deref-through-arg
+  maps). `Sys` (extern table: heap, deref cells, flush slot, the five
+  data-blocks) is split from the graph fields so the engine calls take
+  three disjoint borrows; `sync_counts` re-knits the SubCell counts
+  (the walks read `(count, data)` off the FarList).
+- THE FLUSH STREAM = fn13 HN08B6 verbatim: `flush()` → `Hit(si, di)`
+  per dirty cell (ds:0x2200) in di-then-si order + the single `End`
+  (ds:0x221d) LAST; FLUSH DOES NOT CLEAR; `clear_dirty()` = fn08;
+  `any_dirty()` = fn09. Staging (editor lane — the C's fills ride the
+  seg29 CastImport/CastCarve lanes): payload FarAlloc(0x22) + entry
+  (gate 1, key12 = slot) appended to the slot's well.
+- LIVE CALLERS: `PlayDoc.save` (new pub field) — the import stages the
+  cast CLEAN; `move_member`/`set_member_stance` mark the slot (the fn22
+  +0x14 store); GUI cast-popup `add_cast_member` → `stage_cast_slot`
+  (new = DIRTY); GUI `save_play` rides CastFlushDirty FIRST (the C++
+  ⌘S order) — status gains "· flushed N cell(s)".
+- `hwh_logic::actor::FarPtr` gains the `LowerHex` surface (`{:#010x}` =
+  the SEG:OFF display) for host logging.
+- gates: `hwh-editor/tests/save_lane.rs` 3 (flush order/tail/no-clear
+  + clear, the six-slot wrap at si 1, the demo doc lane: import CLEAN,
+  move/stance/popup dirty, flush streams cell 1 + cell 4 + tail);
+  editor suite 23/0.
+- Gates: workspace 1210/0; clippy --workspace --all-targets 0; demo
+  --first-shot-check PASS.
+
+Next: (a) the DB0000 band's four remaining gaps (VERIFIED CLOSED by
+round 142 — the six census runs 0x1cd0/0x1ef7/0x2046/0x20b9/0x2677/
+0x2b8b all ported; the Next prose was stale); (b) the ord33 text-core
+lane's first LIVE caller; (c) Script-Editor polish per owner's call.

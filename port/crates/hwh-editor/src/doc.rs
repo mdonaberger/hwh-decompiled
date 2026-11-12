@@ -262,7 +262,13 @@ pub struct PlayDoc {
     pub(crate) restage_para: Option<usize>,
     /// Script index of the line carrying the title op (op-9/op-8) — the
     /// mutation target for [`PlayDoc::set_title`].
-    pub(crate) title_para: Option<usize>,
+    pub title_para: Option<usize>,
+    /// THE LIVE SAVE TABLE (round 147): the editor's production host for
+    /// the ported ord-32 dirty-cell engine (`hwh_logic::savetable`,
+    /// MAIN16.DLL gid 0x10f8). Staged on import; cast edits mark the
+    /// slot's payload dirty (the +0x14 law); the Save path drives
+    /// [`PlayDoc::flush_save_table`] — fn13 HN08B6's flush-slot arms.
+    pub save: crate::savetable::SaveTable,
 }
 
 impl Default for PlayDoc {
@@ -279,6 +285,7 @@ impl Default for PlayDoc {
             source: None,
             restage_para: None,
             title_para: None,
+            save: crate::savetable::SaveTable::new(),
         }
     }
 }
@@ -577,10 +584,40 @@ impl PlayDoc {
         doc.scene_row = scene_row;
         doc.row_space = row_space;
         doc.cast = staged.into_values().collect();
+        // The save table mirrors the staged cast (round 147): the
+        // five-well table (the CastSubNew(+0x17, 5L) shape) with one
+        // payload object + ord-24 entry per slot, cell `slot mod 5` —
+        // imported members start CLEAN (the file's state is the disk's).
+        doc.save = crate::savetable::SaveTable::new();
+        for m in &doc.cast {
+            doc.save.stage(m.slot);
+        }
         doc.restage_para = restage_para;
         doc.title_para = title_para;
         doc.chunk_breaks = Vec::new(); // single-chunk v0 (the 5-play corpus)
         doc
+    }
+
+    /// EDIT lane (round 147): stage a newly added cast member on the
+    /// LIVE save table — staged slot + DIRTY payload (the +0x14 store),
+    /// a new record flushes on the next save.
+    pub fn stage_cast_slot(&mut self, slot: i16) {
+        self.save.stage(slot);
+        self.save.set_dirty(slot);
+    }
+
+    /// THE SAVE-STREAM TRIGGER (fn13 HN08B6 over the live SaveTable):
+    /// emits the flush-slot arms — `Hit(si, di)` per dirty cell in
+    /// di-then-si order, then the single `End`. FLUSH DOES NOT CLEAR
+    /// (the HN08B6 law): the clear is fn08, a separate law.
+    pub fn flush_save_table(&mut self) -> Vec<crate::savetable::FlushArm> {
+        self.save.flush()
+    }
+
+    /// The live writer's work list: slots whose payload is dirty, in
+    /// cell-walk order (di-then-si).
+    pub fn dirty_cast_slots(&mut self) -> Vec<i16> {
+        self.save.dirty_slots()
     }
 
     /// Fill [`CastMember::design`] through the ACTR RF db (`resolve_cast`,
@@ -642,6 +679,7 @@ impl PlayDoc {
     /// when the stream has none. Rewriting the restage record alone is a
     /// no-op at replay whenever a later op-3 exists (the hippie drag bug).
     pub fn move_member(&mut self, slot: i16, x: i16, y: i16) -> Result<(), String> {
+        self.save.set_dirty(slot); // the payload +0x14 store (fn22 law)
         for m in &mut self.cast {
             if m.slot == slot {
                 m.x = x;
@@ -698,6 +736,7 @@ impl PlayDoc {
     /// carrier, state.rs op 4 `slot facing`; from_play applies op-4s to
     /// the staged members).
     pub fn set_member_stance(&mut self, slot: i16, pose: i16, mood: i16, facing: i16) -> Result<(), String> {
+        self.save.set_dirty(slot); // the payload +0x14 store (fn22 law)
         let mut touches_stage = false;
         let mut facing_moved = false;
         for m in &mut self.cast {

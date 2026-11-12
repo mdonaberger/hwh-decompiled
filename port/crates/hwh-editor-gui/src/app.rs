@@ -444,13 +444,27 @@ impl EditorApp {
     }
 
     fn save_play(&mut self) {
+        // THE LIVE SAVE TABLE (round 147): CastFlushDirty rides FIRST —
+        // fn13 HN08B6 streams the flush-slot arms (a Hit per dirty cast
+        // cell, ds:0x2200, then the ds:0x221d tail) over the ord-32
+        // table, and the checked export writes the file (the C++ ⌘S
+        // order: flush the dirty cells, then the stream hits disk).
+        let arms = self.doc.flush_save_table();
+        let flushed = arms
+            .iter()
+            .filter(|a| matches!(a, hwh_editor::FlushArm::Hit { .. }))
+            .count();
         // try_serialize: the checked export — an unencodable doc state is
         // an inline message, never a panic (EditorModel note).
         match self.doc.try_serialize() {
             Ok(bytes) => match std::fs::write(&self.path, &bytes) {
                 Ok(()) => {
                     self.error = None;
-                    self.status = format!("saved {} ({} bytes)", self.path, bytes.len());
+                    self.status = format!(
+                        "saved {} ({} bytes) · flushed {flushed} cell(s)",
+                        self.path,
+                        bytes.len()
+                    );
                     // The close-guard baseline moves to what just hit disk.
                     self.saved_hash = Some(fingerprint(&bytes));
                 }
@@ -569,6 +583,7 @@ impl EditorApp {
             facing: 0,
             voice_type: voice,
         });
+        self.doc.stage_cast_slot(slot); // live save table: new = DIRTY
         self.selected = Some(slot);
         self.dirty = true;
         self.status = format!("staged {member_name} (slot {slot}, design {design})");

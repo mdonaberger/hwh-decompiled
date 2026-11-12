@@ -178,6 +178,14 @@ pub const SZ_BUF57: u16 = 0x57; // PV025C fn20/fn22: `push 0x57` 0x0c2c/0x0d76
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct FarPtr(pub u32);
 
+/// Hex surface for the far-pointer id (`{:#010x}` = the C's SEG:OFF
+/// display) — hosts that log far calls ride it.
+impl std::fmt::LowerHex for FarPtr {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::LowerHex::fmt(&self.0, f)
+    }
+}
+
 impl FarPtr {
     pub const NULL: FarPtr = FarPtr(0);
 
