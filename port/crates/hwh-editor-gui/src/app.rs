@@ -150,6 +150,11 @@ pub struct EditorApp {
     pub portrait_cache: std::collections::HashMap<u32, Option<hwh_assets::Im08Image>>,
     /// The script pane's scroll (line-granular; clamped at draw).
     pub chrome_scroll: usize,
+    /// THE LIVE TEXT SCROLL (round 148): the ord33 clip/seek law's
+    /// production host (`hwh_editor::TextScroll`) — the pane's line
+    /// block, the fn42 resize range, the fn44 top read, the fn46
+    /// select seek (stride Move1 refills the row slot).
+    pub scroll: hwh_editor::TextScroll,
     /// The picker's selected indices.
     pub chrome_scene_sel: Option<usize>,
     pub chrome_char_sel: Option<usize>,
@@ -292,6 +297,7 @@ impl EditorApp {
             pose_key: None,
             portrait_cache: std::collections::HashMap::new(),
             chrome_scroll: 0,
+            scroll: hwh_editor::TextScroll::new(),
             chrome_scene_sel: None,
             chrome_char_sel: None,
             design_open: None,
@@ -423,6 +429,7 @@ impl EditorApp {
                 self.script_sel = None;
                 self.script_edit.clear();
                 self.script_focus = false;
+                self.refresh_scroll();
                 self.mode = Mode::Edit;
                 self.dirty = true;
                 self.error = None;
@@ -491,6 +498,7 @@ impl EditorApp {
         self.selected = None;
         self.script_sel = None;
         self.script_edit.clear();
+        self.scroll = hwh_editor::TextScroll::new(); // a fresh pane's line block
         self.mode = Mode::Edit;
         self.dirty = true;
         self.status = "new play".into();
@@ -700,6 +708,15 @@ impl EditorApp {
             }
         }
         rows
+    }
+
+    /// THE LIVE TEXT SCROLL (round 148): rebuild the pane's line block
+    /// from the doc's script (the lane owns the 256-B line slots — the
+    /// C's line records). Cheap (an O(lines) slot refill), so the pane
+    /// refreshes every frame; the fn42 resize gate rides it.
+    fn refresh_scroll(&mut self) {
+        let texts: Vec<&str> = self.doc.script.iter().map(|p| p.text.as_str()).collect();
+        self.scroll.set_lines(&texts);
     }
 
     /// The visible lines' block geometry from `chrome_scroll` —
@@ -1380,16 +1397,23 @@ impl eframe::App for EditorApp {
                 if let Some(idx) = self.script_sel {
                     // Scroll the pane's own law until the block fits the
                     // white area (the same fit the scrollbar thumbs).
+                    // THE LIVE CLIP LAW (ord33 fn42/fn44): the pane's
+                    // resize range is [0, rows−fit]; the top rides the
+                    // ClipGet read (lo + off, the 0x13e9 bounds arm).
                     let fit = {
                         let lines = self.chrome_lines();
                         let from = self.chrome_scroll.min(lines.len());
                         hwh_host::editor_ui::script_fit(&lines[from..], self.font_serif).max(1)
                     };
+                    self.refresh_scroll();
+                    self.scroll.set_view(fit as u32);
+                    self.scroll.set_top(self.chrome_scroll as u32);
                     if idx < self.chrome_scroll {
-                        self.chrome_scroll = idx;
+                        self.chrome_scroll = self.scroll.top_for(idx as u32) as usize;
                         self.dirty = true;
                     } else if idx >= self.chrome_scroll + fit {
-                        self.chrome_scroll = idx + 1 - fit;
+                        self.chrome_scroll =
+                            self.scroll.top_for((idx + 1 - fit) as u32) as usize;
                         self.dirty = true;
                     }
                     let blocks = self.script_blocks();
@@ -1399,10 +1423,16 @@ impl eframe::App for EditorApp {
                         // while focused the buffer owns the text — a
                         // rejected write keeps the typing for the owner
                         // to fix inline.
-                        let para_text = self.doc.script[idx].text.clone();
-                        if !self.script_focus && !self.script_focused && para_text != self.script_edit
-                        {
-                            self.script_edit = para_text;
+                        if !self.script_focus && !self.script_focused {
+                            // THE SELECT (ord33 fn46 ScrollSeek): the
+                            // pane's +4 register rides the target's
+                            // length, the seek's stride Move1 re-fills
+                            // the row slot from the top row, and the
+                            // edit buffer reads the slot (the C's
+                            // select-then-edit law).
+                            self.scroll.sync_line_len(idx);
+                            self.scroll.seek_row(idx);
+                            self.script_edit = self.scroll.row_text(idx as u32);
                         }
                         let (tx, _, tw, _) = hwh_host::editor_ui::SCRIPT_TEXT_AREA;
                         let right = tx + tw as i32 - 8;
@@ -1448,6 +1478,7 @@ impl eframe::App for EditorApp {
                             if let Some(para) = self.doc.script.get_mut(idx) {
                                 match para.set_text(&self.script_edit) {
                                     Ok(()) => {
+                                        self.refresh_scroll(); // the slot rides the edit
                                         self.dirty = true;
                                         self.error = None;
                                     }
@@ -2008,7 +2039,10 @@ impl EditorApp {
             }
             EditorHit::ScrollDown => {
                 let (fit, len) = self.script_page();
-                self.chrome_scroll = (self.chrome_scroll + 1).min(len.saturating_sub(fit));
+                self.chrome_scroll = self
+                    .scroll
+                    .top_for(((self.chrome_scroll + 1).min(len.saturating_sub(fit))) as u32)
+                    as usize;
                 self.dirty = true;
             }
             EditorHit::ScrollTrough(cy) => {

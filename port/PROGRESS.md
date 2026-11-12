@@ -5477,3 +5477,44 @@ Next: (a) the DB0000 band's four remaining gaps (VERIFIED CLOSED by
 round 142 — the six census runs 0x1cd0/0x1ef7/0x2046/0x20b9/0x2677/
 0x2b8b all ported; the Next prose was stale); (b) the ord33 text-core
 lane's first LIVE caller; (c) Script-Editor polish per owner's call.
+
+## 2026-11-12 round 148 (LIVE TEXT SCROLL — ord33's clip/seek lane in the GUI)
+
+- NEW `hwh-editor/src/textscroll.rs`: THE LIVE TEXT SCROLL — the editor's
+  production `TextCoreSys` host over the ported ord33 farm (round 141,
+  gid 0x1100). The C++ list-window shapes: the DA header @0x1000 (the
+  dynarray ListObj law: +4 count, +8 items far = the 256-B-slot line
+  block @0x2000+i·0x100, NUL-terminated the textlist BYTE LAW), the
+  text object @0x1100 (+4 the pane's CURRENT-LINE-LENGTH register —
+  [INFERENCE] TextOf-on-select, the lane's `sync_line_len`; +8 the DA;
+  +0xc the top row BYTE offset), the fn42 ClipObj (IL12A8: +4 len =
+  hi−lo, +8 the DA, +0xc lo, +0x10 hi).
+- THE LAW WIRING: `set_view` = fn42 ClipSet (pane RESIZE range
+  [0, rows−view]; the last-(rows,view) gate re-runs per resize, not per
+  frame — the tally rides the resize count); `top_for` = fn44 ClipGet
+  (lo+off, the 0x13e9 UNSIGNED bounds arm → ds:0x22e1 assert + the
+  `xor dx,dx` ZERO return); `seek_row` = fn46 ScrollSeek (the
+  text-base build list→+8/+0xa + this→+0xc with the u16 wrap; the
+  LEN1 == this→+4 gate; the Move1 STRIDE COPY re-fills the target slot
+  from the TOP row; 0x2305/0x2331 mismatch arms logged); the APIVTBL
+  +0x560 getter (fn45's buffer) rides the top row's text. The Host
+  (arena + extern log) / TextScroll (clip + tally) split gives the
+  engine its three disjoint borrows; the DA items-far stamp (ctor
+  +0x08 = 0x2000) and the +0xc BYTE-offset stride law are pinned.
+- LIVE CALLERS (GUI Script pane): the pane frame `refresh_scroll` +
+  `set_view(fit)` + `set_top(chrome_scroll)`; the scroll-until-visible
+  clamp (select) and ScrollDown ride `top_for` (fn44 replaces the
+  hand `.min()` law); the SELECT rides fn46 — sync_line_len + seek_row
+  stride-copy + the edit buffer reads the ROW SLOT; typing commits
+  through `set_text` + `refresh_scroll` (the slot rides the edit);
+  open_play refreshes, new_play rebuilds the lane.
+- gates: `hwh-editor/tests/text_scroll.rs` 5 (fn42 window stamps + the
+  resize gate + the tally, fn44 reads + the 0x22e1 arm, the stride
+  copy top→target, the equal/mismatch arms, the fn45 getter law).
+- Gates: workspace 1215/0; clippy --workspace --all-targets 0; demo
+  --first-shot-check PASS; GUI live 12 s smoke (no panic, the pane
+  draws through the clip/seek lane).
+
+Next: (a) the ord33 DynArray-family lanes' live callers (textlist/
+caption stream onto the DA twins); (b) Script-Editor polish per owner's
+call; (c) /tmp/hh RE tooling is gone (volatile) — census7 regenerates.
