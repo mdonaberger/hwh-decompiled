@@ -1093,6 +1093,26 @@ impl EditorApp {
         self.pane_ops.cell_click(idx as i32, 0, -2);
         self.pane_ops.pair_confirm(0, idx as u16);
         self.pane_ops.set_selection(self.script_sel);
+        // THE WALK SCROLLS (round 201): the keyboard lane rides the
+        // click lane's ord45 Make-Visible law (round 152) — the
+        // standing top-align delta moves the window so the walked
+        // row lands at the pane top (walk below the bottom edge →
+        // the row surfaces at the top; walk up past it → r = 0, the
+        // row rides the window's tail, no jump). The thumb syncs
+        // with the top (the click lane's twin).
+        let fit = {
+            let lines = self.chrome_lines();
+            let from = self.chrome_scroll.min(lines.len());
+            hwh_host::editor_ui::script_fit(&lines[from..], self.font_serif).max(1)
+        };
+        self.refresh_scroll();
+        self.scroll.set_view(fit as u32);
+        self.scroll.set_top(self.chrome_scroll as u32);
+        if let Some(r) = self.pane_ops.make_visible(idx, self.chrome_scroll, fit) {
+            let want = self.chrome_scroll as i32 + r;
+            self.chrome_scroll = self.scroll.top_for(want as u32) as usize;
+            self.scroll.set_top(self.chrome_scroll as u32);
+        }
     }
 
     /// THE TYPE-AHEAD HEAD (round 163): the Speak row's head char is

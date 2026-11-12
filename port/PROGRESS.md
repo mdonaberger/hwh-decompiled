@@ -6789,6 +6789,23 @@ unrendered].
   0; GUI live 45 s smoke (no panic; logic crate untouched —
   first-shot PASS stands from 172).
 
+## 2026-11-12 round 201 (LIVE WALK SCROLLS — the keyboard pane rides the law)
+
+- WALK SCROLL (app.rs `select_script_row`, the shared keyboard lane
+  of round 163): the walked row now rides the click lane's ord45
+  MAKE-VISIBLE op (round 152) — fit recomputed from the live
+  line-metrics (the same `script_fit` the click lane and the
+  scrollbar thumbs use), `refresh_scroll` + view/top sync, then the
+  standing top-align delta moves the window: walk below the bottom
+  edge LANDS the row at the pane top; walk up past the top is r = 0
+  (no jump — the row rides the window's tail). Before, the keyboard
+  walk (arrows 2140, type-ahead 2203, block-jump 2185) moved the
+  selection + the edit buffer off-window with the pane frozen. The
+  click lane keeps its own twin (2712) — one law, two entry points.
+- Gates: workspace 1259/0; clippy --workspace --all-targets 0; GUI
+  live 45 s smoke (no panic; logic crate untouched — first-shot PASS
+  stands from 172).
+
 Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
 — the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
 zero prop data); the only prop surface is the chrome model's TAG_PROP
