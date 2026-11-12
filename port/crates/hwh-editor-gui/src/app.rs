@@ -2597,8 +2597,14 @@ impl eframe::App for EditorApp {
                     }
                     self.status = if self.theater_paused {
                         "theater: paused (tape stopped)".into()
+                    } else if let Mode::Theater(t) = &self.mode {
+                        if t.playing.is_some() {
+                            "theater: resuming at the audio cursor".into()
+                        } else {
+                            "theater: resuming at the wall clock".into()
+                        }
                     } else {
-                        "theater: resuming at the audio cursor".into()
+                        "theater: resuming".into()
                     };
                 }
                 if esc {

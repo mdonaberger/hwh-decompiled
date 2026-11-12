@@ -6971,4 +6971,24 @@ census, gated in chrome_models; (c) RESOLVED round 200 — the ord12
 forwarders ride the pane-lane relay; the four targets' slot semantics
 stay [VERIFY] until the ord12 handlers render.
 
+## 2026-11-12 round 210 (LIVE LANE-AWARE RESUME — the status names the clock)
+
+- RESUME STATUS (app.rs space arm): the resume status line names the
+  master clock it resumes at — `resuming at the audio cursor` when
+  a cpal stream drives the display (playing.is_some()),
+  `resuming at the wall clock` on the silent lane (the 209b
+  re-anchored wall), `theater: resuming` in Preview (no Theater
+  session). The status law (180) reporting the right clock for the
+  right lane, closing the 190/191/209 theater-key line.
+- Gates: workspace 1259/0; clippy --workspace --all-targets 0; GUI
+  live 45 s smoke (no panic; logic crate untouched — first-shot PASS
+  stands from 172).
+
+Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
+— the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
+zero prop data); the only prop surface is the chrome model's TAG_PROP
+census, gated in chrome_models; (c) RESOLVED round 200 — the ord12
+forwarders ride the pane-lane relay; the four targets' slot semantics
+stay [VERIFY] until the ord12 handlers render.
+
 
