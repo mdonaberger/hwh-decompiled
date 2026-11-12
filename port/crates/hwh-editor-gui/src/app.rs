@@ -1227,6 +1227,35 @@ impl eframe::App for EditorApp {
                     self.pane_ops.set_selection(self.script_sel);
                 }
             }
+            // THE EDIT-MENU KEY BYTES (round 162, MENU 130's ⌘ column):
+            // the pane-key census (Mac keystroke law — a focused field
+            // keeps egui's native inline cut/copy, the ⌘V twin's law).
+            let cut = ui.ctx().input_mut(|i| {
+                i.consume_shortcut(&egui::KeyboardShortcut::new(
+                    egui::Modifiers::COMMAND,
+                    egui::Key::X,
+                ))
+            });
+            let copy = ui.ctx().input_mut(|i| {
+                i.consume_shortcut(&egui::KeyboardShortcut::new(
+                    egui::Modifiers::COMMAND,
+                    egui::Key::C,
+                ))
+            });
+            let all = ui.ctx().input_mut(|i| {
+                i.consume_shortcut(&egui::KeyboardShortcut::new(
+                    egui::Modifiers::COMMAND,
+                    egui::Key::A,
+                ))
+            });
+            if cut {
+                self.copy_sel_row();
+                self.clear_sel_row(); // Cut = copy + clear (the Mac law)
+            } else if copy {
+                self.copy_sel_row();
+            } else if all {
+                self.status = "select all: the pane rides one pair slot".into();
+            }
         }
 
         // MENU 129's ⌘V byte twin (round 151): the pane paste (a focused
@@ -2134,7 +2163,10 @@ impl EditorApp {
                 // = MENU 129's eleven, Edit = MENU 130's eight, Online =
                 // the P3 stub row). The bar rides above (the seam's law).
                 let cols = hwh_host::editor_ui::menu_bar_cols(self.font_sans);
-                let (items, keys): (Vec<(String, String)>, bool) = if x < cols[1] {
+                let (items, keys): (Vec<(String, String)>, bool) = if x < cols[0] {
+                    // The apple column (left of File): the About row.
+                    (vec![("About Hollywood High…".to_string(), String::new())], false)
+                } else if x < cols[1] {
                     (
                         hwh_host::editor_ui::FILE_MENU_ITEMS
                             .iter()
@@ -2236,7 +2268,15 @@ impl EditorApp {
                 self.dirty = true;
                 let Some(m) = which else { return };
                 let items = m.items;
-                if items.len() == hwh_host::editor_ui::MOODS.len() {
+                if items.len() == 1 && items[0] == "About Hollywood High…" {
+                    // THE APPLE MENU (round 162): About opens the alert
+                    // record — BLTd 130 [INFERENCE: the box's record id
+                    // and text are the BLTd payload, unrendered].
+                    self.chrome_dialog = ChromeDialog::Alert(130);
+                } else if items.len() == 1 {
+                    // The Online column's single row (the P3 stub).
+                    self.status = "online: the P3 lane (Subscribe…)".into();
+                } else if items.len() == hwh_host::editor_ui::MOODS.len() {
                     // The mood menu: set_member_stance keeps pose/facing.
                     if let Some(slot) = self.selected {
                         if let Some(m) = self.doc.cast.iter().find(|m| m.slot == slot) {

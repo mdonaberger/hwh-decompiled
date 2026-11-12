@@ -5925,4 +5925,26 @@ the remaining ord12 forwarders (fwd_94/ad1/217/b78) into a pane-lane
 relay [VERIFY — slot semantics inferred; the leaf forwarders'
 EXE-side callers are unrendered].
 
+## 2026-11-12 round 162 (LIVE APPLE MENU + EDIT KEYS — bar completion)
+
+- APPLE COLUMN (app.rs, round 161's bar): a click LEFT of File (the
+  rainbow apple's column, x < the pen's File start) opens the Apple
+  menu's single row "About Hollywood High…" — selecting it opens the
+  BLTd ALERT record 130 [INFERENCE: the box's record id + text are
+  the BLTd payload, unrendered by src2]. The Online column's stub
+  row answers the P3-lane status line.
+- EDIT-MENU KEY BYTES (MENU 130's ⌘ column, the round-151 ⌘V twin
+  law): ⌘X = Cut (copy + clear — the Mac law), ⌘C = Copy (the scrap
+  cell), ⌘A = the single-pair-slot status. They ride the PANE-KEY
+  census (no focused widget) — a focused field keeps egui's native
+  inline cut/copy, the ⌘V lane's law.
+- Gates: workspace 1255/0; clippy --workspace --all-targets 0; demo
+  --first-shot-check PASS; GUI live 45 s smoke (no panic).
+
+Next: (a) Script-Editor polish per owner's call; (b) the Prop band
+(ord34 stage props) live twin = the chrome's scene well; (c) wiring
+the remaining ord12 forwarders (fwd_94/ad1/217/b78) into a pane-lane
+relay [VERIFY — slot semantics inferred; the leaf forwarders'
+EXE-side callers are unrendered].
+
 
