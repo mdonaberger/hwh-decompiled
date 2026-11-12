@@ -1640,6 +1640,35 @@ impl eframe::App for EditorApp {
             }
         }
 
+        // THE STRIP ENTER (round 174): with the cycle lit and nothing
+        // open over the strip, Enter opens the design picker for the
+        // selected member — the slot click's twin at the strip's
+        // default anchor. The cast strip runs MOUSE-FREE now: ←/→
+        // pick the member, Enter opens the grid, the grid's arrows/
+        // type-ahead move (rounds 164/166), Enter stages.
+        if self.selected.is_some()
+            && !self.doc.cast.is_empty()
+            && self.design_open.is_none()
+            && self.chrome_menu.is_none()
+            && self.chrome_dialog == ChromeDialog::None
+            && !self.action_open
+            && !self.script_focus
+            && !self.script_focused
+        {
+            let enter = ui.ctx().input_mut(|i| {
+                i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
+            });
+            if enter {
+                if let Some(pos) = self
+                    .selected
+                    .and_then(|s| self.doc.cast.iter().position(|m| m.slot == s))
+                {
+                    self.ensure_assets();
+                    self.open_design_picker(pos.min(6), self.design_anchor);
+                }
+            }
+        }
+
         // THE EDIT-MENU ⌘Z TWIN (round 160): Mac classic text undo is
         // the LAST insert — ONE slot, and ⌘Z toggles the record and
         // the row's text (EDIT MENU 130's "Undo" ⌘Z item; the menu
