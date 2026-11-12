@@ -462,6 +462,30 @@ pub struct FormsDgroup {
     pub blk2_11ea: [u8; 16],
     /// The clipboard-dirty flag byte [0x572e] (Ord8FlagReset 0x1495).
     pub clip_flag_572e: u8,
+    // -- DE0000 tail band (round 145: the DDE slot farm) ------------------
+    /// The 10-slot DDE item farm, stride 8 at 0x55F4 (data dword) and
+    /// 0x55F8 (handle word): slot i = (0x55F4+8i, 0x55F8+8i). Law:
+    /// fn1888's reconcile loop (0x18c4 ff), fn1987/1a26's bind tail
+    /// (0x19bd/0x1a5f), fn1a9e's shift-removal (0x1aef).
+    pub dde_slots: [DdeSlot; 10],
+    /// The farm's high-water word [0x5644] (fn1888 0x18b9/0x193b,
+    /// fn1987 0x1a11/0x1a19, fn1a26 0x1a8d/0x1a95 — the min clamp).
+    pub dde_count_5644: u16,
+    /// The 10 DGROUP base words at [DS:SI] (SI = slot index, bytes
+    /// 0x00..0x14) that fn1888 0x18a4/0x192f and fn1888's first-slot
+    /// delta (0x18a4, SI = 0) subtract from the item dwords.
+    pub dde_low_arr: [u16; 10],
+}
+
+/// One DDE item slot: the [0x55F4] data dword + the [0x55F8] handle
+/// word (the [0x55FA] pad word is inert padding — stride 8 law).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct DdeSlot {
+    /// The [0x55F4+8i] dword (0 = the empty-slot sentinel, 0x18cb).
+    pub data: u32,
+    /// The [0x55F8+8i] word (the item's hsz/hConv handle, fn1987
+    /// 0x19c4 stores DI).
+    pub handle: u16,
 }
 
 impl Default for FormsDgroup {
@@ -518,6 +542,9 @@ impl FormsDgroup {
             hst_4fe2: 0,
             section_4fe6: 0,
             key_5018: 0,
+            dde_slots: [DdeSlot { data: 0, handle: 0 }; 10],
+            dde_count_5644: 0,
+            dde_low_arr: [0; 10],
         }
     }
 }
@@ -1242,6 +1269,69 @@ pub trait FormsSys {
     /// forwarder), fn0cb1 0x0cc5 **seg21:0x1641** (push [bp+6]; add
     /// sp,2)) — one seam, the slot names the census cites.
     fn res_string21(&mut self, slot: u16, key: u16);
+    // -- DE0000 tail band (round 145): the resource-pair + slot wires ----
+    //    (the tail band's 25 fx are: 21× ord1 chk (no seam) + these;
+    //    the fixup targets ride the census ord-histogram (ord32:11 =
+    //    the resource trio band, seg 0x10f8) + the raw-decomp twins
+    //    FUN_10f8_0021/02b6/0324; lcall site = fixup soff − 1).
+    /// fn1b5d 0x1b73/0x1b84: push id (9 / 0xf); lcall (KERNEL.50-class
+    /// import; the raw-decomp twin FUN_10f8_0021 [VERIFY exact target])
+    /// → dx:ax = the resource handle, stored to the [0x55f0]/[0x55ec]
+    /// pair cells.
+    fn res_handle_get(&mut self, id: u16) -> u32;
+    /// fn1b99 0x1bb1/0x1bdc: push pair; lcall (the twin FUN_10f8_0324
+    /// [VERIFY]) — free the resource pair (result unused; the caller
+    /// zeroes the cell).
+    fn res_pair_free(&mut self, pair: FarPtr);
+    /// fn1bf0 0x1c08/0x1c17: push pair; lcall (the twin FUN_10f8_02b6
+    /// [VERIFY]) → dx:ax far (both results unused — the lock bumps the
+    /// loader count).
+    fn res_pair_lock(&mut self, pair: FarPtr);
+    /// THE 4-WORD ITEM WIRE (dx:ax out): fn1987 0x1999 + fn1a26 0x1a2f
+    /// (push [bp+a],[bp+8],[0x55f2],[0x55f0]), fn1a9e 0x1abf/0x1b48
+    /// (push [bp+8],[bp+6],[0x55f2],[0x55f0]), fn16e0 0x1721 (push
+    /// [bp+c],[bp+a],[bp-4],[bp-6] = the handle pair from the entry
+    /// leg). The ord32-class pair+args query; the callee pops 8.
+    fn res_item_wire(&mut self, hi: u16, lo: u16, w1: u16, w2: u16) -> u32;
+    /// fn16e0 0x1704: push 0x2e (the item id), push ss:&capsule; lcall;
+    /// add sp,6 → dx:ax = the item's handle pair ([VERIFY] target — the
+    /// census ord32 band rides all tail wires).
+    fn res_entry_get(&mut self, id: u16) -> u32;
+    /// fn1672 0x169b/0x16c4 (push ss:&capsule, far data+6; add sp,8)
+    /// and fn16e0 0x16f5 (push far data+6, ss:&capsule): the capsule
+    /// measure leg — dx:ax out, result used only in fn16e0's twin.
+    /// [VERIFY] target (the capsule far = the fn-local 0x1a-byte
+    /// transaction capsule at [bp-0x22]/[bp-0x26]).
+    fn dde_capsule_measure(&mut self, data: FarPtr) -> u32;
+    /// fn1672 0x16ab: push [bp+c],[bp+a], ss:&capsule; lcall; add sp,8
+    /// [VERIFY] — the capsule set leg (ct, cb into the transaction
+    /// capsule).
+    fn dde_capsule_set(&mut self, ct: u16, cb: u16);
+    /// fn1672 0x1688: push [bp+10],[bp+e],[bp+8],[bp+6]; mov cx,0x106;
+    /// lcall **DDEML.68** (census import; the DB0000 readout's DDEML.68
+    /// = DdeClientTransaction class [INFERENCE]) — 4 words + CX.
+    fn dde_client68(&mut self, w10: u16, w_e: u16, data: FarPtr) -> u32;
+    /// THE 0-ARG LOCK (dx:ax out): fn1888 0x1893, fn1987 0x19c7,
+    /// fn1a26 0x1a4d — lcall, no pushes (add sp,0) [VERIFY
+    /// GlobalLock-class]. fn1987/1a26 swap the halves
+    /// (0x19d3/0x1a55: shl eax,16; shld eax,edx,16 = (dx:ax)→(ax:dx)).
+    fn dde_map_lock(&mut self) -> u32;
+    /// fn1987 0x19a6: push 0, push ds:0xfd7, push ds:0xfc4; lcall;
+    /// add sp,0xa → dx:ax (the ≥10-slot grow arm; the two DGROUP
+    /// string cells are fixed — 5-word wire, callee pops 0xa).
+    /// [VERIFY] target.
+    fn dde_item_add5(&mut self) -> u32;
+    /// fn1888's reconcile leg 0x190c: push far; lcall; add sp,4
+    /// [VERIFY] (result discarded; the loop verifies the slot word
+    /// against [bp-0xa] after the wire).
+    fn dde_slot_wire(&mut self, far: FarPtr) -> u32;
+    /// fn178f 0x17a7 / fn17b6 0x17ce: push dword [bp+6]+0x10; lcall;
+    /// add sp,4 → dx:ax = the return (the 39-B SIB pair, RP0667 law).
+    /// [VERIFY] target.
+    fn dde_ptr16(&mut self, data: FarPtr) -> u32;
+    /// fn1800 0x1815 / fn1821 0x1836: push [bp+8],[bp+6]; lcall;
+    /// add sp,4 → dx:ax = the return (the 33-B SIB pair). [VERIFY].
+    fn dde_far16(&mut self, data: FarPtr) -> u32;
     /// The far-pointer load `p = es:[bx]` (the head/next cells; the
     /// (off, seg) word pair packed per the port's [`FarPtr`] order).
     fn read_far(&mut self, p: FarPtr) -> FarPtr {
@@ -3144,25 +3234,257 @@ pub fn ord4_fn15a1<S: FormsSys>(s: &mut S, d: &FormsDgroup, data: FarPtr, w: u16
     r // return dx:ax
 }
 // [0x163a,0x1648): the fn0x15f9 artifact continuation; the 21-B stub
-// twins 0x1648/0x165d + 0x1765/0x177a and the 35-B/39-B/33-B SIB farms
-// ride the ported `ord4_stub`/`ord4_fwd` laws (the census SIB law).
-pub fn ord4_fn1672<S: FormsSys>(s: &mut S) { s.dde_span(0x1672); } // [0x1672,0x16e0) 110B fx5
-pub fn ord4_fn16e0<S: FormsSys>(s: &mut S) { s.dde_span(0x16e0); } // [0x16e0,0x1744) 100B fx4
-// run [0x1744,0x174d) 9B fx0 md5 7302db01 between the two fns.
-pub fn ord4_fn174d<S: FormsSys>(s: &mut S) { s.dde_span(0x174d); } // [0x174d,0x1765) 24B fx1
-pub fn ord4_fn1888<S: FormsSys>(s: &mut S) { s.dde_span(0x1888); } // [0x1888,0x18bd) 53B fx2
-/// run [0x18bd,0x1987) 202B fx1 md5 270be77f — the census run the
-/// tail band carries; ported as a run cite (not a framed fn).
-pub fn ord4_run_18bd<S: FormsSys>(s: &mut S) { s.dde_span(0x18bd); }
-pub fn ord4_fn1987<S: FormsSys>(s: &mut S) { s.dde_span(0x1987); } // [0x1987,0x1a26) 159B fx4
-pub fn ord4_fn1a26<S: FormsSys>(s: &mut S) { s.dde_span(0x1a26); } // [0x1a26,0x1a9e) 120B fx3
+// twins 0x1648/0x165d + 0x1765/0x177a and the 35-B SIB farm ride the
+// ported `ord4_stub`/`ord4_fwd` laws (the census SIB law, RP0667).
+/// fn [0x1672,0x16e0) 110B fx5 — THE DDE CLIENT-TRANSACTION WRAPPER:
+/// the DDEML.68 call (CX = 0x106) bracketed by the capsule legs —
+/// measure(data+6, &capsule) before, set(ct, cb, &capsule) and
+/// measure(data+6, &capsule) after (the [bp-0x22] local capsule).
+pub fn ord4_fn1672<S: FormsSys>(
+    s: &mut S,
+    data: FarPtr,
+    w_a: u16,
+    w_c: u16,
+    w_e: u16,
+    w_10: u16,
+) {
+    s.dde_span(0x1672); // chk(0x20) @0x167a
+    s.dde_client68(w_10, w_e, data); // 0x167a-0x1689 (pushes + CX 0x106)
+    s.dde_capsule_measure(FarPtr(data.0 + 6)); // 0x168c-0x16a1 (data+6)
+    s.dde_capsule_set(w_c, w_a); // 0x16a2-0x16b2
+    s.dde_capsule_measure(FarPtr(data.0 + 6)); // 0x16b5-0x16cd
+}
+/// fn [0x16e0,0x1744) 100B fx4 — THE 0x2E-ITEM PAIR: the capsule
+/// measure of data+6 (result unused), then the entry leg (push 0x2e,
+/// &capsule) → dx:ax = h; h.lo nonzero → the item wire (h.hi, h.lo+1,
+/// ct, cb) and the AL = 1 return. [0x1744,0x174d) = the 9B run.
+pub fn ord4_fn16e0<S: FormsSys>(
+    s: &mut S,
+    data: FarPtr,
+    _w_8: u16,
+    w_a: u16,
+    w_c: u16,
+) -> u16 {
+    s.dde_span(0x16e0); // chk(0x24) @0x16e8
+    s.dde_capsule_measure(FarPtr(data.0 + 6)); // 0x16e8-0x1703
+    let h = s.res_entry_get(0x2e); // 0x1704-0x170c → [bp-4]:[bp-6]
+    if (h as u16) != 0 {
+        // 0x1715-0x1727: push [bp-4]; push ax(= h.lo + 1); ct; cb
+        s.res_item_wire((h >> 16) as u16, (h as u16) + 1, w_c, w_a);
+        return 1; // 0x1725 mov al,1
+    }
+    0 // 0x172b mov al,0
+}
+/// fn [0x174d,0x1765) 24B fx1 — the −1 getter: chk(0); return −1.
+pub fn ord4_fn174d<S: FormsSys>(s: &mut S) -> u16 {
+    s.dde_span(0x174d); // chk(0) @0x1755
+    0xffff // 0x175b mov ax,-1
+}
+/// fn [0x178f,0x17b6) + [0x17b6,0x17dd) — THE 39-B SIB PAIR (census
+/// SIB[ord4@0x17b6] twin): chk(0); push dword [bp+6] + 0x10; lcall;
+/// add sp,4; return dx:ax. RP0667 law: no cross-branch factoring.
+pub fn ord4_fn178f<S: FormsSys>(s: &mut S, data: FarPtr) -> u32 {
+    s.dde_span(0x178f); // chk(0) @0x1797
+    s.dde_ptr16(FarPtr(data.0 + 0x10)) // 0x17a4-0x17b0
+}
+/// The 39-B twin (0x17b6; byte-identical to [`ord4_fn178f`]).
+pub fn ord4_fn17b6<S: FormsSys>(s: &mut S, data: FarPtr) -> u32 {
+    s.dde_span(0x17b6); // chk(0) @0x17be
+    s.dde_ptr16(FarPtr(data.0 + 0x10)) // 0x17cb-0x17d7
+}
+/// fn [0x1800,0x1821) + [0x1821,0x1842) — THE 33-B SIB PAIR: chk(0);
+/// push [bp+8],[bp+6]; lcall; add sp,4; return dx:ax.
+pub fn ord4_fn1800<S: FormsSys>(s: &mut S, data: FarPtr) -> u32 {
+    s.dde_span(0x1800); // chk(0) @0x1808
+    s.dde_far16(data) // 0x1812-0x181b
+}
+/// The 33-B twin (0x1821; byte-identical to [`ord4_fn1800`]).
+pub fn ord4_fn1821<S: FormsSys>(s: &mut S, data: FarPtr) -> u32 {
+    s.dde_span(0x1821); // chk(0) @0x1829
+    s.dde_far16(data) // 0x1833-0x183c
+}
+/// fn [0x1888,0x18bd) walk-end → TRUE [0x1888,0x1987) 255B fx2 (the
+/// run 270be77f is CONTINUATION) — THE SLOT RECONCILER: the lock far
+/// vs the first-slot delta ([DS:0]); then the reconcile loop over
+/// slots 1..9: empty slots skip; slot ≥ far → the low-arr delta arm
+/// (delta ≥ 0 returns, else [0x5644] = slot); slot < far → the
+/// handle-table hop (`les bx,[0x55f0]; les bx,es:[si]` = the entry
+/// far at si*4+4), the slot wire, and the verify-clear; loop exit
+/// past slot 9.
+pub fn ord4_fn1888<S: FormsSys>(s: &mut S, d: &mut FormsDgroup) -> u16 {
+    s.dde_span(0x1888); // chk(0xc) @0x1890; push si
+    let mut far = s.dde_map_lock(); // 0x1893 (0-arg) → [bp-4]:[bp-6]
+    // 0x18a2: first-slot delta (SI = 0): ax = far.lo − [DS:0] + 1
+    let delta = (far as u16).wrapping_sub(d.dde_low_arr[0]).wrapping_add(1);
+    if (delta as i16) >= 0 {
+        return delta; // 0x18ba pop si; ret
+    }
+    d.dde_count_5644 = (far as u16).wrapping_add(0x78); // 0x18b2-0x18b9
+    let mut si: usize = 0; // 0x18be xor si,si
+    loop {
+        si += 1; // 0x196a `inc si`
+        if si >= 10 {
+            return 0; // 0x1973 `cmp si,0xa; jl` fails → pop si; ret
+        }
+        if d.dde_slots[si].data == 0 {
+            continue; // 0x18d0 `je` → next slot
+        }
+        if (d.dde_slots[si].data as i32) - (far as i32) >= 0 {
+            // 0x192b: the delta arm
+            let delta = (d.dde_slots[si].data as u16)
+                .wrapping_sub(d.dde_low_arr[si])
+                .wrapping_add(1);
+            if (delta as i16) >= 0 {
+                return delta; // 0x1937 pop si; ret
+            }
+            d.dde_count_5644 = d.dde_slots[si].data as u16; // 0x193b
+            continue;
+        }
+        // 0x18de: slot < far — the handle-table hop refreshes the far
+        let hop = s.read_far(d.res_h_55f0); // 0x18de les bx,[0x55f0]
+        let entry = s.read_dword(hop, (si as u16) * 4); // es:[si] → +4
+        far = entry; // 0x18f5-0x18fb [bp-4]:[bp-6] = es:[bx+6]:[bx+4]
+        let saved = far; // 0x18f7 mov [bp-0xa],eax
+        s.dde_slot_wire(FarPtr(far)); // 0x1904-0x190e (result discarded)
+        if d.dde_slots[si].data != saved {
+            d.dde_slots[si].data = 0; // 0x191f verify-clear
+            if d.dde_slots[si].data == 0 {
+                continue; // 0x192d `je` → next slot
+            }
+        }
+        // 0x192b: the delta arm after the wire
+        let delta = (d.dde_slots[si].data as u16)
+            .wrapping_sub(d.dde_low_arr[si])
+            .wrapping_add(1);
+        if (delta as i16) >= 0 {
+            return delta;
+        }
+        d.dde_count_5644 = d.dde_slots[si].data as u16;
+    }
+}
+/// fn [0x1987,0x1a26) 159B fx4 — THE ITEM BIND: the item wire over the
+/// [0x55f0] pair → SI = the slot index; SI ≥ 10 takes the 5-word grow
+/// wire (push 0, ds:0xfd7, ds:0xfc4) and a negative result stores
+/// through [0x5644] and exits (the shared 0x18dd tail); slot.handle =
+/// DI, slot.data += the swapped lock far, and [0x5644] clamps to the
+/// slot's LOWORD.
+pub fn ord4_fn1987<S: FormsSys>(
+    s: &mut S,
+    d: &mut FormsDgroup,
+    w_6: u16,
+    w_8: u16,
+    w_a: u16,
+) -> u16 {
+    s.dde_span(0x1987); // chk(0) @0x198f; push si; push di (DI = [bp+6])
+    let pair = d.res_h_55f0;
+    let r = s.res_item_wire(w_a, w_8, pair.seg(), pair.off()); // 0x1991-0x19a5
+    let mut si = r as u16; // 0x19aa mov si,ax
+    if si >= 10 {
+        // 0x19a6-0x19b8: the grow wire; result LOWORD = the new index
+        si = s.dde_item_add5() as u16;
+        if (si as i16) < 0 {
+            d.dde_count_5644 = si; // the shared 0x18dd tail (mov
+            return si; // [0x5644],eax; pop di; pop si; ret)
+        }
+    }
+    let slot = &mut d.dde_slots[si as usize];
+    slot.handle = w_6; // 0x19bd-0x19c6 es:[bx+0x55f8] = DI
+    let lock = s.dde_map_lock(); // 0x19c7 (0-arg)
+    let swapped = ((lock & 0xffff) << 16) | (lock >> 16); // 0x19d3-0x19db
+    slot.data = slot.data.wrapping_add(swapped); // 0x19df-0x19e8
+    if (slot.data as i16) < 0 {
+        d.dde_count_5644 = slot.data as u16; // 0x1a11-0x1a1d the clamp
+    }
+    0 // the fn returns via 0x1a20 (pop di; pop si; ret)
+}
+/// fn [0x1a26,0x1a9e) 120B fx3 — THE ITEM MAP TWIN (RP0667 law: no
+/// factoring): the item wire over the [0x55f0] pair → SI; a negative
+/// index exits; else slot.data += the swapped lock far and [0x5644]
+/// clamps to the slot's LOWORD.
+pub fn ord4_fn1a26<S: FormsSys>(s: &mut S, d: &mut FormsDgroup, w_6: u16, w_8: u16) {
+    s.dde_span(0x1a26); // chk(0) @0x1a2e; push si
+    let pair = d.res_h_55f0;
+    let r = s.res_item_wire(w_8, w_6, pair.seg(), pair.off()); // 0x1a2f-0x1a43
+    let si = r as u16; // 0x1a45 mov si,ax
+    if (si as i16) < 0 {
+        return; // 0x1a47 `jl` pop si; ret
+    }
+    let slot = &mut d.dde_slots[si as usize];
+    let lock = s.dde_map_lock(); // 0x1a4d (0-arg)
+    let swapped = ((lock & 0xffff) << 16) | (lock >> 16); // 0x1a55-0x1a5d
+    slot.data = slot.data.wrapping_add(swapped); // 0x1a62-0x1a6b
+    if (slot.data as i16) < 0 {
+        d.dde_count_5644 = slot.data as u16; // 0x1a8d-0x1a99 the clamp
+    }
+}
 /// fn [0x1a9e,0x1b27) walk 0x1b27 → TRUE [0x1a9e,0x1b5d) 191B fx2 of1
 /// (0f 8c jl @0x1acb) ARTIFACT (`77 02 7f ca` jg-operand swallow; the
-/// run [0x1b27,0x1b5d) 54B is the data residue).
-pub fn ord4_fn1a9e<S: FormsSys>(s: &mut S) { s.dde_span(0x1a9e); }
-pub fn ord4_fn1b99<S: FormsSys>(s: &mut S) { s.dde_span(0x1b99); } // [0x1b99,0x1bf0) 87B fx3 (FUN_1018_1b99)
-pub fn ord4_fn1bf0<S: FormsSys>(s: &mut S) { s.dde_span(0x1bf0); } // [0x1bf0,0x1c25) 53B fx3 (FUN_1018_1bf0)
-pub fn ord4_fn1c25<S: FormsSys>(s: &mut S) { s.dde_span(0x1c25); } // [0x1c25,0x1c51) 44B fx2
+/// run [0x1b27,0x1b5d) = 54B data residue) — THE SLOT REMOVAL: the
+/// item wire over the [0x55f0] pair → DI = the slot; a negative slot
+/// exits (0x1acb jl); the slot is cleared, then the tail shifts one
+/// step down while `count > si` (0x1b25 `es: cmp [bp+2],si; jg`),
+/// the vacated tail cleared; the closing wire (same wire, [bp+8],
+/// [bp+6]) discards its dx:ax.
+pub fn ord4_fn1a9e<S: FormsSys>(s: &mut S, d: &mut FormsDgroup, count: u16, w_6: u16, w_8: u16) {
+    s.dde_span(0x1a9e); // chk(0) @0x1aa6; push si; push di
+    let pair = d.res_h_55f0;
+    let r = s.res_item_wire(w_8, w_6, pair.seg(), pair.off()); // 0x1aaf-0x1ac8
+    let di = r as u16; // 0x1ac9 mov di,ax
+    if (di as i16) >= 0 {
+        let mut si = di as usize;
+        d.dde_slots[si].data = 0; // 0x1ad1-0x1ae9 clear the slot
+        d.dde_slots[si].handle = 0;
+        // 0x1aef-0x1b27: while count > si: slot[si] = swap-shift of
+        // slot[si+1] (handle := (si+1).data, data := (si+1).handle)
+        while (count as i16) > (si as u16 as i16) {
+            d.dde_slots[si].handle = d.dde_slots[si + 1].data as u16; // 0x1aef-0x1b03
+            d.dde_slots[si].data = d.dde_slots[si + 1].handle as u32; // 0x1b04-0x1b19
+            si += 1;
+        }
+        // 0x1b28-0x1b40: clear the vacated tail slot
+        d.dde_slots[si].data = 0;
+        d.dde_slots[si].handle = 0;
+    }
+    // 0x1b48-0x1b56: the closing wire (dx:ax discarded)
+    s.res_item_wire(w_8, w_6, pair.seg(), pair.off());
+}
+/// fn [0x1b5d,0x1b99) 60B 1E fx3 (FUN_1018_1b5d) — THE RESOURCE
+/// LOADER: chk(0); byte [0x62e9] = 1; push 9 → [0x55f0]; push 0xf →
+/// [0x55ec] (the pair cells).
+pub fn ord4_fn1b5d<S: FormsSys>(s: &mut S, d: &mut FormsDgroup) {
+    s.dde_span(0x1b5d); // chk(0) @0x1b69
+    d.res_loaded_62e9 = 1; // 0x1b6e
+    d.res_h_55f0 = FarPtr(s.res_handle_get(9)); // 0x1b73-0x1b83
+    d.res_h_55ec = FarPtr(s.res_handle_get(0xf)); // 0x1b84-0x1b94
+}
+/// fn [0x1b99,0x1bf0) 87B fx3 (FUN_1018_1b99) — free both resource
+/// pairs (nonzero arms), zeroing the cells.
+pub fn ord4_fn1b99<S: FormsSys>(s: &mut S, d: &mut FormsDgroup) {
+    s.dde_span(0x1b99); // chk(0) @0x1ba1
+    if !d.res_h_55f0.is_null() {
+        s.res_pair_free(d.res_h_55f0); // 0x1bb1 (twin FUN_10f8_0324)
+        d.res_h_55f0 = FarPtr::NULL; // 0x1bc4-0x1bcd
+    }
+    if !d.res_h_55ec.is_null() {
+        s.res_pair_free(d.res_h_55ec); // 0x1bdc
+        d.res_h_55ec = FarPtr::NULL; // 0x1bef
+    }
+}
+/// fn [0x1bf0,0x1c25) 53B fx3 (FUN_1018_1bf0) — lock [0x55ec] THEN
+/// [0x55f0] (twin FUN_10f8_02b6; both dx:ax discarded).
+pub fn ord4_fn1bf0<S: FormsSys>(s: &mut S, d: &mut FormsDgroup) {
+    s.dde_span(0x1bf0); // chk(0) @0x1bf8
+    s.res_pair_lock(d.res_h_55ec); // 0x1bfa-0x1c0d
+    s.res_pair_lock(d.res_h_55f0); // 0x1c0e-0x1c1c
+}
+/// fn [0x1c25,0x1c51) 44B fx2 — the [0x55ec]-pair item wire; return
+/// the LOWORD + 1 (the item count of the second resource file).
+pub fn ord4_fn1c25<S: FormsSys>(s: &mut S, d: &mut FormsDgroup, w_6: u16, w_8: u16) -> u16 {
+    s.dde_span(0x1c25); // chk(0) @0x1c2d
+    let pair = d.res_h_55ec;
+    let r = s.res_item_wire(w_8, w_6, pair.seg(), pair.off()); // 0x1c36-0x1c48
+    (r as u16) + 1 // 0x1c4a `inc ax`
+}
 pub fn ord4_fn1c51<S: FormsSys>(s: &mut S) { s.dde_span(0x1c51); } // [0x1c51,0x1c84) 51B (FUN_1018_1c51)
 pub fn ord4_fn1c84<S: FormsSys>(s: &mut S) { s.dde_span(0x1c84); } // [0x1c84,0x1cb6) 50B fx2
 pub fn ord4_fn1cb6<S: FormsSys>(s: &mut S) { s.dde_span(0x1cb6); } // [0x1cb6,0x1ceb) 53B fx2
@@ -3938,7 +4260,7 @@ pub const DE0000_BANDS: &[u16] = &[
     0x0cb1, 0x0d1c, 0x0da4, 0x0e16, 0x0e63, 0x0eba, 0x0f7e, 0x0ffa, 0x102b, 0x1132,
     0x12ed, 0x134a, 0x12ed, 0x1378, 0x12ed, 0x13a3, 0x1406, 0x1429, 0x14d8, 0x1429,
     0x152b, 0x13a3, 0x13a3, 0x152b, 0x13a3, 0x13a3, 0x15a1, 0x13a3, 0x13a3, 0x1672,
-    0x16e0, 0x174d, 0x1888, 0x18bd, 0x1987, 0x1a26, 0x1a9e, 0x1b99, 0x1bf0, 0x1c25,
+    0x16e0, 0x174d, 0x1888, 0x1987, 0x1a26, 0x1a9e, 0x1b5d, 0x1b99, 0x1bf0, 0x1c25,
     0x1c51, 0x1c84, 0x1cb6, 0x1ceb, 0x1d2a, 0x1d5a, 0x1d99, 0x1e2d,
 ];
 

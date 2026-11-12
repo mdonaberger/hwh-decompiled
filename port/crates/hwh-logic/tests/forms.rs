@@ -111,6 +111,17 @@ struct Host {
     gmeas: u32,
     gdata: u32,
     res_arm: u16,
+    // -- DE0000 tail band (round 145) -----------------------------------
+    handle_res: u32,
+    item_wire_res: u32,
+    entry_res: u32,
+    item5_res: u32,
+    map_lock_res: u32,
+    slot_wire_res: u32,
+    ptr16_res: u32,
+    far16_res: u32,
+    caps_res: u32,
+    txn_res: u32,
 }
 
 impl Host {
@@ -687,6 +698,57 @@ impl FormsSys for Host {
     }
     fn res_string21(&mut self, slot: u16, key: u16) {
         self.ops.push(format!("res21:{slot}:{key}"));
+    }
+    fn res_handle_get(&mut self, id: u16) -> u32 {
+        self.ops.push(format!("reshandle:{id:04x}"));
+        self.handle_res
+    }
+    fn res_pair_free(&mut self, pair: FarPtr) {
+        self.ops.push(format!("resfree:{pair:08x}", pair = pair.0));
+    }
+    fn res_pair_lock(&mut self, pair: FarPtr) {
+        self.ops.push(format!("reslock:{pair:08x}", pair = pair.0));
+    }
+    fn res_item_wire(&mut self, hi: u16, lo: u16, w1: u16, w2: u16) -> u32 {
+        self.ops
+            .push(format!("reswire:{hi:04x}:{lo:04x}:{w1:04x}:{w2:04x}"));
+        self.item_wire_res
+    }
+    fn res_entry_get(&mut self, id: u16) -> u32 {
+        self.ops.push(format!("resentry:{id:04x}"));
+        self.entry_res
+    }
+    fn dde_capsule_measure(&mut self, data: FarPtr) -> u32 {
+        self.ops.push(format!("ddemeas:{data:08x}", data = data.0));
+        self.caps_res
+    }
+    fn dde_capsule_set(&mut self, ct: u16, cb: u16) {
+        self.ops.push(format!("ddeset:{ct:04x}:{cb:04x}"));
+    }
+    fn dde_client68(&mut self, w10: u16, w_e: u16, data: FarPtr) -> u32 {
+        self.ops
+            .push(format!("ddetxn:{data:08x}:{w_e:04x}:{w10:04x}", data = data.0));
+        self.txn_res
+    }
+    fn dde_map_lock(&mut self) -> u32 {
+        self.ops.push("maplock".into());
+        self.map_lock_res
+    }
+    fn dde_item_add5(&mut self) -> u32 {
+        self.ops.push("ddeadd5".into());
+        self.item5_res
+    }
+    fn dde_slot_wire(&mut self, far: FarPtr) -> u32 {
+        self.ops.push(format!("slotwire:{far:08x}", far = far.0));
+        self.slot_wire_res
+    }
+    fn dde_ptr16(&mut self, data: FarPtr) -> u32 {
+        self.ops.push(format!("ddep16:{data:08x}", data = data.0));
+        self.ptr16_res
+    }
+    fn dde_far16(&mut self, data: FarPtr) -> u32 {
+        self.ops.push(format!("ddefar:{data:08x}", data = data.0));
+        self.far16_res
     }
 }
 
@@ -1741,9 +1803,17 @@ fn de0000_bands_walk_in_segment_order() {
         ord4_fn14d8(&mut h, &d, FarPtr(0), 0),
         ord4_fn152b(&mut h, &d, FarPtr(0), 0, FarPtr(0)),
         ord4_fn15a1(&mut h, &d, FarPtr(0), 0),
-        ord4_fn1672(&mut h), ord4_fn16e0(&mut h), ord4_fn174d(&mut h), ord4_fn1888(&mut h),
-        ord4_run_18bd(&mut h), ord4_fn1987(&mut h), ord4_fn1a26(&mut h),
-        ord4_fn1a9e(&mut h), ord4_fn1b99(&mut h), ord4_fn1bf0(&mut h), ord4_fn1c25(&mut h),
+        ord4_fn1672(&mut h, FarPtr(0), 0, 0, 0, 0),
+        ord4_fn16e0(&mut h, FarPtr(0), 0, 0, 0),
+        ord4_fn174d(&mut h),
+        ord4_fn1888(&mut h, &mut d),
+        ord4_fn1987(&mut h, &mut d, 0, 0, 0),
+        ord4_fn1a26(&mut h, &mut d, 0, 0),
+        ord4_fn1a9e(&mut h, &mut d, 0, 0, 0),
+        ord4_fn1b5d(&mut h, &mut d),
+        ord4_fn1b99(&mut h, &mut d),
+        ord4_fn1bf0(&mut h, &mut d),
+        ord4_fn1c25(&mut h, &mut d, 0, 0),
         ord4_fn1c51(&mut h), ord4_fn1c84(&mut h), ord4_fn1cb6(&mut h), ord4_fn1ceb(&mut h),
         ord4_fn1d2a(&mut h), ord4_fn1d5a(&mut h), ord4_fn1d99(&mut h), ord4_fn1e2d(&mut h),
     );
@@ -2938,7 +3008,7 @@ fn the_string_measure_walks_one_node_and_returns() {
     assert!(h.ops.iter().any(|o| o == "gmeas:00000000:01b8"), "delta = 500 − 100 + 40 = 0x1b8: {ops:?}", ops = h.ops);
     // The default pair: empty walk → the null-record sandwich measures raw.
     let mut h = Host { gmeas: 0x0001_0007, ..Host::default() };
-    let mut d = FormsDgroup::empty();
+    let d = FormsDgroup::empty();
     let r = ord4_fn14d8(&mut h, &d, FarPtr(0), 0x20);
     assert_eq!(r, 0x0001_0007, "the empty walk falls through to the 0x152b default");
     assert!(h.ops.iter().any(|o| o == "gmeas:00000000:0020"), "the null record measures si raw: {ops:?}", ops = h.ops);
@@ -2946,5 +3016,240 @@ fn the_string_measure_walks_one_node_and_returns() {
         h.ops.iter().filter(|o| o.starts_with("dde_span:")).map(|o| o.as_str()).collect::<Vec<_>>(),
         ["dde_span:14d8", "dde_span:1429", "dde_span:152b", "dde_span:13a3", "dde_span:13a3"],
         "the fall-through ladder, sandwich legs included"
+    );
+}
+
+// ---------------------------------------- DE0000 tail band (round 145)
+
+#[test]
+fn the_transaction_wrapper_rides_the_capsule() {
+    let mut h = Host::default();
+    ord4_fn1672(&mut h, FarPtr(0x1234_5678), 0x20, 0x30, 0, 0);
+    assert_eq!(
+        h.ops,
+        [
+            "dde_span:1672",
+            "ddetxn:12345678:0000:0000",
+            "ddemeas:1234567e",
+            "ddeset:0030:0020",
+            "ddemeas:1234567e",
+        ],
+        "DDEML.68 (CX 0x106) bracketed by the data+6 capsule legs"
+    );
+}
+
+#[test]
+fn the_entry_leg_sets_the_wire_pair() {
+    let mut h = Host { entry_res: 0x1111_002a, ..Host::default() };
+    let r = ord4_fn16e0(&mut h, FarPtr(0x0000_0100), 0, 0x40, 0x50);
+    assert_eq!(r, 1, "the nonzero h.lo arm returns AL = 1");
+    assert_eq!(
+        h.ops,
+        [
+            "dde_span:16e0",
+            "ddemeas:00000106",
+            "resentry:002e",
+            "reswire:1111:002b:0050:0040",
+        ],
+        "the wire rides (h.hi, h.lo + 1, ct, cb) — 0x1715"
+    );
+    let mut h = Host::default();
+    assert_eq!(ord4_fn16e0(&mut h, FarPtr(0), 0, 0, 0), 0, "the zero arm");
+    assert_eq!(ord4_fn174d(&mut h), 0xffff, "the −1 getter");
+}
+
+#[test]
+fn the_sib_pairs_are_the_wire_twins() {
+    let mut h = Host { ptr16_res: 0x0001_0002, ..Host::default() };
+    assert_eq!(
+        ord4_fn178f(&mut h, FarPtr(0x5000_0010)),
+        0x0001_0002,
+        "the 39-B pair returns dx:ax"
+    );
+    assert_eq!(h.ops, ["dde_span:178f", "ddep16:50000020"], "data + 0x10");
+    h.ops.clear();
+    ord4_fn17b6(&mut h, FarPtr(0x5000_0010));
+    assert_eq!(h.ops, ["dde_span:17b6", "ddep16:50000020"], "the twin");
+    h.ops.clear();
+    ord4_fn1800(&mut h, FarPtr(0x5000_0010));
+    assert_eq!(h.ops, ["dde_span:1800", "ddefar:50000010"], "the 33-B pair");
+    h.ops.clear();
+    ord4_fn1821(&mut h, FarPtr(0x5000_0010));
+    assert_eq!(h.ops, ["dde_span:1821", "ddefar:50000010"], "the twin");
+}
+
+#[test]
+fn the_slot_reconciler_takes_its_arms() {
+    // The first-slot delta arm (0x18a2): lock.lo − [DS:0] + 1 ≥ 0.
+    let mut h = Host { map_lock_res: 0x1234_0050, ..Host::default() };
+    let mut d = FormsDgroup::empty();
+    assert_eq!(ord4_fn1888(&mut h, &mut d), 0x51, "delta = 0x50 + 1");
+    // The first-slot delta arm again (low_arr[0] = 0 → the loop is
+    // never entered; the slot cells are decoration).
+    let mut h = Host { map_lock_res: 0x0000_0004, ..Host::default() };
+    let mut d = FormsDgroup::empty();
+    d.dde_slots[2].data = 0x0000_0007;
+    d.dde_slots[9].data = 0x0000_0004;
+    d.dde_low_arr[2] = 3;
+    assert_eq!(ord4_fn1888(&mut h, &mut d), 5, "slot 2: 7 − 3 + 1");
+    assert_eq!(
+        h.ops,
+        ["dde_span:1888", "maplock"],
+        "the loop is silent — the lock rides once, in the prologue"
+    );
+    // The hop arm: slot < far → the handle-table hop refreshes the
+    // far, the slot wire rides, the verify-clear lands, the loop
+    // drains to the empty exit.
+    let mut h = Host { map_lock_res: 0x0000_0010, ..Host::default() };
+    let mut d = FormsDgroup::empty();
+    d.dde_low_arr[0] = 0x0100; // forces the first delta negative
+    d.res_h_55f0 = FarPtr(0x7000_0000);
+    d.dde_slots[1].data = 0x0000_0002;
+    h.mem.insert(0x7000_0000, {
+        let mut v = vec![0u8; 0x40];
+        v[0..4].copy_from_slice(&0x7000_0000u32.to_le_bytes()); // the table far
+        v[4..8].copy_from_slice(&0x0000_1111u32.to_le_bytes()); // es:[si] (si = 1)
+        v
+    });
+    let r = ord4_fn1888(&mut h, &mut d);
+    assert_eq!(r, 0, "the loop drains to the empty exit");
+    assert_eq!(d.dde_slots[1].data, 0, "the verify-clear (0x191f)");
+    assert_eq!(
+        h.ops,
+        ["dde_span:1888", "maplock", "slotwire:00001111"],
+        "the hop refreshes the far from the handle table, then the wire"
+    );
+    assert_eq!(d.dde_count_5644, 0x88, "the jl leg stored far + 0x78");
+}
+
+#[test]
+fn the_item_bind_grows_the_farm() {
+    let mut h = Host {
+        item_wire_res: 0x0000_0002,
+        map_lock_res: 0x0020_0040,
+        ..Host::default()
+    };
+    let mut d = FormsDgroup::empty();
+    d.res_h_55f0 = FarPtr(0x9000_0001);
+    ord4_fn1987(&mut h, &mut d, 0x0707, 0, 0);
+    assert_eq!(d.dde_slots[2].handle, 0x0707, "the slot handle = DI");
+    assert_eq!(
+        d.dde_slots[2].data, 0x0040_0020,
+        "the swapped lock far (shl/shld 0x19d3) added to the slot data"
+    );
+    assert_eq!(
+        h.ops,
+        [
+            "dde_span:1987",
+            "reswire:0000:0000:9000:0001",
+            "maplock",
+        ],
+        "the wire over the [0x55f0] pair, then the lock"
+    );
+    // The ≥10 grow arm: the 5-word wire replaces the index.
+    let mut h = Host {
+        item_wire_res: 0x0000_000c,
+        item5_res: 0x0000_0001,
+        map_lock_res: 0x0001_0001,
+        ..Host::default()
+    };
+    let mut d = FormsDgroup::empty();
+    ord4_fn1987(&mut h, &mut d, 0x01, 0, 0);
+    assert_eq!(d.dde_slots[1].handle, 0x01, "slot 1 = the grown slot");
+    assert!(h.ops.contains(&"ddeadd5".to_string()), "the grow wire rode");
+}
+
+#[test]
+fn the_item_map_twin_binds_the_slot() {
+    let mut h = Host {
+        item_wire_res: 0x0000_0003,
+        map_lock_res: 0x0002_0008,
+        ..Host::default()
+    };
+    let mut d = FormsDgroup::empty();
+    d.dde_slots[3].data = 0x0000_0050;
+    ord4_fn1a26(&mut h, &mut d, 0, 0);
+    assert_eq!(
+        d.dde_slots[3].data, 0x0008_0052,
+        "slot += swapped(0x0002_0008)"
+    );
+    assert_eq!(
+        h.ops,
+        ["dde_span:1a26", "reswire:0000:0000:0000:0000", "maplock"],
+        "the twin wire (no DI arm, no slot handle store)"
+    );
+    // The negative-index exit.
+    let mut h = Host { item_wire_res: 0xffff_ffff, ..Host::default() };
+    let mut d = FormsDgroup::empty();
+    ord4_fn1a26(&mut h, &mut d, 0, 0);
+    assert_eq!(
+        h.ops.last().map(|o| o.as_str()),
+        Some("reswire:0000:0000:0000:0000"),
+        "jl exits before the lock"
+    );
+}
+
+#[test]
+fn the_slot_removal_shifts_the_tail() {
+    let mut h = Host { item_wire_res: 0x0000_0000, ..Host::default() };
+    let mut d = FormsDgroup::empty();
+    d.dde_slots[0].data = 0x0000_00a0;
+    d.dde_slots[0].handle = 0xa1;
+    d.dde_slots[1].data = 0x0000_00b0;
+    d.dde_slots[1].handle = 0xb1;
+    d.dde_slots[2].data = 0x0000_00c0;
+    d.dde_slots[2].handle = 0xc1;
+    ord4_fn1a9e(&mut h, &mut d, 3, 0, 0);
+    assert_eq!(d.dde_slots[0].data, 0x0000_00b1, "slot 0 = slot 1's handle word");
+    assert_eq!(d.dde_slots[0].handle, 0x00b0, "slot 0's handle = LOWORD");
+    assert_eq!(d.dde_slots[1].data, 0x0000_00c1, "slot 1 = slot 2's pair");
+    assert_eq!(d.dde_slots[1].handle, 0x00c0, "the count > si shift");
+    assert_eq!(d.dde_slots[2].data, 0, "the vacated tail cleared");
+    assert_eq!(
+        h.ops,
+        [
+            "dde_span:1a9e",
+            "reswire:0000:0000:0000:0000",
+            "reswire:0000:0000:0000:0000",
+        ],
+        "the opening wire finds the slot, the closing wire rides the tail"
+    );
+}
+
+#[test]
+fn the_resource_pair_lane_loads_frees_and_locks() {
+    let mut h = Host { handle_res: 0x1234_0056, ..Host::default() };
+    let mut d = FormsDgroup::empty();
+    ord4_fn1b5d(&mut h, &mut d);
+    assert_eq!(d.res_loaded_62e9, 1, "the loader flag");
+    assert_eq!(d.res_h_55f0, FarPtr(0x1234_0056), "the [0x55f0] pair = dx:ax");
+    assert_eq!(d.res_h_55ec, FarPtr(0x1234_0056), "the [0x55ec] pair");
+    assert_eq!(
+        h.ops,
+        ["dde_span:1b5d", "reshandle:0009", "reshandle:000f"],
+        "push 9 then push 0xf"
+    );
+    ord4_fn1b99(&mut h, &mut d);
+    assert_eq!(d.res_h_55f0, FarPtr::NULL, "freed + zeroed");
+    h.ops.clear();
+    ord4_fn1b99(&mut h, &mut d);
+    assert_eq!(h.ops, ["dde_span:1b99"], "the null pairs skip both frees");
+    d.res_h_55ec = FarPtr(0x0002_0001);
+    h.ops.clear();
+    ord4_fn1bf0(&mut h, &mut d);
+    assert_eq!(
+        h.ops,
+        ["dde_span:1bf0", "reslock:00020001", "reslock:00000000"],
+        "lock [0x55ec] THEN [0x55f0] (0x1bfa/0x1c0e)"
+    );
+    // fn1c25: the second file's item count.
+    let mut h = Host { item_wire_res: 0x0000_0004, ..Host::default() };
+    let mut d = FormsDgroup::empty();
+    d.res_h_55ec = FarPtr(0x0002_0001);
+    assert_eq!(ord4_fn1c25(&mut h, &mut d, 0, 0), 5, "LOWORD + 1");
+    assert_eq!(
+        h.ops,
+        ["dde_span:1c25", "reswire:0000:0000:0002:0001"],
+        "the wire over the [0x55ec] pair"
     );
 }

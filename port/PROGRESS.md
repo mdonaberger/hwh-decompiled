@@ -5327,3 +5327,62 @@ Next: (a) the DE0000 tail census spans (the 0x15f9-0x1c2f fill);
 (b) the DB0000 band's four remaining gaps; (c) the ord32/ord33
 lanes' first LIVE callers (the editor Save path onto CastFlushDirty);
 (d) Script-Editor polish per owner's call.
+
+## 2026-11-12 round 145 (DE0000-TAIL — the 0x1672-0x1c51 band, fn-for-fn)
+
+- forms.rs DE0000 TAIL BAND [0x1672,0x1c51) — 13 bodies, the census
+  ARTIFACTS CLOSED on bytes (the walk-end 0x18bd is a CONTINUATION run
+  270be77f — fn1888's TRUE span [0x1888,0x1987); fn1a9e `77 02 7f ca`
+  = the jg-operand swallow, its run [0x1b27,0x1b5d) = 54B data
+  residue, TRUE span [0x1a9e,0x1b5d)):
+  * fn1672 THE DDE CLIENT-TRANSACTION WRAPPER: DDEML.68 (CX 0x106)
+    bracketed by the [bp-0x22] capsule legs — measure(data+6,&cap)
+    before, set(ct,cb,&cap) + a second measure after (0x168c-0x16cd).
+  * fn16e0 THE 0x2E-ITEM PAIR: capsule measure of data+6 (result
+    unused), the entry leg (push 0x2e,&cap) → dx:ax = h; h.lo nonzero
+    → the item wire (h.hi, h.lo+1, ct, cb) + AL = 1 (0x1704-0x1727).
+  * fn174d the −1 getter; the 39-B SIB pair 178f/17b6 (data+0x10
+    ptr16, RP0667 twins) and the 33-B SIB pair 1800/1821 (far16).
+  * fn1888 THE SLOT RECONCILER: lock far vs the [DS:0] first-slot
+    delta; else [0x5644] = far+0x78 and the reconcile loop over slots
+    1..9 (0x196a head): empty skip; slot ≥ far → the low-arr delta
+    arm (≥ 0 returns, else [0x5644] = slot); slot < far → the
+    handle-table hop (`les bx,[0x55f0]; les bx,es:[si]` refreshes
+    the far, the slot wire rides, the 0x191f verify-clear); exit = 0.
+  * fn1987 THE ITEM BIND: the wire over the [0x55f0] pair → SI; ≥10
+    takes the 5-word grow wire (push 0, ds:0xfd7, ds:0xfc4) and a
+    negative result stores through [0x5644] (the shared 0x18dd tail);
+    slot.handle = DI, slot.data += the swapped lock far (the shl/shld
+    0x19d3 wordswap), the LOWORD clamp.
+  * fn1a26 THE ITEM MAP TWIN (RP0667 law: no factoring — no DI arm,
+    no slot-handle store).
+  * fn1a9e THE SLOT REMOVAL: the wire → DI; clear; the tail shifts
+    one step down while `count > si` (0x1b25 es:cmp/jg — handle :=
+    (si+1).data, data := (si+1).handle = the pair-swap shift); the
+    vacated tail cleared; the closing wire discards dx:ax.
+  * fn1b5d THE RESOURCE LOADER ([0x62e9] = 1, push 9 → [0x55f0],
+    push 0xf → [0x55ec]); fn1b99 free-both-pairs (nonzero arms, zero
+    the cells); fn1bf0 lock-both IN ORDER ([0x55ec] 0x1bfa THEN
+    [0x55f0] 0x1c0e); fn1c25 the second-file item count (the wire
+    over [0x55ec], return LOWORD+1).
+  SEAMS +13: res_handle_get, res_pair_free, res_pair_lock,
+  res_item_wire, res_entry_get, dde_capsule_measure, dde_capsule_set,
+  dde_client68, dde_map_lock, dde_item_add5, dde_slot_wire,
+  dde_ptr16, dde_far16. FormsDgroup += res_loaded_62e9, res_h_55f0,
+  res_h_55ec, dde_slots [DdeSlot; 10], dde_low_arr [u16; 10],
+  dde_count_5644 (the 0x55f4 farm + the 0x5644 count).
+- DE0000_BANDS stays 68 entries: 0x18bd absorbed into fn1888, 0x1b5d
+  added; the walk gate re-anchored.
+- gates: forms 79 → 87 (the transaction bracket op ladder, the
+  entry-leg wire pair (h.hi, h.lo+1), the SIB twins' offset law,
+  the reconciler's THREE arms incl. the hop + verify-clear + the
+  far+0x78 store, the grow arm, the twin bind + the negative-index
+  exit, the removal pair-swap shift + vacated-tail clear, the
+  resource lane load/free/lock ORDER + the LOWORD+1 count).
+- Gates: workspace 1202/0; clippy --workspace --all-targets 0; demo
+  --first-shot-check PASS.
+
+Next: (a) the DE0000 tail stubs [0x1c51,0x1f3e) (8 bodies, the band's
+last); (b) the DB0000 band's four remaining gaps; (c) the ord32/ord33
+lanes' first LIVE callers (the editor Save path onto CastFlushDirty);
+(d) Script-Editor polish per owner's call.
