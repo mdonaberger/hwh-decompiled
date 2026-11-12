@@ -6897,6 +6897,27 @@ unrendered].
   live 45 s smoke (no panic; logic crate untouched — first-shot PASS
   stands from 172).
 
+## 2026-11-12 round 207 (LIVE STRUCTURE ROW LAWS — the scaffold reports)
+
+- ROW LAWS (app.rs `script_row`, the Setup pane's scaffold widget):
+  all FIVE arms of the row — move-up swap, move-down swap, remove,
+  speaker ComboBox, kind-badge cycle, and the text field — are
+  content edits and now run the full law chain through a new
+  `row_edit_laws(status)` choke (the 206 append law + arm-specific
+  status): dirty + refresh_scroll + relight_script_pane + status
+  (`row N moved up` / `row N moved down` / `removed row N` /
+  `row N speaker → <cast name>` / `row N → Speak|Direction|Title` /
+  `row N edited`). Before, structure edits NEVER SET DIRTY — the
+  title bar's unsaved dot and the close guard (168/169, the UNSAVED
+  law measured on the mutation frames) slept through scaffold
+  edits, the relink census stayed dark, and the lanes were silent.
+  The status string is collected inside the `get_mut` borrow and
+  the laws run after it drops (the cast-name lookup needs `self`
+  free); the poison-law reject keeps the old bytes, no laws.
+- Gates: workspace 1259/0; clippy --workspace --all-targets 0; GUI
+  live 45 s smoke (no panic; logic crate untouched — first-shot PASS
+  stands from 172).
+
 Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
 — the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
 zero prop data); the only prop surface is the chrome model's TAG_PROP

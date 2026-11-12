@@ -1212,6 +1212,16 @@ impl EditorApp {
         self.relight_script_pane();
         self.status = format!("added {kind} row {}", self.doc.script.len());
     }
+
+    /// THE ROW EDIT LAW (round 207): the shared tail of every
+    /// scaffold-row mutation (swap / remove / speaker / kind / text)
+    /// — the append law (206) with the arm's own status line.
+    fn row_edit_laws(&mut self, status: String) {
+        self.dirty = true;
+        self.refresh_scroll();
+        self.relight_script_pane();
+        self.status = status;
+    }
     /// THE LIVE TEXT SCROLL (round 148): rebuild the pane's line block
     /// from the doc's script (the lane owns the 256-B line slots — the
     /// C's line records). Cheap (an O(lines) slot refill), so the pane
@@ -1347,26 +1357,50 @@ impl EditorApp {
             }
         });
 
+        // THE STRUCTURE ROW LAWS (round 207): every arm of the
+        // scaffold's row widget is a content edit — it marks the
+        // doc dirty (the title dot / close guard measure UNSAVED
+        // on the mutation frames; before this, structure edits
+        // never set the flag and the record law slept), refreshes
+        // the line slots, re-lights the list control (Relink45,
+        // the 205/206 twins), and reports through the status law
+        // (180).
         if move_up && idx > 0 {
             self.doc.script.swap(idx - 1, idx);
+            self.row_edit_laws(format!("row {idx} moved up"));
             return; // this row's contents moved up; done for this frame
         }
         if move_down && idx + 1 < self.doc.script.len() {
             self.doc.script.swap(idx, idx + 1);
+            self.row_edit_laws(format!("row {} moved down", idx + 1));
             return;
         }
         if remove {
             self.doc.script.remove(idx);
+            self.row_edit_laws(format!("removed row {}", idx + 1));
             return;
         }
+        // (The status string is COLLECTED inside the `get_mut`
+        // borrow and the laws run after it drops — the cast-name
+        // lookup and the relight both need `self` free.)
+        let mut edited: Option<String> = None;
         if let Some(para) = self.doc.script.get_mut(idx) {
             if para.speaker_slot != new_speaker {
                 para.speaker_slot = new_speaker;
+                edited = Some(format!("slot {new_speaker}"));
             }
             if para.kind != new_kind {
                 para.kind = new_kind;
-                if let Err(e) = para.set_text(&new_text) {
-                    self.error = Some(e);
+                match para.set_text(&new_text) {
+                    Ok(()) => {
+                        edited = Some(match new_kind {
+                            ParaKind::Speak => "Speak",
+                            ParaKind::Direction => "Direction",
+                            ParaKind::Title => "Title",
+                        }
+                        .to_string())
+                    }
+                    Err(e) => self.error = Some(e),
                 }
             } else if para.text != new_text {
                 if let Err(e) = para.set_text(&new_text) {
@@ -1374,8 +1408,25 @@ impl EditorApp {
                     // its old bytes; the message explains, the box reverts
                     // next frame (the buffer clones para.text again).
                     self.error = Some(e);
+                } else {
+                    edited = Some(String::new());
                 }
             }
+        }
+        if let Some(status) = edited {
+            self.row_edit_laws(if status.is_empty() {
+                format!("row {} edited", idx + 1)
+            } else if status.starts_with("slot ") {
+                let name = self
+                    .doc
+                    .cast
+                    .iter()
+                    .find(|m| m.slot == new_speaker)
+                    .map_or_else(|| status.clone(), |m| m.name.clone());
+                format!("row {} speaker → {name}", idx + 1)
+            } else {
+                format!("row {} → {status}", idx + 1)
+            });
         }
     }
 }
