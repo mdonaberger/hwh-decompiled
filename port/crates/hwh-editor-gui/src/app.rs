@@ -1707,6 +1707,43 @@ impl eframe::App for EditorApp {
             self.status = format!("setting strip → slot {}", next + 1);
         }
 
+        // THE BLOCK JUMP (round 181): ⇧[ / ⇧] hop the scene row a TENS
+        // BLOCK (the strip rides row-space: base = row − row%10, the
+        // six slots are base..base+5 — the backdrop-cel family per
+        // block). The lit slot rides through; the row clamps to the
+        // SCENE census's blocks (0..=90) [INFERENCE: the block
+        // stride is the strip's own row law; ⇧ as the block key is
+        // the port's choice]. Pane relinks (the restage rewrite).
+        let (blk_l, blk_r) = ui.ctx().input_mut(|i| {
+            (
+                strip_owns
+                    && i.consume_key(
+                        egui::Modifiers::SHIFT,
+                        egui::Key::OpenBracket,
+                    ),
+                strip_owns
+                    && i.consume_key(
+                        egui::Modifiers::SHIFT,
+                        egui::Key::CloseBracket,
+                    ),
+            )
+        });
+        if blk_l || blk_r {
+            let d: i16 = if blk_l { -10 } else { 10 };
+            let row = (self.doc.scene_row + d).clamp(0, 90);
+            if row != self.doc.scene_row {
+                // set_scene_row owns the rewrite (the row-space law);
+                // the lit slot rides through untouched.
+                if let Err(e) = self.doc.set_scene_row(row) {
+                    self.error = Some(e);
+                } else {
+                    self.dirty = true;
+                    self.relight_script_pane();
+                    self.status = format!("setting block → row {row}");
+                }
+            }
+        }
+
         // THE STRIP DELETE (round 176): Delete strikes the lit strip
         // slot — the Mac one-row list control's clear twin (round 163's
         // Del law on the script pane). The member leaves the cast (the

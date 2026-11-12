@@ -6371,4 +6371,25 @@ forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
 semantics inferred; the leaf forwarders' EXE-side callers are
 unrendered].
 
+## 2026-11-12 round 181 (LIVE BLOCK JUMP — ⇧[ / ⇧] hop a tens block)
+
+- BLOCK JUMP (app.rs): ⇧[ / ⇧] hop the scene row a TENS BLOCK — the
+  strip rides row-space (base = row − row%10, the six slots are
+  base..base+5, the backdrop-cel family per block); the row clamps
+  to the SCENE census's blocks (0..=90) and `set_scene_row` owns the
+  restage rewrite (the row-space law) with the pane relink. The lit
+  slot rides through untouched. [INFERENCE: the ⇧ stride is the
+  port's choice; the block law itself is the strip's.]
+- Gates: workspace 1257/0; clippy --workspace --all-targets 0; GUI
+  live 45 s smoke (no panic; logic crate untouched — first-shot PASS
+  stands from round 172).
+
+Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
+— the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
+zero prop data); the only prop surface is the chrome model's TAG_PROP
+census, gated in chrome_models; (c) wiring the remaining ord12
+forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
+semantics inferred; the leaf forwarders' EXE-side callers are
+unrendered].
+
 
