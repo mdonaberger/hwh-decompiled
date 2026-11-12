@@ -6327,11 +6327,38 @@ unrendered].
 
 - PANE FLIP (app.rs): TAB toggles the pane Setup ↔ Script — the
   ScriptOval/SceneOval twin under the keyboard (the two-variant
-  match IS the ovals' toggle law, 2878). The key rides
-  UNCONDITIONALLY: the round-160 census law — a focused row edit
-  yields the field to the pane it lives in (the classic Mac panel
-  ring). [INFERENCE: the TAB semantics are classic-Mac convention;
-  the C's TAB handling is unrendered — noted for the census doc.]
+  match IS the ovals' toggle law, 2878). AMENDMENT (round 180,
+  pre-freeze): TAB is a BARE key — it rides the round-163 focus guard
+  (a focused row edit keeps it as TYPE) plus the dialog-closed guard
+  (an open dialog owns its TextEdit: the Titles/NamePrompt field
+  ring); the initial "rides UNCONDITIONALLY" claim covered only the
+  ⌘-chord census law of round 160. [INFERENCE: the TAB semantics are
+  classic-Mac convention; the C's TAB handling is unrendered.]
+- Gates: workspace 1257/0; clippy --workspace --all-targets 0; GUI
+  live 45 s smoke (no panic; logic crate untouched — first-shot PASS
+  stands from round 172).
+
+Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
+— the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
+zero prop data); the only prop surface is the chrome model's TAG_PROP
+census, gated in chrome_models; (c) wiring the remaining ord12
+forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
+semantics inferred; the leaf forwarders' EXE-side callers are
+unrendered].
+
+## 2026-11-12 round 180 (LIVE STATUS LAW PARITY + TAB GATE AMENDMENT)
+
+- STATUS LAW (app.rs): the three silent strip lanes now report — the
+  scene cycle says `setting strip → slot N` (175's [ / ]), the scene
+  Enter says `setup pane up (setting strip)` (178), and the pane
+  flip says `pane: setup|script` (179). Every key lane speaks (the
+  census law the rounds 162-177 lanes all ride).
+- TAB GATE (app.rs, pre-freeze amendment): TAB now rides the
+  round-163 focus guard + the dialog-closed guard — the Titles/
+  NamePrompt dialogs own their TextEdit (the field ring), and the
+  armed row edit keeps Tab as TYPE. The round-179 census row carries
+  the AMENDMENT note: unconditional was the ⌘-chord law, not a
+  bare-key law.
 - Gates: workspace 1257/0; clippy --workspace --all-targets 0; GUI
   live 45 s smoke (no panic; logic crate untouched — first-shot PASS
   stands from round 172).

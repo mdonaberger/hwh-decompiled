@@ -1704,6 +1704,7 @@ impl eframe::App for EditorApp {
                 None => 0,
             };
             self.select_setting(next);
+            self.status = format!("setting strip → slot {}", next + 1);
         }
 
         // THE STRIP DELETE (round 176): Delete strikes the lit strip
@@ -1778,24 +1779,32 @@ impl eframe::App for EditorApp {
             });
             if enter {
                 self.chrome_pane = ChromePane::Setup;
+                self.status = "setup pane up (setting strip)".into();
             }
         }
 
-        // THE PANE FLIP KEY (round 179): TAB toggles the pane —
-        // Setup ↔ Script — the ScriptOval/SceneOval twin under the
-        // keyboard. The key rides UNCONDITIONALLY (the ⌘Z census law,
-        // round 160: a focused row edit yields the field to the pane
-        // it lives in, the classic Mac panel ring). [INFERENCE: the
-        // panel-ring semantics are classic-Mac convention; the C's
-        // TAB handling is unrendered.]
+        // THE PANE FLIP KEY (round 179, gated pre-commit): TAB toggles
+        // the pane — Setup ↔ Script — the ScriptOval/SceneOval twin
+        // under the keyboard. TAB is a BARE key, so it rides the
+        // round-163 focus guard (a focused row edit keeps it as
+        // TYPE) plus the dialog-closed guard: an open dialog owns its
+        // field (the Titles/NamePrompt TextEdits), Tab belongs to the
+        // dialog's field ring [INFERENCE: classic-Mac convention;
+        // the C's TAB handling is unrendered].
         let tab = ui.ctx().input_mut(|i| {
-            i.consume_key(egui::Modifiers::NONE, egui::Key::Tab)
+            strip_owns
+                && self.chrome_dialog == ChromeDialog::None
+                && i.consume_key(egui::Modifiers::NONE, egui::Key::Tab)
         });
         if tab {
             self.chrome_pane = match self.chrome_pane {
                 ChromePane::Setup => ChromePane::Script,
                 ChromePane::Script => ChromePane::Setup,
             };
+            self.status = format!("pane: {}", match self.chrome_pane {
+                ChromePane::Setup => "setup",
+                ChromePane::Script => "script",
+            });
         }
 
         // THE EDIT-MENU ⌘Z TWIN (round 160): Mac classic text undo is
