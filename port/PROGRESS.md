@@ -6392,4 +6392,27 @@ forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
 semantics inferred; the leaf forwarders' EXE-side callers are
 unrendered].
 
+## 2026-11-12 round 182 (LIVE STRIP WINDOW — ⇧← / ⇧→ across long casts)
+
+- STRIP WINDOW (app.rs): the strip's art is the FIXED seven thumbs; a
+  cast longer than seven now rides a WINDOW (`strip_base` — seven-slot
+  window start, an index into the cast vec). ⇧← / ⇧→ slide the window
+  (cast > 7 only; the red frame resets with it); the ←/→ cycle
+  SCROLLS the window with the walk (`base = next / 7`); the letter
+  type-ahead follows its hit (`base = pos / 7`, frame `pos % 7`); the
+  thumb click opens the picker for the WINDOWED member
+  (`base * 7 + i`). [INFERENCE: the window law is the port's — the
+  C's strip handler is unrendered.]
+- Gates: workspace 1257/0; clippy --workspace --all-targets 0; GUI
+  live 45 s smoke (no panic; logic crate untouched — first-shot PASS
+  stands from round 172).
+
+Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
+— the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
+zero prop data); the only prop surface is the chrome model's TAG_PROP
+census, gated in chrome_models; (c) wiring the remaining ord12
+forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
+semantics inferred; the leaf forwarders' EXE-side callers are
+unrendered].
+
 

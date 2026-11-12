@@ -349,6 +349,11 @@ pub struct EditorApp {
     pub voice_names: Vec<String>,
     /// The Voice picker's selected row (an index into `voice_names`).
     pub voice_sel: usize,
+    /// THE STRIP WINDOW (round 182): the cast strip's seven-slot
+    /// window start — an index into the cast vec. Casts longer than
+    /// the fixed seven strip thumbs ride the window (⇧←/⇧→; [INFERENCE]
+    /// the window law, the C's strip handler is unrendered).
+    pub strip_base: usize,
     /// The runtime-filled message of BLTd 207 (its static is authored
     /// empty; hosts supply the text).
     pub alert_message: String,
@@ -465,6 +470,7 @@ impl EditorApp {
             name_prompt_edit: String::new(),
             voice_names: Vec::new(),
             voice_sel: 0,
+            strip_base: 0,
             alert_message: String::new(),
             alert_probe: std::env::var("HWH_EDITOR_ALERT_PROBE")
                 .ok()
@@ -1650,8 +1656,46 @@ impl eframe::App for EditorApp {
             if let Some(m) = self.doc.cast.get(next) {
                 let (slot, name) = (m.slot, m.name.clone());
                 self.selected = Some(slot);
+                // The walk SCROLLS the window with it (round 182).
+                self.strip_base = next / 7;
                 self.dirty = true;
                 self.status = format!("cast strip → {name} (slot {slot})");
+            }
+        }
+
+        // THE STRIP WINDOW (round 182): ⇧← / ⇧→ slide the strip's
+        // seven-slot window across a cast LONGER than seven (the
+        // strip art is the fixed seven thumbs; the window is the
+        // port's law for casts beyond them [INFERENCE]). The red
+        // frame resets with the window — the next pick re-lights.
+        if self.doc.cast.len() > 7 {
+            let (wleft, wright) = ui.ctx().input_mut(|i| {
+                (
+                    cast_owns_arrows
+                        && i.consume_key(
+                            egui::Modifiers::SHIFT,
+                            egui::Key::ArrowLeft,
+                        ),
+                    cast_owns_arrows
+                        && i.consume_key(
+                            egui::Modifiers::SHIFT,
+                            egui::Key::ArrowRight,
+                        ),
+                )
+            });
+            if wleft || wright {
+                let maxb = (self.doc.cast.len() - 1) / 7;
+                self.strip_base = if wleft {
+                    self.strip_base.saturating_sub(1)
+                } else {
+                    (self.strip_base + 1).min(maxb)
+                };
+                self.chrome_char_sel = None;
+                self.status = format!(
+                    "strip window → members {}..{}",
+                    self.strip_base * 7 + 1,
+                    ((self.strip_base + 1) * 7).min(self.doc.cast.len())
+                );
             }
         }
 
@@ -1798,11 +1842,14 @@ impl eframe::App for EditorApp {
                     if let Some(m) = self.doc.cast.get(pos) {
                         let name = m.name.clone();
                         self.selected = Some(m.slot);
-                        self.chrome_char_sel = Some(pos.min(6));
+                        // The window follows the hit (round 182): the
+                        // red frame rides the member's WINDOW slot.
+                        self.strip_base = pos / 7;
+                        self.chrome_char_sel = Some(pos % 7);
                         self.status = format!("strip type-ahead {name}");
-                    }
                 }
             }
+        }
         }
 
         // THE SCENE ENTER (round 178): Enter with the setting strip
@@ -3161,7 +3208,7 @@ impl EditorApp {
                 // design is reachable, the slot's current design framed.
                 // The cell click takes the staging path verbatim
                 // (add_cast_member — the CastBtn law, in the popup block).
-                self.open_design_picker(i, p);
+                self.open_design_picker(self.strip_base * 7 + i, p);
             }
             EditorHit::ScrollUp => {
                 self.chrome_scroll = self.chrome_scroll.saturating_sub(1);
