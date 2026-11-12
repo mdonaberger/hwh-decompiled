@@ -6109,4 +6109,24 @@ forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
 semantics inferred; the leaf forwarders' EXE-side callers are
 unrendered].
 
+## 2026-11-12 round 169 (LIVE MENU 129 CENSUS — all six ⌘ bytes)
+
+- ⌘W CLOSE / ⌘Q QUIT / ⌘P PRINT (app.rs): the File popup's row census
+  (ENGINE.RF MENU 129) is now ALL LIVE on the keyboard — New ⌘N,
+  Open ⌘O, Save ⌘S (round 141) joined by Close ⌘W, Quit ⌘Q (the
+  popup's `2 | 10` rows extracted to the SHARED `close_play` lane:
+  unsaved changes opens the 131 alert, else the queued close) and
+  Print ⌘P (the popup's `7 | 8` P3-lane status twin). One fn per
+  menu action: the popup row and its ⌘ byte ride the same path.
+- Gates: workspace 1257/0; clippy --workspace --all-targets 0; demo
+  --first-shot-check PASS; GUI live 45 s smoke (no panic).
+
+Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
+— the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
+zero prop data); the only prop surface is the chrome model's TAG_PROP
+census, gated in chrome_models; (c) wiring the remaining ord12
+forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
+semantics inferred; the leaf forwarders' EXE-side callers are
+unrendered].
+
 

@@ -625,6 +625,21 @@ impl EditorApp {
         }
     }
 
+    /// THE CLOSE LANE (round 169): the File popup's Close/Quit rows,
+    /// the ⌘W/⌘Q twins and the title-bar box all ride this — unsaved
+    /// changes opens the record's 131 alert, else the queued close
+    /// (the guard's Save / Don't Save outcomes land pending_close).
+    fn close_play(&mut self) {
+        if !self.close_bypass
+            && self.chrome_dialog != ChromeDialog::Alert(131)
+            && self.unsaved_changes()
+        {
+            self.chrome_dialog = ChromeDialog::Alert(131);
+        } else {
+            self.pending_close = true;
+        }
+    }
+
     fn new_play(&mut self) {
         self.doc = PlayDoc::new();
         self.saved_hash = None; // a fresh play is unsaved changes (the 131 guard's domain)
@@ -1311,8 +1326,10 @@ impl eframe::App for EditorApp {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
 
-        // MENU 129's cmd-key bytes are LIVE: ⌘N New, ⌘O Open, ⌘S Save
-        // (consume_shortcut — the keys never leak into a focused edit).
+        // MENU 129's cmd-key bytes are ALL LIVE: ⌘N New, ⌘O Open,
+        // ⌘S Save, ⌘W Close, ⌘Q Quit, ⌘P Print (consume_shortcut — the
+        // keys never leak into a focused edit). Round 169 completed
+        // the census (the popup's rows and these bytes ride one fn).
         let cmd_new = ui.ctx().input_mut(|i| {
             i.consume_shortcut(&egui::KeyboardShortcut::new(
                 egui::Modifiers::COMMAND,
@@ -1331,12 +1348,36 @@ impl eframe::App for EditorApp {
                 egui::Key::S,
             ))
         });
+        let cmd_close = ui.ctx().input_mut(|i| {
+            i.consume_shortcut(&egui::KeyboardShortcut::new(
+                egui::Modifiers::COMMAND,
+                egui::Key::W,
+            ))
+        });
+        let cmd_quit = ui.ctx().input_mut(|i| {
+            i.consume_shortcut(&egui::KeyboardShortcut::new(
+                egui::Modifiers::COMMAND,
+                egui::Key::Q,
+            ))
+        });
+        let cmd_print = ui.ctx().input_mut(|i| {
+            i.consume_shortcut(&egui::KeyboardShortcut::new(
+                egui::Modifiers::COMMAND,
+                egui::Key::P,
+            ))
+        });
         if cmd_open {
             self.open_play();
         } else if cmd_new {
             self.new_play();
         } else if cmd_save {
             self.save_play();
+        } else if cmd_close || cmd_quit {
+            // THE CLOSE LANE (round 169, MENU 129's W/Q bytes): the
+            // popup's Close/Quit rows ride the SAME fn.
+            self.close_play();
+        } else if cmd_print {
+            self.status = "print: the page dialog is a P3 lane".into();
         }
 
         // THE PICKER KEYBOARD (round 164): the open design grid answers
@@ -2687,16 +2728,7 @@ impl EditorApp {
                         0 => self.new_play(),
                         1 => self.open_play(),
                         4 => self.save_play(),
-                        2 | 10 => {
-                            if !self.close_bypass
-                                && self.chrome_dialog != ChromeDialog::Alert(131)
-                                && self.unsaved_changes()
-                            {
-                                self.chrome_dialog = ChromeDialog::Alert(131);
-                            } else {
-                                self.pending_close = true;
-                            }
-                        }
+                        2 | 10 => self.close_play(),
                         5 => self.status = "save as: the path field is the port lane".into(),
                         7 | 8 => self.status = "print: the page dialog is a P3 lane".into(),
                         _ => {}
