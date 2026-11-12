@@ -1769,8 +1769,12 @@ impl eframe::App for EditorApp {
             if let Some(m) = self.doc.cast.get(next) {
                 let (slot, name) = (m.slot, m.name.clone());
                 self.selected = Some(slot);
-                // The walk SCROLLS the window with it (round 182).
+                // The walk SCROLLS the window with it (round 182)
+                // and LIGHTS the frame (round 197, the type-ahead/
+                // click law — the red frame rides the walked member's
+                // WINDOW slot; the wells' mirror follows `selected`).
                 self.strip_base = next / 7;
+                self.chrome_char_sel = Some(next % 7);
                 self.dirty = true;
                 self.status = format!("cast strip → {name} (slot {slot})");
             }
