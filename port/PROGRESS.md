@@ -6421,9 +6421,11 @@ unrendered].
   the member's CAST-VECTOR POSITION, not `pos.min(6)` — the clamp
   belongs to the seven THUMB art (the picker's slot param IS the vec
   position the cell click stages into). Windowed members (8th+) now
-  restage THEMSELVES from the grid; before this, Enter on a
-  windowed member restaged slot 6. One-line law fix, the round-182
-  window made it reachable.
+  opens the grid at ITS position (staging remains add-only — the
+  CastBtn path pushes a new member, the picker never restages;
+  round 198 lights the well it stages into); before this, Enter on
+  a windowed member opened slot 6's grid. One-line law fix, the
+  round-182 window made it reachable.
 - Gates: workspace 1257/0; clippy --workspace --all-targets 0; GUI
   live 45 s smoke (no panic; logic crate untouched — first-shot PASS
   stands from round 172).
@@ -6693,9 +6695,11 @@ unrendered].
 
 ## 2026-11-12 round 196 (LIVE BAR OPENER — F10 opens the File column)
 
-- BAR OPENER (app.rs): F10 — the classic Mac menu-bar keyboard entry
-  [INFERENCE: the period convention; the C's bar key handling is
-  unrendered] — opens the File column through `bar_popup` (the
+- BAR OPENER (app.rs): F10 — the port's zero-mouse bar entry (the
+  period convention was F10's era; classic Mac menu access was
+  mouse + ⌘-chords, Full Keyboard Access being an off-by-default
+  OS 9 option) [INFERENCE: the key is the port's invention] —
+  opens the File column through `bar_popup` (the
   click's law, round 195's builder). The step (195) walks from
   there: the ENTIRE bar — open, step, walk, type-ahead, dispatch,
   dismiss — runs keyboard-only with zero mouse. Rides the modal set
@@ -6719,8 +6723,32 @@ unrendered].
   the round-182 window slot, the type-ahead's law) on top of the
   window scroll. Before, the keyboard walk moved the selection and
   the wells while the strip's red frame stayed where the mouse left
-  it. The census audit (all 196 rows) found no other lane/frame
-  divergence.
+  it. The census audit (all 196 rows) found no other KEYBOARD
+  lane/frame divergence — the staging-path writers (round 183's
+  picker-slot law, the grid cell click) are carried in round 198.
+- Gates: workspace 1257/0; clippy --workspace --all-targets 0; GUI
+  live 45 s smoke (no panic; logic crate untouched — first-shot PASS
+  stands from round 172).
+
+## 2026-11-12 round 198 (LIVE AMENDMENTS BUNDLE — frame spaces align)
+
+- FRAME FOLLOWS THE WELL (app.rs `stage_design_cell`): staging from
+  a WINDOWED picker scrolled the strip to the well it staged into
+  (`strip_base = slot / 7`, frame `slot % 7`) — before, the raw vec
+  position lit no cell for members 8+ (a `Some(9)` frame matched no
+  cell 0..7). Staging itself remains ADD-only (the CastBtn push);
+  the 183 row carries the reword.
+- CLAMP HEALS THE FRAME (block jump, 181): at the row-90 boundary
+  the clamp squashes the row's remainder; the lit slot re-derives
+  from the landed row (`row % 10`, clamped to the six strip slots)
+  — a no-op on normal jumps.
+- PROVENANCE REWORDS: the 196 row + the lane comment lead with
+  "the PORT's zero-mouse bar entry (the period convention; classic
+  Mac menu access was mouse + ⌘-chords)"; the 197 clause scopes to
+  KEYBOARD lanes (the staging writers carried here). KEY-LAW adds
+  the ⌘W/⌘Q close-lane row (169) and the gate-column convention
+  (rows naming `focus` ride the 192/193 mode axis through their
+  shared predicate) + the table/ledger maintenance covenant.
 - Gates: workspace 1257/0; clippy --workspace --all-targets 0; GUI
   live 45 s smoke (no panic; logic crate untouched — first-shot PASS
   stands from round 172).

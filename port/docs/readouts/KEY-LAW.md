@@ -28,8 +28,15 @@ in `Mode::Edit`; the theater/preview facades own their two keys). The
 | `↑` `↓` `Enter` `Esc` `Del` (actions) | actions popup | pose-list walk; Enter applies; Del disarms | actions+mode | 168/170/193 |
 | `⌘Z` | undo toggle | last-insert record (one slot) | unconditional (⌘-chord law) | 160 |
 | `⌘N` `⌘O` `⌘S` | file ops | MENU 129's items (live since 140) | unconditional | 140 |
+| `⌘W` `⌘Q` | close lane | MENU 129's W/Q bytes: unsaved → the 131 alert, else close | unconditional | 169 |
 | `Space` | theater pause | freeze the head; resume at the audio cursor | Theater/Preview | 190/191 |
 | `Esc` (facade) | leave facade | back to the editor | Theater/Preview | 190/191 |
+
+Gate column: `+mode` = the round-192/193 mode axis (Edit only) on top
+of the named gate; rows naming only `focus` ride the same axis through
+their shared predicate (`strip_owns` / `cast_owns_arrows` /
+`pane_owns_keys` all open on `Mode::Edit`). A lane change updates
+this row and the PROGRESS.md round row together.
 
 Laws worth repeating: status lines ride every lane (the status law,
 round 180); the strip clicks LIGHT the wells (187) and the doc swap

@@ -844,7 +844,14 @@ impl EditorApp {
                 .and_then(|db| db.actrs.get(&t.design))
                 .map_or(0u8, |a| u8::try_from(a.voice()).unwrap_or(0));
             let (d, n) = (t.design, t.name.clone());
-            self.chrome_char_sel = Some(slot);
+            // THE FRAME FOLLOWS THE WELL (round 198): the picker's
+            // slot is the cast-VECTOR position (round 183) — the
+            // frame is a WINDOW slot (round 182), so the staging
+            // path scrolls the window to the well it just staged
+            // into and lights `slot % 7` (a raw `Some(9)` lit no
+            // cell 0..7).
+            self.strip_base = slot / 7;
+            self.chrome_char_sel = Some(slot % 7);
             self.add_cast_member(d, &n, voice);
         }
         self.design_open = None;
@@ -1624,8 +1631,10 @@ impl eframe::App for EditorApp {
             }
         }
 
-        // THE BAR OPENER (round 196): F10 — the classic Mac keyboard
-        // entry to the menu bar — opens the File column (the click
+        // THE BAR OPENER (round 196, reworded 198): F10 — the PORT'S
+        // zero-mouse entry to the menu bar (the period convention;
+        // classic Mac menu access was mouse + per-item ⌘-chords) —
+        // opens the File column (the click
         // law, `bar_popup`); the step (195) walks from there, so the
         // bar is reachable with ZERO mouse. Rides the modal set
         // (nothing open over the bar) in Edit mode. [INFERENCE: F10
@@ -1907,6 +1916,12 @@ impl eframe::App for EditorApp {
                 } else {
                     self.dirty = true;
                     self.relight_script_pane();
+                    // THE CLAMP HEALS THE FRAME (round 198): at the
+                    // row-90 boundary the clamp squashes the row's
+                    // remainder; the lit slot re-derives from the
+                    // landed row (a no-op on normal jumps).
+                    self.chrome_scene_sel =
+                        Some(((row % 10).clamp(0, 5)) as usize);
                     self.status = format!("setting block → row {row}");
                 }
             }
