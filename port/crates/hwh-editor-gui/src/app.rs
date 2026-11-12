@@ -1624,6 +1624,27 @@ impl eframe::App for EditorApp {
             }
         }
 
+        // THE BAR OPENER (round 196): F10 — the classic Mac keyboard
+        // entry to the menu bar — opens the File column (the click
+        // law, `bar_popup`); the step (195) walks from there, so the
+        // bar is reachable with ZERO mouse. Rides the modal set
+        // (nothing open over the bar) in Edit mode. [INFERENCE: F10
+        // is the period convention; the C's bar key handling is
+        // unrendered.]
+        if matches!(self.mode, Mode::Edit)
+            && self.chrome_menu.is_none()
+            && self.chrome_dialog == ChromeDialog::None
+            && self.design_open.is_none()
+            && !self.action_open
+        {
+            let f10 = ui.ctx().input_mut(|i| {
+                i.consume_key(egui::Modifiers::NONE, egui::Key::F10)
+            });
+            if f10 {
+                self.bar_popup(1);
+            }
+        }
+
         // THE DIALOG KEYBOARD (round 167): the open chrome dialog
         // answers Enter with its DEFAULT button (the thick-bordered
         // one = DialogOk, the mouse OK's law) and Esc with the Cancel
