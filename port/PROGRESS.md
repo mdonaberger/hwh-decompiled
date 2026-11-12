@@ -6195,4 +6195,24 @@ forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
 semantics inferred; the leaf forwarders' EXE-side callers are
 unrendered].
 
+## 2026-11-12 round 173 (LIVE WELL LIGHTS ON DOC SWAP)
+
+- DOC-SWAP RESETS (app.rs `open_play`/`new_play`): the Character/
+  Scene wells' red selection frames rode the PREVIOUS play's picks
+  (`chrome_char_sel`/`chrome_scene_sel` survived the swap) — a
+  swapped doc now opens unlit, the strip-click twin's clean state
+  (the record fields join the selection/script/undo set the swap
+  lanes already cleared, round 143's law).
+- Gates: workspace 1257/0; clippy --workspace --all-targets 0; GUI
+  live 45 s smoke (no panic; the logic crate is untouched — the
+  round-172 first-shot PASS stands).
+
+Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
+— the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
+zero prop data); the only prop surface is the chrome model's TAG_PROP
+census, gated in chrome_models; (c) wiring the remaining ord12
+forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
+semantics inferred; the leaf forwarders' EXE-side callers are
+unrendered].
+
 

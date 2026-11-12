@@ -560,6 +560,12 @@ impl EditorApp {
                 self.doc = doc;
                 self.scene_row_edit = self.doc.scene_row;
                 self.selected = None;
+                // THE WELL LIGHTS (round 173): the wells' red frames
+                // ride the OLD play's picks — a swapped doc opens
+                // unlit (the strip's twin: no member staged, nothing
+                // selected).
+                self.chrome_char_sel = None;
+                self.chrome_scene_sel = None;
                 // The doc's line stream was replaced: the edit zone's cue
                 // index is stale — drop the selection (the buffer with it).
                 self.script_sel = None;
@@ -662,6 +668,8 @@ impl EditorApp {
         self.saved_hash = None; // a fresh play is unsaved changes (the 131 guard's domain)
         self.scene_row_edit = 0;
         self.selected = None;
+        self.chrome_char_sel = None; // the well lights ride the swap
+        self.chrome_scene_sel = None;
         self.script_sel = None;
         self.script_edit.clear();
         self.undo_slot = None; // the insert record rides the OLD doc
