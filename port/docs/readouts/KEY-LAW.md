@@ -22,6 +22,7 @@ in `Mode::Edit`; the theater/preview facades own their two keys). The
 | `⌘X` `⌘C` `⌘V` | pane census | Mac keystroke law on the edit zone | pane+mode | 162/192 |
 | `Enter` `Esc` (dialog) | dialog keyboard | default button / cancel (System 7) | dialog+mode | 167/193 |
 | `↑` `↓` `Enter` `Esc` (menu) | popup keyboard | purple-band walk; `MenuItem` dispatch | menu+mode | 165/193 |
+| `←` `→` (bar) | bar step | System 7: step the open column, wrapping apple→File→Edit→Online | menu+mode | 195 |
 | arrows `Enter` (grid) | picker keyboard | cell walk + type-ahead; Enter stages the highlight | grid+mode | 164/166/193 |
 | `↑` `↓` `Enter` `Esc` `Del` (actions) | actions popup | pose-list walk; Enter applies; Del disarms | actions+mode | 168/170/193 |
 | `⌘Z` | undo toggle | last-insert record (one slot) | unconditional (⌘-chord law) | 160 |

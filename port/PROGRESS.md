@@ -6667,4 +6667,28 @@ forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
 semantics inferred; the leaf forwarders' EXE-side callers are
 unrendered].
 
+## 2026-11-12 round 195 (LIVE BAR STEP — ←/→ walk the columns)
+
+- BAR STEP (app.rs, System 7): with a popup open, ←/→ step the bar
+  to the adjacent column (apple → File → Edit → Online, WRAPPING —
+  the bar is a ring), opening its popup with the click's own law.
+  The popup build/pen law moved from the MenuBar consumer into
+  `bar_popup` (ONE builder for mouse and keyboard; the apple
+  column's File-pen seam rides unchanged, 171), `bar_col` reads the
+  open column. A non-bar popup (mood/voice wells) steps from File
+  [INFERENCE: the well popups share the bar's key law]. The bar is
+  now fully keyboard-operable: click/step to open, arrows walk,
+  type-ahead seeks, Enter dispatches, Esc closes.
+- Gates: workspace 1257/0; clippy --workspace --all-targets 0; GUI
+  live 45 s smoke (no panic; logic crate untouched — first-shot PASS
+  stands from round 172).
+
+Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
+— the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
+zero prop data); the only prop surface is the chrome model's TAG_PROP
+census, gated in chrome_models; (c) wiring the remaining ord12
+forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
+semantics inferred; the leaf forwarders' EXE-side callers are
+unrendered].
+
 

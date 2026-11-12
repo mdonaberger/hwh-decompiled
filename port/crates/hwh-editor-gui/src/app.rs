@@ -866,6 +866,71 @@ impl EditorApp {
         }
     }
 
+    /// THE BAR COLUMN OPENER (round 195): opens a bar column's popup
+    /// — the click's items/pen law verbatim (161/171) — so the mouse
+    /// and the System 7 keyboard step share ONE builder. The apple
+    /// column rides File's pen (the bar's first x, 171's seam).
+    fn bar_popup(&mut self, col: usize) {
+        let cols = hwh_host::editor_ui::menu_bar_cols(self.font_sans);
+        let (items, keys): (Vec<(String, String)>, bool) = match col {
+            0 => (
+                vec![("About Hollywood High…".to_string(), String::new())],
+                false,
+            ),
+            1 => (
+                hwh_host::editor_ui::FILE_MENU_ITEMS
+                    .iter()
+                    .map(|(t, k, _)| (t.to_string(), k.to_string()))
+                    .collect(),
+                true,
+            ),
+            2 => (
+                hwh_host::editor_ui::EDIT_MENU_ITEMS
+                    .iter()
+                    .map(|(t, k, _)| (t.to_string(), k.to_string()))
+                    .collect(),
+                true,
+            ),
+            _ => (vec![("Subscribe…".to_string(), String::new())], false),
+        };
+        let px = match col {
+            0 | 1 => cols[0],
+            2 => cols[1],
+            _ => cols[2],
+        };
+        self.chrome_menu = Some(ChromeMenu {
+            items: items.iter().map(|(t, _)| t.clone()).collect(),
+            keys: keys.then(|| items.iter().map(|(_, k)| k.clone()).collect()),
+            checked: None,
+            x: px,
+            y: hwh_host::editor_ui::MENU_BAR_H as i32,
+            pitch: hwh_host::editor_ui::CHAR_MENU_PITCH,
+            sel: None,
+            bar: true,
+        });
+        self.dirty = true;
+        self.status = format!("menu: {}", ["apple", "file", "edit", "online"][col.min(3)]);
+    }
+
+    /// The open popup's bar column (the step's start point). The
+    /// apple column shares File's pen, so the pair steps File→Edit
+    /// (171's seam law).
+    fn bar_col(&self) -> usize {
+        let cols = hwh_host::editor_ui::menu_bar_cols(self.font_sans);
+        match self.chrome_menu.as_ref() {
+            Some(m) if m.bar => {
+                if m.x >= cols[2] {
+                    3
+                } else if m.x >= cols[1] {
+                    2
+                } else {
+                    1
+                }
+            }
+            _ => 1,
+        }
+    }
+
     // ---- canvas interaction ----------------------------------------------
 
     /// Topmost actor under a stage point (compose's z law: ascending z,
@@ -1499,10 +1564,12 @@ impl eframe::App for EditorApp {
         // `MenuItem` dispatch the mouse rides), Esc closes it. The
         // purple highlight band (the popup draw's law) rides `sel`.
         if self.chrome_menu.is_some() && matches!(self.mode, Mode::Edit) {
-            let (up, down, enter, esc) = ui.ctx().input_mut(|i| {
+            let (up, down, left, right, enter, esc) = ui.ctx().input_mut(|i| {
                 (
                     i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
                     i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown),
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowLeft),
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowRight),
                     i.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
                     i.consume_key(egui::Modifiers::NONE, egui::Key::Escape),
                 )
@@ -1519,6 +1586,16 @@ impl eframe::App for EditorApp {
                         1.0,
                     );
                 }
+            } else if left || right {
+                // THE BAR STEP (round 195, System 7): ←/→ walk the
+                // four bar columns (apple/File/Edit/Online, WRAPPING —
+                // the bar is a ring), opening the next column's popup
+                // with the click's own law. A non-bar popup (the
+                // mood/voice wells) steps from File [INFERENCE: the
+                // well popups share the bar's key law].
+                let col = self.bar_col();
+                let next = if left { (col + 3) % 4 } else { (col + 1) % 4 };
+                self.bar_popup(next);
             } else if up || down {
                 let (rows, cur) = match self.chrome_menu.as_ref() {
                     Some(m) => (m.items.clone(), m.sel),
@@ -3026,47 +3103,29 @@ impl EditorApp {
             EditorHit::None => {}
             EditorHit::MenuBar(x) => {
                 // THE LIVE MENU BAR (round 161): the MBAR 128 label's
-                // column opens that menu's popup — items verbatim (File
-                // = MENU 129's eleven, Edit = MENU 130's eight, Online =
-                // the P3 stub row). The bar rides above (the seam's law).
+                // column opens that menu's popup — items verbatim (the
+                // bar column law, MBAR 128). Round 195: the column
+                // mapping and the popup build moved to `bar_popup` so
+                // the keyboard step (System 7 ←/→) rides ONE law.
                 let cols = hwh_host::editor_ui::menu_bar_cols(self.font_sans);
-                // THE POPUP'S x (round 171): each column's popup rides
-                // its LABEL's pen x (the bar column law, MBAR 128) —
-                // canonical, so a click anywhere in the open label's
-                // range is the same popup the toggle recognizes.
-                let (items, keys, px): (Vec<(String, String)>, bool, i32) = if x < cols[0] {
-                    // The apple column (left of File): the About row,
-                    // riding File's pen (the bar's first x).
-                    (
-                        vec![("About Hollywood High…".to_string(), String::new())],
-                        false,
-                        cols[0],
-                    )
+                let col = if x < cols[0] {
+                    0
                 } else if x < cols[1] {
-                    (
-                        hwh_host::editor_ui::FILE_MENU_ITEMS
-                            .iter()
-                            .map(|(t, k, _)| (t.to_string(), k.to_string()))
-                            .collect(),
-                        true,
-                        cols[0],
-                    )
+                    1
                 } else if x < cols[2] {
-                    (
-                        hwh_host::editor_ui::EDIT_MENU_ITEMS
-                            .iter()
-                            .map(|(t, k, _)| (t.to_string(), k.to_string()))
-                            .collect(),
-                        true,
-                        cols[1],
-                    )
+                    2
                 } else {
-                    (vec![("Subscribe…".to_string(), String::new())], false, cols[2])
+                    3
+                };
+                let open_px = match col {
+                    0 | 1 => cols[0],
+                    2 => cols[1],
+                    _ => cols[2],
                 };
                 if self
                     .chrome_menu
                     .as_ref()
-                    .is_some_and(|m| m.bar && m.x == px)
+                    .is_some_and(|m| m.bar && m.x == open_px)
                 {
                     // THE TOGGLE (round 171): clicking the OPEN label
                     // closes its popup (Mac's click-again dismissal).
@@ -3074,17 +3133,7 @@ impl EditorApp {
                     self.dirty = true;
                     return;
                 }
-                self.chrome_menu = Some(ChromeMenu {
-                    items: items.iter().map(|(t, _)| t.clone()).collect(),
-                    keys: keys.then(|| items.iter().map(|(_, k)| k.clone()).collect()),
-                    checked: None,
-                    x: px,
-                    y: hwh_host::editor_ui::MENU_BAR_H as i32,
-                    pitch: hwh_host::editor_ui::CHAR_MENU_PITCH,
-                    sel: None,
-                    bar: true,
-                });
-                self.dirty = true;
+                self.bar_popup(col);
             }
             EditorHit::ScriptOval => {
                 // Toggle the bottom pane; the oval reads the other mode.
