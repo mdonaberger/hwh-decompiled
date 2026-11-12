@@ -6918,6 +6918,22 @@ unrendered].
   live 45 s smoke (no panic; logic crate untouched — first-shot PASS
   stands from 172).
 
+## 2026-11-12 round 208 (LIVE SCRUB KEYS — paused ←/→ walk the frames)
+
+- SCRUB (app.rs theater lane, 190/191 era): while PAUSED, ← / →
+  step the head ONE BUFFERED FRAME per press across the frame
+  stream (theater.rs keeps frames append-only "so scrub-back
+  works" — the design named this lane; the port ships the keys
+  [INFERENCE: the C's theater-screen key handling is unrendered,
+  the Tab/F10 precedent]). The tape (audio cursor / silent wall
+  clock) keeps running underneath; RESUME rides the standing
+  re-sync (190: resume at the audio cursor) — the scrub is a
+  VIEWING lane, not a seek. Reports `theater: frame i/N @ tick t`
+  (the status law, 180). KEY-LAW row added.
+- Gates: workspace 1259/0; clippy --workspace --all-targets 0; GUI
+  live 45 s smoke (no panic; logic crate untouched — first-shot PASS
+  stands from 172).
+
 Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
 — the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
 zero prop data); the only prop surface is the chrome model's TAG_PROP

@@ -32,6 +32,7 @@ in `Mode::Edit`; the theater/preview facades own their two keys). The
 | `⌘N` `⌘O` `⌘S` | file ops | MENU 129's items (live since 140) | unconditional | 140 |
 | `⌘W` `⌘Q` | close lane | MENU 129's W/Q bytes: unsaved → the 131 alert, else close | unconditional | 169 |
 | `Space` | theater pause | freeze the head; resume at the audio cursor | Theater/Preview | 190/191 |
+| `←` `→` (paused) | theater scrub | step the head across the buffered frames (the tape runs underneath; resume re-syncs) | paused | 208 |
 | `Esc` (facade) | leave facade | back to the editor | Theater/Preview | 190/191 |
 
 Gate column: `+mode` = the round-192/193 mode axis (Edit only) on top

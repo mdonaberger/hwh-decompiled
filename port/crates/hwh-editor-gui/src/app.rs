@@ -2530,12 +2530,43 @@ impl eframe::App for EditorApp {
             // twin: the same keys drive the same pause law), before
             // the pump.
             if matches!(self.mode, Mode::Theater(_) | Mode::Preview(_)) {
-                let (space, esc) = ui.ctx().input_mut(|i| {
+                let (space, esc, left, right) = ui.ctx().input_mut(|i| {
                     (
                         i.consume_key(egui::Modifiers::NONE, egui::Key::Space),
                         i.consume_key(egui::Modifiers::NONE, egui::Key::Escape),
+                        i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowLeft),
+                        i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowRight),
                     )
                 });
+                // THE SCRUB LANE (round 208): while PAUSED, ← / →
+                // step the head through the BUFFERED frames (the
+                // theater's frames are append-only precisely so
+                // "scrub-back works" — theater.rs:74). One frame per
+                // press; the tape (audio cursor / wall clock) keeps
+                // running underneath, so RESUME (2576) re-syncs the
+                // head to the audio cursor — the scrub is a viewing
+                // lane, not a seek. [INFERENCE: the port's
+                // inspection twin; the C's theater keys unrendered]
+                if self.theater_paused {
+                    if let Mode::Theater(t) = &mut self.mode {
+                        if !t.frames.is_empty() {
+                            if left && t.head > 0 {
+                                t.head -= 1;
+                            }
+                            if right && t.head + 1 < t.frames.len() {
+                                t.head += 1;
+                            }
+                            if (left && t.head > 0) || right {
+                                self.status = format!(
+                                    "theater: frame {}/{} @ tick {}",
+                                    t.head + 1,
+                                    t.frames.len(),
+                                    t.frames[t.head].0
+                                );
+                            }
+                        }
+                    }
+                }
                 if space {
                     self.theater_paused = !self.theater_paused;
                     self.status = if self.theater_paused {
