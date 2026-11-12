@@ -10,7 +10,7 @@ On this branch (`attempt2`) **`port/` is the only non-frozen tree** (Rust worksp
 ```bash
 cd port
 cargo build --workspace --release
-cargo test --workspace --release   # 1004 tests, 0 fail (2026-11-08)
+cargo test --workspace --release   # 1171 tests, 0 fail (2026-11-12)
 ./hwh.sh                          # editor GUI (default); ./hwh.sh <bin> [args…] launches any workspace binary
 cargo run -p hwh-logic --release --bin hwh-play -- demo.hhi --first-shot-check
 

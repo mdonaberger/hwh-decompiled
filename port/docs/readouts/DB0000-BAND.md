@@ -113,3 +113,50 @@ runs: 0x1cd0-0x1ea6, 0x1ef7-0x1f2a, 0x2046-0x2092, 0x20b9-0x2108,
 0x2677-0x2680, 0x26ed-0x2817 (the FPU-helper run, 14 fx, 9 FP-patch
 sites — the roll-1 census rows), 0x285b-0x2a09 (the FPU tween),
 0x2a09-0x2a91 (the DEVMODE fn + its continuation), 0x2b8b-0x2bb9.
+
+## Round 141 — the four phase-level spans byte-decoded (fixup rows)
+
+Verified: segment 3 image `iso_extract/HH16.EXE` @0x8a00 len 0x2bf7,
+md5 `8d06bad7f5f373f71fef0d175dd13b95`; fixup count word @0xb5f7 = 359.
+Lcall site = fixup `soff − 1` (every listed site is `9a ff ff 00 00`).
+WP-patch note: the 39 flg-0x0705 records decode w4 = 0x0005/0x0006
+(modref 2/3, ord 0) because the roll-7 law puts the class bits in the
+flag byte — the census7 header's "WIN87EM ord 2/3" gloss retires on
+these bytes; the 9b/90 sites stay INERT (roll-7 ord48 law).
+
+| span | site (lcall =off−1) → fixup | target | wire / note |
+|---|---|---|---|
+| [0x2390,0x255c) 460B fx10 | 0x2393→0x2394 | DDEML.68 | push [bp+6]; dx:ax → [bp+0x14]+2/+0 |
+| | 0x2435→0x2436 | seg1:0x480f | chk-class CRT copy (cx=8 word count); the 8-word frame fill |
+| | 0x244c→0x244d | DDEML.38 | push 0, ss:&[bp-0xc], 2, 8, si, 8 → [bp-0x10] |
+| | 0x246b→0x246c | DDEML.38 | push si, 0xc, ss:&[bp-0x1c] ×2 (loop arm) |
+| | 0x247d→0x247e | KERNEL.420 | push ss:&[bp-0x80], ds:0x0ad6('Printing Band Number %d'), ds, di, ax, si; add sp,0xa |
+| | 0x2491→0x2492 | KERNEL.92 | push ss:&[bp-0x80], 0x193, [0x4fe0] |
+| | 0x24d8→0x24d9 | DDEML.38 | push 0, 0, ss:&[bp-0xa], 3, 0; `or ax` gate |
+| | 0x24e6→0x24e7 | KERNEL.75 | push ss:&[bp-0xa] |
+| | 0x2508→0x2509 | seg1:0x480f | CRT copy (the 'Sending bitmap…' fmt frame, cx=8) |
+| | 0x2518→0x2519 | KERNEL.92 | push [0x4fe0], 0x193, ds, ds:0x0aee('Sending bitmap to printer...') |
+| [0x26ed,0x2817) 298B fx14 | 0x26f0→0x26f1 | DDEML.80 | push si, 8 → di |
+| | 0x26fa→0x26fb | DDEML.80 | push si, 0xa → [bp-4] |
+| | 0x2705→0x2706 | DDEML.80 | push si, 0x58 → [bp-6] |
+| | 0x2710→0x2711 | DDEML.80 | push si, 0x5a → [bp-8] |
+| | 0x2752/0x2759/0x275d/0x2766/0x276a/0x277f/0x2789/0x278d/0x2790 | flg 0x0705 FP-patches (9b waits) | INERT (roll-7) |
+| | 0x2793→0x2794 | seg1:0x11dd | FTOL trunc (the BCC helper; same class as fpu_chain) |
+| [0x0096,0x0153) 189B fx8 | 0x00a3→0x00a4 | seg1:0x41cb | chk(0xc), inert |
+| | 0x00ba→0x00bb | GDI.58 | push 0x40, ds:0x504a, ds:0x0a84, ds:0x0a7d('device'), ds:0x0a75('windows') → dx:ax [bp-6/-4] |
+| | 0x00c7→0x00c8 | seg1:0x12cc | push 0, ds:0x0a87(', ') → dx:ax [bp-8/-0xa] (internal string-handle store) |
+| | 0x00e3→0x00e4 | seg1:0x12cc | push 0, ds:0x0a8a(', ') → [bp-0xc/-0xe] |
+| | 0x00ff→0x0100 | seg1:0x12cc | third lookup |
+| | 0x011e→0x011f | GDI.88 | push [bp-6], [bp-4], ds:0x4fe6 |
+| | 0x012d→0x012e | GDI.88 | push [bp-0xe], [bp-0xc], ds:0x5018 |
+| | 0x0147→0x0148 | DDEML.53 | push the 6 words + 0; DdeFreeData [INFERENCE] |
+| [0x2380,0x2390) (tail of fn 0x2360) | — none — | — | no fixup in the span; the 0x231e `push cs; call 0x2380` enters MISALIGNED; the byte-decidable span is the aligned epilogue [0x2384,0x2390) = `mov ax,0x14; …retf` |
+
+### Port map (round 141, forms.rs)
+
+| span | port fn | seam(s) added |
+|---|---|---|
+| fn 0x2360 + run [0x2390,0x255c) | `dde_request` → `dde_request_run` | dde_request_name_service (DDEML.68 @0x2394), dde_request_tag_scale (the 0x08f2/0x09c1/0x0a0d near chain), dde_request_map (0x2408 near 0x26c9), dde_request_frame8 (GDI.18 @0x2435), dde_request_create_pairs (DDEML.38 @0x244c), dde_request_pairs_loop (DDEML.38 @0x246b + @0x24d8), dde_request_profile_fmt (KERNEL.420 @0x247e), dde_request_send193 (KERNEL.92 @0x2491), dde_request_kernel75 (@0x24e6), dde_request_send_fmt (KERNEL.420 @0x2508), dde_request_send_fmt92 (KERNEL.92 @0x2518), dde_request_tween (the 0x24c2/0x2547 near 0x285b) |
+| run [0x26ed,0x2817) | `dde_map_handle` → `dde_fpu_helper_run` | dde_post_advise ×4 (DDEML.80 @0x26f1/26fb/2706/2711), dde_fpu_ftol (seg1:0x11dd @0x2794) |
+| fn cs:0x0096 | `dde_band_fn0096` (wired into `dde_transaction_setup`) | dde_band_gdi58 (GDI.58 @0x00bb), dde_band_string_lookup (seg1:0x12cc @0x00c8/00e4/0100), dde_band_bind (GDI.88 @0x011f/012e), dde_band_free_data (DDEML.53 @0x0148) |
+| cs:0x2380 tail | `dde_map_abort_tail` | reuses dde_map_tail (the 0x231e seam; the span itself carries no fixup) |

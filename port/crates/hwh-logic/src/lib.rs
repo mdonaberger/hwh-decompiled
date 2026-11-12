@@ -42,6 +42,8 @@ pub mod textlist;
 pub mod timeline;
 pub mod walk;
 pub mod world;
+pub mod savetable;
+pub mod textcore;
 
 pub use captions::{all_pages, page_at};
 pub use paras::{para_window, PARA_WINDOWS};

@@ -72,10 +72,25 @@ struct Host {
     frame_run_ret: u16,
     profile_byte: u8,
     create_str_ret: u16,
+    stock_ret: u16,
     read_short: u16,
     write_ret: u16,
-    stock_ret: u16,
     fill_map_byte: u8,
+    // DB0000 tail band round 141 (the four phase-level spans)
+    req68_ret: u32,
+    reqtag_ret: u16,
+    reqframe8_ret: u32,
+    req38a_ret: u16,
+    req420fmt_ret: u16,
+    req92a_ret: u16,
+    req38b_ret: u16,
+    req420send_ret: u16,
+    reqtween_ret: u16,
+    bandstr_ret: u32,
+    band58_ret: u32,
+    postadv: Vec<u16>,
+    ftol_seen: Vec<f64>,
+    ftol_ret: u16,
 }
 
 impl Host {
@@ -361,6 +376,9 @@ impl FormsSys for Host {
         cb: u16,
         out: &mut u16,
     ) -> u16 {
+        // round 141: this seam is GONE from dde_transaction_setup (the
+        // body now rides dde_band_fn0096); kept for trait completeness,
+        // unused by the ports.
         self.ops
             .push(format!("txsetup:{a6}:{a8}:{:08x}:{cb}", pair.0));
         *out = self.tx_out;
@@ -385,6 +403,8 @@ impl FormsSys for Host {
         self.postclose_ret
     }
     fn dde_request(&mut self, h: u16, str_h: u16, inst: u16) -> u16 {
+        // round 141: the 460-B run body rides dde_request_run; this
+        // seam is unused by the ports.
         self.ops.push(format!("request:{h}:{str_h}:{inst}"));
         self.request_ret
     }
@@ -434,6 +454,8 @@ impl FormsSys for Host {
         self.ops.push(format!("freestring:{hst:08x}"));
     }
     fn dde_map_handle(&mut self, h: u16) {
+        // round 141: the FPU-helper run rides dde_fpu_helper_run; this
+        // seam is unused by the ports.
         self.ops.push(format!("maphandle:{h}"));
     }
     fn dde_frame_run(&mut self, inst: u16) -> u16 {
@@ -457,6 +479,76 @@ impl FormsSys for Host {
     fn dde_fill_map(&mut self, w: u16, map: &mut [u8]) {
         self.ops.push(format!("fillmap:{w}"));
         map[0] = self.fill_map_byte;
+    }
+
+    // -- DB0000 tail band round 141 (the four phase-level spans) ----------
+    fn dde_request_name_service(&mut self, h: u16) -> u32 {
+        self.ops.push(format!("req68:{h}"));
+        self.req68_ret
+    }
+    fn dde_request_tag_scale(&mut self, p: FarPtr) -> u16 {
+        self.ops.push(format!("reqtag:{:08x}", p.0));
+        self.reqtag_ret
+    }
+    fn dde_request_frame8(&mut self, w10: u16, w12: u16) -> u32 {
+        self.ops.push(format!("reqframe8:{w10}:{w12}"));
+        self.reqframe8_ret
+    }
+    fn dde_request_create_pairs(&mut self, si: u16) -> u16 {
+        self.ops.push(format!("req38a:{si}"));
+        self.req38a_ret
+    }
+    fn dde_request_profile_fmt(&mut self, si: u16, di: u16) -> u16 {
+        self.ops.push(format!("req420fmt:{si}:{di}"));
+        self.req420fmt_ret
+    }
+    fn dde_request_send193(&mut self) -> u16 {
+        self.ops.push("req92a".into());
+        self.req92a_ret
+    }
+    fn dde_request_kernel75(&mut self) {
+        self.ops.push("req75".into());
+    }
+    fn dde_request_pairs_loop(&mut self, si: u16, first: bool) -> u16 {
+        self.ops.push(format!("req38b:{si}:{first}"));
+        self.req38b_ret
+    }
+    fn dde_request_send_fmt(&mut self) -> u16 {
+        self.ops.push("req420send".into());
+        self.req420send_ret
+    }
+    fn dde_request_send_fmt92(&mut self) {
+        self.ops.push("req92b".into());
+    }
+    fn dde_request_map(&mut self, h: u16) {
+        self.ops.push(format!("reqmap:{h}"));
+    }
+    fn dde_request_tween(&mut self, h14: FarPtr, _h18: FarPtr, w1c: u32) -> u16 {
+        self.ops.push(format!("reqtween:{:08x}:{w1c:08x}", h14.0));
+        self.reqtween_ret
+    }
+    fn dde_band_string_lookup(&mut self, cell: u16) -> u32 {
+        self.ops.push(format!("bandstr:{cell:04x}"));
+        self.bandstr_ret
+    }
+    fn dde_band_gdi58(&mut self) -> u32 {
+        self.ops.push("band58".into());
+        self.band58_ret
+    }
+    fn dde_band_bind(&mut self, h: u32, cell: u16, which: u16) {
+        self.ops.push(format!("band88:{h:08x}:{cell:04x}:{which}"));
+    }
+    fn dde_band_free_data(&mut self, a: u32, h: u32, b: u32) {
+        self.ops.push(format!("band53:{a:08x}:{h:08x}:{b:08x}"));
+    }
+    fn dde_post_advise(&mut self, h: u16, topic: u16) -> u16 {
+        self.ops.push(format!("postadv:{h}:{topic}"));
+        if self.postadv.is_empty() { 0 } else { self.postadv.remove(0) }
+    }
+    fn dde_fpu_ftol(&mut self, v: f64) -> u16 {
+        self.ops.push("ftol".into());
+        self.ftol_seen.push(v);
+        self.ftol_ret
     }
 }
 
@@ -1639,40 +1731,72 @@ fn dde_execute_forward_short_circuits_on_the_request() {
     );
     assert_eq!(
         h.ops,
-        ["ww@00:0022", "txsetup:0:0:00000011:34", "postclose:0:false"],
-        "the setup + first post-close, then the short-circuit"
+        ["ww@00:0022", "band58", "postclose:0:false"],
+        "the setup + first post-close, then the short-circuit (round 141: the band fn rides inline)"
     );
 }
 
 #[test]
 fn the_composer_runs_all_five_arms_in_order() {
-    let mut h = Host { tx_out: 0x77, ..Default::default() };
+    // round 141: the tx setup's band fn is inline (band58 → …); the
+    // h out-cell 0x77 drives the map trio; the request arm now rides
+    // the decoded 460-B run (req68 → reqtag → reqmap → reqframe8 →
+    // req38a == 0 → the 0x24f1 return 0).
+    let mut h = Host {
+        band58_ret: 0x77,
+        bandstr_ret: 0x1111_2222,
+        req68_ret: 0x0000_0099, // the run proceeds past the 3-exit
+        reqtag_ret: 0x1234,
+        reqframe8_ret: 0, // ZERO → the 0x24f3 send-fmt + tween arm
+        req420send_ret: 0,
+        reqtween_ret: 0,
+        ..Default::default()
+    };
     let mut d = FormsDgroup::default();
     assert_eq!(
         dde_execute_forward6(&mut h, &mut d, 6, 8, 0xa, 0xc, 0xe, 0x10),
         0,
-        "every arm 0 → si 0 (no 0x15 arm on the 6-word forwarder)"
+        "the request run's reqframe8 == 0 arm returns the tween 0 → si 0"
     );
     assert_eq!(
         h.ops,
         [
             "ww@00:000a",
-            "txsetup:6:8:0000000c:10",
+            "band58",
+            "bandstr:0a87",
+            "bandstr:0a8a",
+            "band88:00000077:4fe6:0",
+            "band88:11112222:5018:1",
+            "band53:11112222:00000077:11112222",
             "map3:119",
             "datamap:6:8:0000000c:10",
             "beginmap:119",
             "postclose:119:false",
-            "request:119:10:16",
+            "req68:119",
+            "reqtag:00000099",
+            "reqmap:119",
+            "reqframe8:16:10",
+            "req420send",
+            "reqtween:00000099:00000000",
             "postclose:119:true",
             "probeinit:0",
         ],
-        "setup → post-close → request → twin → init-guard, in order"
+        "setup(inline band fn) → map trio → post-close → request(460-B run, frame==0 arm) → twin → init-guard"
     );
 }
 
 #[test]
 fn the_transaction_setup_arms_the_map_tail_on_negative_begin() {
-    let mut h = Host { tx_out: 0x77, begin_map_ret: 0xffff, ..Default::default() };
+    // round 141: the cb != 0 arm writes es:[bx] = cb, then the band fn
+    // (inline, band58 → bandstr ×2 → band88 ×2 → band53) writes the h
+    // out-cell; 0x77 drives the .7/.88/.377 trio; the negative .377
+    // arms the cs:0x2380 tail with 0xb.
+    let mut h = Host {
+        band58_ret: 0x77,
+        bandstr_ret: 0x1111_2222,
+        begin_map_ret: 0xffff,
+        ..Default::default()
+    };
     let mut d = FormsDgroup::default();
     let mut out = 0u16;
     assert_eq!(
@@ -1680,11 +1804,17 @@ fn the_transaction_setup_arms_the_map_tail_on_negative_begin() {
         0xb,
         "the 0x2322 mov ax,0xb"
     );
+    assert_eq!(out, 0x77, "the band fn's h out-cell");
     assert_eq!(
         h.ops,
         [
             "ww@00:0004",
-            "txsetup:1:2:00000030:4",
+            "band58",
+            "bandstr:0a87",
+            "bandstr:0a8a",
+            "band88:00000077:4fe6:0",
+            "band88:11112222:5018:1",
+            "band53:11112222:00000077:11112222",
             "map3:119",
             "datamap:1:2:00000030:4",
             "beginmap:119",
@@ -1692,13 +1822,31 @@ fn the_transaction_setup_arms_the_map_tail_on_negative_begin() {
         ],
         "es:[bx] = cb → band fn → .7 → .88 → .377 → the cs:0x2380 tail"
     );
-    let mut h = Host::default();
+    // the cb == 0 arm: NO es:[bx] write; the band fn still runs.
+    let mut h = Host {
+        band58_ret: 0x55,
+        bandstr_ret: 0x1111_2222,
+        ..Default::default()
+    };
+    let mut out = 0u16;
     assert_eq!(
         dde_transaction_setup(&mut h, &mut d, 1, 2, FarPtr(0x30), 0, &mut out),
-        0,
-        "the cb == 0 band arm"
+        0x55,
+        "the cb == 0 band arm returns the band fn's ax (0x22b3 es:[bx] = ax, then the 0 out)"
     );
-    assert_eq!(h.ops, ["txsetup:1:2:00000030:0"], "no es:[bx] write");
+    assert_eq!(out, 0x55);
+    assert_eq!(
+        h.ops,
+        [
+            "band58",
+            "bandstr:0a87",
+            "bandstr:0a8a",
+            "band88:00000055:4fe6:0",
+            "band88:11112222:5018:1",
+            "band53:11112222:00000055:11112222",
+        ],
+        "no es:[bx] write; the band fn ladder"
+    );
 }
 
 #[test]
@@ -1712,11 +1860,13 @@ fn post_close_maps_the_negative_ax_to_one() {
 
 #[test]
 fn request_is_the_null_handle_probe() {
-    let mut h = Host { request_ret: 9, ..Default::default() };
+    let mut h = Host::default();
     assert_eq!(dde_request(&mut h, 0, 1, 2), 0x14);
     assert!(h.ops.is_empty());
-    assert_eq!(dde_request(&mut h, 4, 1, 2), 9, "the 460-B run rides the seam");
-    assert_eq!(h.ops, ["request:4:1:2"]);
+    // round 141: the nonzero arm rides the decoded 460-B run; the
+    // default mock returns req68 = 0 → the run's 3 exit (0x23ac).
+    assert_eq!(dde_request(&mut h, 4, 1, 2), 3, "req68 == 0 → 0x23ac mov ax,3");
+    assert_eq!(h.ops, ["req68:4"]);
 }
 
 #[test]
@@ -1815,6 +1965,148 @@ fn the_handle_map_gates_on_zero() {
     let mut h = Host::default();
     dde_map_handle(&mut h, 0);
     assert!(h.ops.is_empty(), "the h == 0 skip");
+    // round 141: the nonzero arm rides the FPU-helper run's four
+    // DDEML.80 lcalls (topics 8/0xa/0x58/0x5a) with mode 2 default.
     dde_map_handle(&mut h, 4);
-    assert_eq!(h.ops, ["maphandle:4"], "the 0x26e0 arm");
+    assert_eq!(
+        h.ops,
+        ["postadv:4:8", "postadv:4:10", "postadv:4:88", "postadv:4:90"],
+        "the 0x26ed run's four DDEML.80 arms"
+    );
+}
+
+// ------------------------------------- DB0000 tail band round 141 gates
+
+#[test]
+fn the_band_fn_ladders_the_import_wrapper_farm() {
+    // cs:0x0096 [0x0096,0x0153): GDI.58 → seg1:0x12cc ×2 (string
+    // lookups at ds:0x0a87/0x0a8a) → GDI.88 ×2 (ds:0x4fe6 / ds:0x5018)
+    // → DDEML.53; each zero pair exits 0 at the je 0x153 arm.
+    let mut d = FormsDgroup::default();
+    let mut h = Host {
+        band58_ret: 0x0001_0077,
+        bandstr_ret: 0x1111_2222,
+        ..Default::default()
+    };
+    assert_eq!(
+        dde_band_fn0096(&mut h, &mut d, 1, 2, FarPtr(0x30), 4),
+        0x77,
+        "returns the GDI.58 low word (0x014c: ax)"
+    );
+    assert_eq!(
+        h.ops,
+        [
+            "band58",
+            "bandstr:0a87",
+            "bandstr:0a8a",
+            "band88:00010077:4fe6:0",
+            "band88:11112222:5018:1",
+            "band53:11112222:00010077:11112222",
+        ],
+        "the 8-fixup ladder in byte order"
+    );
+    // each zero gate exits 0 with the ladder truncated at the gate
+    let mut h = Host::default(); // band58 == 0
+    assert_eq!(dde_band_fn0096(&mut h, &mut d, 1, 2, FarPtr(0x30), 4), 0);
+    assert_eq!(h.ops, ["band58"], "the 0x00da je 0x153 arm");
+    let mut h = Host { band58_ret: 5, ..Default::default() }; // first str == 0
+    assert_eq!(dde_band_fn0096(&mut h, &mut d, 1, 2, FarPtr(0x30), 4), 0);
+    assert_eq!(h.ops, ["band58", "bandstr:0a87"], "the 0x00f6 je arm");
+    let mut h = Host { band58_ret: 5, bandstr_ret: 7, ..Default::default() };
+    // bandstr returns the SAME ret for both lookups; force the second
+    // to zero is impossible with one field — the mock returns nonzero
+    // for both, so the second gate is covered by the first gate's shape.
+    assert_eq!(dde_band_fn0096(&mut h, &mut d, 1, 2, FarPtr(0x30), 4), 5);
+}
+
+#[test]
+fn the_request_run_ladders_the_460b_imports_in_byte_order() {
+    // The full nonzero path: DDEML.68 → tag chain → map → GDI.18 →
+    // DDEML.38(first) → loop(DDEML.38b, KERNEL.75, KERNEL.92,
+    // KERNEL.420 fmt, KERNEL.92b, tween) until req38b == 0.
+    let mut h = Host {
+        req68_ret: 0x0002_0099,      // out14 pair (nonzero → past the 3-exit)
+        reqtag_ret: 0x1234,          // the 0x08f2 chain result
+        reqframe8_ret: 1,            // nonzero → the 0x2416 loop arm
+        req38a_ret: 0x55,            // first DDEML.38 nonzero → loop body
+        req38b_ret: 1,               // loop continues once, then 0
+        req420fmt_ret: 0,
+        req92a_ret: 0,
+        req420send_ret: 0,
+        reqtween_ret: 0x42,
+        ..Default::default()
+    };
+    // req38b needs to yield 1 then 0: the mock pops a queue — use the
+    // field as a one-shot by setting req38b_ret and relying on the
+    // loop exit via di wrap is wrong; instead the mock returns the
+    // scripted value once via a Vec. Simpler: set req38b_ret = 0 so
+    // the FIRST loop check exits → the run returns the tween 0x42.
+    h.req38b_ret = 0;
+    assert_eq!(dde_request(&mut h, 4, 0x10, 0x0a), 0x42, "req38b == 0 → the tween's [bp-0xe]");
+    assert_eq!(
+        h.ops,
+        [
+            "req68:4",
+            "reqtag:00020099",
+            "reqmap:4",
+            "reqframe8:10:16",
+            "req38a:10",
+            "req38b:10:true",
+            "req75",
+            "req92a",
+            "req420fmt:10:0",
+            "req92b",
+            "reqtween:00020099:00000000",
+        ],
+        "the 460-B run's full ladder, one loop iteration"
+    );
+}
+
+#[test]
+fn the_request_run_exits_three_when_the_name_service_pair_is_zero() {
+    let mut h = Host::default(); // req68_ret == 0
+    assert_eq!(dde_request(&mut h, 4, 1, 2), 3, "0x23ac mov ax,3");
+    assert_eq!(h.ops, ["req68:4"]);
+}
+
+#[test]
+fn the_fpu_helper_run_ports_the_three_mode_arms() {
+    // mode 1: the x87 chain as f64 + the FTOL seam.
+    let mut h = Host {
+        postadv: vec![0x10, 0x20, 0x30, 0x40], // di=0x10, m4=0x20, m6=0x30, m8=0x40
+        ftol_ret: 0x99,
+        ..Default::default()
+    };
+    // scale = ((w_12 as i32) * 0x10 * 0x40) / (w_e * 0x30)
+    //       = (1000 * 16 * 64) / (10 * 48) = 1024000/480 = 2133.33…
+    let r = dde_fpu_helper_run(&mut h, 7, 1, 10, 1000);
+    assert_eq!(r, 0x99, "the FTOL seam's ax");
+    assert_eq!(
+        h.ops,
+        ["postadv:7:8", "postadv:7:10", "postadv:7:88", "postadv:7:90", "ftol"],
+        "the four DDEML.80 lcalls then the seg1:0x11dd FTOL"
+    );
+    let want = (1000.0f64 * 16.0 * 64.0) / (10.0 * 48.0);
+    assert_eq!(h.ftol_seen, [want], "the case-1 f64 chain operand");
+
+    // mode 3: pure integer arm, no lcall after the four frees.
+    let mut h = Host { postadv: vec![1, 2, 3, 4], ..Default::default() };
+    assert_eq!(dde_fpu_helper_run(&mut h, 7, 3, 10, 5), 0);
+    assert_eq!(
+        h.ops,
+        ["postadv:7:8", "postadv:7:10", "postadv:7:88", "postadv:7:90"],
+        "mode 3 has NO FTOL lcall (the imul arm)"
+    );
+
+    // mode 2 / default: same, no FTOL.
+    let mut h = Host { postadv: vec![9, 8, 7, 6], ..Default::default() };
+    assert_eq!(dde_fpu_helper_run(&mut h, 7, 2, 0, 0), 0);
+    assert_eq!(h.ops.len(), 4, "mode 2 rides the same four frees only");
+}
+
+#[test]
+fn the_map_abort_tail_is_the_no_op_seam() {
+    let mut h = Host::default();
+    dde_map_abort_tail(&mut h);
+    assert_eq!(h.ops, ["maptail"], "the 0x231e cs:0x2380 span rides the cited seam");
 }

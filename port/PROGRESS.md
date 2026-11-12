@@ -5081,3 +5081,100 @@ FPU-helper run - the band's two remaining phase-level spans; (b) the
 0x0096 band fn + cs:0x2380 tail decode (the setup's two callees);
 (c) Script-Editor polish per owner's call (the picker/typing lanes
 are all live; GUI-4 #6 now ships the ⌘ column + real keys).
+
+## 2026-11-12 round 141 (ORD32-SAVE-FARM + ORD33-TEXT-CORE + BAND-1058 + DB0000-PHASE-SPANS) — the src2 renders land the save/text/token bands fn-for-fn; the DB0000 band's four phase-level spans decode + port
+
+ORD32 SAVE-TABLE FARM (law: `src2/app/H*.CPP` P1-roll-5 renders of
+MAIN16.DLL gid 0x10f8 ord 32 — 7124 B, NE file 0x4ce00, md5 82698bdc…,
+270 fixups, ZQ0048 header; the /tmp/p1r5 byte evidence is volatile, the
+renders are the carriers): NEW `hwh-logic::savetable` — fn07 HJ044D
+CastMerge (the five-arm token walk; EVERY body pass fetches n1/k2/n2 =
+3 values, the guard 0x0493 `ja` rides CAST+8 vs the CURSOR — only merge
+arms advance it), fns8-9 HK064A dirty clear/any, fn10-11 HL078E, fn12
+HM07D1 CellScan (the 0x083c compare-collapse double fetch + the
+cell_msg54/msg_build55 fallback), fn13 HN08B6 CastFlushDirty (flush
+hits in di/si order, the 0x221d tail LAST), fn15 HP0A4D CellDup (di =
+the fn16 NEAR twin on the KEY, OrdPut5 UNCONDITIONAL 0x0afb, the −3
+tally), fns16-17 HQ0B16, fn18 HR0BE7 CastImport (adopt ds:0x2254 then
+per entry the MenuEntry TRIO ds:0x225c/name/ds:0x225f), fn19 HS0D7B
+CastCarve (1230 B, the FOUR literal arms exact/head/tail/middle, the
+sort-insert by +8, the final order pass re-inserting the C's ZEROED
+keep cell VERBATIM 0x1119), fn20 HT126D CastGrow (END/EXACT/SPLIT),
+fn21 HU14BB CastFind (the exact-block adjust, the miss alloc ladder,
+the 0x171c −1 tail), fn22 HV1736, fns23-25 HW183E (the SubFill23
+near-call form is the ctor's (start, len) twin — +4 = len/+8 = start
+pinned by the middle arm 0x0ffe), fns26-27 HX19AC, fn28 HY1AAB CellFetch
+(the in-range `ja` assert polarity, the idx<<4 stride), fn29 HZ1AED.
+The Z-trio MenuEntryInit fns 0-2 land as the TWELFTH placement (rendered
+BY REFERENCE to the PROVEN GA0048 trio, cited to actor.rs); fns 3/4/5/6/
+14/27/28/29 re-port the roster spans on the SaveSys seam (same-span
+two-seam law). The DGROUP 0x10 gInstCount rides textlist::Tally.
+21 gates (the recording-mock idiom: the ops ladder IS the assertion).
+PORT FIX the gates adjudicated: fn27 SubCellFree's null arm (74 65 `je`)
+jumps PAST the flag&1 FarFree 0x1a8e — the null path now emits no extern.
+
+ORD33 TEXT-CORE FAMILY (law: src2 renders of gid 0x1100 ord 33,
+IA0039..IU1B5D): NEW `hwh-logic::textcore` — the DynArray core twins
+(fns1-5, the dynarray ListObj 0x10-header REUSE; fn5's DWORD stride is
+the ord33 twin law vs ord36's WORD pairs — both pinned), the ctor pair
+IB028E, the op forwarders IC0342, the text-cache ctor/dtor ID049E, the
+221-B text-state reset IE055D, the wave trio IF08EE (load33's
+scan-adopt chain, find33's 1..=n walk), the token pair IG0AC5, the
+getter trio + label search IH0B98, the position-record trio IK0EBC, the
+195-B range-set clip IL12A8 + dtor/in-range IM136B, the query/seek
+IN1424, the six field comparators IR1736, IS19F4/IT1A6D, the
+scroll-state IU1B5D (set_pos33 clamp + len re-derive, is_end33). The
+Z-trio fns 19-21/33-35/39-41 are BYTE-IDENTICAL copies (per-fn md5
+341d1577) — rendered BY REFERENCE to dynarray.rs's trio fns. The
+`TextCoreSys` seam owns the foreign far calls (seg1 heap/string, seg5
+DA, seg7 wave, seg24 token/list, seg29 init/drop, seg34, seg48 fetch,
+seg51 clip, the [0x4f0c]+0x560 slot). 41 gates.
+
+BAND 0x1058 (HH16.EXE seg 12, MC3A0.CPP token family — THE CHROME POPUP
+ENGINE): NEW `hwh-host::chrome::band_1058` — all 19 crosswalk fns
+0x03a0..0x1a24: TokenSwap/Init2/Eval (581 B, the 10-vs-15 arm gate
+0x04b7)/Commit/Dispose/Raise/Drop/Popup/Span/Menu (the 0x1318 menu
+builder)/Query/TokenFwd3/5/7/3b/14/14b + Sort2Far/Sort3Far. The
+FAR-POINTER LAYOUT law (BCC's WORD-far* in 2 WORD locals, seg HIGHER)
+byte-verified 0dfb/0e5a/0ab3; the R4 rec8 law on all six cx=8 sites;
+the 66-form dword-load pairs (vPt/tokPair/menuPtr) model as (lo,hi)
+pairs whose value is `pair_dword`. The ChromeHost seam gains
+token_rec8_verify (the `66 ff 76 fa` by-value view push). chrome_models
+32/0 (the mc3a0_gates ride the recording-host idiom).
+
+DB0000 PHASE-SPANS (readout `DB0000-BAND.md` round-141 section — the
+fixup rows verified on the segment-3 bytes: md5 8d06bad7…, count word
+@0xb5f7 = 359, lcall site = soff−1; the 39 flg-0x0705 records decode
+w4 = 0x0005/0x0006, so the census7 header's "WIN87EM ord 2/3" gloss
+RETIRES on those bytes — the 9b/90 sites stay INERT (roll-7 ord48 law)):
+- THE 460-B REQUEST RUN [0x2390,0x255c) → `dde_request_run`: the ten
+  import sites in byte order (DDEML.68 name-service pair, the seg1:0x480f
+  8-word CRT frames ×2, DDEML.38 create-pairs + the loop arm + the 0x24d8
+  `or ax` gate, KERNEL.420 'Printing Band Number %d' + 'Sending bitmap
+  to printer...', KERNEL.92 0x193 ×2, KERNEL.75).
+- THE 298-B FPU-HELPER RUN [0x26ed,0x2817) → `dde_fpu_helper_run`:
+  DDEML.80 advise ×4 (topics 8/0xa/0x58/0x5a — the three mode arms) +
+  the seg1:0x11dd FTOL trunc; the nine 9b FP-patch sites INERT.
+- THE 189-B BAND FN cs:0x0096 → `dde_band_fn0096` (WIRED into
+  `dde_transaction_setup`): GDI.58 'windows'/'device' map, the three
+  seg1:0x12cc ', ' string lookups, the GDI.88 bind ×2 onto the
+  0x4fe6/0x5018 cells, DDEML.53 free.
+- THE cs:0x2380 TAIL → `dde_map_abort_tail`: the byte-decidable span is
+  the ALIGNED epilogue [0x2384,0x2390) (the 0x231e `push cs; call 0x2380`
+  enters MISALIGNED — recorded, inert).
++5 gates; forms suite 56/0. The band's remaining spans: 0x2a09-0x2a91
+(the DEVMODE fn + continuation), 0x2b8b-0x2bb9, 0x1cd0/0x1ef7/0x2046/
+0x20b9 gaps.
+
+EDITOR POLISH (parent lane): the theater top bar MIRRORS the lane's
+terminal status ("theater: N frames buffered") when the walk finishes —
+the stale "orchestrating…" string no longer strands at the end
+(eframe app.rs, done-state gate).
+
+Gates: workspace 1171/0/33; clippy --workspace --all-targets 0; demo
+--first-shot-check PASS.
+
+Next: (a) the DB0000 DEVMODE fn 0x2a09-0x2a91 + 0x2b8b-0x2bb9 and the
+band's five gaps; (b) the ord32/ord33 lanes' first LIVE callers (the
+editor Save path rides roster today — rewiring it onto CastFlushDirty
+is the seam to prove); (c) Script-Editor polish per owner's call.

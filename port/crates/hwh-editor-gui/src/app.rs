@@ -1163,6 +1163,13 @@ impl eframe::App for EditorApp {
                     .or_else(|| t.placeholder.clone());
                 let (total, buffered, head, done, ready, status) =
                     (t.total_ticks, t.frames.len(), t.head, t.done, t.ready, t.status.clone());
+                // Round-141 polish: when the walk finishes, the top bar
+                // mirrors the theater lane's terminal status
+                // ("N frames buffered") instead of the stale
+                // "theater: orchestrating…" set at entry.
+                if done {
+                    self.status = format!("theater: {status}");
+                }
                 if let Some(plane) = view {
                     let mut fb =
                         hwh_host::Framebuffer::sized(hwh_host::STAGE_W, hwh_host::STAGE_H);

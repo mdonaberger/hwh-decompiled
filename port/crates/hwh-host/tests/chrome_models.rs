@@ -107,6 +107,7 @@ pub struct MockChromeHost {
     pub ret_scene_get2: VecDeque<Option<NodeRef>>,
     pub ret_span_iterate: VecDeque<bool>,
     pub ret_tally_free: VecDeque<u16>,
+    pub ret_token_rec8_verify: VecDeque<bool>,
     pub ret_text_list_init: VecDeque<Option<NodeRef>>,
     pub ret_token_commit_entry3: VecDeque<Option<NodeRef>>,
     pub ret_token_commit_fetch28: VecDeque<Option<NodeRef>>,
@@ -795,6 +796,10 @@ fn token_tagged_call(&mut self, tag_hi: u16, tag_lo: u16, seg: u16, off: u16) {
 fn token_rec8_init(&mut self, dst: NodeRef, w0: u16, w1: u16) {
     self.push(&format!("token_rec8_init({dst:#x}, {w0:#x}, {w1:#x})"));
 }
+fn token_rec8_verify(&mut self, rec: NodeRef, view_pair: i32) -> bool {
+    self.push(&format!("token_rec8_verify({rec:#x}, {view_pair:#x})"));
+    next_or(&mut self.ret_token_rec8_verify, true)
+}
 
 fn token_eval_arm15(&mut self, si: u16, view_pt: NodeRef, z1: i32, z2: i32, tok_pair: i32, r_off: u16, r_seg: u16, a4: u16, a5: u16, out_a: NodeRef) {
     self.push(&format!("token_eval_arm15({si:#x}, {view_pt:#x}, {z1:#x}, {z2:#x}, {tok_pair:#x}, {r_off:#x}, {r_seg:#x}, {a4:#x}, {a5:#x}, {out_a:#x})"));
@@ -1351,5 +1356,520 @@ mod gates {
         assert_eq!(m.host.hits("menu_base_init18d0").len(), 1);
         assert_eq!(m.host.hits("menu_base_cleanup191a").len(), 1);
         assert_eq!(m.host.hits("far_free"), vec!["far_free(0x1)"], "unregistered once");
+    }
+}
+
+// ===========================================================================
+// MC3A0.CPP gates (ticket MC3A0-1058): the token family (HH16 seg 12,
+// gid 0x1058) over `hwh-host::chrome::band_1058`. Cites = MC3A0 in-span
+// byte offsets.
+// ===========================================================================
+mod mc3a0_gates {
+    use super::*;
+    use hwh_host::chrome::band_1058::*;
+    use hwh_host::chrome::Machine;
+
+    fn machine(host: MockChromeHost) -> Machine<MockChromeHost> {
+        let mut m = Machine::new(host);
+        for _ in 0..160 {
+            m.heap.alloc(0x40);
+        }
+        m
+    }
+
+    /// TokenSwap @ 0x03a0: swap the [0x1316] cell, return the old.
+    #[test]
+    fn token_swap_swaps_g_token_off_and_returns_the_old_03b2() {
+        let mut m = machine(MockChromeHost::default());
+        m.g.g_token_off = 0x1111;
+        let old = TokenSwap(&mut m, 0x2222);
+        assert_eq!(old, 0x1111, "0x03b2: old = gTokenOff");
+        assert_eq!(m.g.g_token_off, 0x2222, "0x03bd: gTokenOff = w");
+    }
+
+    /// TokenInit2 @ 0x03c8: entry A (off, seg) result discarded (0x03f1),
+    /// then entry B with (r->[0], p2, p3, tok+0x16, tok+0x14).
+    #[test]
+    fn token_init2_calls_entry_a_then_entry_b_with_the_0xc_dword_and_field_words_03ec_040e() {
+        let mut m = machine(MockChromeHost::default());
+        let tok = m.heap.alloc(0x20).unwrap();
+        m.heap.set_i32_at(tok, 0xc, 0x0000_00aa); // r dword
+        m.heap.set_u16_at(tok, 0x14, 0x1414);
+        m.heap.set_u16_at(tok, 0x16, 0x1616);
+        let tf = tok as u16;
+        let ts = (tok >> 16) as u16;
+        TokenInit2(&mut m, Some(tok), 0x7777, 0x8888);
+        assert_eq!(m.host.hit("token_entry_a", 0), format!("token_entry_a({tf:#x}, {ts:#x})"), "0x03ec (off, seg)");
+        assert_eq!(
+            m.host.hit("token_entry_b", 0),
+            "token_entry_b(0xaa, 0x7777, 0x8888, 0x1616, 0x1414)",
+            "0x040e: (r->[0], p2, p3, tok+0x16, tok+0x14)"
+        );
+    }
+
+    /// TokenFwd3 @ 0x041d: (a, b, c, 0, 0) — zeros are the LAST args.
+    #[test]
+    fn token_fwd3_pushes_the_two_literal_zeros_last_042e() {
+        let mut m = machine(MockChromeHost::default());
+        TokenFwd3(&mut m, 1, 2, 3);
+        assert_eq!(m.host.hit("token_entry5", 0), "token_entry5(0x1, 0x2, 0x3, 0x0, 0x0)");
+    }
+
+    /// TokenFwd5 @ 0x068c: (a..e, 0, 0).
+    #[test]
+    fn token_fwd5_pushes_the_two_literal_zeros_last_069d() {
+        let mut m = machine(MockChromeHost::default());
+        TokenFwd5(&mut m, 1, 2, 3, 4, 5);
+        assert_eq!(m.host.hit("token_entry7", 0), "token_entry7(0x1, 0x2, 0x3, 0x4, 0x5, 0x0, 0x0)");
+    }
+
+    /// TokenFwd7 @ 0x0a8d: v = the [0x131c] dword (0x0a9f), entry9(a1, a2,
+    /// 0L, 0L, v, z.lo, z.hi, a3, a4).
+    #[test]
+    fn token_fwd7_loads_the_131c_dword_and_splits_z_into_word_halves_0a9f() {
+        let mut m = machine(MockChromeHost::default());
+        m.g.ptr131c = 0x7777_3333;
+        TokenFwd7(&mut m, 0x11, 0x22, 0x0000_bbaa, 0x44, 0x55);
+        assert_eq!(
+            m.host.hit("token_entry9", 0),
+            "token_entry9(0x11, 0x22, 0x0, 0x0, 0x77773333, 0xbbaa, 0x0, 0x44, 0x55)"
+        );
+    }
+
+    /// TokenFwd3b @ 0x0ad2: near-calls Fwd7 with (a1, a2, 0L, a3, a4).
+    #[test]
+    fn token_fwd3b_forwards_with_a_long_zero_z_0af3() {
+        let mut m = machine(MockChromeHost::default());
+        m.g.ptr131c = 0x1234;
+        TokenFwd3b(&mut m, 1, 2, 3, 4);
+        assert_eq!(
+            m.host.hit("token_entry9", 0),
+            "token_entry9(0x1, 0x2, 0x0, 0x0, 0x1234, 0x0, 0x0, 0x3, 0x4)"
+        );
+    }
+
+    /// TokenEval di==0 arm @ 0x04b7-0x04e4: arm15 with the tokPair dword
+    /// by value, then the si fetch + the half/2 view subtracts.
+    #[test]
+    fn token_eval_di0_arm_runs_arm15_then_the_si_fetch_and_half_scale_04bb_05d0() {
+        let mut m = machine(MockChromeHost::default());
+        m.g.token1318 = 0x5555_1111;
+        m.g.view62ea = 0x0000_2000;
+        m.g.table631a = (0xaaa, 0xbbb);
+        m.g.flag_2b5e = 0; // the result2 arm 0x05e8
+        m.host.ret_token_obj_query.push_back(false); // past the open/query gate 0x0493
+        m.host.ret_token_eval_find.push_back(Some(9));
+        m.heap.set_i32_at(9, 0xc, 8); // half/2 = 4
+        m.heap.set_i32_at(9, 0x10, 12); // half/2 = 6
+        m.host.ret_token_table_fetch.push_back(Some(10)); // 0x0567 si fetch
+        m.heap.set_far_at(10, 2, Some(11));
+        m.heap.set_u16_at(11, 0, 0x40);
+        m.heap.set_u16_at(11, 2, 0x80);
+        m.host.ret_token_eval_result2.push_back(Some(12));
+        m.heap.set_u16_at(12, 8, 0xbeef);
+        let res = TokenEval(&mut m, 0x01, 0x00, 0x00, 0x04, 0x05); // di = a3 = 0 -> arm15
+        let names = m.host.names();
+        assert!(names.contains(&"token_eval_arm15"), "0x04dc arm15 ran: {names:?}");
+        assert!(names.contains(&"token_table_fetch"), "0x0567 si fetch ran");
+        assert!(names.contains(&"token_rec8_init"), "0x057e rec8 init ran");
+        assert!(names.contains(&"token_rec8_verify"), "0x05d8 verify ran");
+        assert!(names.contains(&"token_eval_result2"), "0x05f9 result2 ran (flag_2b5e==0)");
+        assert_eq!(res, 0xbeef, "0x060c res = es:[bx+8]");
+        assert_eq!(m.host.hits("token_obj_term").len(), 3, "0x0659/0x0666/0x0673 exit run");
+    }
+
+    /// TokenEval di!=0 arm @ 0x0502-0x055b: arm10 + the di fetch + verify.
+    #[test]
+    fn token_eval_di_ne0_arm_runs_arm10_then_verify_0502() {
+        let mut m = machine(MockChromeHost::default());
+        m.g.view62ea = 0x1000;
+        m.g.table631a = (0xaaa, 0xbbb);
+        m.host.ret_token_obj_query.push_back(false);
+        m.host.ret_token_eval_find.push_back(Some(9));
+        m.heap.set_i32_at(9, 0xc, 0);
+        m.heap.set_i32_at(9, 0x10, 0);
+        m.host.ret_token_table_fetch.push_back(Some(10)); // 0x050a di fetch
+        m.host.ret_token_table_fetch.push_back(Some(10)); // 0x0567 si fetch
+        m.heap.set_far_at(10, 2, Some(11));
+        m.heap.set_u16_at(11, 0, 1);
+        m.heap.set_u16_at(11, 2, 2);
+        m.host.ret_token_rec8_verify.push_back(false); // 0x0549 -> flag=1
+        m.host.ret_token_rec8_verify.push_back(true); // 0x05d8 -> pass
+        m.g.flag_2b5e = 0;
+        m.host.ret_token_eval_result2.push_back(Some(12));
+        m.heap.set_u16_at(12, 8, 0x777);
+        let res = TokenEval(&mut m, 0x01, 0x05, 0x07, 0x04, 0x05);
+        assert!(m.host.names().contains(&"token_eval_arm10"), "0x0502 arm10 ran");
+        let f = m.host.hits("token_table_fetch");
+        assert_eq!(f.len(), 2, "0x050a di fetch + 0x0567 si fetch");
+        assert_eq!(f[0], "token_table_fetch(0x7, 0xaaa, 0xbbb)", "0x050a key=di");
+        assert_eq!(f[1], "token_table_fetch(0x5, 0xaaa, 0xbbb)", "0x0567 key=si");
+        assert_eq!(res, 0x777);
+    }
+
+    /// TokenEval query3 arm @ 0x0615-0x0656: flag_2b5e != 0, q3 != 0 ->
+    /// arm3(resLw[0], resLw[1], 1).
+    #[test]
+    fn token_eval_query3_arm_runs_arm3_with_one_0649() {
+        let mut m = machine(MockChromeHost::default());
+        m.g.view62ea = 0x1000;
+        m.g.table631a = (0xaaa, 0xbbb);
+        m.g.flag_2b5e = 1; // 0x05e8 -> query3 arm
+        m.host.ret_token_obj_query.push_back(false);
+        m.host.ret_token_eval_find.push_back(Some(9));
+        m.heap.set_i32_at(9, 0xc, 0);
+        m.heap.set_i32_at(9, 0x10, 0);
+        m.host.ret_token_table_fetch.push_back(Some(10));
+        m.heap.set_far_at(10, 2, Some(11));
+        m.heap.set_u16_at(11, 0, 1);
+        m.heap.set_u16_at(11, 2, 2);
+        m.host.ret_token_rec8_verify.push_back(true);
+        m.host.ret_token_eval_query3.push_back(0x0002_0001); // resLw != 0
+        let res = TokenEval(&mut m, 0x01, 0x05, 0x00, 0x04, 0x05);
+        assert_eq!(m.host.hit("token_eval_arm3", 0), "token_eval_arm3(0x1, 0x2, 0x1)", "0x0649: (resLw[0], resLw[1], 1)");
+        assert_eq!(res, 0, "0x0680 res stays 0 on the arm3 path");
+    }
+
+    /// TokenCommit early arm @ 0x06db: a4==0 -> TokenEval forward, return 0.
+    #[test]
+    fn token_commit_a4_zero_forwards_to_token_eval_and_returns_0_06db() {
+        let mut m = machine(MockChromeHost::default());
+        m.host.ret_token_obj_query.push_back(false); // let the forwarded Eval past the open/query gate
+        let res = TokenCommit(&mut m, 0x11, 0x22, 0x33, 0x00, 0x55, 0x66, 0x77);
+        assert_eq!(res, 0, "0x06f3 return res=0");
+        let names = m.host.names();
+        assert!(names.contains(&"token_obj_ctor"), "the forwarded TokenEval ran: {names:?}");
+        assert!(names.contains(&"token_eval_find"));
+    }
+
+    /// TokenCommit main path @ 0x07b6-0x0838: the select + release ladder.
+    #[test]
+    fn token_commit_main_path_select_release_ladder_07b6_0838() {
+        let mut m = machine(MockChromeHost::default());
+        m.g.view62ea = 0x1000;
+        m.g.table631a = (0xaaa, 0xbbb);
+        m.host.ret_token_obj_query.push_back(false);
+        m.host.ret_token_commit_fetch28.push_back(Some(20));
+        m.host.ret_token_commit_fetch_c.push_back(Some(21));
+        m.host.ret_token_commit_entry3.push_back(Some(22)); // rec2 != 0 -> select + res
+        m.heap.set_u16_at(22, 0, 0x4242);
+        let res = TokenCommit(&mut m, 0x11, 0x22, 0x00, 0x09, 0x55, 0x66, 0x77);
+        let names = m.host.names();
+        let i8 = names.iter().position(|&n| n == "token_commit_entry8").unwrap();
+        let ic = names.iter().position(|&n| n == "token_commit_fetch_c").unwrap();
+        let ie = names.iter().position(|&n| n == "token_commit_entry3").unwrap();
+        let is = names.iter().position(|&n| n == "token_commit_select").unwrap();
+        let ir = names.iter().position(|&n| n == "token_commit_release").unwrap();
+        assert!(i8 < ic && ic < ie && ie < is && is < ir, "0x075b < 0x07bf < 0x07d7 < 0x07ec < 0x082d: {names:?}");
+        assert_eq!(res, 0x4242, "0x07fb res = *(WORD far *)rec");
+        assert_eq!(m.host.hits("token_obj_term").len(), 3, "0x083b/0x0848/0x0855 the doubled &obj4e");
+    }
+
+    /// TokenDispose @ 0x086e: the a6==0 arm near-calls TokenEval and
+    /// returns di=0 (0x08d6-0x08f0); the viewOk/tagged preamble ran first.
+    #[test]
+    fn token_dispose_a6_zero_tagged_call_then_eval_forward_08c2_08f0() {
+        let mut m = machine(MockChromeHost::default());
+        m.g.view62ea = 0x1000;
+        m.host.ret_token_obj_query.push_back(false); // past the Eval open/query gate
+        let rec = m.heap.alloc(0x30).unwrap();
+        let w14p = m.heap.alloc(4).unwrap();
+        m.heap.set_far_at(rec, 0x14, Some(w14p));
+        m.heap.set_u16_at(rec, 0x1a, 0x1a);
+        m.heap.set_u16_at(rec, 0x18, 0x18);
+        let di = TokenDispose(&mut m, Some(rec), 0x04, 0x05, 0x00, 0x07);
+        assert_eq!(di, 0, "0x08f0 return di=0");
+        let t = m.host.hits("token_tagged_call");
+        assert_eq!(t.len(), 1, "0x08c2 the tagged call ran once");
+        assert_eq!(
+            t[0],
+            format!("token_tagged_call(0xfe20, 0xfd80, {:#x}, {:#x})", (rec >> 16) as u16, rec as u16),
+            "0x08c2 (0xfe20, 0xfd80, seg, off)"
+        );
+        assert!(m.host.names().contains(&"token_eval_find"), "0x08dc the near TokenEval ran");
+    }
+
+    /// TokenDispose viewOk gate @ 0x08b0: view fails -> return 0 BEFORE
+    /// the tagged call.
+    #[test]
+    fn token_dispose_view_ok_gate_returns_before_the_tagged_call_08b0() {
+        let mut m = machine(MockChromeHost::default());
+        m.host.ret_token_view_ok.push_back(false);
+        let rec = m.heap.alloc(0x30).unwrap();
+        let di = TokenDispose(&mut m, Some(rec), 1, 2, 3, 4);
+        assert_eq!(di, 0);
+        assert_eq!(m.host.hits("token_tagged_call").len(), 0, "0x08b0 short-circuits before 0x08c2");
+        assert_eq!(m.host.names(), vec!["token_view_ok"]);
+    }
+
+    /// TokenRaise @ 0x0afd: si!=0, hasCur=0, hasPost=1 -> tokenMoveTagged.
+    #[test]
+    fn token_raise_move_tagged_arm_0c39() {
+        let mut m = machine(MockChromeHost::default());
+        m.g.view62ea = 0x1000;
+        m.g.table631a = (0xaaa, 0xbbb);
+        let rec = m.heap.alloc(0x30).unwrap();
+        let rp = m.heap.alloc(0x20).unwrap();
+        m.heap.set_far_at(rec, 0x14, Some(rp));
+        m.heap.set_u16_at(rec, 0x2c, 0); // cur = 0:0 0x0b4c
+        m.heap.set_u16_at(rp, 0, 0x99); // recPair->[0] the move id
+        m.host.ret_token_table_fetch.push_back(Some(30)); // cur
+        m.heap.set_far_at(30, 2, Some(31)); // contains inner
+        m.host.ret_token_contains.push_back(true); // hasPost = 1 (0x0ba9)
+        m.host.ret_token_place.push_back(true); // done = 1 (0x0bfd)
+        m.host.ret_token_contains.push_back(false); // hasCur = 0 (0x0c22)
+        let r = TokenRaise(&mut m, Some(rec), 0x50, 0x60, 1, 2, 0, 0, 8, 9);
+        assert_eq!(r, 1, "0x0c71 done from place");
+        assert_eq!(m.host.hits("token_move_tagged").len(), 1, "0x0c39 hasPost && !hasCur -> moveTagged");
+        assert_eq!(m.host.hits("token_nudge").len(), 0);
+        assert_eq!(m.host.hits("token_tagged_call").len(), 1, "0x0bb4");
+    }
+
+    /// TokenRaise nudge arm @ 0x0c4d: si==0 -> hasPost=0, hasCur=0 -> nudge.
+    #[test]
+    fn token_raise_nudge_arm_0c4d_0c69() {
+        let mut m = machine(MockChromeHost::default());
+        m.g.view62ea = 0x1000;
+        let rec = m.heap.alloc(0x30).unwrap();
+        let rp = m.heap.alloc(0x20).unwrap();
+        m.heap.set_far_at(rec, 0x14, Some(rp));
+        m.heap.set_u16_at(rec, 0x2c, 0);
+        m.heap.set_u16_at(rp, 0x16, 0x10); // dy base
+        m.heap.set_u16_at(rp, 0x14, 0x20); // dx base
+        m.host.ret_token_place.push_back(true);
+        let r = TokenRaise(&mut m, Some(rec), 0x50, 0x60, 1, 2, 0, 0, 8, 0); // si = a9 = 0
+        assert_eq!(r, 1);
+        assert_eq!(m.host.hits("token_move_tagged").len(), 0);
+        assert_eq!(m.host.hits("token_nudge").len(), 1, "0x0c69 nudge ran (si==0 -> hasPost==0)");
+    }
+
+    /// TokenDrop @ 0x0c7c: lookup then the 12-word Raise forward.
+    #[test]
+    fn token_drop_lookup_then_raise_forward_0c8e_0c9f() {
+        let mut m = machine(MockChromeHost::default());
+        m.g.view62ea = 0x1000;
+        let rec = m.heap.alloc(0x30).unwrap();
+        m.host.ret_token_drop_lookup.push_back(Some(40));
+        m.host.ret_token_place.push_back(true);
+        TokenDrop(&mut m, Some(rec), 0x77, 3, 4, 0x5566, 6, 7);
+        assert_eq!(m.host.hit("token_drop_lookup", 0), "token_drop_lookup(0x77)", "0x0c8e");
+        let p = m.host.hits("token_place");
+        assert_eq!(p.len(), 1);
+        assert!(p[0].contains(&format!("{:#x}", 40u16)), "0x0cb2/0x0cb5 the res pair rides two word pushes: {p:?}");
+    }
+
+    /// TokenPopup @ 0x0ccc: two fetches, diff8, the 19-word entry with
+    /// mode = [0x1320] and flag = (si!=0), then pair release.
+    #[test]
+    fn token_popup_entry_farm_0cf3_0db8() {
+        let mut m = machine(MockChromeHost::default());
+        m.g.table631a = (0xaaa, 0xbbb);
+        m.g.mode1320 = 0x0bad_f00d;
+        m.host.ret_token_table_fetch.push_back(Some(50)); // r1 (key1=si)
+        m.host.ret_token_table_fetch.push_back(Some(51)); // r2 (key2)
+        m.heap.set_far_at(50, 2, Some(52));
+        m.heap.set_far_at(51, 2, Some(53));
+        m.host.ret_token_diff8.push_back(Some(54));
+        m.host.ret_token_popup_entry.push_back(true);
+        let ok = TokenPopup(&mut m, 0x22, 0x11, 1, 2, 3, 4, 5, 6, 7, 8);
+        assert_eq!(ok, 1, "0x0dc0 al");
+        let f = m.host.hits("token_table_fetch");
+        assert_eq!(f[0], "token_table_fetch(0x11, 0xaaa, 0xbbb)", "0x0cf3 key1=si");
+        assert_eq!(f[1], "token_table_fetch(0x22, 0xaaa, 0xbbb)", "0x0d0c key2");
+        assert!(m.host.names().contains(&"token_diff8"), "0x0d62");
+        let e = m.host.hit("token_popup_entry", 0);
+        assert!(e.contains("0xbadf00d"), "0x0d8e the mode dword: {e}");
+        assert_eq!(m.host.hits("token_pair_release").len(), 1, "0x0db8");
+    }
+
+    /// TokenFwd14 else arm @ 0x0e05: table fetch + deref+2, no open/result.
+    #[test]
+    fn token_fwd14_null_fp_arm_table_deref_big_no_result_0e05() {
+        let mut m = machine(MockChromeHost::default());
+        m.g.table631a = (0xaaa, 0xbbb);
+        m.host.ret_fwd14_table.push_back(Some(70));
+        m.heap.set_far_at(70, 2, Some(71)); // res = the dword at t3+2
+        m.host.ret_fwd14_big.push_back(false);
+        let r = TokenFwd14(&mut m, None, 0x0c, 0, 1, 2, 3, 4, 5, 6, 0, 7, 8, 9, 10, 11, 12);
+        assert_eq!(r, 0, "0x0e68 the spilled al");
+        let names = m.host.names();
+        assert!(!names.contains(&"fwd14_open"), "0x0de4 open only on the fp arm");
+        assert!(!names.contains(&"fwd14_result"), "0x0e72 result only on the fp arm");
+        assert!(names.contains(&"fwd14_table"));
+        assert!(names.contains(&"fwd14_big"));
+    }
+
+    /// TokenFwd14 fp arm @ 0x0ddd: open + attach(res pair FIRST) + big +
+    /// result.
+    #[test]
+    fn token_fwd14_fp_arm_open_attach_big_result_0de4_0e7d() {
+        let mut m = machine(MockChromeHost::default());
+        m.g.table631a = (0xaaa, 0xbbb);
+        m.host.ret_fwd14_open.push_back(Some(60));
+        m.host.ret_fwd14_big.push_back(true);
+        let fp = m.heap.alloc(4).unwrap();
+        let r = TokenFwd14(&mut m, Some(fp), 0xc, 0x1122_3344, 1, 2, 3, 4, 5, 6, 0, 7, 8, 9, 10, 11, 12);
+        assert_eq!(r, 1, "0x0e80 al");
+        let names = m.host.names();
+        let io = names.iter().position(|&n| n == "fwd14_open").unwrap();
+        let ia = names.iter().position(|&n| n == "fwd14_attach").unwrap();
+        let ib = names.iter().position(|&n| n == "fwd14_big").unwrap();
+        let ir = names.iter().position(|&n| n == "fwd14_result").unwrap();
+        assert!(io < ia && ia < ib && ib < ir, "0x0de4 < 0x0def < 0x0e2a < 0x0e72: {names:?}");
+    }
+
+    /// TokenFwd14b @ 0x0e8a: fp=NULL, z=0L forward.
+    #[test]
+    fn token_fwd14b_forwards_fp_null_z_zero_0e9b() {
+        let mut m = machine(MockChromeHost::default());
+        m.g.table631a = (0xaaa, 0xbbb);
+        m.host.ret_fwd14_table.push_back(Some(70));
+        m.heap.set_far_at(70, 2, Some(71));
+        m.host.ret_fwd14_big.push_back(true);
+        let r = TokenFwd14b(&mut m, 1, 2, 3, 4, 5, 6, 7, 0x8899, 8, 9, 10, 11, 12, 13);
+        assert_eq!(r, 1);
+        assert!(!m.host.names().contains(&"fwd14_open"), "0x0ec9 fp = NULL always");
+    }
+
+    /// TokenSpan @ 0x0ed7: outside a bound -> 1 (0x0f24); exhaustion -> 0.
+    #[test]
+    fn token_span_outside_bound_returns_1_and_exhaustion_returns_0_0f24_0f38() {
+        let mut m = machine(MockChromeHost::default());
+        m.g.g_token_off = 0x10;
+        m.host.ret_span_iterate.push_back(true); // one point fetched
+        // span_fetch is a mock no-op, pt stays 0: si = 0 - 0x2000 = -0x2000
+        let r = TokenSpan(&mut m, 0x1000, 0x2000);
+        assert_eq!(r, 1, "0x0f24 |si| >= gTokenOff");
+        let mut m2 = machine(MockChromeHost::default());
+        m2.g.g_token_off = 0x10;
+        m2.host.ret_span_iterate.push_back(false);
+        assert_eq!(TokenSpan(&mut m2, 0, 0), 0, "0x0f38 mov al,0");
+    }
+
+    /// TokenMenu @ 0x0f43: the setup ladder — ctors in byte order, then
+    /// placeP/set70/setF6/set104, pair2+release, and the exit-run order.
+    #[test]
+    fn token_menu_setup_and_exit_run_order_0fce_1733() {
+        let mut m = machine(MockChromeHost::default());
+        m.g.pair62d2 = (0xd2, 0x62);
+        m.g.pair6316 = (0x16, 0x63);
+        m.g.menu1324 = 0x1234_5678; // 0x0f5d read
+        m.g.g_token_off = 0x10;
+        let rec = m.heap.alloc(0x40).unwrap();
+        let arg = m.heap.alloc(8).unwrap();
+        let rece = m.heap.alloc(0x20).unwrap();
+        let recp = m.heap.alloc(0x20).unwrap();
+        let q = m.heap.alloc(8).unwrap();
+        m.heap.set_far_at(rec, 2, Some(q));
+        let out = m.heap.alloc(8).unwrap();
+        m.host.ret_token_menu_fetch.push_back(Some(80));
+        m.host.ret_token_menu_pair2.push_back(Some(81));
+        m.host.ret_token_menu_measure.push_back(0x0001_0000);
+        m.host.ret_token_menu_iterate.push_back(false); // exit the walk at once
+        m.host.ret_token_obj_query.push_back(false); // past the 0x1034 gate
+        let r = TokenMenu(&mut m, Some(rec), Some(arg), Some(rece), None, 0, 0, 0, Some(recp), 0, 0, 0, Some(out));
+        let names = m.host.names();
+        assert_eq!(m.host.hits("token_obj_ctor").len(), 4, "rec12 null -> obj6a ctor skipped (0x100d-0x1017)");
+        let pp = names.iter().position(|&n| n == "token_menu_place_p").unwrap();
+        let s70 = names.iter().position(|&n| n == "token_menu_set70").unwrap();
+        let sf6 = names.iter().position(|&n| n == "token_menu_set_f6").unwrap();
+        let s104 = names.iter().position(|&n| n == "token_menu_set104").unwrap();
+        assert!(pp < s70 && s70 < sf6 && sf6 < s104, "0x1045 < 0x106f < 0x1082 < 0x1096: {names:?}");
+        assert!(m.host.hit("token_menu_set70", 0).starts_with("token_menu_set70(0xd2, 0x62, 0x"), "0x1067 the [0x62d2] pair");
+        assert!(names.contains(&"token_menu_pair2"), "0x10f1-0x1116");
+        assert_eq!(m.host.hits("token_obj_term").len(), 5, "0x16c9/0x16ec/0x170d/0x171b/0x1729 (obj6a skipped)");
+        assert_eq!(m.host.hits("token_pair_release").len(), 2, "0x111f setup + 0x16de exit");
+        assert_eq!(r, 1, "0x1775 more = (si|di)==0 = 1 when both zero");
+    }
+
+    /// TokenMenu more==0 else arm @ 0x1756-0x1771: cur advances by
+    /// recP->[0x16]/[0x14] and is written through outFar.
+    #[test]
+    fn token_menu_not_more_advances_cur_by_recp_1756() {
+        let mut m = machine(MockChromeHost::default());
+        m.g.pair62d2 = (0xd2, 0x62);
+        m.g.pair6316 = (0x16, 0x63);
+        m.g.g_token_off = 0x10;
+        let rec = m.heap.alloc(0x40).unwrap();
+        let rece = m.heap.alloc(0x20).unwrap();
+        let recp = m.heap.alloc(0x20).unwrap();
+        m.heap.set_u16_at(recp, 0x16, 0x30); // cur[0] += 0x30
+        m.heap.set_u16_at(recp, 0x14, 0x50); // cur[1] += 0x50
+        let q = m.heap.alloc(8).unwrap();
+        m.heap.set_far_at(rec, 2, Some(q));
+        let out = m.heap.alloc(8).unwrap();
+        m.host.ret_token_menu_fetch.push_back(Some(80));
+        m.host.ret_token_menu_pair2.push_back(Some(81));
+        m.host.ret_token_menu_measure.push_back(0);
+        m.host.ret_token_menu_iterate.push_back(false);
+        m.host.ret_token_obj_query.push_back(false);
+        // si=3, di=4 -> more = 0
+        let r = TokenMenu(&mut m, Some(rec), None, Some(rece), None, 0, 0, 0, Some(recp), 3, 4, 0, Some(out));
+        assert_eq!(r, 0, "0x1775 more=0 (si/di nonzero)");
+        assert_eq!(m.heap.u16_at(out, 0), 3u16.wrapping_add(0x30), "0x1756 cur[0] += recP->[0x16]");
+        assert_eq!(m.heap.u16_at(out, 2), 4u16.wrapping_add(0x50), "0x1760 cur[1] += recP->[0x14]");
+    }
+
+    /// TokenQuery @ 0x1781: the 6-call ladder in byte-true C order.
+    #[test]
+    fn token_query_six_call_ladder_1793_1854() {
+        let mut m = machine(MockChromeHost::default());
+        m.host.ret_query_state.push_back(Some(90)); // r1
+        m.host.ret_query_state.push_back(Some(91)); // r2
+        m.host.ret_query_verify.push_back(false); // first verify fails
+        m.host.ret_query_buf.push_back(true);
+        m.host.ret_query_verify.push_back(true);
+        let r2 = TokenQuery(&mut m, 1, 2, 3, 4);
+        assert_eq!(r2, Some(91), "returns r2 in dx:ax");
+        let seq = m.host.names();
+        assert_eq!(
+            &seq[..],
+            &["query_state", "query_state", "query_pair", "query_pair", "query_verify", "query_buf", "query_commit", "query_verify", "query_fin"],
+            "0x1793/0x179e/0x17a9/0x17bd/0x17e3/0x17eb/0x182c/0x1819/0x184e"
+        );
+        let p = m.host.hits("query_pair");
+        assert_eq!(p[0], format!("query_pair({:#x}, {:#x}, 0x1, 0x2)", 91u16, 0), "0x17a9 (r2.off, r2.seg, a1, a2)");
+        assert_eq!(p[1], format!("query_pair({:#x}, {:#x}, 0x3, 0x4)", 90u16, 0), "0x17bd (r1.off, r1.seg, a3, a4)");
+    }
+
+    /// Sort2Far @ 0x1869: two rounds, v array, two sortVerify, out writes.
+    #[test]
+    fn sort2far_two_rounds_187b_1906() {
+        let mut m = machine(MockChromeHost::default());
+        let a = m.heap.alloc(8).unwrap();
+        let b = m.heap.alloc(8).unwrap();
+        let out = m.heap.alloc(8).unwrap();
+        for (i, w) in [0x11u16, 0x22, 0x33, 0x44].iter().enumerate() {
+            m.heap.set_u16_at(a, 2 * i as u16, *w);
+        }
+        for (i, w) in [0x55u16, 0x66, 0x77, 0x88].iter().enumerate() {
+            m.heap.set_u16_at(b, 2 * i as u16, *w);
+        }
+        Sort2Far(&mut m, Some(a), Some(b), Some(out));
+        assert_eq!(m.host.hits("sort_verify").len(), 2, "0x18a6/0x18ee");
+        assert_eq!(m.heap.u16_at(out, 0), 0x33, "0x18ae out[0]=v[1]=a[2]");
+        assert_eq!(m.heap.u16_at(out, 4), 0x55, "0x18b7 out[2]=v[2]=b[0]");
+        assert_eq!(m.heap.u16_at(out, 2), 0x44, "0x18f6 out[1]=v[1]=a[3]");
+        assert_eq!(m.heap.u16_at(out, 6), 0x66, "0x18ff out[3]=v[2]=b[1]");
+    }
+
+    /// Sort3Far @ 0x1911: the six-arm signed sort over +0/+2/+4/+6.
+    #[test]
+    fn sort3far_six_arms_signed_1922_1a1e() {
+        let mut m = machine(MockChromeHost::default());
+        let w = m.heap.alloc(8).unwrap();
+        for (i, v) in [4i16, 3, 2, 1].iter().enumerate() {
+            m.heap.set_u16_at(w, 2 * i as u16, *v as u16);
+        }
+        Sort3Far(&mut m, w);
+        let got: Vec<u16> = (0..4).map(|i| m.heap.u16_at(w, 2 * i)).collect();
+        assert_eq!(got, vec![1, 2, 3, 4], "the six-arm pass pair sorts w[0..4]");
+        let w2 = m.heap.alloc(8).unwrap();
+        for (i, v) in [1i16, -1, 0, 2].iter().enumerate() {
+            m.heap.set_u16_at(w2, 2 * i as u16, *v as u16);
+        }
+        Sort3Far(&mut m, w2);
+        let got2: Vec<i16> = (0..4).map(|i| m.heap.u16_at(w2, 2 * i) as i16).collect();
+        assert_eq!(got2, vec![-1, 0, 1, 2], "jge/jle signed compares 0x192f");
     }
 }

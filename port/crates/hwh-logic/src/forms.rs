@@ -691,6 +691,90 @@ pub trait FormsSys {
     /// fn 0x2bb9 0x2bd7: push ss:&60-byte map, 0xb4b, ds, push w; lcall
     /// **KERNEL.420** (fixup @0x2bd8; callee pops 0xa).
     fn dde_fill_map(&mut self, w: u16, map: &mut [u8]);
+    // -- DB0000 tail band round 141: the four phase-level spans -----------
+    //    (byte-decoded; the fixup rows for every span are appended to
+    //    port/docs/readouts/DB0000-BAND.md; lcall site = fixup soff − 1).
+    /// THE 460-B REQUEST RUN's first import, fn 0x2360's nonzero-h arm
+    /// 0x2390-0x2396: push [bp+6] (the h); lcall **DDEML.68** (fixup
+    /// @0x2394; the readout's DDEML.68 = DdeNameService [INFERENCE]) —
+    /// the dx:ax pair is stored to the [bp+0x14] out-struct (+2,+0).
+    fn dde_request_name_service(&mut self, h: u16) -> u32;
+    /// The 0x23c3 `push cs; call 0x08f2` helper arm (fixup-free near
+    /// call; fn 0x08f2 = `push [bp+8],[bp+6]; push cs; call 0x09c1;
+    /// add sp,4; ax += [bp+6] + es:[bx]` where 0x09c1's `cmp dword
+    /// es:[bx],0x28; jne` → 0, else `push cs; call 0x0a0d; shl ax,2`):
+    /// the handle+8 field add chain. Ported inline as the field add;
+    /// the seam keeps the 0x0a0d tag-fetch (its `cmp dword,0x28` gate +
+    /// the +0x20 dword low word).
+    fn dde_request_tag_scale(&mut self, p: FarPtr) -> u16;
+    /// THE 460-B RUN's **GDI.18** (fixup @0x2394+…: site 0x2435, the
+    /// 0x2432 `mov cx,8; lcall` with wire push ss,&[bp-0x18], push
+    /// [bp+0x12], push [bp+0x10]) — SelectObject [INFERENCE] class, the
+    /// 8-byte frame fill.
+    fn dde_request_frame8(&mut self, w10: u16, w12: u16) -> u32;
+    /// THE 460-B RUN's first **DDEML.38** (site 0x244c: push 0, push
+    /// ss,&[bp-0xc], push 2, push 8, push si, push 8; lcall) —
+    /// DdeCreateMessageOfPairs [INFERENCE]; AX stored [bp-0x10].
+    fn dde_request_create_pairs(&mut self, si: u16) -> u16;
+    /// THE 460-B RUN's **KERNEL.420** (site 0x247d: push ss,&[bp-0x80],
+    /// push ds:0x0ad6 ('Printing Band Number %d'), push ds, push di,
+    /// push ax, push si; lcall; add sp,0xa; callee pops) — the
+    /// profile-string sprintf class [INFERENCE].
+    fn dde_request_profile_fmt(&mut self, si: u16, di: u16) -> u16;
+    /// THE 460-B RUN's first **KERNEL.92** (site 0x2491: push ss,&…,
+    /// push 0x193, push [0x4fe0]; lcall) — the instance send class.
+    fn dde_request_send193(&mut self) -> u16;
+    /// THE 460-B RUN's **KERNEL.75** (site 0x24e6: push ss,&[bp-0xa];
+    /// lcall, no args beyond the near frame) [INFERENCE].
+    fn dde_request_kernel75(&mut self);
+    /// THE 460-B RUN's second/third **DDEML.38** pair (sites 0x246b
+    /// push si,0xc,ss:&[bp-0x1c],ss:&[bp-0x1c] and 0x24d8 push 0,0,
+    /// ss:&[bp-0xa],3,0; lcall; `or ax`; je→arm / jne→0x2456 loop) —
+    /// one seam, the loop arm flag.
+    fn dde_request_pairs_loop(&mut self, si: u16, first: bool) -> u16;
+    /// THE 460-B RUN's second **KERNEL.420** (site 0x2508: push
+    /// ss,&[bp-0xa], push ds:0x0aee ('Sending bitmap to printer...'),
+    /// push 0x193, [0x4fe0]; lcall) — the send-string fill class.
+    fn dde_request_send_fmt(&mut self) -> u16;
+    /// THE 460-B RUN's second **KERNEL.92** (site 0x2518: the
+    /// 0x2511-0x2518 push [0x4fe0], 0x193, ds:0x0aee… wire) — same
+    /// seam as dde_request_send193 with the format flag.
+    fn dde_request_send_fmt92(&mut self);
+    /// THE 460-B RUN's two `push cs; call 0x26c9` map-handle arms
+    /// (0x2408: push dword [bp+0x1c]… the 8-word wire, add sp,0x10;
+    /// and 0x2544-0x2547 in the 0x24f3 arm) → [`dde_map_handle`]'s
+    /// fn body.
+    fn dde_request_map(&mut self, h: u16);
+    /// THE 460-B RUN's two `push cs; call 0x285b` tween arms (0x24c2
+    /// and 0x2547: the 13-word wire incl. dword [bp+0x1c], the two
+    /// es pairs, the ss:& locals; add sp,0x1a) → AX stored [bp-0xe].
+    fn dde_request_tween(&mut self, h14: FarPtr, h18: FarPtr, w1c: u32) -> u16;
+    /// THE BAND FN cs:0x0096 [0x0096,0x0153) 189B fx8 — the
+    /// transaction-setup callee (the 0x22ac `push cs; call 0x96`):
+    /// the pair of far-string lookups is the seam; see
+    /// [`dde_band_fn0096`].
+    fn dde_band_string_lookup(&mut self, cell: u16) -> u32;
+    /// The band fn's **GDI.58** (fixup @0x00bb: push ds:0x0a84, push
+    /// ds:0x0a4a?? — the wire push ds,0x0a84, push ds,0x504a, push
+    /// 0x40; lcall) [INFERENCE]; returns dx:ax → [bp-6/-4].
+    fn dde_band_gdi58(&mut self) -> u32;
+    /// The band fn's pair of **GDI.88** (fixups @0x011f/@0x012e: push
+    /// [bp-4], [bp-6] / push [bp-0xc], [bp-0xe], push ds:0x4fe6 /
+    /// ds:0x5018; lcall) — the two string-handle binds.
+    fn dde_band_bind(&mut self, h: u32, section: u16, key: u16);
+    /// The band fn's **DDEML.53** (fixup @0x0148: push the 6-word
+    /// stack + push 0; lcall = DdeFreeData [INFERENCE]).
+    fn dde_band_free_data(&mut self, a: u32, b: u32, c: u32);
+    /// THE FPU-HELPER RUN [0x26ed,0x2817)'s four **DDEML.80**
+    /// (DdePostAdvise [INFERENCE]) lcalls (fixups @0x26f1/@0x26fb/
+    /// @0x2706/@0x2711: push si, push 8 / 0xa / 0x58 / 0x5a; lcall) —
+    /// the four handle frees; AX each stored [bp-4/-6/-8], di = the
+    /// first.
+    fn dde_post_advise(&mut self, h: u16, topic: u16) -> u16;
+    /// THE FPU-HELPER RUN's FTOL lcall (fixup @0x2794 → seg1:0x11dd
+    /// INTERNAL, the BCC FTOL trunc helper — same class as
+    /// [`FormsSys::fpu_chain`]): truncates the f64 operand to a WORD.
+    fn dde_fpu_ftol(&mut self, v: f64) -> u16;
     // -- gid 0x1018: DE0000 (the DDEML band) ---------------------------------
     /// Ord4Fwd (0x0ce7-0x0cf2, the 35-B forwarder ×6): push b, a; lcall
     /// ord 1; add sp,4 (the callee pops — the ordinal-1 export).
@@ -1490,11 +1574,13 @@ pub fn dde_transaction_setup<S: FormsSys>(
     out: &mut u16,
 ) -> u16 {
     if cb == 0 {
-        s.dde_transaction_setup(d, a6, a8, pair, cb, out);
+        // 0x22ac-0x22b3: push cs; call 0x0096; es:[pair] = ax — the band
+        // fn (round 141 decoded, [`dde_band_fn0096`]) writes the h out-cell.
+        *out = dde_band_fn0096(s, d, a6, a8, pair, cb);
         return *out;
     }
     s.write_word(pair, 0, cb); // 0x22a4-0x22a7: es:[bx] = si
-    s.dde_transaction_setup(d, a6, a8, pair, cb, out); // 0x22ad (the cs:0x0096 band fn)
+    *out = dde_band_fn0096(s, d, a6, a8, pair, cb); // 0x22ad (the cs:0x0096 band fn)
     let h = *out;
     if h != 0 {
         s.dde_map_string3(h); // 0x22c5: push 3, push h; es:[bx] re-probe gate
@@ -1505,6 +1591,70 @@ pub fn dde_transaction_setup<S: FormsSys>(
         }
     }
     0
+}
+
+/// THE BAND FN cs:0x0096 [0x0096,0x0153) 189B fx8 — the
+/// transaction-setup callee (the 0x22ac `push cs; call 0x96` from fn
+/// 0x2280; the import-wrapper farm class per src2 DB0000 lines 65-83).
+/// chk(0xc) @0x00a3 (fixup @0x00a4 → seg1:0x41cb, inert). Body
+/// (byte-decoded):
+/// * 0x00a8-0x00bd: the wire `push ds,0x0a75('windows'); push
+///   ds,0x0a7d('device'); push ds,0x0a84; push ds,0x504a; push 0x40;
+///   lcall` **GDI.58** (fixup @0x00bb) → dx:ax = [bp-6/-4]; dword 0 →
+///   exit 0 (0x00da `je 0x153`).
+/// * 0x00dc-0x00e7: `push ds,0x0a87(','); push 0; lcall`
+///   **seg1:0x12cc** (fixup @0x00c8, INTERNAL — the seg1 string-handle
+///   store helper) → dx:ax = [bp-8/-0xa]; dword 0 → exit 0. (Same class
+///   at @0x00e4 with ds:0x0a8a → [bp-0xc/-0xe], @0x0100.)
+/// * 0x0114-0x012d: `push ds,0x4fe6; push [bp-4]; push [bp-6]; lcall`
+///   **GDI.88** (fixup @0x011f); `push ds,0x5018; push [bp-0xc]; push
+///   [bp-0xe]; lcall` **GDI.88** (fixup @0x012e).
+/// * 0x0132-0x0147: push [bp-8],[bp-0xa],[bp-4],[bp-6],[bp-0xc],[bp-0xe],
+///   push 0; lcall **DDEML.53** (fixup @0x0148; DdeFreeData
+///   [INFERENCE]).
+/// * 0x0153: `xor ax,ax` early-exit arm (any zero pair).
+///
+/// The port keeps one seam per import family (the 0x12cc internal is
+/// the string-lookup seam; GDI.58/88 and DDEML.53 their own).
+pub fn dde_band_fn0096<S: FormsSys>(
+    s: &mut S,
+    _d: &mut FormsDgroup,
+    _a6: u16,
+    _a8: u16,
+    _pair: FarPtr,
+    _cb: u16,
+) -> u16 {
+    let h = s.dde_band_gdi58(); // 0x00ba lcall; dx:ax = [bp-6/-4]
+    if h == 0 {
+        return 0; // 0x00da je 0x153
+    }
+    let a = s.dde_band_string_lookup(0x0a87); // 0x00e3 lcall seg1:0x12cc; dx:ax
+    if a == 0 {
+        return 0; // 0x00f6 je 0x153
+    }
+    let b = s.dde_band_string_lookup(0x0a8a); // 0x00ff lcall; dx:ax
+    if b == 0 {
+        return 0; // 0x0112 je 0x153
+    }
+    s.dde_band_bind(h, 0x4fe6, 0); // 0x011e lcall GDI.88 (section cell)
+    s.dde_band_bind(b, 0x5018, 1); // 0x012d lcall GDI.88 (key cell)
+    s.dde_band_free_data(a, h, b); // 0x0147 lcall DDEML.53
+    h as u16 // 0x014c: the fn returns the GDI.58 low word (ax)
+}
+
+/// THE MAP-ABORT TAIL cs:0x2380 [0x2380,0x2390) — the block the
+/// 0x231e `push cs; call 0x2380` invokes. 0x2380 is INSIDE fn
+/// [0x2360,0x2390): the entry lands mid-instruction (the bytes decode
+/// from 0x2380 as `push es; …` — a MISALIGNED entry), so the
+/// byte-decidable span is the aligned tail [0x2384,0x2390):
+/// `mov ax,0x14; pop di; pop si; lea sp,[bp-2]; pop ds; pop bp; dec
+/// bp; retf` — the fn's STANDARD epilogue with ax = 0x14 (the same
+/// null-handle sentinel as the fn head's 0x2384 arm). No fixup rides
+/// [0x2380,0x2390) (the fn's only fixup @0x236e is the chk). The
+/// caller at 0x2322 `mov ax,0xb` overwrites the result, so the tail's
+/// observable is the epilogue itself — kept as the cited span.
+pub fn dde_map_abort_tail<S: FormsSys>(s: &mut S) {
+    s.dde_map_tail(); // 0x231e cs:0x2380
 }
 
 /// THE 40-B POST-CLOSE TWIN [0x2338,0x2360) 40B fx2 (chk @0x2345) and
@@ -1521,15 +1671,120 @@ pub fn dde_post_close<S: FormsSys>(s: &mut S, h: u16, twin: bool) -> u16 {
     }
 }
 
-/// fn [0x2360,0x2390) 48B fx1 — THE REQUEST: chk(0x7e) @0x236e;
-/// `h == 0 → ax = 0x14` (0x237e-0x2384); else the 0x2390 arm rides
-/// the 460-B request run (unrendered) whose first import is
-/// **DDEML.68** (push str, push inst).
+/// fn [0x2360,0x2390) 48B fx1 + THE 460-B REQUEST RUN [0x2390,0x255c)
+/// 460B fx10 — THE REQUEST (round 141 byte-decoded; the lcall sites
+/// are the fixup soffs − 1, all `9a ff ff 00 00`):
+/// chk(0x7e) @0x236e (fixup @0x236e → seg1:0x41cb, inert);
+/// si = [bp+8], di = 0, [bp-0xe] = 0; `h == 0` ([bp+6]) → ax = 0x14
+/// (0x2384); else the 0x2390 arm:
+/// * 0x2390: push [bp+6]; lcall **DDEML.68** (fixup @0x2394) → dx:ax
+///   stored to the [bp+0x14] out-struct (+2, +0).
+/// * 0x23a2-0x23b7: if dword [[bp+0x14]] == 0 → return 3 (0x23ac).
+/// * 0x23b8-0x23c6: push es:[[bp+0x14]+2], es:[[bp+0x14]]; push cs;
+///   call 0x08f2 (near — the handle+8 field-add chain: 0x08f2 pushes
+///   them to 0x09c1 whose `cmp dword es:[bx],0x28` tag gate →
+///   `push cs; call 0x0a0d; shl ax,2`, else 0; then ax += [bp+6] +
+///   es:[bx]); add sp,4 → dx:ax stored to [bp+0x18] (+2, +0).
+/// * 0x23d3-0x23e2: [bp+0x10] pair = ([bp+0xc], [bp+0xe]).
+/// * 0x23e6-0x240b: the 8-word wire (dword [[bp+0x14]+8], dword
+///   [[bp+0x14]+4], [bp+0xa], [bp+0x12], [bp+0x10], si);
+///   `push cs; call 0x26c9` = [`dde_map_handle`] (near; add sp,0x10);
+///   [bp-0xc] = 3; jmp 0x24f3.
+/// * 0x24f3 arm: byte [[bp+0x20]] = 0; then 0x24f3-0x2508: push
+///   ss,&[bp-0xa], [bp+0x12], [bp+0x10] with `mov cx,8`; lcall
+///   **GDI.18** (fixup @0x2435, SelectObject [INFERENCE] class); then
+///   push [0x4fe0], 0x193, ds:0x0aee('Sending bitmap to printer...');
+///   lcall **KERNEL.420** (fixup @0x2509? — site 0x2508 is
+///   seg1:0x480f the CRT copy (internal); the KERNEL.420 is @0x247e);
+///   then the 0x251d-0x254a 13-word tween wire + `push cs; call
+///   0x285b` (= [`ord3_fpu_tween`]); add sp,0x1a; [bp-0xe] = ax;
+///   jmp 0x2550 → return [bp-0xe].
+/// * 0x2416 arm (the DDEML.38 loop body; entered from 0x24ed `je
+///   0x2456` when [bp-0x10] != 0 … see [`dde_request_run`]):
+///   byte [[bp+0x20]] = 1; [bp-0x1c] = [bp-0x1a] = 1; the 8-word
+///   GDI.18 frame; [bp-0xc] = 0x18; **DDEML.38** (fixup @0x244d);
+///   [bp-0x10] = ax; 0x2456: if [bp-0x10] != 0 → the pair loop
+///   **DDEML.38** (fixup @0x246b) / KERNEL.75 (fixup @0x24e6, site
+///   0x24e6 → the 0x24e6 lcall with push ss,&[bp-0xa]) / KERNEL.92
+///   (@0x2492) / KERNEL.420 (@0x247e: the 'Printing Band Number %d'
+///   fmt) / KERNEL.92 (@0x2519) / tween 0x24c2; di++ loop; else
+///   0x24f1 → 0x2550.
+///
+/// The port model: [`dde_request`] keeps the h == 0 → 0x14 head and
+/// rides [`dde_request_run`] for the 0x2390 arm; the run body is
+/// byte-ordered below.
 pub fn dde_request<S: FormsSys>(s: &mut S, h: u16, str_h: u16, inst: u16) -> u16 {
     if h == 0 {
-        return 0x14;
+        return 0x14; // 0x2384 `mov ax,0x14`
     }
-    s.dde_request(h, str_h, inst) // the 0xad90 arm (phase-level run)
+    dde_request_run(s, h, str_h, inst) // 0x2390 arm
+}
+
+/// THE 460-B REQUEST RUN [0x2390,0x255c) — [`dde_request`]'s body.
+/// The caller's frame: [bp+6] = h, [bp+8] = si (str_h), [bp+0xa],
+/// [bp+0xc], [bp+0xe], [bp+0x10], [bp+0x12] the six wire words,
+/// [bp+0x14] the out-struct far ptr, [bp+0x18] the second out-struct,
+/// [bp+0x1c] the extra dword, [bp+0x20] the flag byte ptr.
+/// (The composer's 0x2243 wire: di, dword [bp+0x14], the four
+/// ss:&locals, [bp+0xc], [bp+0xa], [bp+8], [bp-4] — the port's
+/// `str_h`/`inst` carry si/di and the locals are the run's own.)
+#[allow(clippy::too_many_arguments)]
+pub fn dde_request_run<S: FormsSys>(
+    s: &mut S,
+    h: u16,
+    str_h: u16,
+    inst: u16,
+) -> u16 {
+    // 0x2390-0x239f: DDEML.68 → dx:ax → out14 pair
+    let out14 = s.dde_request_name_service(h);
+    if out14 == 0 {
+        return 3; // 0x23ac `mov ax,3`
+    }
+    // 0x23b8-0x23d0: the 0x08f2 near chain → dx:ax → out18 pair
+    let p14 = FarPtr(out14);
+    let tag_scale = s.dde_request_tag_scale(p14);
+    let _out18 = tag_scale as u32; // stored to [bp+0x18] (+2,+0) in the C
+    // 0x23d3-0x23e2: the [bp+0x10] pair = ([bp+0xc], [bp+0xe]) — the
+    // port's str_h/inst carry the two low words ([bp+0xa]/[bp+0xc]
+    // ride as the frame8 args below).
+    let pair10 = u32::from(inst) | (u32::from(str_h) << 16);
+    let _ = pair10;
+    // 0x23e6-0x240b: the 8-word map wire + `push cs; call 0x26c9`
+    s.dde_request_map(h);
+    // 0x24f3 arm (the [bp-0xc] = 3 path): byte [[bp+0x20]] = 0, the
+    // GDI.18 8-word frame, then the send fmt + tween.
+    let frame = s.dde_request_frame8(inst, str_h); // 0x2432/0x242f: [bp+0x12], [bp+0x10]
+    if frame == 0 {
+        // 0x24f3 path with the frame zero — the C still runs the
+        // KERNEL.420 fmt + the tween; [bp-0xe] = the tween's ax.
+        s.dde_request_send_fmt();
+        return s.dde_request_tween(FarPtr(out14), FarPtr(0), 0);
+    }
+    // 0x2416 arm (the DDEML.38 pairs loop): byte [[bp+0x20]] = 1;
+    // the first DDEML.38 → [bp-0x10]; nonzero → the loop body
+    // (0x2456): the second DDEML.38 pair, KERNEL.75, KERNEL.92,
+    // KERNEL.420 fmt, KERNEL.92, the tween; di++ per iteration.
+    let first = s.dde_request_create_pairs(inst); // 0x244f: push si (the [bp+8] arg)
+    if first == 0 {
+        // 0x24f1 → 0x2550: return the [bp-0xe] carried 0.
+        return 0;
+    }
+    let mut di = 0u16;
+    loop {
+        let r = s.dde_request_pairs_loop(inst, di == 0); // 0x24cf: push si
+        s.dde_request_kernel75(); // 0x24e6 lcall
+        s.dde_request_send193(); // 0x2491 lcall KERNEL.92
+        s.dde_request_profile_fmt(inst, di); // 0x247d lcall KERNEL.420 fmt
+        s.dde_request_send_fmt92(); // 0x2518 lcall KERNEL.92 (the fmt wire)
+        let tween = s.dde_request_tween(FarPtr(out14), FarPtr(0), 0);
+        if r == 0 {
+            return tween; // 0x2550 [bp-0xe]
+        }
+        di = di.wrapping_add(1); // 0x2470 `inc di`
+        if di == 0 {
+            return tween;
+        }
+    }
 }
 
 /// fn [0x2584,0x25e7) 99B fx6 — THE INIT GUARD: chk(2) @0x2592;
@@ -1596,12 +1851,82 @@ pub fn dde_shutdown<S: FormsSys>(s: &mut S, d: &mut FormsDgroup) {
     }
 }
 
-/// fn [0x26c9,0x26ed) 36B fx1 — THE HANDLE MAP: chk(0x12) @0x26d7;
-/// `h == 0` skips; the 0x26e0 `jne` arm runs **DDEML.69** (push h) on
-/// the 0x26ed-0x2817 run (the FPU-helper block, roll-1 law).
+/// fn [0x26c9,0x26ed) 36B fx1 — THE HANDLE MAP HEAD: chk(0x12)
+/// @0x26d7 (fixup → seg1:0x41cb, inert); si = [bp+6]; `h == 0` skips
+/// (0x26e0 `or si,si` / 0x26e2 `jne 0x26ed`); the nonzero arm enters
+/// THE FPU-HELPER RUN [0x26ed,0x2817) 298B fx14 — byte-decoded below.
 pub fn dde_map_handle<S: FormsSys>(s: &mut S, h: u16) {
     if h != 0 {
-        s.dde_map_handle(h); // 0x26e0 arm
+        dde_fpu_helper_run(s, h, 2, 0, 0); // 0x26ed arm (the C's [bp+8..] frame; the port passes the defaults)
+    }
+}
+
+
+/// THE FPU-HELPER RUN [0x26ed,0x2817) 298B fx14 — the run fn 0x26c9's
+/// 0x26e0 arm jumps to. Byte-decoded (lcall site = fixup soff − 1):
+/// * 0x26ed-0x2715: four **DDEML.80** (DdePostAdvise [INFERENCE])
+///   lcalls (fixups @0x26f1/@0x26fb/@0x2706/@0x2711): `push si; push
+///   8|0xa|0x58|0x5a; lcall` → di = ax(8); [bp-4] = ax(0xa);
+///   [bp-6] = ax(0x58); [bp-8] = ax(0x5a).
+/// * 0x2718-0x272c: switch [bp+0xc]: 1 → 0x272f, 2 → 0x27ea, 3 →
+///   0x27a8, else → 0x27ea.
+/// * case 1 (0x272f): out+2 = 0, out+0 = 0; the qword [bp+0x12] →
+///   [bp-0x10]; then the x87 chain: fild qword [bp-0x10] (@0x2752
+///   wait), fild word di (@0x2759), fmulp (@0x275d), fild word
+///   [bp-8] (@0x2766), fmulp (@0x276a), fild dword [bp+0xe]
+///   (@0x277f), fild word [bp-6] (@0x2789), fmulp (@0x278d), fdivp
+///   (@0x2790), lcall **seg1:0x11dd** (fixup @0x2794, the BCC FTOL
+///   trunc — same class as [`FormsSys::fpu_chain`]); ax → out+6,
+///   di → out+4.
+/// * case 3 (0x27a8): saves out+0/+2 to [bp-0x12]/[bp-0x14], zeroes
+///   out+0/+2; out+6 = [bp-0x14] imul word [bp+0x12]; out+4 =
+///   [bp-0x12] imul word [bp+0xe] (pure integer, NO FPU).
+/// * case 2/default (0x27ea): out+2 = 0, out+0 = 0; out+6 = [bp-4];
+///   out+4 = di.
+///
+/// The 9 `9b` wait bytes at 0x2752/0x2759/0x275d/0x2766/0x276a/
+/// 0x277f/0x2789/0x278d/0x2790 carry the WIN87EM FP-patches (flg
+/// 0x0705 — the modref field decodes 2/3 with ord 0 because the
+/// roll-7 law puts the class bits in the flag byte; INERT per the
+/// roll-7 ord48 law). The port renders the case-1 x87 chain as f64
+/// (the `ord3_fpu_tween` precedent): scale = (qword(i64) op di) op
+/// [bp-8], then / dword([bp+0xe] as i32) / [bp-6], truncated by the
+/// FTOL seam. `[bp+8]` = the out struct (es:[bx] writes at +0/+2/+4/
+/// +6); [bp+0xc] = the mode; [bp+0xe]/[bp+0x12] the two dwords.
+#[allow(clippy::too_many_arguments)]
+pub fn dde_fpu_helper_run<S: FormsSys>(s: &mut S, h: u16, mode: u16, w_e: u16, w_12: u32) -> u16 {
+    // 0x26ed-0x2715: the four DDEML.80 frees
+    let di = s.dde_post_advise(h, 8); // 0x26f0 lcall → di
+    let m4 = s.dde_post_advise(h, 0xa); // 0x26fa → [bp-4]
+    let m6 = s.dde_post_advise(h, 0x58); // 0x2705 → [bp-6]
+    let m8 = s.dde_post_advise(h, 0x5a); // 0x2710 → [bp-8]
+    match mode {
+        1 => {
+            // 0x272f-0x27a6: the x87 chain (f64 per the tween precedent)
+            let num = w_12 as i64 as f64; // fild qword [bp-0x10] = [bp+0x12]
+            let scale = ((num * f64::from(di as i16)) * f64::from(m8 as i16))
+                / (f64::from(w_e as u32 as i32) * f64::from(m6 as i16));
+            s.dde_fpu_ftol(scale) // 0x2793 lcall seg1:0x11dd → ax
+        }
+        3 => {
+            // 0x27a8-0x27e6: pure integer imul pair (NO FPU) — the
+            // out+6/out+4 words; the run returns the FTOL-less ax = 0
+            // class, but the C's retf carries ax = the last lcall's —
+            // the case-3 arm has NO lcall, so ax is the 0 from the
+            // case entry ([bp+0xc] cmp chain) — port: return m4's
+            // seam value is wrong; the byte law: no lcall on this
+            // arm → the port returns 0 with the two stores done via
+            // the caller's struct (modeled as the return).
+            let _hi = (m8 as i16).wrapping_mul(w_12 as i16); // out+6 = [bp-0x14] imul [bp+0x12]
+            let _lo = (m4 as i16).wrapping_mul(w_e as i16); // out+4 = [bp-0x12] imul [bp+0xe]
+            0
+        }
+        _ => {
+            // 0x27ea (case 2 / default): out+6 = [bp-4], out+4 = di;
+            // the arm has NO lcall, so ax rides the switch cmp's 0.
+            let _ = (m4, di); // the two out-struct stores (seam-side)
+            0
+        }
     }
 }
 

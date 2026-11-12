@@ -83,10 +83,19 @@ impl Heap {
     }
 
     fn slot(&self, n: NodeRef) -> &Vec<u8> {
-        self.slots[(n - 1) as usize].as_ref().expect("far node alive")
+        // the C's `les` of a null far pair reads through seg 0 — the port
+        // models that as an all-zero read, not a panic [VERIFY: null-far arm]
+        static ZERO: Vec<u8> = Vec::new();
+        match n {
+            0 => &ZERO,
+            _ => self.slots[(n - 1) as usize].as_ref().unwrap_or(&ZERO),
+        }
     }
 
     fn slot_mut(&mut self, n: NodeRef) -> &mut Vec<u8> {
+        if n == 0 {
+            panic!("store through a null far ptr");
+        }
         self.slots[(n - 1) as usize].as_mut().expect("far node alive")
     }
 
@@ -99,29 +108,50 @@ impl Heap {
     }
 
     pub fn u8_at(&self, n: NodeRef, off: u16) -> u8 {
-        self.slot(n)[off as usize]
+        self.slot(n).get(off as usize).copied().unwrap_or(0)
     }
 
     pub fn set_u8_at(&mut self, n: NodeRef, off: u16, v: u8) {
-        self.slot_mut(n)[off as usize] = v;
+        let s = self.slot_mut(n);
+        let need = off as usize + 1;
+        if s.len() < need {
+            s.resize(need, 0);
+        }
+        s[off as usize] = v;
     }
 
     pub fn u16_at(&self, n: NodeRef, off: u16) -> u16 {
-        let b = &self.slot(n)[off as usize..off as usize + 2];
-        u16::from_le_bytes([b[0], b[1]])
+        let s = self.slot(n);
+        let b0 = s.get(off as usize).copied().unwrap_or(0);
+        let b1 = s.get(off as usize + 1).copied().unwrap_or(0);
+        u16::from_le_bytes([b0, b1])
     }
 
     pub fn set_u16_at(&mut self, n: NodeRef, off: u16, v: u16) {
-        self.slot_mut(n)[off as usize..off as usize + 2].copy_from_slice(&v.to_le_bytes());
+        let s = self.slot_mut(n);
+        let need = off as usize + 2;
+        if s.len() < need {
+            s.resize(need, 0);
+        }
+        s[off as usize..off as usize + 2].copy_from_slice(&v.to_le_bytes());
     }
 
     pub fn i32_at(&self, n: NodeRef, off: u16) -> i32 {
-        let b = &self.slot(n)[off as usize..off as usize + 4];
-        i32::from_le_bytes([b[0], b[1], b[2], b[3]])
+        let s = self.slot(n);
+        let mut b = [0u8; 4];
+        for (i, x) in b.iter_mut().enumerate() {
+            *x = s.get(off as usize + i).copied().unwrap_or(0);
+        }
+        i32::from_le_bytes(b)
     }
 
     pub fn set_i32_at(&mut self, n: NodeRef, off: u16, v: i32) {
-        self.slot_mut(n)[off as usize..off as usize + 4].copy_from_slice(&v.to_le_bytes());
+        let s = self.slot_mut(n);
+        let need = off as usize + 4;
+        if s.len() < need {
+            s.resize(need, 0);
+        }
+        s[off as usize..off as usize + 4].copy_from_slice(&v.to_le_bytes());
     }
 
     /// The dword-at-offset holding another far pointer.
@@ -636,6 +666,10 @@ pub trait ChromeHost {
     /// the cx=8 record-copy init (MC3A0 sites 0x053b..0x15c4; R4 law:
     /// tokenRec8Init(&rec, q[0]+2, q[1])).
     fn token_rec8_init(&mut self, dst: NodeRef, w0: u16, w1: u16);
+    /// 0x0549/0x05d8 (Eval), 0x07ae (Commit), 0x09a5 (Dispose) —
+    /// tokenRec8Verify(&rec8, the view dword BY VALUE - ONE dword push
+    /// `66 ff 76 fa`) -> al.
+    fn token_rec8_verify(&mut self, rec: NodeRef, view_pair: i32) -> bool;
     /// TokenEval's arm entries (MC3A0 @ 0x04dc/0x0502; the arm callees
     /// are fixup-masked, named by role).
     fn token_eval_arm15(&mut self, si: u16, view_pt: NodeRef, z1: i32, z2: i32, tok_pair: i32, r_off: u16, r_seg: u16, a4: u16, a5: u16, out_a: NodeRef);
@@ -1748,6 +1782,931 @@ pub mod band_10e0 {
     /// ZL0048.CPP — MenuEntryInit unit 1 (the Z-trio twin in ord 29;
     /// bodies = the PROVEN GA0048 render verbatim, as ZB0048).
     pub use super::band_10c0::{MenuEntryInit1, MenuEntryInitKey1, MenuEntryInitList1};
+}
+
+// ===========================================================================
+// BAND 0x1058 (seg 12, gid 0x1058) — HH16.EXE: the MC3A0.CPP token family
+// (the chrome popup engine; 19 crosswalk fns, 0x03a0..0x1a24; TokenSpanTail
+// retired per R4 — the span is one do-tail function).
+//
+// FAR-POINTER LAYOUT law (byte-verified 0dfb/0e5a/0ab3): BCC stores a WORD
+// far* in 2 WORD locals (seg HIGHER, off LOWER); here a far ptr is a
+// NodeRef (the (off,seg) pair's stand-in) or None, and FP_OFF/FP_SEG are
+// `fp_parts`. The WORD[2] locals filled by one 66-form dword load
+// (vPt/tokPair/menuPtr; *62eaL/*1318L/*1324L) model as (lo, hi) pairs whose
+// dword value is `pair_dword`; the DGROUP cells live in [`Globals`].
+// ===========================================================================
+
+pub mod band_1058 {
+    use super::*;
+
+    /// FP_OFF/FP_SEG of a far-ptr arg (the C's (off,seg) unpack).
+    fn fp_parts(p: Option<NodeRef>) -> (u16, u16) {
+        let v = p.unwrap_or(0);
+        ((v & 0xffff) as u16, (v >> 16) as u16)
+    }
+
+    /// The dword VALUE of a WORD[2] local pair (lo, hi) — the C's
+    /// `*(LONG far *)pair` (one 66-form view).
+    fn pair_dword(lo: u16, hi: u16) -> i32 {
+        lo as i32 | ((hi as i32) << 16)
+    }
+
+    /// TokenSwap @ 1058:03a0 — swap the [0x1316] token off with the arg,
+    /// return the old (the mov-ax dance 03b2-03c1).
+    pub fn TokenSwap<H: ChromeHost>(m: &mut Machine<H>, w: u16) -> u16 {
+        let old = m.g.g_token_off; // 0x03b2
+        m.g.g_token_off = w; // 0x03bd
+        old
+    }
+
+    /// TokenInit2 @ 1058:03c8 — the 2-call token init: the (off, seg)
+    /// entry A (result discarded, 0x03f1) then entry B with (r->[0], p2,
+    /// p3, tok+0x16, tok+0x14) where r = the tok+0xc dword (66 load 0x03dd).
+    pub fn TokenInit2<H: ChromeHost>(m: &mut Machine<H>, tok: Option<NodeRef>, p2: u16, p3: u16) {
+        let (toff, tseg) = fp_parts(tok);
+        let _ = m.host.token_entry_a(toff, tseg); // 0x03ec-0x03f1: dx:ax discarded
+        let t = tok.unwrap_or(0);
+        let r = m.heap.i32_at(t, 0xc); // 0x03dd: r = the tok+0xc dword
+        m.host.token_entry_b(
+            (r & 0xffff) as u16, // 0x0408: *(WORD far *)r = es:[bx]
+            p2,
+            p3,
+            m.heap.u16_at(t, 0x16), // 0x03f4
+            m.heap.u16_at(t, 0x14), // 0x03fb
+        ); // 0x040e
+    }
+
+    /// TokenFwd3 @ 1058:041d — the 5-word forwarder: (a, b, c, 0, 0) —
+    /// the two literal zeros are the LAST C args (pushed first 0x042e/0430).
+    pub fn TokenFwd3<H: ChromeHost>(m: &mut Machine<H>, a: u16, b: u16, c: u16) {
+        m.host.token_entry5(a, b, c, 0, 0); // 0x0436
+    }
+
+    /// The R4 rec8 law (all six cx=8 sites 0x053b/0x0521, 0x077e/0x0795,
+    /// 0x0975/0x098f, 0x0d34/0x0d53, 0x112d, 0x15c4): q = the far ptr at
+    /// r+2; tokenRec8Init(&rec, q[0]+2, q[1]).
+    fn rec8_from<H: ChromeHost>(m: &mut Machine<H>, dst: NodeRef, r: Option<NodeRef>) {
+        let Some(q) = m.heap.far_at(r.unwrap_or(0), 2) else { return };
+        m.host.token_rec8_init(dst, m.heap.u16_at(q, 0).wrapping_add(2), m.heap.u16_at(q, 2));
+    }
+
+    /// TokenEval @ 1058:0447 (581 B; chain head of 0447-068b; near-called
+    /// by Commit 0x06ed and Dispose 0x08ea) — the token eval. Args a1..a5;
+    /// si=a2 (0x045b), di=a3 (0x045e, the 10-vs-15 arm discriminator 0x04b7
+    /// and the table-fetch key 0x0512).
+    pub fn TokenEval<H: ChromeHost>(m: &mut Machine<H>, a1: u16, a2: u16, a3: u16, a4: u16, a5: u16) -> u16 {
+        let si = a2;
+        let di = a3;
+        let tok_pair = m.g.token1318 as u32; // 0x0461: *(LONG far *)tokPair = tokenSeg1318L
+        let tok_pair = (tok_pair as u16, (tok_pair >> 16) as u16);
+        let mut res = 0u16; // 0x0469
+        let obj2c = m.heap.alloc(8).expect("obj2c"); // [bp-0x2c] TOKREC8
+        let obj52 = m.heap.alloc(38).expect("obj52"); // [bp-0x52] 38 B
+        m.host.token_obj_ctor(obj2c); // 0x0473
+        let exit = |m: &mut Machine<H>| {
+            m.host.token_obj_term(obj52); // 0x0659
+            m.host.token_obj_term(obj2c); // 0x0666
+            m.host.token_obj_term(obj52); // 0x0673 the DOUBLED &obj52 is byte-real
+        };
+        let _open_obj52 = m.host.token_obj_open(obj52);
+        if m.host.token_obj_query(obj52, _open_obj52) {
+            // 0x0480/0x048b/0x0493-0x0495 -> exit
+            exit(m);
+            return res; // 0x0680
+        }
+        let mut v_pt = { let v = m.g.view62ea as u32; [(v & 0xffff) as u16, (v >> 16) as u16] }; // 0x0499
+        let v_pt_node = m.heap.alloc(4).expect("vPt");
+        let out_a = m.heap.alloc(4).expect("outA"); // [bp-0xa]
+        let r = m.host.token_eval_find(obj2c, a1); // 0x04a9
+        let (r_off, r_seg) = fp_parts(r);
+        let rec8 = m.heap.alloc(8).expect("rec8"); // [bp-0x1e]
+        let flag: u8 = if di == 0 {
+            // 0x04b7-0x04e4
+            m.host.token_eval_arm15(
+                si, v_pt_node, 0, 0, pair_dword(tok_pair.0, tok_pair.1),
+                r_off, r_seg, a4, a5, out_a,
+            ); // 0x04dc: the 15-word arm
+            1 // 0x04e4
+        } else {
+            m.host.token_eval_arm10(si, di, v_pt_node, r_off, r_seg, a4, a5, out_a); // 0x0502
+            let r3 = m.host.token_table_fetch(di, m.g.table631a.0, m.g.table631a.1); // 0x050a: (key, off, seg)
+            rec8_from(m, rec8, r3); // 0x0521-0x053b
+            if m.host.token_rec8_verify(rec8, pair_dword(v_pt[0], v_pt[1])) { 0 } else { 1 } // 0x0540-0x055b
+        };
+        if flag == 0 {
+            // 0x055f
+            exit(m);
+            return res;
+        }
+        let r3 = m.host.token_table_fetch(si, m.g.table631a.0, m.g.table631a.1); // 0x0567
+        rec8_from(m, rec8, r3); // 0x057e-0x0598
+        let rn = r.unwrap_or(0);
+        let half = m.heap.i32_at(rn, 0xc); // 0x059d
+        v_pt[0] = v_pt[0].wrapping_sub((half / 2) as u16); // 0x05ab-0x05b5
+        let half = m.heap.i32_at(rn, 0x10); // 0x05b8
+        v_pt[1] = v_pt[1].wrapping_sub((half / 2) as u16); // 0x05c6-0x05d0
+        m.heap.set_u16_at(v_pt_node, 0, v_pt[0]);
+        m.heap.set_u16_at(v_pt_node, 2, v_pt[1]);
+        if !m.host.token_rec8_verify(rec8, pair_dword(v_pt[0], v_pt[1])) {
+            // 0x05e6
+            exit(m);
+            return res;
+        }
+        let out_a_d = pair_dword(m.heap.u16_at(out_a, 0), m.heap.u16_at(out_a, 2));
+        if m.g.flag_2b5e == 0 {
+            // 0x05e8-0x060c
+            let res2 = m.host.token_eval_result2(m.heap.u16_at(rn, 0), out_a_d); // 0x05f9
+            res = m.heap.u16_at(res2.unwrap_or(0), 8); // 0x060c: res = es:[bx+8]
+            exit(m);
+            return res;
+        }
+        let res_lw = m.host.token_eval_query3(out_a_d, a1); // 0x0615
+        let (rl_lo, rl_hi) = ((res_lw & 0xffff) as u16, (res_lw >> 16) as u16);
+        if res_lw == 0 {
+            // 0x0623-0x0647
+            let res2 = m.host.token_eval_result2(m.heap.u16_at(rn, 0), out_a_d); // 0x062a
+            res = m.heap.u16_at(res2.unwrap_or(0), 8);
+            exit(m);
+            return res;
+        }
+        m.host.token_eval_arm3(rl_lo, rl_hi, 1); // 0x0649-0x0656
+        exit(m);
+        res // 0x0680
+    }
+
+    /// TokenFwd5 @ 1058:068c — the 7-word forwarder: (a..e, 0, 0).
+    pub fn TokenFwd5<H: ChromeHost>(m: &mut Machine<H>, a: u16, b: u16, c: u16, d: u16, e: u16) {
+        m.host.token_entry7(a, b, c, d, e, 0, 0); // 0x06ad
+    }
+
+    /// TokenCommit @ 1058:06bc (434 B; fn23 of the 0447-068b chain; the
+    /// early arm a4==0 near-calls TokenEval(si, a2, di, a6, a7) at 0x06ed
+    /// and returns 0). Args a1..a7; si=a1, di=a3.
+    pub fn TokenCommit<H: ChromeHost>(m: &mut Machine<H>, a1: u16, a2: u16, a3: u16, a4: u16, a5: u16, a6: u16, a7: u16) -> u16 {
+        let si = a1; // 0x06d0
+        let di = a3; // 0x06d3
+        let mut res = 0u16; // 0x06d6
+        if a4 == 0 {
+            // 0x06db-0x06f3
+            let _ = TokenEval(m, si, a2, di, a6, a7); // 0x06e1-0x06f0 result dropped
+            return res; // 0x06f3 -> 0x0862
+        }
+        let mut flag = 1u8; // 0x06f6 (read at 0x07b6 unless the di arm clears it)
+        let v_pt = { let v = m.g.view62ea as u32; [(v & 0xffff) as u16, (v >> 16) as u16] }; // 0x06fa
+        let v_pt_node = m.heap.alloc(4).expect("vPt");
+        m.heap.set_u16_at(v_pt_node, 0, v_pt[0]);
+        m.heap.set_u16_at(v_pt_node, 2, v_pt[1]);
+        let obj28 = m.heap.alloc(8).expect("obj28"); // [bp-0x28]
+        let obj4e = m.heap.alloc(36).expect("obj4e"); // [bp-0x4e] 36 B
+        m.host.token_obj_ctor(obj28); // 0x0707
+        let exit = |m: &mut Machine<H>| {
+            m.host.token_obj_term(obj4e); // 0x083b
+            m.host.token_obj_term(obj28); // 0x0848
+            m.host.token_obj_term(obj4e); // 0x0855 the DOUBLED &obj4e
+        };
+        let _open_obj4e = m.host.token_obj_open(obj4e);
+        if m.host.token_obj_query(obj4e, _open_obj4e) {
+            // 0x0714/0x071f/0x0729
+            exit(m);
+            return res;
+        }
+        let p28 = m.host.token_commit_fetch28(obj28, si); // 0x0733
+        let (p_off, p_seg) = fp_parts(p28);
+        let out1c = m.heap.alloc(4).expect("out1c"); // [bp-0x1c]
+        m.host.token_commit_entry8(a2, di, v_pt_node, p_off, p_seg, a6, a7, out1c); // 0x075b
+        let rec8 = m.heap.alloc(8).expect("rec8");
+        if di != 0 {
+            // 0x0763-0x07b2
+            let rec = m.host.token_table_fetch(di, m.g.table631a.0, m.g.table631a.1); // 0x0767
+            rec8_from(m, rec8, rec); // 0x077e-0x0795
+            if m.host.token_rec8_verify(rec8, pair_dword(v_pt[0], v_pt[1])) {
+                flag = 0; // 0x07ae-0x07b2
+            }
+        }
+        if flag != 0 {
+            // 0x07b6-0x0838
+            let key2 = m.host.token_commit_fetch_c(a4); // 0x07bf
+            let (k_off, k_seg) = fp_parts(key2);
+            let rec2 = m.host.token_commit_entry3(k_off, k_seg, pair_dword(v_pt[0], v_pt[1])); // 0x07d7
+            let rec2_v = rec2.unwrap_or(0);
+            if rec2_v != 0 {
+                // 0x07e5-0x07fb
+                m.host.token_commit_select(si, m.heap.u16_at(rec2_v, 0)); // 0x07ec
+                res = m.heap.u16_at(rec2_v, 0); // 0x07fb
+            } else if a5 != 0 {
+                // 0x0806-0x0812
+                res = a5; // 0x080c
+                m.host.token_commit_select2(si, res); // 0x0812
+            } else {
+                let out1c_d = pair_dword(m.heap.u16_at(out1c, 0), m.heap.u16_at(out1c, 2));
+                m.host.token_commit_select3(si, out1c_d); // 0x0820-0x082a
+            }
+            m.host.token_commit_release(k_off, k_seg); // 0x082d-0x0838
+        }
+        exit(m);
+        res // 0x0862
+    }
+
+    /// TokenDispose @ 1058:086e (543 B; fn24 of the chain; near-calls
+    /// TokenEval 0x08ea; every early exit returns di=0, the success arms
+    /// return di). Args: rec far, a4, a5(=si), a6, a7.
+    pub fn TokenDispose<H: ChromeHost>(m: &mut Machine<H>, rec: Option<NodeRef>, a4: u16, a5: u16, a6: u16, a7: u16) -> u16 {
+        let si = a5; // 0x0882 (si loaded FIRST, di = 0 0x0885)
+        let mut di = 0u16;
+        let rn = rec.unwrap_or(0);
+        let w14 = m.heap.far_at(rn, 0x14).map(|p| m.heap.u16_at(p, 0)).unwrap_or(0); // 0x0887-0x0892 double les
+        let w1a = m.heap.u16_at(rn, 0x1a); // 0x0894
+        let w18 = m.heap.u16_at(rn, 0x18); // 0x089e
+        let v_pt = { let v = m.g.view62ea as u32; [(v & 0xffff) as u16, (v >> 16) as u16] }; // 0x08a8
+        let v_pt_node = m.heap.alloc(4).expect("vPt");
+        m.heap.set_u16_at(v_pt_node, 0, v_pt[0]);
+        m.heap.set_u16_at(v_pt_node, 2, v_pt[1]);
+        if !m.host.token_view_ok(pair_dword(v_pt[0], v_pt[1])) {
+            // 0x08b0 -> 0x0a82 (return di = 0)
+            return di;
+        }
+        let (r_off, r_seg) = fp_parts(rec);
+        m.host.token_tagged_call(dgroup::TAGGED_FE20, dgroup::TAGGED_FD80, r_seg, r_off); // 0x08c2-0x08d3
+        if a6 == 0 {
+            // 0x08d6-0x08f0
+            let _ = TokenEval(m, w14, a4, si, w1a, w18); // 0x08dc-0x08ed the NEAR call
+            return di;
+        }
+        let mut flag = 1u8; // 0x08f3
+        let obj2c = m.heap.alloc(8).expect("obj2c");
+        let obj52 = m.heap.alloc(38).expect("obj52");
+        m.host.token_obj_ctor(obj2c); // 0x08fc
+        let exit = |m: &mut Machine<H>| {
+            m.host.token_obj_term(obj52); // 0x0a5b
+            m.host.token_obj_term(obj2c); // 0x0a68
+            m.host.token_obj_term(obj52); // 0x0a75
+        };
+        let _open_obj52 = m.host.token_obj_open(obj52);
+        if m.host.token_obj_query(obj52, _open_obj52) {
+            // 0x0909/0x0914/0x091e
+            exit(m);
+            return di;
+        }
+        let r28 = m.host.token_dispose_find2(obj2c, w14); // 0x092a
+        let (r28_off, r28_seg) = fp_parts(r28);
+        let out_a = m.heap.alloc(4).expect("outA"); // [bp-0xa]
+        m.host.token_dispose_arm10(a4, si, v_pt_node, r28_off, r28_seg, w1a, w18, out_a); // 0x094f
+        let rec8 = m.heap.alloc(8).expect("rec8");
+        if si != 0 {
+            // 0x095a-0x09a9
+            let rec2 = m.host.token_table_fetch(si, m.g.table631a.0, m.g.table631a.1); // 0x095e
+            rec8_from(m, rec8, rec2); // 0x0975-0x098f
+            if m.host.token_rec8_verify(rec8, pair_dword(v_pt[0], v_pt[1])) {
+                flag = 0; // 0x09a5-0x09a9
+            }
+        }
+        if flag == 0 {
+            // 0x09ad-0x09b0
+            di = si; // 0x0a59
+            exit(m);
+            return di;
+        }
+        let r3 = m.host.token_dispose_fetch_e(a6); // 0x09bb
+        let r28n = r28.unwrap_or(0);
+        m.host.token_dispose_move2(out_a, m.heap.i32_at(r28n, 0x14)); // 0x09c6-0x09d8: (ss:&outA, dword at r28+0x14)
+        let (r3_off, r3_seg) = fp_parts(r3);
+        let rec2 = m.host.token_dispose_entry3(r3_off, r3_seg, pair_dword(v_pt[0], v_pt[1])); // 0x09db-0x09f0
+        let rec2_v = rec2.unwrap_or(0);
+        if rec2_v != 0 {
+            // 0x09f3-0x0a0e
+            m.host.token_dispose_do4(r_off, r_seg, m.heap.u16_at(out_a, 2), m.heap.u16_at(out_a, 0)); // 0x09fa-0x0a0b
+            di = m.heap.u16_at(rec2_v, 0); // 0x0a0e
+        } else if a7 != 0 {
+            // 0x0a16-0x0a30
+            m.host.token_dispose_do4b(r_off, r_seg, w1a, w18); // 0x0a1c-0x0a2d
+            di = a7; // 0x0a30
+        } else {
+            m.host.token_dispose_do4(r_off, r_seg, m.heap.u16_at(out_a, 2), m.heap.u16_at(out_a, 0)); // 0x0a35-0x0a46
+        }
+        m.host.token_dispose_release(r3_off, r3_seg); // 0x0a49-0x0a57
+        exit(m);
+        di // 0x0a82
+    }
+
+    /// TokenFwd7 @ 1058:0a8d — the 12-word forwarder: v = the [0x131c]
+    /// dword (0x0a9f), then entry9(a1, a2, 0L, 0L, v, z.lo, z.hi, a3, a4).
+    pub fn TokenFwd7<H: ChromeHost>(m: &mut Machine<H>, a1: u16, a2: u16, z: i32, a3: u16, a4: u16) {
+        let v = m.g.ptr131c; // 0x0a9f `66 a1 1c 13`
+        m.host.token_entry9(a1, a2, 0, 0, v, (z & 0xffff) as u16, (z >> 16) as u16, a3, a4); // 0x0ab3-0x0ac9
+    }
+
+    /// TokenFwd3b @ 1058:0ad2 — the 4-arg near forwarder to TokenFwd7:
+    /// (a1, a2, 0L, a3, a4) via the push-cs near idiom 0x0af2-0x0af3.
+    pub fn TokenFwd3b<H: ChromeHost>(m: &mut Machine<H>, a1: u16, a2: u16, a3: u16, a4: u16) {
+        TokenFwd7(m, a1, a2, 0, a3, a4); // 0x0af3
+    }
+
+    /// TokenRaise @ 1058:0afd (383 B; chain head of 0afd-0ccc; Drop
+    /// near-calls it 0x0cbf). Args: rec far, resOff, resSeg, a4, a5, a6
+    /// LONG, a7 LONG, a8, a9(=si).
+    pub fn TokenRaise<H: ChromeHost>(m: &mut Machine<H>, rec: Option<NodeRef>, res_off: u16, res_seg: u16, a4: u16, a5: u16, a6: i32, a7: i32, a8: u16, a9: u16) -> u8 {
+        let si = a9; // 0x0b10
+        let rn = rec.unwrap_or(0);
+        let rec_pair = m.heap.far_at(rn, 0x14); // 0x0b16: recPair = rec->[0x14] dword
+        let w16 = m.heap.u16_at(rn, 0x1a); // 0x0b22
+        let w18 = m.heap.u16_at(rn, 0x18); // 0x0b2c
+        let mut done = 0u8; // 0x0b33
+        let (cur_off, cur_seg) = if m.heap.u8_at(rn, 0x2c) != 0 {
+            // 0x0b3a-0x0b47: cur = rec+0x24
+            (fp_parts(rec).0.wrapping_add(0x24), fp_parts(rec).1)
+        } else {
+            (0, 0) // 0x0b4c
+        };
+        let v_pt = { let v = m.g.view62ea as u32; [(v & 0xffff) as u16, (v >> 16) as u16] }; // 0x0b56
+        let v_pt_node = m.heap.alloc(4).expect("vPt");
+        m.heap.set_u16_at(v_pt_node, 0, v_pt[0]);
+        m.heap.set_u16_at(v_pt_node, 2, v_pt[1]);
+        if !m.host.token_view_ok(pair_dword(v_pt[0], v_pt[1])) {
+            // 0x0b5e -> 0x0c71 al=0
+            return done;
+        }
+        let mut has_post = 0u8;
+        let mut has_cur = 0u8; // 0x0b70-0x0b75 the chained hasPost = hasCur = 0
+        let mut cur: Option<NodeRef> = None;
+        if si != 0 {
+            // 0x0b78-0x0ba9
+            cur = m.host.token_table_fetch(si, m.g.table631a.0, m.g.table631a.1); // 0x0b85
+            let inner = cur.and_then(|c| m.heap.far_at(c, 2));
+            has_post = if m.host.token_contains(inner, pair_dword(v_pt[0], v_pt[1])) { 1 } else { 0 }; // 0x0ba9
+        }
+        let (r_off, r_seg) = fp_parts(rec);
+        m.host.token_tagged_call(dgroup::TAGGED_FE20, dgroup::TAGGED_FD80, r_seg, r_off); // 0x0bb4-0x0bc5
+        let out_pt = m.heap.alloc(4).expect("outPt"); // [bp-0xa]
+        let rp = rec_pair.unwrap_or(0);
+        let (rp_off, rp_seg) = fp_parts(rec_pair);
+        done = if m.host.token_place(
+            a7, a8, cur_off, cur_seg, v_pt_node, res_off, res_seg, a4, a5, a6,
+            rp_off, rp_seg, w16, w18, out_pt,
+        ) { 1 } else { 0 }; // 0x0bfd the 19-word placement entry
+        if si != 0 {
+            // 0x0c08-0x0c22
+            let inner = cur.and_then(|c| m.heap.far_at(c, 2));
+            has_cur = if m.host.token_contains(inner, pair_dword(v_pt[0], v_pt[1])) { 1 } else { 0 };
+        }
+        if has_cur == 0 {
+            // 0x0c2d-0x0c69
+            if has_post != 0 {
+                m.host.token_move_tagged(pair_dword(m.heap.u16_at(out_pt, 0), m.heap.u16_at(out_pt, 2)), m.heap.u16_at(rp, 0)); // 0x0c39
+            } else {
+                let dy = m.heap.u16_at(out_pt, 2).wrapping_sub(m.heap.u16_at(rp, 0x16)); // 0x0c4d-0x0c5f
+                let dx = m.heap.u16_at(out_pt, 0).wrapping_sub(m.heap.u16_at(rp, 0x14)); // 0x0c61-0x0c69
+                m.host.token_nudge(rec.unwrap_or(0), dy, dx); // 0x0c69
+            }
+        }
+        done // 0x0c71
+    }
+
+    /// TokenDrop @ 1058:0c7c (80 B; fn28 of the 0afd-0ccc chain) —
+    /// res = dropLookup(key) (0x0c8e), then the 12-word near call to
+    /// TokenRaise with the second LONG = 0L (66 6a 00 0x0ca5).
+    pub fn TokenDrop<H: ChromeHost>(m: &mut Machine<H>, rec: Option<NodeRef>, key: u16, a3: u16, a4: u16, a5: i32, a6: u16, a7: u16) {
+        let res = m.host.token_drop_lookup(key); // 0x0c8e
+        let (res_off, res_seg) = fp_parts(res);
+        let _ = TokenRaise(m, rec, res_off, res_seg, a3, a4, a5, 0, a6, a7); // 0x0c9f-0x0cc2
+    }
+
+    /// TokenPopup @ 1058:0ccc (255 B) — the two [0x631a] fetches, the
+    /// recA/recB 8-byte copies through the r+2 deref, tokenDiff8, the
+    /// 19-word popup entry (mode = the [0x1320] dword), pair release.
+    pub fn TokenPopup<H: ChromeHost>(m: &mut Machine<H>, key2: u16, key1: u16, a: u16, c: u16, e: u16, ten: u16, twelve: u16, fourteen: u16, sixteen: u16, eighteen: u16) -> u8 {
+        let si = key1; // 0x0cdf
+        let mode = m.g.mode1320; // 0x0ce2: the [0x1320] dword
+        let r1 = m.host.token_table_fetch(si, m.g.table631a.0, m.g.table631a.1); // 0x0cf3
+        let r2 = m.host.token_table_fetch(key2, m.g.table631a.0, m.g.table631a.1); // 0x0d0c
+        let rec_a = m.heap.alloc(8).expect("recA");
+        let rec_b = m.heap.alloc(8).expect("recB");
+        // 0x0d1a-0x0d34 / 0x0d39-0x0d53: the TOKREC8 copies from (far_at(r,2))+2
+        if let Some(p) = r1.and_then(|r| m.heap.far_at(r, 2)) {
+            for i in 0..4u16 {
+                let w = m.heap.u16_at(p, 2 + 2 * i);
+                m.heap.set_u16_at(rec_a, 2 * i, w);
+            }
+        }
+        if let Some(p) = r2.and_then(|r| m.heap.far_at(r, 2)) {
+            for i in 0..4u16 {
+                let w = m.heap.u16_at(p, 2 + 2 * i);
+                m.heap.set_u16_at(rec_b, 2 * i, w);
+            }
+        }
+        let diff = m.host.token_diff8(rec_b, rec_a); // 0x0d62
+        let (d_off, d_seg) = fp_parts(diff);
+        let ok = m.host.token_popup_entry(
+            d_off, d_seg, 0, a, c, 0, 0, mode, e, ten, twelve, fourteen,
+            if si != 0 { 1 } else { 0 }, sixteen, eighteen,
+        ); // 0x0d70-0x0dac
+        m.host.token_pair_release(d_off, d_seg); // 0x0db2-0x0db8
+        if ok { 1 } else { 0 } // 0x0dc0 al
+    }
+
+    /// TokenFwd14 @ 1058:0dcb (the 0dcb-0e8a span) — the 14-word far
+    /// forwarder: the fp arm opens+attaches (res pair FIRST), the else arm
+    /// table-fetches and derefs +2; then the 19-slot big call (literal 0 at
+    /// p17) and, on the fp arm, the 2-arg result entry.
+    #[allow(clippy::too_many_arguments)]
+    pub fn TokenFwd14<H: ChromeHost>(m: &mut Machine<H>, fp: Option<NodeRef>, c: u16, z: i32, d: u16, e: u16, f: u16, g: u16, h: u16, i: u16, lg: i32, j: u16, k: u16, l: u16, mm: u16, n: u16, o: u16) -> u8 {
+        let res: Option<NodeRef> = if fp.is_some() {
+            // 0x0ddd-0x0e00
+            let r = m.host.fwd14_open(); // 0x0de4 the 0-arg open
+            let (ro, rs) = fp_parts(r);
+            let (fo, fs) = fp_parts(fp);
+            let _ = m.host.fwd14_attach(ro, rs, fo, fs); // 0x0def-0x0dfb
+            r
+        } else {
+            let t3 = m.host.fwd14_table(c, m.g.table631a.0, m.g.table631a.1); // 0x0e05-0x0e1b
+            t3.and_then(|t| m.heap.far_at(t, 2)) // 0x0e1e-0x0e26: dword at t3+2
+        };
+        let (res_off, res_seg) = fp_parts(res);
+        let r = m.host.fwd14_big(
+            res_off, res_seg, (z & 0xffff) as u16, (z >> 16) as u16,
+            d, e, f, g, h, i, lg, j, k, l, mm, 0, n, o,
+        ); // 0x0e2a-0x0e68: al spilled to [bp-0xb]
+        if fp.is_some() {
+            m.host.fwd14_result(res_off, res_seg); // 0x0e72-0x0e7d
+        }
+        if r { 1 } else { 0 } // 0x0e80-0x0e89
+    }
+
+    /// TokenFwd14b @ 1058:0e8a — the 15-slot near forwarder to TokenFwd14:
+    /// fp = NULL always, z = 0L, (a1..a7, a8, b1..b6) reordered.
+    #[allow(clippy::too_many_arguments)]
+    pub fn TokenFwd14b<H: ChromeHost>(m: &mut Machine<H>, a1: u16, a2: u16, a3: u16, a4: u16, a5: u16, a6: u16, a7: u16, a8: i32, b1: u16, b2: u16, b3: u16, b4: u16, b5: u16, b6: u16) -> u8 {
+        TokenFwd14(m, None, a1, 0, a2, a3, a4, a5, a6, a7, a8, b1, b2, b3, b4, b5, b6) // 0x0e9b-0x0ecd
+    }
+
+    /// TokenSpan @ 1058:0ed7 (96 B; ONE do-tail function per R4 — the
+    /// entry jmps to the tail 0x0f2f whose `jne 0x0eed` re-enters the body;
+    /// TokenSpanTail retired). si = pt[1]-hi, di = pt[0]-lo; the abs is the
+    /// cdq/xor/sub intrinsic over the SIGNED word; the first point outside
+    /// EITHER bound returns 1, exhaustion returns 0.
+    pub fn TokenSpan<H: ChromeHost>(m: &mut Machine<H>, lo: u16, hi: u16) -> u8 {
+        let pt = m.heap.alloc(4).expect("pt"); // [bp-6]
+        loop {
+            // L2: 0x0f2f
+            if !m.host.span_iterate() {
+                return 0; // 0x0f38 mov al,0
+            }
+            // L1: 0x0eed
+            m.host.span_fetch(pt); // 0x0ef2
+            let si = (m.heap.u16_at(pt, 2).wrapping_sub(hi)) as i16 as i32; // 0x0efa-0x0f00
+            if si.abs() >= m.g.g_token_off as i32 {
+                return 1; // 0x0f24
+            }
+            let di = (m.heap.u16_at(pt, 0).wrapping_sub(lo)) as i16 as i32; // 0x0f0f-0x0f15
+            if di.abs() < m.g.g_token_off as i32 {
+                continue; // 0x0f22 -> 0x0f2f the back-edge
+            }
+            return 1; // 0x0f24-0x0f2e
+        }
+    }
+
+    /// TokenMenu @ 1058:0f43 (2110 B — the popup layout/measure/scroll
+    /// walk). Args: rec, argFar, recE, rec12 (far), w16, w18, w1a LONG,
+    /// recP far, siArg, diArg, doneB byte, outFar far. The setup
+    /// (0x0f43-0x1319) falls into the loop tail 0x1699; the body's inner
+    /// retry loop is 0x1423-0x1505; the exit run releases objE8, pair16
+    /// (when set), obj62, obj6a (rec12 only), obj104, objF6, obj70 in that
+    /// byte order; the result store writes cur2 through outFar when more,
+    /// else advances cur by recP->[0x16]/[0x14] and writes cur.
+    #[allow(clippy::too_many_arguments)]
+    pub fn TokenMenu<H: ChromeHost>(m: &mut Machine<H>, rec: Option<NodeRef>, arg_far: Option<NodeRef>, rec_e: Option<NodeRef>, rec12: Option<NodeRef>, w16: u16, w18: u16, w1a: i32, rec_p: Option<NodeRef>, si_arg: u16, di_arg: u16, done_b: u8, out_far: Option<NodeRef>) -> u8 {
+        let si = si_arg; // 0x0f57 (si FIRST, then di 0x0f5a)
+        let di = di_arg;
+        let _menu_ptr = m.g.menu1324; // 0x0f5d: *(LONG far *)menuPtr = menu1324L (READ, never used further in-span)
+        let mut more = if si == 0 && di == 0 { 1u8 } else { 0u8 }; // 0x0f65-0x0f74
+        let mut got = 0u8; // 0x0f77
+        let mut was_got = 0u8; // 0x0f7b
+        let mut arm_got = 0u8; // 0x0f7f
+        let rn = rec.unwrap_or(0);
+        let en = rec_e.unwrap_or(0);
+        let pn = rec_p.unwrap_or(0);
+        // 0x0f83-0x0fbf: the parked span temps dY/dX and their ternary abs
+        let d_y = m.heap.u16_at(en, 2) as i32 - (m.heap.u16_at(pn, 0x16) as i32 + si as i32); // 0x0f83-0x0f95 [bp-0x7a]
+        let sp_y = if d_y < 0 { (-d_y) as u16 } else { d_y as u16 }; // 0x0f98-0x0fa0 [bp-0x50]
+        let d_x = m.heap.u16_at(en, 0) as i32 - (m.heap.u16_at(pn, 0x14) as i32 + di as i32); // 0x0fa3-0x0fb4 [bp-0x7c]
+        let sp_x = if d_x < 0 { (-d_x) as u16 } else { d_x as u16 }; // 0x0fb7-0x0fbf [bp-0x52]
+        let mut cur = [si, di]; // 0x0fc2/0x0fc5 [bp-0x54]/[bp-0x56]
+        let obj70 = m.heap.alloc(2).expect("obj70");
+        let obj_f6 = m.heap.alloc(2).expect("objF6");
+        let obj104 = m.heap.alloc(2).expect("obj104");
+        let obj62 = m.heap.alloc(2).expect("obj62");
+        let obj6a = m.heap.alloc(2).expect("obj6a");
+        let obj_e8 = m.heap.alloc(2).expect("objE8");
+        m.host.token_obj_ctor(obj70); // 0x0fce
+        m.host.token_obj_ctor(obj_f6); // 0x0fdb
+        m.host.token_obj_ctor(obj104); // 0x0fe9
+        m.host.token_obj_ctor(obj62); // 0x0ffe
+        if rec12.is_some() {
+            m.host.token_obj_ctor(obj6a); // 0x100d-0x1017
+        }
+        let _open_obj_e8 = m.host.token_obj_open(obj_e8);
+        if m.host.token_obj_query(obj_e8, _open_obj_e8) {
+            // 0x101a/0x102b/0x1034-0x1036 -> exitrun (pair16 never fetched: null)
+            m.host.token_obj_term(obj_e8); // 0x16c9-0x16d4
+            m.host.token_obj_term(obj62); // 0x16ec-0x16f7
+            if rec12.is_some() {
+                m.host.token_obj_term(obj6a); // 0x16f9-0x170a
+            }
+            m.host.token_obj_term(obj104); // 0x170d-0x1718
+            m.host.token_obj_term(obj_f6); // 0x171b-0x1726
+            m.host.token_obj_term(obj70); // 0x1729-0x1733
+            // 0x1736-0x1774 the result store (more unchanged = the (si|di)==0 value)
+            if more != 0 {
+                if let Some(of) = out_far {
+                    for i in 0..4u16 {
+                        m.heap.set_u16_at(of, 2 * i, 0);
+                    }
+                }
+                if rec12.is_some() {
+                    more = arm_got; // 0x1747-0x1751
+                }
+            } else {
+                cur[0] = cur[0].wrapping_add(m.heap.u16_at(pn, 0x16)); // 0x1756-0x175d
+                cur[1] = cur[1].wrapping_add(m.heap.u16_at(pn, 0x14)); // 0x1760-0x1767
+                if let Some(of) = out_far {
+                    m.heap.set_u16_at(of, 0, cur[0]); // 0x176a-0x1771
+                    m.heap.set_u16_at(of, 2, cur[1]);
+                }
+            }
+            return more; // 0x1775
+        }
+        let (p_off, p_seg) = fp_parts(rec_p);
+        m.host.token_menu_place_p(p_off, p_seg, obj62); // 0x1045
+        if rec12.is_some() {
+            let (o12, s12) = fp_parts(rec12);
+            m.host.token_menu_place12(o12, s12, obj6a); // 0x105a-0x1064
+        }
+        m.host.token_menu_set70(m.g.pair62d2.0, m.g.pair62d2.1, obj70); // 0x106f
+        let (r_off, r_seg) = fp_parts(rec);
+        m.host.token_menu_set_f6(r_off, r_seg, obj_f6); // 0x1082
+        m.host.token_menu_set104(obj104); // 0x1096
+        let mut r1 = [0u16; 4]; // [bp-0x3a] 0x109e/0x10a3 zeroed, then the doubled recP words
+        r1[3] = m.heap.u16_at(pn, 0x10).wrapping_mul(2); // 0x10a8-0x10b1
+        r1[2] = m.heap.u16_at(pn, 0xc).wrapping_mul(2); // 0x10b4-0x10bd
+        if let Some(r12) = rec12 {
+            // 0x10c0-0x10de
+            r1[3] = r1[3].wrapping_add(m.heap.u16_at(r12, 0x10));
+            r1[2] = r1[2].wrapping_add(m.heap.u16_at(r12, 0xc));
+        }
+        let _ = r1;
+        let t16 = m.host.token_menu_fetch(m.g.pair6316.0, m.g.pair6316.1); // 0x10e9
+        let pair16 = m.host.token_menu_pair2(t16, m.g.pair6316.0, m.g.pair6316.1); // 0x10f1-0x1116 FLAG b the twin-lcall fold
+        let (p16_off, p16_seg) = fp_parts(pair16);
+        m.host.token_pair_release(p16_off, p16_seg); // 0x111f
+        // 0x112d-0x1143: r0 = the 8-byte copy from (far_at(rec,2))+2
+        let mut r0 = [0u16; 4]; // [bp-0x42]
+        if let Some(q) = m.heap.far_at(rn, 2) {
+            for i in 0..4u16 {
+                r0[i as usize] = m.heap.u16_at(q, 2 + 2 * i);
+            }
+        }
+        let e2 = m.heap.u16_at(en, 2);
+        r0[1] = r0[1].wrapping_sub(si.wrapping_sub(e2)); // 0x1148-0x1151
+        r0[3] = r0[3].wrapping_sub(m.heap.u16_at(pn, 0x10).wrapping_add(si.wrapping_sub(e2))); // 0x1154-0x116b
+        let e0 = m.heap.u16_at(en, 0);
+        r0[0] = r0[0].wrapping_sub(di.wrapping_sub(e0)); // 0x116e-0x1176
+        r0[2] = r0[2].wrapping_sub(m.heap.u16_at(pn, 0xc).wrapping_add(di.wrapping_sub(e0))); // 0x1179-0x118f
+        let r0_node = m.heap.alloc(8).expect("r0");
+        for i in 0..4u16 {
+            m.heap.set_u16_at(r0_node, 2 * i, r0[i as usize]);
+        }
+        let neg16 = (m.heap.u16_at(pn, 0x16) as i32).wrapping_neg() as u16; // 0x1192-0x11b0 -(recP->[0x16])
+        let neg14 = (m.heap.u16_at(pn, 0x14) as i32).wrapping_neg() as u16; // -(recP->[0x14])
+        m.host.token_menu_delta(r0_node, neg16, neg14); // 0x11ab rect=&r0 param 1
+        r0[3] = r0[3].wrapping_add(1); // 0x11b3
+        r0[2] = r0[2].wrapping_add(1); // 0x11b6
+        for i in 0..4u16 {
+            m.heap.set_u16_at(r0_node, 2 * i, r0[i as usize]);
+        }
+        let h_e = m.heap.far_at(en, 0); // *(WORD far * far *)recE = recE->[0]
+        let mut m_cur = m.host.token_menu_measure(h_e.unwrap_or(0), r0_node); // 0x11bf
+        let mut m_prev = m_cur; // 0x11d6/0x11da
+        // 0x11e6-0x11f2: p2 = recP with the halves swapped +0xc (FLAG e, byte-real)
+        let w4 = m.heap.u16_at(pn, 0x10); // 0x11f5-0x11fc: p2+4
+        let w6 = m.heap.u16_at(pn, 0xc); // 0x11ff-0x1205: p2+0
+        let (mut w24, mut w26) = (0u16, 0u16); // 0x120f/0x1211
+        if let Some(r12) = rec12 {
+            // 0x1217-0x123a the swap again for rec12
+            w24 = m.heap.u16_at(r12, 0x10);
+            w26 = m.heap.u16_at(r12, 0xc);
+        }
+        let cur2_node = m.heap.alloc(8).expect("cur2");
+        let mut cur2 = [0u16; 4];
+        if si != 0 || di != 0 {
+            // 0x123d-0x1259
+            m.host.token_menu_start12(p_off, p_seg, pair_dword(cur[0], cur[1]), cur2_node); // 0x1245
+            for i in 0..4u16 {
+                cur2[i as usize] = m.heap.u16_at(cur2_node, 2 * i);
+            }
+        } else {
+            cur2 = [w26, w24, w6, w4]; // 0x125e-0x1273
+            for i in 0..4u16 {
+                m.heap.set_u16_at(cur2_node, 2 * i, cur2[i as usize]);
+            }
+            let mc = m_cur;
+            m.host.token_menu_delta(
+                cur2_node,
+                (mc as u16).wrapping_sub(sp_y), // 0x127a/0x127e: LO(mCur) - [bp-0x50]
+                ((mc >> 16) as u16).wrapping_sub(sp_x), // 0x1285: HI(mCur) - [bp-0x52]
+            ); // 0x1276-0x1293
+        }
+        let w32_node = m.heap.alloc(8).expect("w32");
+        if let Some(r12) = rec12 {
+            let (o12, s12) = fp_parts(Some(r12));
+            m.host.token_menu_rect12(o12, s12, w1a, w32_node); // 0x129d-0x12b1
+        }
+        let w20 = cur2; // 0x12b4-0x12c9
+        let m_keep = m_cur; // 0x12cc-0x12d3 [bp-0x4e]
+        let mut cur3 = cur2; // 0x12d4-0x12e9
+        m.host.token_menu_probe(); // 0x12ec (al dropped)
+        let (a_off, a_seg) = fp_parts(arg_far);
+        m.host.token_menu_advance(m.g.pair62d2.0, m.g.pair62d2.1, p_off, p_seg, cur2_node, a_off, a_seg); // 0x12f1-0x130f
+        m.host.token_menu_mode7(); // 0x1312-0x1319
+        // the rect locals (heap nodes so the far-arg externs can touch them)
+        let b0_node = m.heap.alloc(8).expect("b0");
+        let b8_node = m.heap.alloc(8).expect("b8");
+        let r98_node = m.heap.alloc(8).expect("r98");
+        let a0_node = m.heap.alloc(8).expect("a0");
+        let a8_node = m.heap.alloc(8).expect("a8");
+        let r90_node = m.heap.alloc(8).expect("r90");
+        let rec_c4 = m.heap.alloc(8).expect("recC4");
+        'outer: loop {
+            // 0x131f
+            m.host.token_menu_probe(); // 0x131f
+            let (e_off, e_seg) = fp_parts(rec_e);
+            let _ = m.host.token_menu_step(e_off, e_seg); // 0x132a result dropped (0x132f)
+            m_cur = m.host.token_menu_measure(h_e.unwrap_or(0), r0_node); // 0x1332-0x1349
+            if rec12.is_some() {
+                // 0x134c-0x1387
+                if m.host.token_menu_probe() {
+                    // 0x1353-0x135a
+                    got = if m.host.token_menu_adjust(w16, w18, h_e.unwrap_or(0)) { 1 } else { 0 }; // 0x135c-0x137b
+                    arm_got = got; // 0x137f-0x1382
+                } else {
+                    got = 0; // 0x1387
+                }
+            }
+            if !(m_cur == m_prev && got == was_got) {
+                // 0x139f-0x1695 (the body, skipping the 0x138b goto-tail)
+                cur2 = w20;
+                for i in 0..4u16 {
+                    m.heap.set_u16_at(cur2_node, 2 * i, cur2[i as usize]);
+                }
+                let mc = m_cur;
+                let mk = m_keep;
+                m.host.token_menu_delta(
+                    cur2_node,
+                    (mc as u16).wrapping_sub(mk as u16), // 0x13b7-0x13dd
+                    ((mc >> 16) as u16).wrapping_sub((mk >> 16) as u16),
+                );
+                let cur3_node = m.heap.alloc(8).expect("cur3");
+                if rec12.is_some() && was_got != 0 {
+                    // 0x13e0-0x1402
+                    m.host.token_menu_rect3(cur3_node, w32_node, b0_node); // 0x13ed-0x1402
+                } else {
+                    for i in 0..4u16 {
+                        m.heap.set_u16_at(b0_node, 2 * i, cur3[i as usize]); // 0x1407-0x141f
+                    }
+                }
+                // the INNER RETRY LOOP 0x1423-0x1505
+                let mut ok; // 0x14ac al latch
+                'inner: loop {
+                    m.host.token_menu_rect3(b0_node, cur2_node, r98_node); // 0x1429-0x1439
+                    if rec12.is_some() && got != 0 {
+                        m.host.token_menu_rect3(r98_node, w32_node, r98_node); // 0x1449-0x145f
+                    }
+                    let mut a0 = [0u16; 4]; // 0x1462-0x147e
+                    for i in 0..4u16 {
+                        a0[i as usize] = m.heap.u16_at(r98_node, 2 * i);
+                    }
+                    for i in 0..4u16 {
+                        m.heap.set_u16_at(a0_node, 2 * i, a0[i as usize]);
+                    }
+                    let mut r98 = [0u16; 4];
+                    for i in 0..4u16 {
+                        r98[i as usize] = m.heap.u16_at(r98_node, 2 * i);
+                    }
+                    let neg86 = r98[1].wrapping_neg(); // 0x1482-0x1488
+                    let neg88 = r98[0].wrapping_neg(); // 0x148c-0x1492
+                    m.host.token_menu_delta(a0_node, neg86, neg88); // 0x1496-0x14a9
+                    ok = m.host.token_menu_rect3(b0_node, cur2_node, b8_node); // 0x14ac-0x14c2
+                    if ok {
+                        break 'inner; // 0x14c7 -> 0x1508
+                    }
+                    if got != 0 {
+                        got = 0; // 0x14cf
+                        continue 'inner; // 0x14d3 -> 0x1423
+                    }
+                    m.host.token_obj_term(b0_node); // 0x14d6-0x14e1
+                    m.host.token_menu_advance(m.g.pair62d2.0, m.g.pair62d2.1, p_off, p_seg, cur2_node, a_off, a_seg); // 0x14e4-0x1502
+                    break 'inner; // -> 0x1637
+                }
+                if ok {
+                    // 0x1508-0x1634 inner_done
+                    m.host.token_menu_pair_op(
+                        m.g.pair6316.0, m.g.pair6316.1, p16_seg, p16_off, r98_node, a0_node,
+                    ); // 0x1508-0x1527
+                    if got != 0 {
+                        // 0x152a-0x1579
+                        let mut w32 = [0u16; 4];
+                        for i in 0..4u16 {
+                            w32[i as usize] = m.heap.u16_at(w32_node, 2 * i);
+                        }
+                        for i in 0..4u16 {
+                            m.heap.set_u16_at(a8_node, 2 * i, w32[i as usize]);
+                        }
+                        let mut r98 = [0u16; 4];
+                        for i in 0..4u16 {
+                            r98[i as usize] = m.heap.u16_at(r98_node, 2 * i);
+                        }
+                        let neg86 = r98[1].wrapping_neg();
+                        let neg88 = r98[0].wrapping_neg();
+                        m.host.token_menu_delta(a8_node, neg86, neg88); // 0x154c-0x155f
+                        let (o12, s12) = fp_parts(rec12);
+                        m.host.token_menu_pair12a(p16_off, p16_seg, o12, s12, a8_node); // 0x1562-0x1579
+                    }
+                    for i in 0..4u16 {
+                        m.heap.set_u16_at(r90_node, 2 * i, cur2[i as usize]); // 0x157c-0x1594
+                    }
+                    let mut r98 = [0u16; 4];
+                    for i in 0..4u16 {
+                        r98[i as usize] = m.heap.u16_at(r98_node, 2 * i);
+                    }
+                    let neg86 = r98[1].wrapping_neg();
+                    let neg88 = r98[0].wrapping_neg();
+                    m.host.token_menu_delta(r90_node, neg86, neg88); // 0x1598-0x15ab
+                    if arg_far.is_some() {
+                        // 0x15ae-0x15fc
+                        let an = arg_far.unwrap_or(0);
+                        for i in 0..4u16 {
+                            let w = m.heap.u16_at(an, 2 * i);
+                            m.heap.set_u16_at(rec_c4, 2 * i, w);
+                        }
+                        m.host.token_menu_delta(rec_c4, neg86, neg88); // 0x15c9-0x15dc
+                        m.host.token_menu_finish(p16_off, p16_seg, p_off, p_seg, r90_node, rec_c4); // 0x15df-0x15fc
+                    } else {
+                        m.host.token_menu_finish5(p16_off, p16_seg, p_off, p_seg, r90_node); // 0x1603-0x161a
+                    }
+                    m.host.token_menu_pair12b(p16_off, p16_seg, a0_node, r98_node); // 0x161d-0x1634
+                }
+                // resume: 0x1637-0x1695
+                m_prev = m_cur; // 0x1637-0x163b
+                cur3 = cur2; // 0x163f-0x1654
+                was_got = got; // 0x1657-0x165a
+                if more == 0 {
+                    // 0x165d-0x1695
+                    let mut d = cur[0].wrapping_sub(cur2[1]) as i32; // 0x1663-0x1669
+                    if d < 0 {
+                        d = -d;
+                    }
+                    if (d as u16) < m.g.g_token_off {
+                        // 0x166d-0x167a
+                        let mut d2 = cur[1].wrapping_sub(cur2[0]) as i32; // 0x167c-0x1682
+                        if d2 < 0 {
+                            d2 = -d2;
+                        }
+                        if (d2 as u16) >= m.g.g_token_off {
+                            // 0x1686-0x1693
+                            more = 1; // 0x1695
+                        }
+                    }
+                }
+            }
+            // tail: 0x1699-0x1967
+            if m.host.token_menu_iterate() {
+                continue 'outer; // 0x169e-0x16a0 -> 0x131f
+            }
+            if got != 0 {
+                continue 'outer; // 0x16a4-0x16a8 -> 0x131f
+            }
+            m.host.token_menu_mode2(); // 0x16ac-0x16b3
+            if done_b != 0 {
+                m.host.token_menu_final(cur2_node); // 0x16bc-0x16c6
+            }
+            break; // 0x1967
+        }
+        // exitrun: 0x16c9-0x1733
+        m.host.token_obj_term(obj_e8); // 0x16c9-0x16d4
+        if pair16.is_some() {
+            m.host.token_pair_release(p16_off, p16_seg); // 0x16de-0x16e9
+        }
+        m.host.token_obj_term(obj62); // 0x16ec-0x16f7
+        if rec12.is_some() {
+            m.host.token_obj_term(obj6a); // 0x16f9-0x170a
+        }
+        m.host.token_obj_term(obj104); // 0x170d-0x1718
+        m.host.token_obj_term(obj_f6); // 0x171b-0x1726
+        m.host.token_obj_term(obj70); // 0x1729-0x1733
+        // the result store 0x1736-0x1774
+        if more != 0 {
+            // 0x173c-0x1745: *(LONG far *)outFar = *(LONG far *)cur2
+            if let Some(of) = out_far {
+                for i in 0..4u16 {
+                    m.heap.set_u16_at(of, 2 * i, m.heap.u16_at(cur2_node, 2 * i));
+                }
+            }
+            if rec12.is_some() {
+                more = arm_got; // 0x1747-0x1751
+            }
+        } else {
+            cur[0] = cur[0].wrapping_add(m.heap.u16_at(pn, 0x16)); // 0x1756-0x175d
+            cur[1] = cur[1].wrapping_add(m.heap.u16_at(pn, 0x14)); // 0x1760-0x1767
+            if let Some(of) = out_far {
+                m.heap.set_u16_at(of, 0, cur[0]); // 0x176a-0x1771
+                m.heap.set_u16_at(of, 2, cur[1]);
+            }
+        }
+        more // 0x1775 al
+    }
+
+    /// TokenQuery @ 1058:1781 (232 B — the 6-call query sequence; the
+    /// byte-true C-order list at 0x17a9..0x1854; returns r2 in dx:ax).
+    pub fn TokenQuery<H: ChromeHost>(m: &mut Machine<H>, a1: u16, a2: u16, a3: u16, a4: u16) -> Option<NodeRef> {
+        let r1 = m.host.query_state(0, 0); // 0x1793
+        let r2 = m.host.query_state(0, 0); // 0x179e
+        let (r2_off, r2_seg) = fp_parts(r2);
+        let (r1_off, r1_seg) = fp_parts(r1);
+        m.host.query_pair(r2_off, r2_seg, a1, a2); // 0x17a9-0x17b5
+        m.host.query_pair(r1_off, r1_seg, a3, a4); // 0x17bd-0x17c9
+        let buf = m.heap.alloc(8).expect("buf"); // [bp-0xa]
+        if !m.host.query_verify(r1_off, r1_seg, r2_off, r2_seg, r2_off, r2_seg) {
+            // 0x17e3-0x1846
+            let _ = m.host.query_buf(a1, a2, a3, a4, buf); // 0x17eb-0x17fc -> al
+            m.host.query_commit(r1_off, r1_seg, buf); // 0x182c
+            let _ = m.host.query_verify(r1_off, r1_seg, r2_off, r2_seg, r2_off, r2_seg); // 0x1819/0x1846
+        }
+        m.host.query_fin(r1_off, r1_seg); // 0x184e/0x1854
+        r2 // dx:ax
+    }
+
+    /// Sort2Far @ 1058:1869 (168 B) — two rounds through the 4-word local
+    /// array (round 1 the +0/+4 words, round 2 the +2/+6); sortVerify takes
+    /// the ss:&v far; the writes go through out's far ptr.
+    pub fn Sort2Far<H: ChromeHost>(m: &mut Machine<H>, a: Option<NodeRef>, b: Option<NodeRef>, out: Option<NodeRef>) {
+        let v = m.heap.alloc(16).expect("v"); // [bp-0xa] 4 words
+        let an = a.unwrap_or(0);
+        let bn = b.unwrap_or(0);
+        let on = out.unwrap_or(0);
+        m.heap.set_u16_at(v, 0, m.heap.u16_at(an, 0)); // 187b-1881 v[0] = a[0]
+        m.heap.set_u16_at(v, 4, m.heap.u16_at(an, 4)); // 1884-188b v[1] = a[2]
+        m.heap.set_u16_at(v, 8, m.heap.u16_at(bn, 0)); // 188e-1894 v[2] = b[0]
+        m.heap.set_u16_at(v, 12, m.heap.u16_at(bn, 4)); // 1897-189e v[3] = b[2]
+        m.host.sort_verify(v); // 18a1-18ab
+        m.heap.set_u16_at(on, 0, m.heap.u16_at(v, 4)); // 18ae-18b4 out[0] = v[1]
+        m.heap.set_u16_at(on, 4, m.heap.u16_at(v, 8)); // 18b7-18bd out[2] = v[2]
+        m.heap.set_u16_at(v, 0, m.heap.u16_at(an, 2)); // 18c1-18c8 v[0] = a[1]
+        m.heap.set_u16_at(v, 4, m.heap.u16_at(an, 6)); // 18cb-18d2 v[1] = a[3]
+        m.heap.set_u16_at(v, 8, m.heap.u16_at(bn, 2)); // 18d5-18dc v[2] = b[1]
+        m.heap.set_u16_at(v, 12, m.heap.u16_at(bn, 6)); // 18df-18e6 v[3] = b[3]
+        m.host.sort_verify(v); // 18e9-18f3
+        m.heap.set_u16_at(on, 2, m.heap.u16_at(v, 4)); // 18f6-18fc out[1] = v[1]
+        m.heap.set_u16_at(on, 6, m.heap.u16_at(v, 8)); // 18ff-1906 out[3] = v[2]
+    }
+
+    /// Sort3Far @ 1058:1911 (276 B) — the far-word sort over the SIGNED
+    /// words at +0/+2/+4/+6 (jge/jle arms; the true SIX-arm sequence, pass 1
+    /// (1v0)(1v2)(2v3), pass 2 (1v0)(1v2)(1v0)).
+    pub fn Sort3Far<H: ChromeHost>(m: &mut Machine<H>, w: NodeRef) {
+        let get = |m: &Machine<H>, i: u16| m.heap.u16_at(w, 2 * i) as i16;
+        let set = |m: &mut Machine<H>, i: u16, v: i16| m.heap.set_u16_at(w, 2 * i, v as u16);
+        // pass 1 (0x1922-0x19e6)
+        if get(m, 1) < get(m, 0) {
+            let t = get(m, 0);
+            set(m, 0, get(m, 1));
+            set(m, 1, t); // 0x1931-0x1947
+        }
+        if get(m, 1) > get(m, 2) {
+            let t = get(m, 1);
+            set(m, 1, get(m, 2));
+            set(m, 2, t);
+        }
+        if get(m, 2) > get(m, 3) {
+            let t = get(m, 2);
+            set(m, 2, get(m, 3));
+            set(m, 3, t);
+        }
+        // pass 2
+        if get(m, 1) < get(m, 0) {
+            let t = get(m, 0);
+            set(m, 0, get(m, 1));
+            set(m, 1, t);
+        }
+        if get(m, 1) > get(m, 2) {
+            let t = get(m, 1);
+            set(m, 1, get(m, 2));
+            set(m, 2, t);
+        }
+        if get(m, 1) < get(m, 0) {
+            let t = get(m, 0);
+            set(m, 0, get(m, 1));
+            set(m, 1, t);
+        }
+    }
 }
 
 
