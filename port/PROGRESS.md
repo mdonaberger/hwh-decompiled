@@ -6478,4 +6478,27 @@ forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
 semantics inferred; the leaf forwarders' EXE-side callers are
 unrendered].
 
+## 2026-11-12 round 186 (LIVE SCENE ART — the block's thumbnails)
+
+- SCENE ART (app.rs, the round-185 twin): the six setting thumbs are
+  the CURRENT BLOCK's rows (base..base+5 — select_setting's row law;
+  the RF's finished thumbs, cel row*10+2, 94x48); rows the RF has no
+  art for fall back to the golden picker set
+  (DEFAULT_SCENE_PICKER), so the demo at row 10 renders IDENTICALLY.
+  The rebuild stamp is now COMPOSITE — `base:designs|Srow` — one
+  clear repaints BOTH strips (the ⇧block jump and the cast window
+  each repaint their own strip, the restage rewrite repaints the
+  scene art).
+- Gates: workspace 1257/0; clippy --workspace --all-targets 0; GUI
+  live 45 s smoke (no panic; logic crate untouched — first-shot PASS
+  stands from round 172).
+
+Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
+— the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
+zero prop data); the only prop surface is the chrome model's TAG_PROP
+census, gated in chrome_models; (c) wiring the remaining ord12
+forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
+semantics inferred; the leaf forwarders' EXE-side callers are
+unrendered].
+
 

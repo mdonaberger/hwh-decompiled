@@ -3407,32 +3407,52 @@ impl EditorApp {
         // The pose wells below stay the SELECTED member's live poses.
         {
             let mut resolver = hwh_logic::CelResolver::new(assets);
-            if self.scene_thumbs.is_empty() {
-                for &id in hwh_host::editor_ui::DEFAULT_SCENE_PICKER.iter() {
-                    // The RF's own finished thumbs (cel row*10+2, 94x48).
-                    self.scene_thumbs.push(resolver.scene_thumb((id / 10) as i16));
-                }
-            }
-            // THE LIVE STRIP ART (round 185): the seven thumbs are
-            // the WINDOW's members' own portrait icons (the RF's
-            // finished cel +0, 80x48 — the picker slot's 1:1 art);
-            // slots past the cast tail fall back to the demo seven
-            // (designs 11..17, the golden strip). The rebuild is
-            // STAMPED (window + cast designs) — the pose wells'
-            // re-resolution law, paid only when it changes.
+            // THE LIVE STRIP + SCENE ART (rounds 185/186): the seven
+            // cast thumbs are the WINDOW's members' own portrait icons
+            // (cel +0, 80x48 — the picker slot's 1:1 art), the six
+            // setting thumbs the CURRENT BLOCK's rows (base..base+5,
+            // the strip's row law — the RF's finished thumbs, cel
+            // row*10+2, 94x48). Slots/rows the RF has no art for fall
+            // back to the golden sets (designs 11..17;
+            // DEFAULT_SCENE_PICKER), so the demo renders IDENTICALLY.
+            // The rebuild is STAMPED (window + cast designs + scene
+            // row) — the pose wells' re-resolution law, paid only
+            // when it changes.
             let stamp = format!(
-                "{}:{}",
+                "{}:{}|S{}",
                 self.strip_base,
                 self.doc
                     .cast
                     .iter()
                     .map(|m| m.design.to_string())
                     .collect::<Vec<_>>()
-                    .join(",")
+                    .join(","),
+                self.doc.scene_row
             );
             if self.strip_stamp != stamp {
                 self.strip_stamp = stamp;
                 self.char_thumbs.clear();
+                self.scene_thumbs.clear();
+            }
+            // THE LIVE SCENE ART (round 186, the round-185 twin): the
+            // six setting thumbs are the CURRENT BLOCK's rows
+            // (base..base+5 — select_setting's row law).
+            if self.scene_thumbs.is_empty() {
+                let base = self.doc.scene_row - self.doc.scene_row % 10;
+                for k in 0..6i16 {
+                    let row = base + k;
+                    match resolver.scene_thumb(row) {
+                        Some(t) => self.scene_thumbs.push(Some(t)),
+                        None => {
+                            let id = hwh_host::editor_ui::DEFAULT_SCENE_PICKER
+                                .get(k as usize)
+                                .copied()
+                                .unwrap_or(10);
+                            self.scene_thumbs
+                                .push(resolver.scene_thumb((id / 10) as i16));
+                        }
+                    }
+                }
             }
             if self.char_thumbs.is_empty() {
                 for k in 0..7usize {
