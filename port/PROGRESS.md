@@ -6055,4 +6055,31 @@ the pane-lane
 relay [VERIFY — slot semantics inferred; the leaf forwarders'
 EXE-side callers are unrendered].
 
+## 2026-11-12 round 167 (LIVE DIALOG KEYBOARD — Enter = default)
+
+- DIALOG KEYBOARD (app.rs): the open chrome dialog answers ENTER with
+  its DEFAULT button (the thick-bordered one — the mouse OK rides the
+  SAME `DialogOk` dispatch: Titles commit, Name-Prompt rename, Voice
+  apply, Profile, alert buttons) and ESC with the Cancel button
+  (System 7's leftmost). Enter YIELDS to a focused egui field (the
+  Titles/Name-Prompt edit zones commit natively on Enter — the
+  field's own law wins while focused); Esc rides over them, the
+  fields never consume it.
+- The keyboard family is now COMPLETE across every live surface:
+  script pane (163), design grid (164/166), every popup (165/166),
+  dialogs (167).
+- Gates: workspace 1257/0; clippy --workspace --all-targets 0; demo
+  --first-shot-check PASS; GUI live 45 s smoke WITH THE 130 ALERT
+  OPEN (`HWH_EDITOR_ALERT_PROBE=130` — the close-guard's three-button
+  alert, no panic). Keys: no automated harness (dispatch is the
+  mouse-gated lane's, rounds 139/141).
+
+Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
+— the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
+zero prop data); the only prop surface is the chrome model's TAG_PROP
+census, gated in chrome_models; (c) wiring the remaining ord12
+forwarders (fwd_94/ad1/217/b78) into a pane-lane relay [VERIFY — slot
+semantics inferred; the leaf forwarders' EXE-side callers are
+unrendered].
+
 

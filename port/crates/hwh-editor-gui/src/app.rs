@@ -1418,6 +1418,37 @@ impl eframe::App for EditorApp {
             }
         }
 
+        // THE DIALOG KEYBOARD (round 167): the open chrome dialog
+        // answers Enter with its DEFAULT button (the thick-bordered
+        // one = DialogOk, the mouse OK's law) and Esc with the Cancel
+        // button (System 7: the leftmost). Enter yields to a focused
+        // egui field (the Titles/Name-Prompt edit zones commit natively
+        // on Enter — the field's own law); Esc rides over them (the
+        // fields never consume it).
+        if self.chrome_dialog != ChromeDialog::None {
+            let (enter, esc) = ui.ctx().input_mut(|i| {
+                (
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::Escape),
+                )
+            });
+            if esc {
+                self.dispatch_hit(
+                    EditorHit::DialogCancel,
+                    egui::Pos2::ZERO,
+                    egui::Rect::NOTHING,
+                    1.0,
+                );
+            } else if enter && ui.ctx().memory(|m| m.focused().is_none()) {
+                self.dispatch_hit(
+                    EditorHit::DialogOk,
+                    egui::Pos2::ZERO,
+                    egui::Rect::NOTHING,
+                    1.0,
+                );
+            }
+        }
+
         // THE EDIT-MENU ⌘Z TWIN (round 160): Mac classic text undo is
         // the LAST insert — ONE slot, and ⌘Z toggles the record and
         // the row's text (EDIT MENU 130's "Undo" ⌘Z item; the menu
