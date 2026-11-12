@@ -6779,11 +6779,15 @@ unrendered].
   words through `PaneHost::ord12_fwd*` (38 B / 38 B / 38 B / 35 B
   leaves, `add sp,6`/`add sp,4`), OpsHost records the (target, words)
   census (`fwd_calls()`, cleared with the per-op logs). The ord12
-  TARGETS stay unrendered — the slot semantics ride [VERIFY] (b78's
-  target is the DispId45 bx-3 head, the paneops law; b5b/b27 were
-  relayed by the picker gate lane in 154). The EXE-side callers
-  remain unrendered; GUI lanes ride these entry points as the
-  evidence pins them, no invented semantics.
+  TARGETS are pinned by the seg12 SOUND family (actor.rs:929-939:
+  0x0a2e = Dur/SndSetDur, 0x0ad1 = Pan/SndSetPan, 0x1217 =
+  Vol/SndSetVol, 0x0b78 = Stop — the KV174A SndClear hit arm; the
+  NU05A9 fn10 one-arg heads 0x0942/0x09b8/0x091f are the same
+  family's miss arms), so the relay is the sound lane's plumbing
+  [the 0x1217 double-naming as ThingSetName's head (world.rs:629)
+  rides [VERIFY], picked silently]; the words' slot mapping stays
+  [VERIFY] — the EXE-side callers are unrendered; GUI lanes ride
+  these entry points as the evidence pins them.
 - Gates: workspace 1259/0 (the two relay gates: verbatim words +
   order; the one-event clear law); clippy --workspace --all-targets
   0; GUI live 45 s smoke (no panic; logic crate untouched —
@@ -6808,7 +6812,7 @@ unrendered].
   live 45 s smoke (no panic; logic crate untouched — first-shot PASS
   stands from 172).
 
-## 2026-11-12 round 202 (LIVE LANE FOLDS — one select lane, four doors)
+## 2026-11-12 round 202 (LIVE LANE FOLDS — one select lane, five doors)
 
 - FIRST-VISIT FOLD (script_probe binding, facade-return pane click):
   para 0 binds through `select_script_row` (163) — the pair arm/
@@ -6821,7 +6825,7 @@ unrendered].
   pick's inlined leaving-row INSERT RECORD (160) + sel/edit set +
   pair arm/apply (156) — the lane's own body verbatim — collapsed
   onto `select_script_row(idx)`; the focus stays the pick's binding
-  (typing extends the last VISIBLE line). One lane, four doors:
+  (typing extends the last VISIBLE line). One lane, five doors:
   arrows, type-ahead, block-jump, first visit, paste pick.
 - Gates: workspace 1259/0; clippy --workspace --all-targets 0; GUI
   live 45 s smoke (no panic; logic crate untouched — first-shot PASS
@@ -6845,7 +6849,8 @@ unrendered].
   TWO MISSING LANES ADDED (163): Backspace = pane step-up (classic
   list-control law) and pane type-ahead (plain chars seek the next
   row whose head matches, FORWARD-CYCLING from sel + 1, wrapping).
-- Gates: workspace 1259/0 (doc-only diff).
+- Gates: workspace 1259/0 (bg_92 green on the census refresh; the
+  amendment carriers since are comment/doc-only).
 
 ## 2026-11-12 round 204 (LIVE LANE REPORTS — the status law at the choke point)
 
@@ -6854,7 +6859,7 @@ unrendered].
   `script row N → <head>`, the head riding the pane's OWN head law
   (163: a Speak row's head is the CAST NAME at its speaker slot —
   the same lookup `row_head_matches` uses, fallback the row text;
-  every other row is its own text). Fitted through ALL FIVE doors
+  every other row is its own text). Fitted through ALL SIX doors
   at once: arrows, Backspace, type-ahead, block jump, first visit,
   paste pick (the 202 folds made the lane the single binding).
   Before, the pane lanes were the last silent keyboard lanes in the
@@ -6900,7 +6905,7 @@ unrendered].
 ## 2026-11-12 round 207 (LIVE STRUCTURE ROW LAWS — the scaffold reports)
 
 - ROW LAWS (app.rs `script_row`, the Setup pane's scaffold widget):
-  all FIVE arms of the row — move-up swap, move-down swap, remove,
+  all SIX arms of the row — move-up swap, move-down swap, remove,
   speaker ComboBox, kind-badge cycle, and the text field — are
   content edits and now run the full law chain through a new
   `row_edit_laws(status)` choke (the 206 append law + arm-specific
@@ -6953,11 +6958,14 @@ unrendered].
   (audio: stream paused, cursor frozen; silent: wall re-anchored);
   190's named law made true for both. The cpal error rides the
   error cell.
-- SCRUB IS A VIEWING LANE (KEY-LAW reworded): the 208 scrub moves
-  the head, but RESUME re-snaps it to the resumed tick's frame
-  (`sync_head`) — the scrub does not seek the tape; a true
-  tape-seek is a future round. The 208 entry's "the tape keeps
-  running underneath" is superseded: the tape now FREEZES (209).
+- SCRUB IS A VIEWING LANE (KEY-LAW reworded): 208's scrub-back
+  SHIPPED BROKEN — the ungated `sync_head` (live cursor) overran
+  every back-step within one frame; the 209 pause gate is what
+  makes the back-step real. The scrub moves the head, RESUME
+  re-snaps it to the resumed tick's frame — the scrub does not
+  seek the tape; a true tape-seek is a future round. The 208
+  entry's "the tape keeps running underneath" is superseded: the
+  tape now FREEZES (209).
 - KEY-LAW: the Space row carries the true-freeze law (both lanes)
   and the scrub row the viewing-lane truth.
 - Gates: workspace 1259/0; clippy --workspace --all-targets 0; GUI
@@ -6984,11 +6992,39 @@ stay [VERIFY] until the ord12 handlers render.
   live 45 s smoke (no panic; logic crate untouched — first-shot PASS
   stands from 172).
 
+## 2026-11-12 round 211 (LIVE AMENDMENTS SWEEP — review-driven fixes)
+
+- SCRUB PREDICATE (app.rs, the 208 lane): → pressed AT the frame
+  tail rewrote the status without a step (the status guard lacked
+  the step guard's `head + 1 < len`). One `stepped` predicate now
+  gates step + report together; simultaneous ←/→ = no-op. The lane
+  comment owns the 209 lesson (the gate is what makes the
+  back-step real) and the Theater-only scope (Preview is a single
+  frozen plane — no stream to scrub).
+- MOVE-UP INDEX (207 lane): `row {idx} moved up` was 0-based while
+  every sibling reports 1-based — first row said "row 0". Fixed.
+- LEDGER/DOC AMENDMENTS: 202 heading+tail count the doors truth
+  (FIVE: arrows, type-ahead, block jump, first visit, paste pick);
+  204 ALL SIX doors (arrows, Backspace, type-ahead, block jump,
+  first visit, paste pick); 207 SIX arms; 203 gate wording cites
+  bg_92 + the doc-only tail; 209 owns that 208's scrub-back
+  SHIPPED BROKEN (the ungated live-cursor sync overran every
+  back-step); 200 UPGRADED — the four ord12 targets are the seg12
+  SOUND family (actor.rs:929-939: 0x0a2e Dur/SndSetDur, 0x0ad1
+  Pan/SndSetPan, 0x1217 Vol/SndSetVol, 0x0b78 Stop, the KV174A
+  SndClear hit arm; fn10's one-arg heads = the family's miss
+  arms), the 0x1217 ThingSetName double-naming (world.rs:629)
+  rides [VERIFY]; CLAUDE.md's suite count 1177→1259.
+- Gates: workspace 1259/0; clippy --workspace --all-targets 0; GUI
+  live 45 s smoke (no panic; logic crate untouched — first-shot PASS
+  stands from 172).
+
 Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
 — the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
 zero prop data); the only prop surface is the chrome model's TAG_PROP
-census, gated in chrome_models; (c) RESOLVED round 200 — the ord12
-forwarders ride the pane-lane relay; the four targets' slot semantics
-stay [VERIFY] until the ord12 handlers render.
+census, gated in chrome_models; (c) RESOLVED round 200, UPGRADED 211 —
+the ord12 forwarders ride the pane-lane relay as the seg12 SOUND
+family's plumbing (Dur/Pan/Vol/Stop); the words' slot mapping and the
+0x1217 double-naming ride [VERIFY] until the handlers render.
 
 

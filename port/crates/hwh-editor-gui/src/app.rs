@@ -1367,7 +1367,7 @@ impl EditorApp {
         // (180).
         if move_up && idx > 0 {
             self.doc.script.swap(idx - 1, idx);
-            self.row_edit_laws(format!("row {idx} moved up"));
+            self.row_edit_laws(format!("row {} moved up", idx + 1));
             return; // this row's contents moved up; done for this frame
         }
         if move_down && idx + 1 < self.doc.script.len() {
@@ -2538,25 +2538,34 @@ impl eframe::App for EditorApp {
                         i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowRight),
                     )
                 });
-                // THE SCRUB LANE (round 208): while PAUSED, ← / →
-                // step the head through the BUFFERED frames (the
-                // theater's frames are append-only precisely so
-                // "scrub-back works" — theater.rs:74). One frame per
-                // press; the tape (audio cursor / wall clock) keeps
-                // running underneath, so RESUME (2576) re-syncs the
-                // head to the audio cursor — the scrub is a viewing
-                // lane, not a seek. [INFERENCE: the port's
-                // inspection twin; the C's theater keys unrendered]
+                // THE SCRUB LANE (round 208, predicate fix 211):
+                // while PAUSED, ← / → step the head through the
+                // BUFFERED frames (theater.rs:74 — frames stay so
+                // "scrub-back works"; the 209 sync gate is what
+                // makes the back-step real — pre-209 the live
+                // cursor's sync_head overran every back-step
+                // within a frame). The tape now FREEZES with the
+                // head (209); resume snaps the head to the resumed
+                // tick's frame — a viewing lane, not a seek.
+                // Theater-only: Preview (191) is a single frozen
+                // frame plane — no frame stream to scrub.
+                // [INFERENCE: the port's inspection twin; the C's
+                // theater keys unrendered]
                 if self.theater_paused {
                     if let Mode::Theater(t) = &mut self.mode {
                         if !t.frames.is_empty() {
-                            if left && t.head > 0 {
-                                t.head -= 1;
-                            }
-                            if right && t.head + 1 < t.frames.len() {
-                                t.head += 1;
-                            }
-                            if (left && t.head > 0) || right {
+                            let stepped = match (left, right) {
+                                (true, false) if t.head > 0 => {
+                                    t.head -= 1;
+                                    true
+                                }
+                                (false, true) if t.head + 1 < t.frames.len() => {
+                                    t.head += 1;
+                                    true
+                                }
+                                _ => false,
+                            };
+                            if stepped {
                                 self.status = format!(
                                     "theater: frame {}/{} @ tick {}",
                                     t.head + 1,
