@@ -538,6 +538,20 @@ pub const FILE_MENU_ITEMS: [(&str, &str, bool); 11] = [
     ("", "", true),
     ("Quit", "Q", false),
 ];
+
+/// THE BAR COLUMN LAW (round 161): the draw_menu_bar pen — File at 26,
+/// each label's x = the running pen, +16 after each label's width. The
+/// menu bar's click columns ride the SAME pen (the label owns its
+/// column; MBAR 128's three menus).
+pub fn menu_bar_cols(sans: &GlyphAtlas) -> [i32; 3] {
+    let mut x = 26;
+    ["File", "Edit", "Online"].map(|t| {
+        let cx = x;
+        x += sans_width(sans, t) + 16;
+        cx
+    })
+}
+
 /// Edit menu verbatim from ENGINE.RF MENU 130.
 pub const EDIT_MENU_ITEMS: [(&str, &str, bool); 8] = [
     ("Undo", "Z", false),
@@ -2793,7 +2807,7 @@ pub enum EditorHit {
     DialogIdeaDialogue,
     DialogPronSpeak,
     DialogChangeAll,
-    MenuBar,
+    MenuBar(i32), // the bar's x — the MBAR 128 label column opens its menu
     /// An open menu's item.
     MenuItem(usize),
     None,
@@ -2821,7 +2835,7 @@ pub fn hit_test(x: i32, y: i32, state: &EditorState) -> EditorHit {
         return EditorHit::None;
     }
     if y < MENU_BAR_H as i32 {
-        return EditorHit::MenuBar;
+        return EditorHit::MenuBar(x);
     }
     // Dialogs own the stage area.
     if state.dialog != Dialog::None {

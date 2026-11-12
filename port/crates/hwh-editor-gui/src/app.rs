@@ -233,6 +233,9 @@ pub struct EditorApp {
     /// last selection change (the record files on leaving).
     pub undo_slot: Option<(usize, String)>,
     pub row_edited: bool,
+    /// THE SCRAP CELL (round 161): Copy/Cut's row text, pasted by the
+    /// Edit popup — the Mac scrap twin inside the port.
+    pub clip_cell: Option<String>,
     pub vox: Vec<hwh_assets::tables::VoxVoice>,
     // ---- the BLTd gap-dialog state (GUI-7..GUI-11, round 108) -------------
     /// The close-guard baseline: the hash of the doc as last saved or
@@ -363,6 +366,7 @@ impl EditorApp {
             pending_close: false,
             undo_slot: None,
             row_edited: false,
+            clip_cell: None,
             close_bypass: false,
             name_prompt_edit: String::new(),
             voice_names: Vec::new(),
@@ -754,6 +758,59 @@ impl EditorApp {
         rows
     }
 
+    /// THE ⌘Z TOGGLE (round 160/161): swap the single insert record
+    /// with the row's text — press twice = back and forth (Mac classic).
+    fn undo_toggle(&mut self) {
+        if let Some((idx, text)) = self.undo_slot.take() {
+            if let Some(para) = self.doc.script.get_mut(idx) {
+                let cur = para.text.clone();
+                match para.set_text(&text) {
+                    Ok(()) => {
+                        self.undo_slot = Some((idx, cur)); // the toggle
+                        self.row_edited = true; // leaving re-files it
+                        if self.script_sel == Some(idx) {
+                            self.script_edit = text;
+                        }
+                        self.refresh_scroll(); // the slot rides the edit
+                        self.dirty = true;
+                        self.error = None;
+                    }
+                    Err(e) => self.error = Some(e),
+                }
+            }
+        }
+    }
+
+    /// THE SCRAP CELL (round 161): the Mac clipboard twin inside the
+    /// port — Copy files the selected row's text; the Edit popup's
+    /// Paste replays it through the ClipPaste45 lane (⌘V stays the
+    /// system Event::Paste twin, round 151).
+    fn copy_sel_row(&mut self) {
+        if let Some(idx) = self.script_sel {
+            if let Some(p) = self.doc.script.get(idx) {
+                self.clip_cell = Some(p.text.clone());
+                self.status = format!("copied row {}", idx + 1);
+            }
+        }
+    }
+
+    fn clear_sel_row(&mut self) {
+        if let Some(idx) = self.script_sel {
+            if let Some(para) = self.doc.script.get_mut(idx) {
+                match para.set_text("") {
+                    Ok(()) => {
+                        self.script_edit.clear();
+                        self.refresh_scroll();
+                        self.row_edited = true; // the clear is an insert twin
+                        self.dirty = true;
+                        self.error = None;
+                    }
+                    Err(e) => self.error = Some(e),
+                }
+            }
+        }
+    }
+
     /// THE ⌘V LANE (round 151): ClipPaste45's rows append to the doc —
     /// a row's "Label<quote" pair (the Ord10Show/Ord2Insert law)
     /// resolves the speaker by cast name; a marker-less row rides the
@@ -1113,24 +1170,7 @@ impl eframe::App for EditorApp {
             ))
         });
         if cmd_undo {
-            if let Some((idx, text)) = self.undo_slot.take() {
-                if let Some(para) = self.doc.script.get_mut(idx) {
-                    let cur = para.text.clone();
-                    match para.set_text(&text) {
-                        Ok(()) => {
-                            self.undo_slot = Some((idx, cur)); // the toggle
-                            self.row_edited = true; // leaving re-files it
-                            if self.script_sel == Some(idx) {
-                                self.script_edit = text;
-                            }
-                            self.refresh_scroll(); // the slot rides the edit
-                            self.dirty = true;
-                            self.error = None;
-                        }
-                        Err(e) => self.error = Some(e),
-                    }
-                }
-            }
+            self.undo_toggle();
         }
 
         // THE KEYBOARD SELECT (round 157): the pane's Up/Down arrows
@@ -2088,7 +2128,42 @@ impl EditorApp {
     fn dispatch_hit(&mut self, hit: EditorHit, p: egui::Pos2, rect: egui::Rect, zoom: f32) {
         match hit {
             EditorHit::None => {}
-            EditorHit::MenuBar => {}
+            EditorHit::MenuBar(x) => {
+                // THE LIVE MENU BAR (round 161): the MBAR 128 label's
+                // column opens that menu's popup — items verbatim (File
+                // = MENU 129's eleven, Edit = MENU 130's eight, Online =
+                // the P3 stub row). The bar rides above (the seam's law).
+                let cols = hwh_host::editor_ui::menu_bar_cols(self.font_sans);
+                let (items, keys): (Vec<(String, String)>, bool) = if x < cols[1] {
+                    (
+                        hwh_host::editor_ui::FILE_MENU_ITEMS
+                            .iter()
+                            .map(|(t, k, _)| (t.to_string(), k.to_string()))
+                            .collect(),
+                        true,
+                    )
+                } else if x < cols[2] {
+                    (
+                        hwh_host::editor_ui::EDIT_MENU_ITEMS
+                            .iter()
+                            .map(|(t, k, _)| (t.to_string(), k.to_string()))
+                            .collect(),
+                        true,
+                    )
+                } else {
+                    (vec![("Subscribe…".to_string(), String::new())], false)
+                };
+                self.chrome_menu = Some(ChromeMenu {
+                    items: items.iter().map(|(t, _)| t.clone()).collect(),
+                    keys: keys.then(|| items.iter().map(|(_, k)| k.clone()).collect()),
+                    checked: None,
+                    x: x.clamp(cols[0], cols[2]),
+                    y: hwh_host::editor_ui::MENU_BAR_H as i32,
+                    pitch: hwh_host::editor_ui::CHAR_MENU_PITCH,
+                    bar: true,
+                });
+                self.dirty = true;
+            }
             EditorHit::ScriptOval => {
                 // Toggle the bottom pane; the oval reads the other mode.
                 self.chrome_pane = match self.chrome_pane {
@@ -2189,6 +2264,31 @@ impl EditorApp {
                         }
                     } else {
                         self.status = "voice picker: no staged member to recast".into();
+                    }
+                } else if items.len() == hwh_host::editor_ui::EDIT_MENU_ITEMS.len() {
+                    // THE EDIT POPUP (round 161, MENU 130): the Mac edit
+                    // commands ride the pane's selected row — Undo is the
+                    // ⌘Z twin (the single insert record), Cut/Copy/Clear
+                    // move the row's text through the port's scrap cell,
+                    // Paste replays the scrap on the ClipPaste45 lane.
+                    match i {
+                        0 => self.undo_toggle(),
+                        2 => {
+                            self.copy_sel_row();
+                            self.clear_sel_row();
+                        }
+                        3 => self.copy_sel_row(),
+                        4 => {
+                            if let Some(t) = self.clip_cell.clone() {
+                                self.paste_paras(&t);
+                            }
+                        }
+                        5 => self.clear_sel_row(),
+                        7 => {
+                            self.status =
+                                "select all: the pane rides one pair slot".into();
+                        }
+                        _ => {} // the separators
                     }
                 } else if items.len() == hwh_host::editor_ui::FILE_MENU_ITEMS.len() {
                     // The chrome File popup (ENGINE.RF MENU 129): the

@@ -642,3 +642,15 @@ fn thumb_drag_rides_the_inverse_size_box() {
     assert_eq!(editor_ui::script_thumb_top_to_scroll(360, 5, 6), 0, "no travel");
 }
 
+#[test]
+fn menu_bar_cols_ride_the_draw_pen() {
+    // Round 161: the click columns ARE the draw pen (File at 26, +16
+    // after each label's width) — each label owns its column, the
+    // popup opens at the label's x (MBAR 128).
+    let root = common::repo_root();
+    let (sans, _, _) = fonts(&root);
+    let cols = editor_ui::menu_bar_cols(&sans);
+    assert_eq!(cols[0], 26, "File at the pen start");
+    assert!(cols[1] > cols[0] + 16 && cols[2] > cols[1] + 16, "pen +16 gaps");
+}
+

@@ -5894,4 +5894,35 @@ the remaining ord12 forwarders (fwd_94/ad1/217/b78) into a pane-lane
 relay [VERIFY — slot semantics inferred; the leaf forwarders'
 EXE-side callers are unrendered].
 
+## 2026-11-12 round 161 (LIVE MENU BAR — the MBAR labels open popups)
+
+- `EditorHit::MenuBar` CARRIES THE X (editor_ui.rs): the bar hit keeps
+  the click column; `menu_bar_cols` = THE DRAW PEN LAW — File at 26,
+  each label's x rides the running pen (+16 after the label's width,
+  the same pen `draw_menu_bar` walks). The label owns its column.
+- LIVE BAR (app.rs `MenuBar(x)`): a bar click opens that menu's popup
+  at the label's x, MENU_BAR_H below, the bar riding above (the
+  round-140 seam's ChromeMenu law): File = MENU 129's eleven items +
+  ⌘-key column; Edit = MENU 130's eight; Online = the P3 stub row.
+  The popup dispatches by item count (all lengths distinct: 11/8/13/
+  20/26).
+- THE EDIT POPUP (MENU 130) IS LIVE: Undo = the round-160 `undo_toggle`
+  (the single insert record, ⌘Z twin — extracted as the shared lane);
+  Cut = copy + clear; Copy = `copy_sel_row` → THE SCRAP CELL
+  (`clip_cell`, the Mac scrap twin inside the port); Paste = the
+  scrap replayed through the ClipPaste45 lane (`paste_paras`, round
+  151 — ⌘V keeps the system Event::Paste twin); Clear = the row's
+  text zeroes (an insert twin — `row_edited` rides); Select All =
+  the single-pair-slot status line (the pane is single-select).
+- gates: `hwh-host/tests/editor_ui.rs` +1 (the bar pen: File at 26,
+  +16 gaps — the labels own their columns). Suite 18.
+- Gates: workspace 1255/0; clippy --workspace --all-targets 0; demo
+  --first-shot-check PASS; GUI live 45 s smoke (no panic).
+
+Next: (a) Script-Editor polish per owner's call; (b) the Prop band
+(ord34 stage props) live twin = the chrome's scene well; (c) wiring
+the remaining ord12 forwarders (fwd_94/ad1/217/b78) into a pane-lane
+relay [VERIFY — slot semantics inferred; the leaf forwarders'
+EXE-side callers are unrendered].
+
 
