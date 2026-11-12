@@ -6753,6 +6753,22 @@ unrendered].
   live 45 s smoke (no panic; logic crate untouched — first-shot PASS
   stands from round 172).
 
+## 2026-11-12 round 199 (RE FACT — FUN_1110_19ca settles its identity)
+
+- KEY-STATE UTILITY (decomp/hh16_raw.c:38650, the grep five rounds
+  deferred): `FUN_1110_19ca` (annotated `HandleKeyDown`,
+  decomp/src/engine/borland_runtime.cpp:772) RENDERS in full as the
+  Mac key-state reader — GETASYNCKEYSTATE(0x1000), the
+  swapped-buttons normalization (param 1↔2 through SWAPMOUSEBUTTON),
+  the per-key state byte at `-0x73a9` with the bit-2 valid stamp,
+  and the 0x8080 (shift-class) merge into the returned WORD. It is
+  NOT a cast-strip dispatcher: the strip's one-row-list-control law
+  (round 172) stays [INFERENCE] — unpinned by this function; only
+  the census row `FUN_1098_04fb` keeps its [VERIFY]. The 172 lane
+  comment carries the settled identity. No behavior change.
+- Gates: GUI build clean; workspace 1257/0; clippy 0 (comment-only
+  diff — logic crate untouched, first-shot PASS stands from 172).
+
 Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
 — the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
 zero prop data); the only prop surface is the chrome model's TAG_PROP

@@ -1749,9 +1749,12 @@ impl eframe::App for EditorApp {
 
         // THE CAST CYCLE KEYS (round 172): ← / → walk the cast strip
         // in the CAST VECTOR's order (the strip is a one-row list
-        // control [INFERENCE — the original's strip key semantics are
-        // unrendered: `FUN_1110_19ca` forwards to an unrendered
-        // handler, the `FUN_1098_04fb` census row rides [VERIFY]]),
+        // control [INFERENCE — settled by the round-199 grep:
+        // `FUN_1110_19ca` (HandleKeyDown) RENDERS as the key-state
+        // UTILITY (GETASYNCKEYSTATE + the swapped-buttons 1/2
+        // normalization, hh16_raw.c:38650), not a strip dispatcher —
+        // the strip's own key law is unpinned by it; the
+        // `FUN_1098_04fb` census row rides [VERIFY]]),
         // the wells and the stage's +57 red band follow the selection
         // (the strip-click twin; no drag grab — the keys only point).
         // The CONSUME rides the focus guard (the round-163 pair), so
