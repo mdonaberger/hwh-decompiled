@@ -182,6 +182,10 @@ pub struct EditorApp {
     /// (the cast picker's art grid — one cell per ACTR design). None =
     /// closed.
     pub design_open: Option<usize>,
+    /// THE PICKER KEYBOARD HIGHLIGHT (round 164): the arrow-key cell
+    /// under selection in the open grid (None = none highlighted;
+    /// Enter stages it, the CastBtn path).
+    pub design_sel: Option<usize>,
     /// The 22 designs' pose-0 stance icons (`CelResolver::pose_thumb`,
     /// the +56 icon cel family), parallel to `thumbs` — resolved ONCE
     /// on first open; the cast DB never changes at runtime, so the
@@ -339,6 +343,7 @@ impl EditorApp {
             chrome_scene_sel: None,
             chrome_char_sel: None,
             design_open: None,
+            design_sel: None,
             design_icons: Vec::new(),
             design_tex: Vec::new(),
             design_anchor: egui::pos2(210.0, 30.0),
@@ -650,6 +655,7 @@ impl EditorApp {
     /// not apply here: designs don't move under a slot).
     fn open_design_picker(&mut self, slot: usize, anchor: egui::Pos2) {
         self.design_open = Some(slot);
+        self.design_sel = None; // a fresh grid starts unhighlighted
         self.design_anchor = anchor;
         self.picker_gate
             .open(&self.thumbs.iter().map(|t| t.design).collect::<Vec<u32>>());
@@ -676,6 +682,29 @@ impl EditorApp {
                 self.thumbs.last().map_or(0, |t| t.design)
             );
         }
+    }
+
+    /// THE STAGING LAW (the CastBtn path verbatim, round 141): the
+    /// round-150 pair gate arms (design, slot) via PairSet45, the
+    /// confirm lane applies it (Ord44Bind, Ord24Get(di) = the picked
+    /// kid, Sync45 keys the popup list), the voice rides the ACTR
+    /// row, the member stages at center. The keyboard Enter lane
+    /// (round 164) rides the SAME path.
+    fn stage_design_cell(&mut self, k: usize) {
+        if let (Some(slot), Some(t)) = (self.design_open, self.thumbs.get(k)) {
+            self.picker_gate.arm(t.design as i32, slot as i32, -2);
+            self.picker_gate.confirm(0, k as u16);
+            let voice = self
+                .db
+                .as_ref()
+                .and_then(|db| db.actrs.get(&t.design))
+                .map_or(0u8, |a| u8::try_from(a.voice()).unwrap_or(0));
+            let (d, n) = (t.design, t.name.clone());
+            self.chrome_char_sel = Some(slot);
+            self.add_cast_member(d, &n, voice);
+        }
+        self.design_open = None;
+        self.design_sel = None;
     }
 
     // ---- canvas interaction ----------------------------------------------
@@ -1201,6 +1230,47 @@ impl eframe::App for EditorApp {
             self.new_play();
         } else if cmd_save {
             self.save_play();
+        }
+
+        // THE PICKER KEYBOARD (round 164): the open design grid answers
+        // the arrows (four cells per row — ±1 / ±4, clamped), Enter
+        // stages the highlighted cell (the CastBtn path = arm +
+        // confirm, the round-150 gate), Esc closes it (the PairClear45
+        // disarm twin). The grid owns the keys while it is open (the
+        // Mac modal-popup law).
+        if self.design_open.is_some() && !self.thumbs.is_empty() {
+            let (up, down, left, right, enter, esc) = ui.ctx().input_mut(|i| {
+                (
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown),
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowLeft),
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowRight),
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::Escape),
+                )
+            });
+            let n = self.thumbs.len();
+            if esc {
+                self.picker_gate.disarm(); // PairClear45 (fn6 0x0389)
+                self.design_open = None;
+                self.design_sel = None;
+            } else if enter {
+                self.stage_design_cell(self.design_sel.unwrap_or(0).min(n - 1));
+            } else if up || down || left || right {
+                let cur = self.design_sel.unwrap_or(0).min(n - 1) as i32;
+                let d = match (up, down, left) {
+                    (true, _, _) => -4,
+                    (_, true, _) => 4,
+                    (_, _, true) => -1,
+                    _ => 1,
+                };
+                let next = (cur + d).clamp(0, n as i32 - 1) as usize;
+                self.design_sel = Some(next);
+                self.dirty = true;
+                if let Some(t) = self.thumbs.get(next) {
+                    self.status = format!("cell {} · {}", next + 1, t.name);
+                }
+            }
         }
 
         // THE EDIT-MENU ⌘Z TWIN (round 160): Mac classic text undo is
@@ -2044,26 +2114,10 @@ impl eframe::App for EditorApp {
                         });
                 });
             if let Some(k) = picked {
-                // The CastBtn path verbatim (the old direct-click arm):
-                // voice from the ACTR row, the palette slot lit, the
-                // member staged at center.
-                if let (Some(slot), Some(t)) = (self.design_open, self.thumbs.get(k)) {
-                    // THE ord45 PANE GATE (round 150): the click arms
-                    // the pair (design, slot) — PairSet45 — and the
-                    // confirm lane applies it: Ord44Bind, Ord24Get(di)
-                    // = the picked kid, Sync45 keys the popup list.
-                    self.picker_gate.arm(t.design as i32, slot as i32, -2);
-                    self.picker_gate.confirm(0, k as u16);
-                    let voice = self
-                        .db
-                        .as_ref()
-                        .and_then(|db| db.actrs.get(&t.design))
-                        .map_or(0u8, |a| u8::try_from(a.voice()).unwrap_or(0));
-                    let (d, n) = (t.design, t.name.clone());
-                    self.chrome_char_sel = Some(slot);
-                    self.add_cast_member(d, &n, voice);
-                }
-                self.design_open = None;
+                // THE STAGING LAW extracted (round 164) — the CastBtn
+                // path + pair gate ride `stage_design_cell` (the grid's
+                // keyboard Enter lane runs the SAME fn).
+                self.stage_design_cell(k);
             } else if !open {
                 self.picker_gate.disarm(); // PairClear45 (fn6 0x0389)
                 self.design_open = None;

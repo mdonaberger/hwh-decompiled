@@ -5971,4 +5971,29 @@ the remaining ord12 forwarders (fwd_94/ad1/217/b78) into a pane-lane
 relay [VERIFY — slot semantics inferred; the leaf forwarders'
 EXE-side callers are unrendered].
 
+## 2026-11-12 round 164 (LIVE PICKER KEYBOARD — the grid takes keys)
+
+- PICKER KEYBOARD (app.rs): the OPEN design grid owns the keys (the
+  Mac modal-popup law) — arrows move the highlight FOUR CELLS PER ROW
+  (±1 / ±4, clamped to the grid; the grid draws `(k + 1) % 4`
+  end_rows — the law it answers), Enter STAGES the highlighted cell,
+  Esc CLOSES it through the PairClear45 disarm (the round-154 twin).
+- STAGING LAW extracted (`stage_design_cell`): the CastBtn path
+  verbatim — PairSet45 arm (design, slot, −2), confirm (Ord44Bind,
+  Ord24Get(di) = the picked kid, Sync45 keys the popup list), the
+  voice rides the ACTR row, the member stages at center. The mouse
+  cell click and the keyboard Enter ride the SAME fn; opening the
+  grid resets the highlight (a fresh grid starts unhighlighted).
+- Gates: workspace 1255/0; clippy --workspace --all-targets 0; demo
+  --first-shot-check PASS; GUI live 45 s smoke WITH THE PICKER OPEN
+  (`HWH_EDITOR_PICKER_PROBE=0` — the probe seam opens the grid, no
+  panic). Keyboard grid nav: no automated harness (the gate under it
+  is gated, round 150).
+
+Next: (a) Script-Editor polish per owner's call; (b) the Prop band
+(ord34 stage props) live twin = the chrome's scene well; (c) wiring
+the remaining ord12 forwarders (fwd_94/ad1/217/b78) into a pane-lane
+relay [VERIFY — slot semantics inferred; the leaf forwarders'
+EXE-side callers are unrendered].
+
 
