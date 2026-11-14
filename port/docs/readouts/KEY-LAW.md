@@ -1,5 +1,20 @@
 # KEY-LAW — the editor keyboard census (condensed from PROGRESS.md rounds 157–215)
 
+> **Round-227 AMENDMENT (the palette browser):** both strips are
+> PALETTE BROWSERS now — the setting strip pages the 51-row scene-row
+> carousel (`(row − 35) mod 51`; page 0 = the golden's 35..40), the
+> character strip the 22-design carousel rotated to the golden's
+> page 0 (designs 11..17 — Gus..Ruth). The arrows page the browser
+> (unconditionally — the round-224 "cast > 7" gate is dead); ⇧← / ⇧→
+> are the page keys' keyboard twins; ← / → walk the STAGED cast and
+> the palette page follows the walked member's design; the type-ahead
+> seeks + follows the same way. A thumb click on the character strip
+> STAGES an unstaged design (the CastBtn path) or selects the staged
+> member with that design; a setting thumb selects its palette row.
+> The round-224 "setting arrows = the block jump" reading is
+> superseded (the ⇧[ / ⇧] keys keep the doc-row block jump, and the
+> browser page follows the jumped row).
+
 > **Round-216 AMENDMENT (the chrome-only shell):** the design grid, the
 > frozen-frame preview, and the egui side panes are RETIRED — the window
 > shows only the chrome (the screen strip + the OS9 facade + the 640×455

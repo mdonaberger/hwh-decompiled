@@ -98,6 +98,24 @@ the input/raster substrate.
   decode (every playback walk carries a runtime oracle — the caption
   surface is the play's own para text).
 
+### The strips are palette browsers (227)
+- The strips' ↑/↓ arrows now PAGE — the original's palette-browser law
+  (the round-224 wiring no-op'd: the character arrows gated on cast > 7,
+  the setting arrows jumped the doc's row instead of the palette).
+- The setting carousel: 51 scene rows (35..66, then 11..29), 6 per page,
+  9 pages; page 0 = the golden's 35..40. A thumb click selects its
+  palette row; the round-186 "current block" law + the
+  DEFAULT_SCENE_PICKER fallback die (the palette rows all resolve — the
+  demo's page 0 is golden-exact, no fallback).
+- The character carousel: the 22 designs rotated to the golden's page 0
+  (designs 11..17 — Gus..Ruth); the arrows page unconditionally; a thumb
+  click SELECTS the staged member with that design or STAGES the
+  unstaged design (the CastBtn path).
+- The keyboard remaps: ⇧← / ⇧→ = the page keys; ← / → and the type-ahead
+  walk the staged cast with the palette page following; ⇧[ / ⇧] keep the
+  doc-row block jump with the page following. The thumbs rebuild stamps
+  on the pages alone (the constant-palette law, now literal).
+
 ### Retired / cleaned
 - `preview.rs` (the frozen-frame lane — the Theater oval and Play
   button enter the theater directly), the design grid + its machinery

@@ -82,6 +82,48 @@ pub enum MenuPayload {
     },
 }
 
+/// THE SETTING PALETTE (round 227): the strips are PALETTE BROWSERS —
+/// the arrows page through every setting and every kid (the original's
+/// browser law; the goldens pin page 0: setting rows 35..40, character
+/// designs 11..17 — Gus..Ruth). The setting carousel holds every row
+/// with thumbs (35..66, then 11..29 — 51 rows, `(row − 35) mod 51`).
+const SETTING_PALETTE_LEN: usize = 51;
+const SETTING_PAGE_ROWS: usize = 6;
+const SETTING_PAGES: usize = SETTING_PALETTE_LEN.div_ceil(SETTING_PAGE_ROWS);
+
+/// The palette position of a scene row (the carousel law).
+fn palette_setting_pos(row: i16) -> usize {
+    ((i32::from(row) - 35).rem_euclid(SETTING_PALETTE_LEN as i32)) as usize
+}
+
+/// The scene row at a palette position (`35..66`, then `11..29`).
+fn palette_setting_row(pos: usize) -> Option<i16> {
+    if pos >= SETTING_PALETTE_LEN {
+        return None;
+    }
+    Some(if pos < 32 { 35 + pos as i16 } else { 11 + (pos - 32) as i16 })
+}
+
+/// THE CHARACTER PALETTE (round 227): the 22-design carousel rotated to
+/// the golden's page 0 (designs 11..17) — `pos = (design − 11) mod 22`.
+const CHARACTER_PALETTE_LEN: usize = 22;
+const CHARACTER_PAGE_SLOTS: usize = 7;
+const CHARACTER_PAGES: usize = CHARACTER_PALETTE_LEN.div_ceil(CHARACTER_PAGE_SLOTS);
+
+/// The palette position of a design.
+fn palette_design_pos(design: u32) -> usize {
+    ((design as i32 - 11 + CHARACTER_PALETTE_LEN as i32).rem_euclid(CHARACTER_PALETTE_LEN as i32))
+        as usize
+}
+
+/// The design at a palette position (`11..22`, then `1..10`).
+fn palette_design(pos: usize) -> Option<u32> {
+    if pos >= CHARACTER_PALETTE_LEN {
+        return None;
+    }
+    Some(if pos < 12 { 11 + pos as u32 } else { 1 + (pos - 12) as u32 })
+}
+
 /// The picker's open popup state (the chrome draws it; hit_test routes it).
 pub struct ChromeMenu {
     /// Owned strings: the Voice picker's rows are runtime VOX names, not
@@ -277,9 +319,15 @@ pub struct EditorApp {
     /// the ord45 DispId45 di == 3 op — the triple-query max ladder
     /// (ties fall to q3) lands the delta, the top rides top + r.
     pub pane_ops: hwh_editor::PaneOps,
-    /// The picker's selected indices.
+    /// The picker's selected indices (the LIT SLOTS — the lanes set
+    /// them; the thumbs rebuild keeps them page-consistent).
     pub chrome_scene_sel: Option<usize>,
     pub chrome_char_sel: Option<usize>,
+    /// THE SETTING PALETTE PAGE (round 227): the browser window's page
+    /// over the 51-row carousel (the arrows page; the golden's page 0 =
+    /// rows 35..40). The character strip's `strip_base` is the same
+    /// law over the 22-design carousel.
+    pub setting_page: usize,
     /// `HWH_EDITOR_SCENE_PROBE=<slot>` (GUI-6 seam): the setting strip's
     /// red selection frame on that slot (a click-free scene-cell state).
     pub scene_probe: Option<usize>,
@@ -468,6 +516,7 @@ impl EditorApp {
             pane_ops: hwh_editor::PaneOps::default(),
             chrome_scene_sel: None,
             chrome_char_sel: None,
+            setting_page: 0,
             scene_probe: std::env::var("HWH_EDITOR_SCENE_PROBE")
                 .ok()
                 .and_then(|v| v.trim().parse::<usize>().ok()),
@@ -629,7 +678,8 @@ impl EditorApp {
                 // selected).
                 self.chrome_char_sel = None;
                 self.chrome_scene_sel = None;
-                self.strip_base = 0; // the window rides the OLD vec
+                self.strip_base = 0; // the palette page rides the OLD doc
+                self.setting_page = 0;
                 // The doc's line stream was replaced: the edit zone's cue
                 // index is stale — drop the selection (the buffer with it).
                 self.script_sel = None;
@@ -735,7 +785,8 @@ impl EditorApp {
         self.selected = None;
         self.chrome_char_sel = None; // the well lights ride the swap
         self.chrome_scene_sel = None;
-        self.strip_base = 0; // the window rides the OLD vec
+        self.strip_base = 0; // the palette page rides the OLD doc
+        self.setting_page = 0;
         self.script_sel = None;
         self.script_edit.clear();
         self.undo_slot = None; // the insert record rides the OLD doc
@@ -1037,48 +1088,34 @@ impl EditorApp {
     // popup (editor-08's well law; the CAST_NAMES dispatch arm), which
     // covers every named design 11..22 plus Narrator.
 
-    /// THE BLOCK JUMP'S MOUSE TWIN (rounds 181/224): the strip's baked
-    /// ↑/↓ hop the scene row a tens block — the ⇧[ / ⇧] body verbatim
-    /// (the clamp 0..=90, the relight, the frame's clamp-heal, the
-    /// block status).
-    fn jump_setting_block(&mut self, d: i16) {
-        let row = (self.doc.scene_row + d).clamp(0, 90);
-        if row == self.doc.scene_row {
+    /// THE SETTING PALETTE'S PAGE LAW (round 227): the strip's baked
+    /// ↑/↓ page the browser window over the 51-row carousel (the
+    /// original's palette browser; the doc's row rides lit when its
+    /// page is visible).
+    fn page_setting_palette(&mut self, d: i32) {
+        let page = (self.setting_page as i32 + d).clamp(0, SETTING_PAGES as i32 - 1) as usize;
+        if page == self.setting_page {
             return;
         }
-        if let Err(e) = self.doc.set_scene_row(row) {
-            self.fail(e);
-        } else {
-            self.dirty = true;
-            self.relight_script_pane();
-            // THE CLAMP HEALS THE FRAME (round 198): at the row-90
-            // boundary the clamp squashes the row's remainder; the lit
-            // slot re-derives from the landed row.
-            self.chrome_scene_sel = Some(((row % 10).clamp(0, 5)) as usize);
-            self.status = format!("setting block → row {row}");
-        }
+        self.setting_page = page;
+        self.dirty = true;
+        let first = palette_setting_row(page * SETTING_PAGE_ROWS).unwrap_or(35);
+        self.status = format!("setting palette → rows {first}..");
     }
 
-    /// THE STRIP WINDOW'S MOUSE TWIN (rounds 182/224): the cast strip's
-    /// baked ↑/↓ slide the seven-slot window — the ⇧← / ⇧→ body
-    /// verbatim (the clamp, the frame reset, the window status).
+    /// THE CAST PALETTE'S PAGE LAW (round 227): the character strip's
+    /// baked ↑/↓ page the browser window over the 22-design carousel
+    /// (unconditional — the arrows function for every cast size).
     fn slide_strip_window(&mut self, d: i32) {
-        if self.doc.cast.len() <= 7 {
-            return;
-        }
-        let maxb = (self.doc.cast.len() - 1) / 7;
-        let base = (self.strip_base as i32 + d).clamp(0, maxb as i32) as usize;
+        let base = (self.strip_base as i32 + d).clamp(0, CHARACTER_PAGES as i32 - 1) as usize;
         if base == self.strip_base {
             return;
         }
         self.strip_base = base;
         self.chrome_char_sel = None;
-        self.status = format!(
-            "strip window → members {}..{}",
-            self.strip_base * 7 + 1,
-            ((self.strip_base + 1) * 7).min(self.doc.cast.len())
-        );
         self.dirty = true;
+        let first = palette_design(base * CHARACTER_PAGE_SLOTS).unwrap_or(11);
+        self.status = format!("cast palette → designs {first}..");
     }
 
     /// THE SETTING LANE (round 175): the setting strip's slot i — the
@@ -1087,16 +1124,19 @@ impl EditorApp {
     /// this ONE fn; the restage rewrite relinks the pane (Relink45).
     fn select_setting(&mut self, i: usize) {
         self.chrome_scene_sel = Some(i);
-        let base = self.doc.scene_row - self.doc.scene_row % 10;
-        if let Err(e) = self.doc.set_scene_row(base + i as i16) {
+        // THE PALETTE CLICK (round 227): the slot selects its palette
+        // row (the page's base + the slot — the browsable carousel).
+        let row = palette_setting_row(self.setting_page * SETTING_PAGE_ROWS + i)
+            .unwrap_or(self.doc.scene_row);
+        if let Err(e) = self.doc.set_scene_row(row) {
             self.fail(e);
         } else {
             self.dirty = true;
             self.relight_script_pane();
-            // THE STRIP REPORTS THE SLOT (round 215): the thumb
-            // click is the mouse twin of the 175 `[`/`]` cycle —
-            // it reports the same law (2014), 1-based slot.
-            self.status = format!("setting strip → slot {}", i + 1);
+            // THE STRIP REPORTS THE ROW (rounds 215/227): the thumb
+            // click names the palette row it selected (1-based slot
+            // rode the pre-palette law).
+            self.status = format!("setting strip → row {row}");
         }
     }
 
@@ -1884,23 +1924,25 @@ impl eframe::App for EditorApp {
             if let Some(m) = self.doc.cast.get(next) {
                 let (slot, name) = (m.slot, m.name.clone());
                 self.selected = Some(slot);
-                // The walk SCROLLS the window with it (round 182)
-                // and LIGHTS the frame (round 197, the type-ahead/
-                // click law — the red frame rides the walked member's
-                // WINDOW slot; the wells' mirror follows `selected`).
-                self.strip_base = next / 7;
-                self.chrome_char_sel = Some(next % 7);
+                // The walk SCROLLS the palette page with it (round 182's
+                // law remapped to the browser: the page follows the
+                // walked member's DESIGN) and LIGHTS the frame (round
+                // 197 — the red frame rides the design's palette slot;
+                // the wells' mirror follows `selected`).
+                let pos = palette_design_pos(m.design);
+                self.strip_base = pos / CHARACTER_PAGE_SLOTS;
+                self.chrome_char_sel = Some(pos % CHARACTER_PAGE_SLOTS);
                 self.dirty = true;
                 self.status = format!("cast strip → {name} (slot {slot})");
             }
         }
 
-        // THE STRIP WINDOW (round 182): ⇧← / ⇧→ slide the strip's
-        // seven-slot window across a cast LONGER than seven (the
-        // strip art is the fixed seven thumbs; the window is the
-        // port's law for casts beyond them [INFERENCE]). The red
-        // frame resets with the window — the next pick re-lights.
-        if self.doc.cast.len() > 7 {
+        // THE PALETTE PAGE KEYS (round 182, remapped 227): ⇧← / ⇧→ page
+        // the character strip's browser window over the 22-design
+        // carousel — the arrows' keyboard twins (the mouse law's
+        // clamp + the frame reset + the palette status). The red
+        // frame resets with the page — the next pick re-lights.
+        {
             let (wleft, wright) = ui.ctx().input_mut(|i| {
                 (
                     cast_owns_arrows
@@ -1916,18 +1958,19 @@ impl eframe::App for EditorApp {
                 )
             });
             if wleft || wright {
-                let maxb = (self.doc.cast.len() - 1) / 7;
-                self.strip_base = if wleft {
+                let base = if wleft {
                     self.strip_base.saturating_sub(1)
                 } else {
-                    (self.strip_base + 1).min(maxb)
+                    (self.strip_base + 1).min(CHARACTER_PAGES - 1)
                 };
-                self.chrome_char_sel = None;
-                self.status = format!(
-                    "strip window → members {}..{}",
-                    self.strip_base * 7 + 1,
-                    ((self.strip_base + 1) * 7).min(self.doc.cast.len())
-                );
+                if base != self.strip_base {
+                    self.strip_base = base;
+                    self.chrome_char_sel = None;
+                    let first =
+                        palette_design(base * CHARACTER_PAGE_SLOTS).unwrap_or(11);
+                    self.status =
+                        format!("cast palette → designs {first}..");
+                }
             }
         }
 
@@ -1993,12 +2036,13 @@ impl eframe::App for EditorApp {
                 } else {
                     self.dirty = true;
                     self.relight_script_pane();
-                    // THE CLAMP HEALS THE FRAME (round 198): at the
-                    // row-90 boundary the clamp squashes the row's
-                    // remainder; the lit slot re-derives from the
-                    // landed row (a no-op on normal jumps).
-                    self.chrome_scene_sel =
-                        Some(((row % 10).clamp(0, 5)) as usize);
+                    // THE PALETTE FOLLOWS THE ROW (round 227): the lit
+                    // slot re-derives from the landed row's palette
+                    // position, and the browser page follows it (the
+                    // selection stays visible — the Mac browser law).
+                    let pos = palette_setting_pos(row);
+                    self.setting_page = pos / SETTING_PAGE_ROWS;
+                    self.chrome_scene_sel = Some(pos % SETTING_PAGE_ROWS);
                     self.status = format!("setting block → row {row}");
                 }
             }
@@ -2057,14 +2101,16 @@ impl eframe::App for EditorApp {
                     if let Some(m) = self.doc.cast.get(pos) {
                         let name = m.name.clone();
                         self.selected = Some(m.slot);
-                        // The window follows the hit (round 182): the
-                        // red frame rides the member's WINDOW slot.
-                        self.strip_base = pos / 7;
-                        self.chrome_char_sel = Some(pos % 7);
+                        // The palette page follows the hit (round 182's
+                        // law remapped to the browser): the red frame
+                        // rides the member's design's palette slot.
+                        let dpos = palette_design_pos(m.design);
+                        self.strip_base = dpos / CHARACTER_PAGE_SLOTS;
+                        self.chrome_char_sel = Some(dpos % CHARACTER_PAGE_SLOTS);
                         self.status = format!("strip type-ahead {name}");
+                    }
                 }
             }
-        }
         }
 
         // THE SCENE ENTER (round 178): Enter with the setting strip
@@ -3400,23 +3446,44 @@ impl EditorApp {
                 self.dirty = true;
             }
             EditorHit::SettingThumb(i) => self.select_setting(i),
-            EditorHit::SettingStripUp => self.jump_setting_block(-10),
-            EditorHit::SettingStripDown => self.jump_setting_block(10),
+            EditorHit::SettingStripUp => self.page_setting_palette(-1),
+            EditorHit::SettingStripDown => self.page_setting_palette(1),
             EditorHit::CharacterStripUp => self.slide_strip_window(-1),
             EditorHit::CharacterStripDown => self.slide_strip_window(1),
             EditorHit::CharacterThumb(i) => {
-                // THE CLICK SELECTS (round 187): the windowed member
-                // becomes the selection (the wells' mirror follows it —
-                // role/hobby/voice/pose all repaint) and the red frame
-                // rides the clicked thumb. Round 216: the design grid it
-                // used to open is retired — staging rides the captured
-                // name popup (the NameDropdown's law; the CAST_NAMES
-                // dispatch arm), which covers every named design.
-                if let Some(m) = self.doc.cast.get(self.strip_base * 7 + i) {
+                // THE PALETTE CLICK (round 227): the slot's design — a
+                // staged member with that design SELECTS (the round-187
+                // law's remap); an unstaged design STAGES (the CastBtn
+                // path — the original's casting click).
+                let Some(design) =
+                    palette_design(self.strip_base * CHARACTER_PAGE_SLOTS + i)
+                else {
+                    return;
+                };
+                if let Some(m) = self.doc.cast.iter().find(|m| m.design == design) {
                     self.selected = Some(m.slot);
                     self.chrome_char_sel = Some(i);
                     self.status = format!("cast strip → {} (slot {})", m.name, m.slot);
                     self.dirty = true;
+                } else {
+                    let picked = self.db.as_ref().and_then(|db| db.actrs.get(&design)).map(
+                        |a| {
+                            (
+                                a.name.clone(),
+                                u8::try_from(a.voice()).unwrap_or(0),
+                            )
+                        },
+                    );
+                    match picked {
+                        Some((name, voice)) => {
+                            self.add_cast_member(design, &name, voice);
+                            self.chrome_char_sel = Some(i);
+                        }
+                        None => {
+                            self.status =
+                                format!("cast: design {design} has no ACTR row");
+                        }
+                    }
                 }
             }
             EditorHit::ScrollUp => {
@@ -3690,63 +3757,33 @@ impl EditorApp {
         // The pose wells below stay the SELECTED member's live poses.
         {
             let mut resolver = hwh_logic::CelResolver::new(assets);
-            // THE LIVE STRIP + SCENE ART (rounds 185/186): the seven
-            // cast thumbs are the WINDOW's members' own portrait icons
-            // (cel +0, 80x48 — the picker slot's 1:1 art), the six
-            // setting thumbs the CURRENT BLOCK's rows (base..base+5,
-            // the strip's row law — the RF's finished thumbs, cel
-            // row*10+2, 94x48). Slots/rows the RF has no art for fall
-            // back to the golden sets (designs 11..17;
-            // DEFAULT_SCENE_PICKER), so the demo renders IDENTICALLY.
-            // The rebuild is STAMPED (window + cast designs + scene
-            // row) — the pose wells' re-resolution law, paid only
-            // when it changes.
-            let stamp = format!(
-                "{}:{}|S{}",
-                self.strip_base,
-                self.doc
-                    .cast
-                    .iter()
-                    .map(|m| m.design.to_string())
-                    .collect::<Vec<_>>()
-                    .join(","),
-                self.doc.scene_row
-            );
+            // THE PALETTE PAGES (round 227): both strips are palette
+            // browsers — the setting thumbs are the carousel rows at
+            // `setting_page` (page 0 = the golden's 35..40), the
+            // character thumbs the designs at `strip_base` (page 0 =
+            // the golden's 11..17). Doc-independent — the constant
+            // palette page law (GUI-2/3); the rebuild is stamped on the
+            // PAGES alone.
+            let stamp = format!("S{}|C{}", self.setting_page, self.strip_base);
             if self.strip_stamp != stamp {
                 self.strip_stamp = stamp;
                 self.char_thumbs.clear();
                 self.scene_thumbs.clear();
             }
-            // THE LIVE SCENE ART (round 186, the round-185 twin): the
-            // six setting thumbs are the CURRENT BLOCK's rows
-            // (base..base+5 — select_setting's row law).
             if self.scene_thumbs.is_empty() {
-                let base = self.doc.scene_row - self.doc.scene_row % 10;
-                for k in 0..6i16 {
-                    let row = base + k;
-                    match resolver.scene_thumb(row) {
-                        Some(t) => self.scene_thumbs.push(Some(t)),
-                        None => {
-                            let id = hwh_host::editor_ui::DEFAULT_SCENE_PICKER
-                                .get(k as usize)
-                                .copied()
-                                .unwrap_or(10);
-                            self.scene_thumbs
-                                .push(resolver.scene_thumb((id / 10) as i16));
-                        }
-                    }
+                for k in 0..SETTING_PAGE_ROWS {
+                    let pos = self.setting_page * SETTING_PAGE_ROWS + k;
+                    self.scene_thumbs.push(
+                        palette_setting_row(pos).and_then(|row| resolver.scene_thumb(row)),
+                    );
                 }
             }
             if self.char_thumbs.is_empty() {
-                for k in 0..7usize {
-                    let d = self
-                        .doc
-                        .cast
-                        .get(self.strip_base * 7 + k)
-                        .map(|m| m.design)
-                        .filter(|&d| d != 0)
-                        .unwrap_or(11 + k as u32);
-                    self.char_thumbs.push(resolver.portrait_cel(d));
+                for k in 0..CHARACTER_PAGE_SLOTS {
+                    let pos = self.strip_base * CHARACTER_PAGE_SLOTS + k;
+                    self.char_thumbs.push(
+                        palette_design(pos).and_then(|d| resolver.portrait_cel(d)),
+                    );
                 }
             }
             // Pose wells: the SELECTED member's design, mirrored when the

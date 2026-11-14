@@ -7486,4 +7486,46 @@ ride the pane-lane relay as the seg12 SOUND family's plumbing
 (Dur/Pan/Vol/Stop); the words' slot mapping and the 0x1217
 double-naming ride [VERIFY] until the handlers render.
 
+## 2026-11-13 round 227 (THE STRIPS ARE PALETTE BROWSERS — the arrows page everything, the owner's report)
+
+- THE OWNER'S REPORT: the strips' ↑/↓ arrows didn't function — round
+  224's wiring was laws that mostly no-op (the character arrows gated
+  on cast > 7 — the demo ships exactly seven; the setting arrows
+  jumped the DOC's row ±10, not the palette). THE ORIGINAL'S STRIPS
+  ARE PALETTE BROWSERS (the user: "page through all the settings and
+  all of the players") — rebuilt to that law:
+  - THE SETTING CAROUSEL (51 rows: 35..66 then 11..29 —
+    `(row − 35) mod 51`; every row with thumbs, page 0 = the golden's
+    35..40): the arrows page the browser window (±6 rows, 9 pages,
+    `page_setting_palette`), and a thumb click selects its palette row
+    (`select_setting` remapped — the doc row = the page's base + the
+    slot). The round-186 "current block" thumb law + the
+    DEFAULT_SCENE_PICKER fallback die (the palette rows all resolve —
+    the demo's page 0 is the golden's six EXACTLY, no fallback).
+  - THE CHARACTER CAROUSEL (22 designs rotated to the golden's page 0
+    — designs 11..17, Gus..Ruth; `(design − 11) mod 22`): the arrows
+    page unconditionally (`slide_strip_window` — the cast>7 gate
+    dead), and a thumb click SELECTS the staged member with that
+    design or STAGES the unstaged design (the CastBtn path — the
+    original's casting click).
+  - THE KEYBOARD remaps: ⇧← / ⇧→ = the page keys (the arrows' twins);
+    ← / → walk the staged cast with the palette page FOLLOWING the
+    walked member's design (the 182 follow law); the type-ahead
+    follows the same way; the ⇧[ / ⇧] keys keep the doc-row block
+    jump AND the browser page follows the jumped row (the selection
+    stays visible — the Mac browser law). The open/new resets land
+    the doc on page 0.
+  - The thumbs rebuild is stamped on the PAGES alone (the palette is
+    doc-independent — GUI-2/3's constant-page law, now literal).
+- Gates: gui tests 12/0; hwh-host editor_ui 19/0 (the hit laws
+  unchanged — the rects are the art's); clippy --workspace
+  --all-targets 0; live boot smoke panic-free.
+
+Next: (a) Script-Editor polish per owner's call; (b) the MOOD SPEECH
+theater wiring (lane 2's playback half — needs the trigger/duration
+decode); (c) RESOLVED round 200, UPGRADED 211 — the ord12 forwarders
+ride the pane-lane relay as the seg12 SOUND family's plumbing
+(Dur/Pan/Vol/Stop); the words' slot mapping and the 0x1217
+double-naming ride [VERIFY] until the handlers render.
+
 
