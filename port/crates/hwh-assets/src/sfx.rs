@@ -47,3 +47,37 @@ pub fn sndf_animals(assets: &crate::Assets) -> Vec<String> {
     sounds.shrink_to_fit();
     sounds
 }
+
+/// THE CATEGORY TABLES (round 223): MAIN.RF `sndF` 0..13 — each
+/// resource's first printable run is the CATEGORY name (the SFX
+/// dialog's dropdown rows), the rest are that category's sounds (the
+/// list's rows). The probe census: Animals 58 sounds, Bells and Alarms
+/// 25, … Weather 6 — fourteen tables, the whole dialog's data model
+/// (the port read only sndF 0 before this).
+pub const SNDF_IDS: [i16; 14] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+
+/// One category: the dropdown's name + the list's sounds.
+pub struct SfxCategory {
+    pub name: String,
+    pub sounds: Vec<String>,
+}
+
+/// The SFX dialog's categories, in sndF id order (the dropdown's row
+/// law). A missing/empty table is skipped — never invented.
+pub fn sfx_categories(assets: &crate::Assets) -> Vec<SfxCategory> {
+    let Ok(rf) = assets.rf("MAIN") else { return Vec::new() };
+    let mut out = Vec::new();
+    for id in SNDF_IDS {
+        let Some(res) = rf.find("sndF", id) else { continue };
+        let Some(data) = rf.data_of(res) else { continue };
+        let strings = sndf_strings(&data);
+        if strings.len() < 2 {
+            continue;
+        }
+        out.push(SfxCategory {
+            name: strings[0].clone(),
+            sounds: strings[1..].to_vec(),
+        });
+    }
+    out
+}

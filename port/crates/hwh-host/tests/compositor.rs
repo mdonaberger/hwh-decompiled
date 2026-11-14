@@ -25,6 +25,7 @@ fn chrome_set() -> TheaterChrome {
     // dest (PROJECTOR_BUTTON_DEST = (113,420), owner ruling 2026-11-05;
     // scout-mouth-chrome §B.3 measured the golden fit (113,400) — superseded).
     let projector_button = cel(30, 33, 91);
+    let projector_play = cel(30, 33, 92);
     let mut left = cel(70, 250, 8);
     for y in 0..250 {
         left.pixels[y * 70 + 69] = 108;
@@ -41,6 +42,7 @@ fn chrome_set() -> TheaterChrome {
     TheaterChrome {
         cels: [top, left, right, subtitle, bottom],
         projector_button,
+        projector_play,
     }
 }
 

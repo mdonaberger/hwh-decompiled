@@ -250,7 +250,6 @@ fn main() {
             x: 168,
             y: 307,
             pitch: 17.5,
-            with_menu_bar: true,
         }),
         ..Default::default()
     };

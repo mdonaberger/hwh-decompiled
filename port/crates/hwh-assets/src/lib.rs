@@ -14,6 +14,7 @@ pub mod cast;
 pub mod clut;
 pub mod glyph_atlas;
 pub mod faces;
+pub mod idea;
 pub mod im08;
 pub mod mac_roman;
 pub mod packbits;

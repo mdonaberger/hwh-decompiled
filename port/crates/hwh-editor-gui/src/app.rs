@@ -1,74 +1,85 @@
-//! The editor app: menu bar, script pane, stage canvas, inspector +
-//! cast picker, preview. The rustvoicetts GUI pattern (eframe 0.37,
-//! `App::ui`).
+//! The editor app — THE CHROME-ONLY SHELL (round 216): the window shows
+//! the original's screen and nothing else — the menu-bar strip (the
+//! chrome's MBAR 128 law, `compose_screen`) above the OS9 window facade
+//! (`os9::facade`, the 652×488 golden class) around the 640×455 census
+//! chrome plane (`hwh-host::editor_ui`). Every click routes through
+//! `editor_ui::hit_test`; the bar's clicks ride `screen_strip_click`.
+//! The egui-era furniture (the top toolbar, the 460-px side script
+//! pane, the design grid + Actions windows, the progress footer) is
+//! retired — see PROGRESS.md round 216.
 //!
-//! The cast picker's slot click opens THE DESIGN PICKER (the C's cast
-//! screen look): one cell per ACTR design 1..22 — the pose-0 stance
-//! icon at 2× plus the CastDb name, the slot's current design carrying
-//! the chrome's red selection frame; a cell click stages through
-//! `add_cast_member` (the CastBtn path) and closes the grid.
-//! `HWH_EDITOR_PICKER_PROBE=<slot>` opens it on the first frame (the
-//! GUI smoke seam — capture the popup without a click).
-//!
-//! Canvas feed: the contract's `hwh_editor::render_stage(&doc, &assets)`
-//! → `StageFrame { 640×455 rgba }` → one egui texture, refreshed only on
-//! the dirty flag (an edit frame), never per idle frame.
-//!
-//! Laws consumed, never re-derived: `stage_backdrop_cel` (the row×10 /
-//! (scene+24)×10 pair per row_space — placement.rs), the actor window
-//! rect (cel_resolution.rs law 3), the VOX voice map (hwh-editor::voice,
-//! the 26-entry vt table over the 20 Win16 rows).
+//! Interaction laws consumed, never re-derived: `stage_backdrop_cel`
+//! (the row×10 / (scene+24)×10 pair per row_space — placement.rs), the
+//! actor window rect (cel_resolution.rs law 3), the VOX voice map
+//! (hwh-editor::voice, the 26-entry vt table over the 20 Win16 rows),
+//! KEY-LAW.md's keyboard census. Errors surface as the runtime-filled
+//! BLTd 207 alert (`fail`); statuses stay written (the 180 doctrine),
+//! log-only — the original has no status strip.
 
 use std::path::PathBuf;
 
 use eframe::egui;
-use egui::{Color32, ColorImage, DragValue, TextureHandle, TextureOptions};
+use egui::{Color32, ColorImage, TextureHandle, TextureOptions};
 
 use hwh_assets::{cast::CastDb, Assets};
-use hwh_host::{STAGE_H, STAGE_ORIGIN, STAGE_W};
+use hwh_host::{Framebuffer, STAGE_ORIGIN};
 
 use hwh_host::editor_ui::{Dialog as ChromeDialog, EditorHit, EditorState, EditorUi, MenuState, Pane as ChromePane, ScriptLine, TITLE_DURATION_DEFAULT};
 
 use crate::model::{CastMember, Para, ParaKind, PlayDoc};
-use crate::preview;
-use crate::stage::{cast_thumbnails, hit_rects, ActorHit, CastThumb};
+use crate::stage::{hit_rects, ActorHit};
 
-/// Editor modes: the live doc, a frozen preview frame from the walk,
-/// or the theater (round 48: live playback — frames + the mixdown).
+/// Editor modes: the live doc or the theater (round 48: live playback —
+/// frames + the mixdown). The frozen-frame preview lane is RETIRED
+/// (round 216): the original's Theater oval and Play button enter the
+/// theater directly, and the port does the same.
 pub(crate) enum Mode {
+    /// THE BOOT LANE (round 217): the "main" activity's own startup —
+    /// the splash (MAIN.RF Im08 9, scene 9 "nowhere", INTRO-LANE §2)
+    /// and the 56-cel credits roll (cels 20..75, 5 ticks/cel — the
+    /// owner's 6 fps ruling, INTRO-LANE §7), then the editor. Silent:
+    /// the roll's `snd` bands never shipped (INTRO-LANE §6).
+    Intro(crate::intro::Intro),
     Edit,
-    Preview(Box<preview::Preview>),
     Theater(Box<crate::theater::Theater>),
 }
 
-/// The editor shell's window-geometry law (WINDOW-GEOM round 106).
-///
-/// The golden editor document window is **652×488** — border rect
-/// (314,142)–(965,629) in `golden/macos9/sessions/wake3.png` and the
-/// byte-identical rect in `step_setting.png` — the same chrome class as
-/// the VIS-4 theater facade (652×488 + 1-px shadow), with a 640-wide
-/// content area that embeds the chrome plane at **1:1** (stage panel at
-/// content (11,7) 500×250, `editor_ui::STAGE_PANEL`; strips span the
-/// full 640 columns).
-///
-/// The port keeps its owner-adjudicated furniture (GUI-4 #1 the egui top
-/// bar, #2 the 460-px script pane), which the 652-px golden window
-/// cannot host beside the 640-px chrome; the shell therefore lands the
-/// golden's *chrome scale* law instead of its raw rect: the window is
-/// sized so the 640×455 chrome renders at zoom **1.0** (golden pixels
-/// 1:1) — pane 460 + measured 19-px panel margins + chrome width, and
-/// measured 96-px top region + chrome height + 6-px bottom margin.
-pub const SCRIPT_PANE_W: f32 = 460.0;
-pub const SHELL_MARGIN_W: f32 = 19.0;
-pub const SHELL_TOP_H: f32 = 96.0;
-pub const SHELL_MARGIN_H: f32 = 6.0;
+/// The intro lane's total length: the splash dwell + the roll
+/// (352 ticks ≈ 11.7 s at the 30 Hz law).
+pub const INTRO_TOTAL_TICKS: u32 = crate::intro::SPLASH_TICKS + 56 * crate::intro::ROLL_TICKS_PER_CEL;
 
-/// Inner size that pins `fit_zoom` to exactly 1.0 for the editor chrome.
+/// THE SCREEN SHELL (round 216): the viewport IS the original's screen
+/// slice — the app's menu bar strip (`editor_ui::MENU_BAR_H`, drawn by
+/// the chrome's own MBAR 128 law) directly above the document window
+/// facade (`os9::FACADE_W×FACADE_H`, the 652×488 golden window + its
+/// 1-px shadow; the WINDOW-GEOM law), both at golden 1:1 zoom. The
+/// egui-era furniture (top toolbar, 460-px side script pane) is
+/// stripped — the chrome plane is the whole interface.
 pub fn shell_inner_size() -> [f32; 2] {
     [
-        SCRIPT_PANE_W + SHELL_MARGIN_W + f32::from(STAGE_W),
-        SHELL_TOP_H + f32::from(STAGE_H) + SHELL_MARGIN_H,
+        crate::os9::FACADE_W as f32,
+        hwh_host::editor_ui::MENU_BAR_H as f32 + crate::os9::FACADE_H as f32,
     ]
+}
+
+/// The popup's payload — what a row select DOES (round 223: one enum
+/// replaces the flag creep; the length-ladder pickers stay `Rows`).
+pub enum MenuPayload {
+    /// The length-ladder pickers (the name/mood/voice/cast wells' rows —
+    /// the dispatch keys off the row count, the 162-era arms).
+    Rows,
+    /// The Titles duration rows (BLTd 208's kind-26 menu): a select
+    /// sets the picked duration.
+    Durations,
+    /// The SFX category rows (round 223): a select switches the list
+    /// (the scroll + selection reset — a new category's head).
+    Categories,
+    /// The actions picker (round 216): the design's pose rows — a
+    /// select applies the stance on the captured (slot, mood, facing).
+    Poses {
+        rows: Vec<(i16, String)>,
+        target: (i16, i16, i16),
+    },
 }
 
 /// The picker's open popup state (the chrome draws it; hit_test routes it).
@@ -88,9 +99,17 @@ pub struct ChromeMenu {
     /// step the REAL rows, skipping separators; Enter rides the same
     /// MenuItem dispatch the mouse rides). `None` = nothing lit.
     pub sel: Option<usize>,
-    /// Draw the chrome menu bar above the popup (the File-menu seam's
-    /// state; the dropdowns ride the editor chrome without a bar).
+    /// TRUE = the SCREEN BAR's popup (round 216): the host renders it
+    /// in the screen strip (`EditorUi::draw_menu_bar` + the popup at
+    /// `MENU_BAR_H`), never in the canvas plane. FALSE = an in-window
+    /// dropdown (the wells'), drawn by the canvas compose.
     pub bar: bool,
+    /// The open popup's bar column (round 219): 0 = the apple, 1..3 =
+    /// File/Edit/Online — `draw_menu_bar` inverts the open title (the
+    /// System 7 law). `Some` only on bar popups; `None` elsewhere.
+    pub bar_col: Option<usize>,
+    /// The payload (round 223's enum): what a row select does.
+    pub payload: MenuPayload,
 }
 
 /// THE MENU STEP (round 165): arrows walk the popup's REAL rows,
@@ -182,25 +201,19 @@ pub struct EditorApp {
     pub root: Option<PathBuf>,
     pub assets: Option<Assets>,
     pub db: Option<CastDb>,
-    /// The 22 designs' stance thumbnails (palette-realized images).
-    pub thumbs: Vec<CastThumb>,
-    /// Their egui textures (built lazily inside the UI pass).
+    /// The screen texture (round 216: ONE composed image — the menu-bar
+    /// strip + the window facade — refreshed on the dirty flag).
     pub stage_tex: Option<TextureHandle>,
+    /// The editor chrome plane, raw (round 216): the index framebuffer
+    /// `refresh_chrome` composes; `paint_screen` wraps it in the screen
+    /// (bar strip + facade) and uploads the texture.
+    pub chrome_plane_fb: Option<Framebuffer>,
     pub hits: Vec<ActorHit>,
     pub dirty: bool,
-    /// The title bar's last-sent string (round 168): send the OS
-    /// command only on change.
-    pub shown_title: String,
-    /// The bar's dot state (round 168): the close-guard's unsaved
-    /// verdict, re-measured on the mutation frames only.
-    pub last_unsaved: bool,
     pub selected: Option<i16>,
     pub grab: Option<(f32, f32)>, // drag offset in stage pixels
-    pub error: Option<String>,
     pub status: String,
     pub(crate) mode: Mode,
-    /// The scene picker's edit buffer (applied through set_scene_row).
-    pub scene_row_edit: i16,
     // ---- the pixel-exact chrome (hwh-host::editor_ui) ---------------------
     /// The bottom pane mode + the dialog over the stage + an open popup.
     pub chrome_pane: ChromePane,
@@ -229,9 +242,6 @@ pub struct EditorApp {
     /// thumbs rebuild when the WINDOW, the cast, or a design moves
     /// (the pose wells' live re-resolution law on the strip's art).
     pub strip_stamp: String,
-    /// THE ACTIONS POPUP HIGHLIGHT (round 170): the lit row's index
-    /// in the pose list (Enter applies it, the button's lane).
-    pub action_sel: Option<usize>,
     /// (design, facing, current pose) — flipping re-resolves the wells
     /// (mirrored art) and a pose/mood change moves the +57 red band.
     pub pose_key: Option<(u32, i16, Option<i16>)>,
@@ -243,6 +253,12 @@ pub struct EditorApp {
     /// THE THEATER PAUSE (round 190): SPACE freezes the head; the
     /// wall-clock walk resumes at the audio cursor (the pump's law).
     pub theater_paused: bool,
+    /// THE PROJECTOR CONTROL'S PLAY ART (round 219): MAIN.RF Im08 931 —
+    /// the seg-13 control object's other state. The frozen frame carries
+    /// 932 (the compose's always-playing law); while paused the GUI
+    /// overlays 931 at the same dest, and clicking the control toggles
+    /// (the seg-13 control object's own two arts, `11a8:03c0`).
+    pub theater_play_cel: Option<hwh_assets::Im08Image>,
     /// THE LIVE TEXT SCROLL (round 148): the ord33 clip/seek law's
     /// production host (`hwh_editor::TextScroll`) — the pane's line
     /// block, the fn42 resize range, the fn44 top read, the fn46
@@ -253,13 +269,6 @@ pub struct EditorApp {
     /// C++ pane's current-line ctor), typing re-`load`s (in-place
     /// re-init), `text()` is the TextDup2 display read.
     pub line_obj: hwh_editor::LineEdit,
-    /// THE LIVE PICKER GATE (round 150): the design-picker popup IS
-    /// the ord45 text-list pane — open ShowHide/Relink lights the
-    /// cells, a cell click arms the pair (PairSet45: d1 = the design
-    /// label LONG, d2 = the character slot) and confirms (PairApply45
-    /// binds, Ord24Get fetches the picked kid, Sync45 keys the popup
-    /// list), close-without-pick PairClear-disarms.
-    pub picker_gate: hwh_editor::PickerGate,
     /// THE LIVE PASTE LINE (round 151): ⌘V runs the ord45 pane's
     /// ClipPaste45 — CF_TEXT through the CR-strip copy loop, the rows
     /// append to the doc; "Label<quote" resolves the speaker.
@@ -271,28 +280,6 @@ pub struct EditorApp {
     /// The picker's selected indices.
     pub chrome_scene_sel: Option<usize>,
     pub chrome_char_sel: Option<usize>,
-    /// The open design picker: the character-slot index it picks for
-    /// (the cast picker's art grid — one cell per ACTR design). None =
-    /// closed.
-    pub design_open: Option<usize>,
-    /// THE PICKER KEYBOARD HIGHLIGHT (round 164): the arrow-key cell
-    /// under selection in the open grid (None = none highlighted;
-    /// Enter stages it, the CastBtn path).
-    pub design_sel: Option<usize>,
-    /// The 22 designs' pose-0 stance icons (`CelResolver::pose_thumb`,
-    /// the +56 icon cel family), parallel to `thumbs` — resolved ONCE
-    /// on first open; the cast DB never changes at runtime, so the
-    /// cells never rebuild (unlike the pose wells' re-resolution law).
-    pub design_icons: Vec<Option<hwh_assets::Im08Image>>,
-    /// The icons' egui textures (built lazily inside the UI pass).
-    pub design_tex: Vec<Option<TextureHandle>>,
-    /// Where the grid opened (the slot click's screen point — the
-    /// popup rides up-left of it, over the canvas).
-    pub design_anchor: egui::Pos2,
-    /// `HWH_EDITOR_PICKER_PROBE=<slot>`: open the design picker on the
-    /// first frame — the GUI smoke seam (the `--nogui` gate cannot see
-    /// egui widgets; this gives the capture path a click-free open).
-    pub picker_probe: Option<usize>,
     /// `HWH_EDITOR_SCENE_PROBE=<slot>` (GUI-6 seam): the setting strip's
     /// red selection frame on that slot (a click-free scene-cell state).
     pub scene_probe: Option<usize>,
@@ -351,11 +338,40 @@ pub struct EditorApp {
     /// The 202 name prompt's live edit buffer (the invisible zone owns
     /// the typing; commit = DialogOk onto the selected member).
     pub name_prompt_edit: String,
+    /// THE PRONOUNCE FIELD'S BUFFER (round 222): the invisible zone owns
+    /// the typing; the chrome draws it in the kind-18 well. The
+    /// dictionary behavior behind OK/Change All stays the P3 lane.
+    pub pron_edit: String,
     /// The Voice picker's rows — the 26 VOX casting names, parallel to
     /// `vox` (the vt table is the picker's data, GUI-9).
     pub voice_names: Vec<String>,
     /// The Voice picker's selected row (an index into `voice_names`).
     pub voice_sel: usize,
+    /// THE TITLES DURATION (round 221): the picked row of BLTd 208's
+    /// kind-26 menu (2/4/6/8/10 Seconds; the captured default = "4
+    /// Seconds"). The dropdown selects; the op-17 token's duration arg
+    /// stays [VERIFY] — no writer exists in doc.rs.
+    pub titles_duration: usize,
+    /// THE SFX LIST'S SELECTION (round 221): the clicked row (the
+    /// editor-04 golden's row-3 state); the draw highlights it.
+    pub sfx_selected: Option<usize>,
+    /// THE SFX LIST'S SCROLL (round 221): the window's first row — the
+    /// thumb's law, the arrows' ±1, the trough's page-toward.
+    pub sfx_scroll: usize,
+    /// THE SFX CATEGORIES (round 223): MAIN.RF sndF 0..13 decoded — the
+    /// dialog's whole data model (the dropdown's rows + each list).
+    pub sfx: Vec<hwh_assets::sfx::SfxCategory>,
+    /// The selected category (an index into `sfx`).
+    pub sfx_category: usize,
+    /// THE IDEA GENERATOR (round 226): the per-role STR# bands decoded
+    /// (`hwh_assets::idea`), the three buttons' cycling picks, and the
+    /// composed story in the well (the golden's captured seed at open).
+    pub idea_bands: Vec<hwh_assets::idea::RoleBand>,
+    pub idea_picks: [usize; 3],
+    pub idea_text: String,
+    /// THE SFX THUMB GRAB (round 221): the script pane's size-box law —
+    /// the offset into the thumb rides the drag.
+    pub sfx_thumb_grab: Option<i32>,
     /// THE STRIP WINDOW (round 182): the cast strip's seven-slot
     /// window start — an index into the cast vec. Casts longer than
     /// the fixed seven strip thumbs ride the window (⇧←/⇧→; [INFERENCE]
@@ -402,23 +418,31 @@ impl EditorApp {
     pub fn new() -> Self {
         EditorApp {
             doc: PlayDoc::new(),
-            path: "play.hhi".into(),
+            // THE UNTITLED LAW (round 217): a fresh play is untitled —
+            // the facade's title bar reads "untitled" (the Mac
+            // convention, `window_title`'s empty-path arm) until a play
+            // is opened (`--open FILE` is the port's file lane).
+            path: String::new(),
             root: resolve_root(),
             assets: None,
             db: None,
-            thumbs: Vec::new(),
             stage_tex: None,
+            chrome_plane_fb: None,
             hits: Vec::new(),
             dirty: true,
-            shown_title: String::new(),
             selected: None,
             grab: None,
-            last_unsaved: true,
-            error: None,
             status: "ready".into(),
             vox: Vec::new(),
-            mode: Mode::Edit,
-            scene_row_edit: 0,
+            // THE BOOT LANE (round 217): the launch opens on the main
+            // activity's intro (splash + credits roll), exactly like the
+            // original's every launch. HWH_EDITOR_NO_INTRO=1 skips it —
+            // a port dev seam for the capture loop, not a behavior.
+            mode: if std::env::var("HWH_EDITOR_NO_INTRO").ok().as_deref() == Some("1") {
+                Mode::Edit
+            } else {
+                Mode::Intro(crate::intro::Intro::start())
+            },
             chrome_pane: ChromePane::Setup,
             chrome_dialog: ChromeDialog::None,
             chrome_menu: None,
@@ -433,26 +457,17 @@ impl EditorApp {
             pose_thumbs: Vec::new(),
             pose_ids: Vec::new(),
             action_open: false,
-            action_sel: None,
             pose_key: None,
             portrait_cache: std::collections::HashMap::new(),
             chrome_scroll: 0,
             theater_paused: false,
+            theater_play_cel: None,
             scroll: hwh_editor::TextScroll::new(),
             line_obj: hwh_editor::LineEdit::new(),
-            picker_gate: hwh_editor::PickerGate::default(),
             paste: hwh_editor::ScriptPaste::default(),
             pane_ops: hwh_editor::PaneOps::default(),
             chrome_scene_sel: None,
             chrome_char_sel: None,
-            design_open: None,
-            design_sel: None,
-            design_icons: Vec::new(),
-            design_tex: Vec::new(),
-            design_anchor: egui::pos2(210.0, 30.0),
-            picker_probe: std::env::var("HWH_EDITOR_PICKER_PROBE")
-                .ok()
-                .and_then(|v| v.trim().parse::<usize>().ok()),
             scene_probe: std::env::var("HWH_EDITOR_SCENE_PROBE")
                 .ok()
                 .and_then(|v| v.trim().parse::<usize>().ok()),
@@ -477,8 +492,18 @@ impl EditorApp {
             clip_cell: None,
             close_bypass: false,
             name_prompt_edit: String::new(),
+            pron_edit: String::new(),
             voice_names: Vec::new(),
             voice_sel: 0,
+            titles_duration: TITLE_DURATION_DEFAULT,
+            sfx_selected: None,
+            sfx_scroll: 0,
+            sfx_thumb_grab: None,
+            sfx: Vec::new(),
+            sfx_category: 0,
+            idea_bands: Vec::new(),
+            idea_picks: [0; 3],
+            idea_text: String::new(),
             strip_base: 0,
             alert_message: String::new(),
             alert_probe: std::env::var("HWH_EDITOR_ALERT_PROBE")
@@ -499,21 +524,31 @@ impl EditorApp {
         }
     }
 
-    /// Resolve the asset store + cast db + thumbnail images (lazy, honest
-    /// failure: the banner explains; script editing still works — the
-    /// model needs no assets). Texture upload happens in the UI pass.
+    /// THE PORT'S ONLY ERROR SURFACE (round 216): the original has no
+    /// status strip — a failure opens the runtime-filled alert record
+    /// (BLTd 207, the corpus's message box; its static is authored
+    /// empty, hosts supply the text — `EditorState::alert_message`).
+    /// The banner goes to stderr too (a headless diagnosis aid).
+    fn fail(&mut self, msg: impl Into<String>) {
+        let msg = msg.into();
+        eprintln!("hwh-editor-gui: {msg}");
+        self.alert_message = msg;
+        self.chrome_dialog = ChromeDialog::Alert(207);
+    }
+
+    /// Resolve the asset store + cast db (lazy, honest failure: the
+    /// 207 alert explains; script editing still works — the model needs
+    /// no assets). Texture upload happens in the UI pass.
     fn ensure_assets(&mut self) {
         if self.assets.is_none() {
             let Some(root) = self.root.clone() else {
-                self.error.get_or_insert_with(|| {
-                    "asset root not found — set HWH_ROOT to the hwh-decompiled repo root".into()
-                });
+                self.fail("asset root not found — set HWH_ROOT to the hwh-decompiled repo root");
                 return;
             };
             match Assets::open(&root) {
                 Ok(a) => self.assets = Some(a),
                 Err(e) => {
-                    self.error = Some(format!("assets: {e}"));
+                    self.fail(format!("assets: {e}"));
                     return;
                 }
             }
@@ -521,11 +556,6 @@ impl EditorApp {
         if self.db.is_none() {
             if let Some(assets) = &self.assets {
                 self.db = Some(hwh_assets::cast::load(assets));
-            }
-        }
-        if self.thumbs.is_empty() {
-            if let (Some(assets), Some(db)) = (&self.assets, &self.db) {
-                self.thumbs = cast_thumbnails(assets, db);
             }
         }
         if self.vox.is_empty() {
@@ -540,13 +570,28 @@ impl EditorApp {
                 }
             }
         }
+        if self.sfx.is_empty() {
+            if let Some(assets) = &self.assets {
+                // THE SFX DIALOG'S DATA MODEL (round 223): the fourteen
+                // category tables (the dropdown's rows + each list).
+                self.sfx = hwh_assets::sfx::sfx_categories(assets);
+            }
+        }
+        if self.idea_bands.is_empty() {
+            if let Some(assets) = &self.assets {
+                if let Ok(rf) = assets.rf("MAIN") {
+                    // THE IDEA GENERATOR'S CORPUS (round 226): the per-role
+                    // STR# bands (the three buttons' sentence pools).
+                    self.idea_bands = hwh_assets::idea::role_bands(&rf)
+                        .unwrap_or_default();
+                }
+            }
+        }
         if self.editor_ui.is_none() {
             if let Some(assets) = &self.assets {
                 match EditorUi::new(assets) {
                     Ok(ui) => self.editor_ui = Some(ui),
-                    Err(e) => {
-                        self.error.get_or_insert_with(|| format!("editor chrome: {e}"));
-                    }
+                    Err(e) => self.fail(format!("editor chrome: {e}")),
                 }
             }
         }
@@ -556,10 +601,14 @@ impl EditorApp {
     // ---- file operations ------------------------------------------------
 
     pub(crate) fn open_play(&mut self) {
+        if self.path.is_empty() {
+            self.fail("no file is open — launch with --open FILE (the port's file lane)");
+            return;
+        }
         let bytes = match std::fs::read(&self.path) {
             Ok(b) => b,
             Err(e) => {
-                self.error = Some(format!("open {}: {e}", self.path));
+                self.fail(format!("open {}: {e}", self.path));
                 return;
             }
         };
@@ -573,7 +622,6 @@ impl EditorApp {
                     doc = doc.with_designs(assets);
                 }
                 self.doc = doc;
-                self.scene_row_edit = self.doc.scene_row;
                 self.selected = None;
                 // THE WELL LIGHTS (round 173): the wells' red frames
                 // ride the OLD play's picks — a swapped doc opens
@@ -592,7 +640,6 @@ impl EditorApp {
                 self.refresh_scroll();
                 self.mode = Mode::Edit;
                 self.dirty = true;
-                self.error = None;
                 self.status = format!(
                     "opened {} — version {} · {} staged · {} lines · row_space {}",
                     self.path,
@@ -606,7 +653,7 @@ impl EditorApp {
                 // normalize the stream).
                 self.saved_hash = self.doc.try_serialize().ok().map(|b| fingerprint(&b));
             }
-            Err(e) => self.error = Some(format!("parse {}: {e}", self.path)),
+            Err(e) => self.fail(format!("parse {}: {e}", self.path)),
         }
     }
 
@@ -622,11 +669,14 @@ impl EditorApp {
             .filter(|a| matches!(a, hwh_editor::FlushArm::Hit { .. }))
             .count();
         // try_serialize: the checked export — an unencodable doc state is
-        // an inline message, never a panic (EditorModel note).
+        // an alert, never a panic (EditorModel note).
+        if self.path.is_empty() {
+            self.fail("cannot save: no file is open — the port's file lane rides --open");
+            return;
+        }
         match self.doc.try_serialize() {
             Ok(bytes) => match std::fs::write(&self.path, &bytes) {
                 Ok(()) => {
-                    self.error = None;
                     self.status = format!(
                         "saved {} ({} bytes) · flushed {flushed} cell(s)",
                         self.path,
@@ -635,9 +685,9 @@ impl EditorApp {
                     // The close-guard baseline moves to what just hit disk.
                     self.saved_hash = Some(fingerprint(&bytes));
                 }
-                Err(e) => self.error = Some(format!("save {}: {e}", self.path)),
+                Err(e) => self.fail(format!("save {}: {e}", self.path)),
             },
-            Err(e) => self.error = Some(format!("cannot save: {e}")),
+            Err(e) => self.fail(format!("cannot save: {e}")),
         }
     }
 
@@ -671,7 +721,7 @@ impl EditorApp {
     /// button row and the keyboard Enter share this law.
     fn apply_pose(&mut self, slot: i16, mood: i16, facing: i16, pose: i16, name: &str) {
         if let Err(e) = self.doc.set_member_stance(slot, pose, mood, facing) {
-            self.error = Some(e);
+            self.fail(e);
         } else {
             self.dirty = true;
             self.status = format!("pose {pose} — {name}");
@@ -682,7 +732,6 @@ impl EditorApp {
     fn new_play(&mut self) {
         self.doc = PlayDoc::new();
         self.saved_hash = None; // a fresh play is unsaved changes (the 131 guard's domain)
-        self.scene_row_edit = 0;
         self.selected = None;
         self.chrome_char_sel = None; // the well lights ride the swap
         self.chrome_scene_sel = None;
@@ -702,64 +751,255 @@ impl EditorApp {
     /// the silent wall-clock lane (no device probing).
     fn run_theater(&mut self, audio: bool) {
         let Some(root) = self.root.clone() else {
-            self.error = Some("theater needs the repo root (open a play first)".into());
+            self.fail("theater needs the repo root (open a play first)");
             return;
         };
         let play = match self.doc.try_to_play() {
             Ok(p) => std::sync::Arc::new(p),
             Err(e) => {
-                self.error = Some(format!("cannot play: {e}"));
+                self.fail(format!("cannot play: {e}"));
                 return;
             }
         };
         let assets = match hwh_assets::Assets::open(&root) {
             Ok(a) => a,
             Err(e) => {
-                self.error = Some(format!("theater: {e}"));
+                self.fail(format!("theater: {e}"));
                 return;
             }
         };
-        self.error = None;
         self.status = "theater: orchestrating…".into();
         // GUI-5: paint the doc's own stage compose immediately (the
         // ticket's "paint the first composed frame" law) — the theater
         // pane is never black while the synth + schedule walk prepare.
+        // ROUND 218: the placeholder carries the THEATER CHROME — the
+        // view is session-static (readout 000 §1/§3: the surround is
+        // 100% static across the golden frames), so entering the
+        // theater shows the theater screen (strips + projector button
+        // over the stage), exactly what the walk's own frames render
+        // through `compose`'s chrome stage.
         let placeholder = {
             let a = self.assets.as_ref().expect("assets resolved above");
             let (stage, _) = hwh_editor::render_stage_index(&self.doc, a);
-            stage.plane().to_vec()
+            let mut fb = hwh_host::Framebuffer::sized(hwh_host::STAGE_W, hwh_host::STAGE_H);
+            fb.plane_mut().copy_from_slice(stage.plane());
+            if let Some(ch) = hwh_host::TheaterChrome::load(a) {
+                for (cel, &(dx, dy)) in ch.cels.iter().zip(hwh_host::CHROME_DESTS.iter()) {
+                    // Opaque blit (None): the strips' own 241 fill IS the
+                    // theater background — skipping 255 would punch holes.
+                    hwh_host::blit::blit_indices(
+                        &mut fb,
+                        &cel.pixels,
+                        cel.width,
+                        cel.height,
+                        dx,
+                        dy,
+                        None,
+                    );
+                }
+                let b = &ch.projector_button;
+                hwh_host::blit::blit_indices(
+                    &mut fb,
+                    &b.pixels,
+                    b.width,
+                    b.height,
+                    hwh_host::PROJECTOR_BUTTON_DEST.0,
+                    hwh_host::PROJECTOR_BUTTON_DEST.1,
+                    None,
+                );
+            }
+            fb.plane().to_vec()
         };
         let (t, _worker) = crate::theater::start(play, assets, root, audio, Some(placeholder));
         self.mode = Mode::Theater(Box::new(t));
         self.theater_paused = false; // a fresh walk starts running
+        // THE PROJECTOR CONTROL's other state (round 219): 931 rides in
+        // for the paused overlay (the frozen frames carry 932).
+        self.theater_play_cel = self.assets.as_ref().and_then(|a| {
+            a.im08("MAIN", hwh_host::PROJECTOR_BUTTON_CEL_PLAY)
+        });
     }
 
-    fn run_preview(&mut self) {
-        let Some(assets) = self.assets.as_ref() else {
-            self.error = Some("preview needs the asset store".into());
+    /// THE IDEA GENERATOR (round 226): the button composes a sentence
+    /// from the role band's idea pool — the SELECTED member's role
+    /// picks the band (no member staged → role 1's, the census's first
+    /// pool); the tokens substitute from the staged cast + the scene's
+    /// name + the member's mood/role/hobby. Each button cycles its own
+    /// pick (deterministic — the port carries no PRNG). The golden's
+    /// captured seed line rides at dialog open (`IdeaBtn`).
+    fn idea_generate(&mut self, kind: usize) {
+        self.ensure_assets();
+        if self.idea_bands.is_empty() {
+            self.status = "idea machine: the STR# bands need the asset store".into();
             return;
-        };
-        let walked = self
-            .doc
-            .try_to_play()
-            .map_err(|e| format!("cannot preview: {e}"))
-            .and_then(|play| preview::preview_first_frame(&play, assets, self.root.as_deref()));
-        match walked {
-            Ok(p) => {
-                self.status = format!(
-                    "preview: tick 0 — {} commands, ticks {}..{}, {} staged, {} cast misses",
-                    p.stats.commands,
-                    p.stats.first_tick,
-                    p.stats.last_tick,
-                    p.stats.actors_staged,
-                    p.stats.cast_misses.len()
-                );
-                self.error = None;
-                self.mode = Mode::Preview(Box::new(p));
-                self.theater_paused = false; // the twin starts lit (191)
-            }
-            Err(e) => self.error = Some(e),
         }
+        // THE BAND: the selected member's role id (the Char row's word,
+        // else the ACTR default — the chrome_state role law).
+        let member = self
+            .selected
+            .and_then(|s| self.doc.cast.iter().find(|m| m.slot == s));
+        let role_id = member
+            .and_then(|m| {
+                self.doc
+                    .chars
+                    .iter()
+                    .find(|c| c.slot as i16 == m.slot)
+                    .map(|c| c.role)
+                    .filter(|&r| r != 0)
+                    .or_else(|| {
+                        self.db
+                            .as_ref()
+                            .and_then(|db| db.actrs.get(&m.design))
+                            .map(|a| i32::from(a.default_role()))
+                    })
+            })
+            .unwrap_or(1) as u16;
+        let band = self
+            .idea_bands
+            .iter()
+            .find(|b| b.role_id == role_id)
+            .or_else(|| self.idea_bands.first())
+            .expect("the bands decode non-empty");
+        // The SUBS: the staged cast in slot order (up to Name4), the
+        // scene's own name (SCNE for the doc's row), the member's mood
+        // word, the role's title forms, the hobby's forms.
+        let names: Vec<&str> = self
+            .doc
+            .cast
+            .iter()
+            .take(4)
+            .map(|m| m.name.as_str())
+            .collect();
+        let setting = self.scene_name().unwrap_or_default();
+        let mood = member
+            .map(|m| {
+                hwh_host::editor_ui::MOODS
+                    .get(m.mood.clamp(0, 19) as usize)
+                    .copied()
+                    .unwrap_or("happy")
+            })
+            .unwrap_or("happy");
+        let (role_title, role_title_plural) = member
+            .and_then(|m| {
+                self.doc
+                    .chars
+                    .iter()
+                    .find(|c| c.slot as i16 == m.slot)
+                    .map(|c| c.role)
+                    .filter(|&r| r != 0)
+                    .or_else(|| {
+                        self.db
+                            .as_ref()
+                            .and_then(|db| db.actrs.get(&m.design))
+                            .map(|a| i32::from(a.default_role()))
+                    })
+            })
+            .and_then(|role| {
+                let rf = self.assets.as_ref()?.rf("MAIN").ok()?;
+                let records = hwh_assets::tables::roles(&rf).ok()?;
+                records
+                    .iter()
+                    .find(|r| i32::from(r.id) == role)
+                    .map(|r| (r.singular.clone(), r.plural.clone()))
+            })
+            .unwrap_or_else(|| ("babysitter".into(), "babysitters".into()));
+        let (hobby_gerund, hobby_plural) = member
+            .and_then(|m| {
+                self.db
+                    .as_ref()
+                    .and_then(|db| db.actrs.get(&m.design))
+                    .map(|a| a.hobby())
+            })
+            .and_then(|hobby| {
+                let rf = self.assets.as_ref()?.rf("MAIN").ok()?;
+                let records = hwh_assets::tables::hobbies(&rf).ok()?;
+                records
+                    .iter()
+                    .find(|r| r.id == hobby)
+                    .map(|r| (r.gerund.clone(), r.plural.clone()))
+            })
+            .unwrap_or_else(|| ("eating junk food".into(), "junk food".into()));
+        // SheHe's gender mapping is unpinned (the ACTR word decodes, the
+        // even/odd reading does not) — the caller supplies "she" [VERIFY].
+        let subs = hwh_assets::idea::IdeaSubs {
+            names: &names,
+            setting: &setting,
+            mood,
+            role_title: &role_title,
+            role_title_plural: &role_title_plural,
+            hobby_gerund: &hobby_gerund,
+            hobby_plural: &hobby_plural,
+            she_he: "she",
+        };
+        // The pool: the band's PLAIN rows filtered by the cast (the mood
+        // intros + statements ride the theater speech lane).
+        let rows = hwh_assets::idea::idea_rows(band, names.len());
+        if rows.is_empty() {
+            self.status = "idea machine: this role's pool is empty".into();
+            return;
+        }
+        let pick = self.idea_picks[kind];
+        self.idea_picks[kind] = pick + 1;
+        let row = rows[pick % rows.len()];
+        self.idea_text = hwh_assets::idea::compose(row, band, &subs, pick);
+        self.dirty = true;
+        self.status = format!(
+            "idea: {} words (band role {})",
+            self.idea_text.split_whitespace().count(),
+            band.role_id
+        );
+    }
+
+    /// The SCNE record's own name for the doc's current row (the
+    /// Setting{k} substitution's source; the walk law MAIN+SCENES1/2/3,
+    /// the id = the row — the round-226 read).
+    fn scene_name(&self) -> Option<String> {
+        let assets = self.assets.as_ref()?;
+        let row = self.doc.scene_row;
+        for stem in ["MAIN", "SCENES1", "SCENES2", "SCENES3"] {
+            let rf = assets.rf(stem).ok()?;
+            let res = rf.resources.iter().find(|r| r.type_code == "SCNE" && r.id == row)?;
+            let data = rf.data_of(res)?;
+            if let Ok(rec) = hwh_assets::scene::decode(&data) {
+                return Some(rec.name);
+            }
+        }
+        None
+    }
+
+    /// THE PAUSE TOGGLE (round 219, one law for both lanes): SPACE and
+    /// the projector control click. THE TAPE RIDES THE FREEZE (round
+    /// 209): the cpal stream PAUSES with the head (the cursor rides the
+    /// stream, so the display tick freezes too; resume continues from
+    /// the frozen position; with no stream to stop, the WALL stops —
+    /// pause latches the elapsed span, resume re-anchors `wall` to the
+    /// latch so the display tick CONTINUES from the frozen tick (no
+    /// forward jump).
+    fn toggle_theater_pause(&mut self) {
+        self.theater_paused = !self.theater_paused;
+        if let Mode::Theater(t) = &mut self.mode {
+            if let Some(p) = t.playing.as_mut() {
+                if let Err(e) = p.set_paused(self.theater_paused) {
+                    self.fail(e); // the cpal lane
+                }
+            } else if self.theater_paused {
+                t.pause_pos = Some(t.wall.elapsed());
+            } else if let Some(elapsed) = t.pause_pos.take() {
+                t.wall = std::time::Instant::now() - elapsed;
+            }
+        }
+        self.status = if self.theater_paused {
+            "theater: paused (tape stopped)".into()
+        } else if let Mode::Theater(t) = &self.mode {
+            if t.playing.is_some() {
+                "theater: resuming at the audio cursor".into()
+            } else {
+                "theater: resuming at the wall clock".into()
+            }
+        } else {
+            "theater: resuming".into()
+        };
+        self.dirty = true;
     }
 
     fn add_cast_member(&mut self, design: u32, name: &str, voice: u8) {
@@ -792,70 +1032,53 @@ impl EditorApp {
         self.status = format!("staged {member_name} (slot {slot}, design {design})");
     }
 
-    /// Open the cast picker's design grid for character-slot `slot` (the
-    /// click's screen point anchors it). The 22 pose-0 stance icons
-    /// resolve ONCE, on first open — the cast DB is immutable at runtime,
-    /// so the cells never rebuild (the pose wells' re-resolution law does
-    /// not apply here: designs don't move under a slot).
-    fn open_design_picker(&mut self, slot: usize, anchor: egui::Pos2) {
-        self.design_open = Some(slot);
-        self.design_sel = None; // a fresh grid starts unhighlighted
-        self.design_anchor = anchor;
-        self.picker_gate
-            .open(&self.thumbs.iter().map(|t| t.design).collect::<Vec<u32>>());
-        if self.design_icons.len() != self.thumbs.len() && !self.thumbs.is_empty() {
-            let Some(assets) = self.assets.as_ref() else {
-                // Honest failure, the banner convention (assets resolve
-                // before the chrome draws; this arm guards the probe).
-                self.error = Some("design picker needs the asset store".into());
-                self.design_open = None;
-                return;
-            };
-            let mut resolver = hwh_logic::CelResolver::new(assets);
-            self.design_icons = self
-                .thumbs
-                .iter()
-                .map(|t| resolver.pose_thumb(t.design, 0, false))
-                .collect();
-            let resolved = self.design_icons.iter().filter(|i| i.is_some()).count();
-            self.status = format!(
-                "design picker: {}/{} stance cells (designs {}..{})",
-                resolved,
-                self.thumbs.len(),
-                self.thumbs.first().map_or(0, |t| t.design),
-                self.thumbs.last().map_or(0, |t| t.design)
-            );
+    // Round 216: the design grid (a port-built 4×6 egui surface with no
+    // census) is retired — the staging surface is the captured name
+    // popup (editor-08's well law; the CAST_NAMES dispatch arm), which
+    // covers every named design 11..22 plus Narrator.
+
+    /// THE BLOCK JUMP'S MOUSE TWIN (rounds 181/224): the strip's baked
+    /// ↑/↓ hop the scene row a tens block — the ⇧[ / ⇧] body verbatim
+    /// (the clamp 0..=90, the relight, the frame's clamp-heal, the
+    /// block status).
+    fn jump_setting_block(&mut self, d: i16) {
+        let row = (self.doc.scene_row + d).clamp(0, 90);
+        if row == self.doc.scene_row {
+            return;
+        }
+        if let Err(e) = self.doc.set_scene_row(row) {
+            self.fail(e);
+        } else {
+            self.dirty = true;
+            self.relight_script_pane();
+            // THE CLAMP HEALS THE FRAME (round 198): at the row-90
+            // boundary the clamp squashes the row's remainder; the lit
+            // slot re-derives from the landed row.
+            self.chrome_scene_sel = Some(((row % 10).clamp(0, 5)) as usize);
+            self.status = format!("setting block → row {row}");
         }
     }
 
-    /// THE STAGING LAW (the CastBtn path verbatim, round 141): the
-    /// round-150 pair gate arms (design, slot) via PairSet45, the
-    /// confirm lane applies it (Ord44Bind, Ord24Get(di) = the picked
-    /// kid, Sync45 keys the popup list), the voice rides the ACTR
-    /// row, the member stages at center. The keyboard Enter lane
-    /// (round 164) rides the SAME path.
-    fn stage_design_cell(&mut self, k: usize) {
-        if let (Some(slot), Some(t)) = (self.design_open, self.thumbs.get(k)) {
-            self.picker_gate.arm(t.design as i32, slot as i32, -2);
-            self.picker_gate.confirm(0, k as u16);
-            let voice = self
-                .db
-                .as_ref()
-                .and_then(|db| db.actrs.get(&t.design))
-                .map_or(0u8, |a| u8::try_from(a.voice()).unwrap_or(0));
-            let (d, n) = (t.design, t.name.clone());
-            // THE FRAME FOLLOWS THE WELL (round 198): the picker's
-            // slot is the cast-VECTOR position (round 183) — the
-            // frame is a WINDOW slot (round 182), so the staging
-            // path scrolls the window to the well it just staged
-            // into and lights `slot % 7` (a raw `Some(9)` lit no
-            // cell 0..7).
-            self.strip_base = slot / 7;
-            self.chrome_char_sel = Some(slot % 7);
-            self.add_cast_member(d, &n, voice);
+    /// THE STRIP WINDOW'S MOUSE TWIN (rounds 182/224): the cast strip's
+    /// baked ↑/↓ slide the seven-slot window — the ⇧← / ⇧→ body
+    /// verbatim (the clamp, the frame reset, the window status).
+    fn slide_strip_window(&mut self, d: i32) {
+        if self.doc.cast.len() <= 7 {
+            return;
         }
-        self.design_open = None;
-        self.design_sel = None;
+        let maxb = (self.doc.cast.len() - 1) / 7;
+        let base = (self.strip_base as i32 + d).clamp(0, maxb as i32) as usize;
+        if base == self.strip_base {
+            return;
+        }
+        self.strip_base = base;
+        self.chrome_char_sel = None;
+        self.status = format!(
+            "strip window → members {}..{}",
+            self.strip_base * 7 + 1,
+            ((self.strip_base + 1) * 7).min(self.doc.cast.len())
+        );
+        self.dirty = true;
     }
 
     /// THE SETTING LANE (round 175): the setting strip's slot i — the
@@ -866,7 +1089,7 @@ impl EditorApp {
         self.chrome_scene_sel = Some(i);
         let base = self.doc.scene_row - self.doc.scene_row % 10;
         if let Err(e) = self.doc.set_scene_row(base + i as i16) {
-            self.error = Some(e);
+            self.fail(e);
         } else {
             self.dirty = true;
             self.relight_script_pane();
@@ -918,9 +1141,19 @@ impl EditorApp {
             pitch: hwh_host::editor_ui::CHAR_MENU_PITCH,
             sel: None,
             bar: true,
+            bar_col: Some(col),
+            payload: MenuPayload::Rows,
         });
         self.dirty = true;
         self.status = format!("menu: {}", ["apple", "file", "edit", "online"][col.min(3)]);
+    }
+
+    /// The current category's sounds (the SFX list's rows; empty = no
+    /// data loaded).
+    fn sfx_sounds(&self) -> &[String] {
+        self.sfx
+            .get(self.sfx_category)
+            .map_or(&[][..], |c| &c.sounds)
     }
 
     /// The open popup's bar column (the step's start point). The
@@ -939,6 +1172,63 @@ impl EditorApp {
                 }
             }
             _ => 1,
+        }
+    }
+
+    /// THE SCREEN STRIP's clicks (round 216): `p` is a widget point in
+    /// the strip rows (above the facade). An open bar popup owns its
+    /// rows (MenuItem dispatch, the canvas popup's identical arm); a
+    /// label column opens/toggles its menu (the round-171 law); a
+    /// click beside the popup dismisses it (the Mac law).
+    fn screen_strip_click(&mut self, p: egui::Pos2, rect: egui::Rect, zoom: f32) {
+        let sx = ((p.x - rect.left()) / zoom).round() as i32;
+        let sy = ((p.y - rect.top()) / zoom).round() as i32;
+        let bar_h = hwh_host::editor_ui::MENU_BAR_H as i32;
+        let cols = hwh_host::editor_ui::menu_bar_cols(self.font_sans);
+        let col_of = |x: i32| -> usize {
+            if x < cols[0] {
+                0
+            } else if x < cols[1] {
+                1
+            } else if x < cols[2] {
+                2
+            } else {
+                3
+            }
+        };
+        if let Some(m) = self.chrome_menu.as_ref().filter(|m| m.bar) {
+            let h = (m.items.len() as f32 * m.pitch).ceil() as i32;
+            if sy >= bar_h && sy < bar_h + h + 2 && sx >= m.x {
+                let idx = ((sy - bar_h - 1) as f32 / m.pitch) as usize;
+                if idx < m.items.len() {
+                    self.dispatch_hit(EditorHit::MenuItem(idx), p, rect, zoom);
+                }
+                return;
+            }
+            if sy < bar_h {
+                let col = col_of(sx);
+                let open_px = match col {
+                    0 | 1 => cols[0],
+                    2 => cols[1],
+                    _ => cols[2],
+                };
+                if m.x == open_px {
+                    // THE TOGGLE (round 171): clicking the OPEN label
+                    // closes its popup (Mac's click-again dismissal).
+                    self.chrome_menu = None;
+                    self.dirty = true;
+                    return;
+                }
+                self.bar_popup(col);
+                return;
+            }
+            // Beside the popup (or on a foreign bar row): dismiss.
+            self.chrome_menu = None;
+            self.dirty = true;
+            return;
+        }
+        if sy < bar_h {
+            self.bar_popup(col_of(sx));
         }
     }
 
@@ -970,22 +1260,6 @@ impl EditorApp {
 
     // ---- script pane helpers ---------------------------------------------
 
-    /// The speaker-picker entries: first Char record per slot (philned
-    /// authors slot 4 twice — the first occurrence names it), plus a
-    /// narrator fallback when the play ships none.
-    fn speaker_entries(&self) -> Vec<(i16, String)> {
-        let mut out: Vec<(i16, String)> = Vec::new();
-        for ch in &self.doc.chars {
-            if !out.iter().any(|(s, _)| *s == ch.slot as i16) {
-                out.push((ch.slot as i16, ch.name.clone()));
-            }
-        }
-        if !out.iter().any(|(s, _)| *s == 0) {
-            out.insert(0, (0, "Narrator".into()));
-        }
-        out.sort_by_key(|(s, _)| *s);
-        out
-    }
 
     // ---- the script pane's own edit surface (click → select → type) ----
 
@@ -1044,9 +1318,8 @@ impl EditorApp {
                         self.relight_script_pane();
                         self.status = format!("undo → row {}", idx + 1);
                         self.dirty = true;
-                        self.error = None;
                     }
-                    Err(e) => self.error = Some(e),
+                    Err(e) => self.fail(e),
                 }
             }
         }
@@ -1078,9 +1351,8 @@ impl EditorApp {
                         self.status = format!("clear row {}", idx + 1);
                         self.row_edited = true; // the clear is an insert twin
                         self.dirty = true;
-                        self.error = None;
                     }
-                    Err(e) => self.error = Some(e),
+                    Err(e) => self.fail(e),
                 }
             }
         }
@@ -1206,26 +1478,6 @@ impl EditorApp {
         }
     }
 
-    /// THE APPEND LAW (round 206): the `+ Speak` / `+ Direction` /
-    /// `+ Title` pushes ride the same content-edit twins as paste
-    /// (205/206): refresh the line slots, re-light the list control,
-    /// report through the status law (180), mark the doc dirty.
-    fn append_row_laws(&mut self, kind: &str) {
-        self.dirty = true;
-        self.refresh_scroll();
-        self.relight_script_pane();
-        self.status = format!("added {kind} row {}", self.doc.script.len());
-    }
-
-    /// THE ROW EDIT LAW (round 207): the shared tail of every
-    /// scaffold-row mutation (swap / remove / speaker / kind / text)
-    /// — the append law (206) with the arm's own status line.
-    fn row_edit_laws(&mut self, status: String) {
-        self.dirty = true;
-        self.refresh_scroll();
-        self.relight_script_pane();
-        self.status = status;
-    }
     /// THE LIVE TEXT SCROLL (round 148): rebuild the pane's line block
     /// from the doc's script (the lane owns the 256-B line slots — the
     /// C's line records). Cheap (an O(lines) slot refill), so the pane
@@ -1295,184 +1547,14 @@ impl EditorApp {
         out
     }
 
-    /// One script row: speaker picker, kind badge, text, reorder/remove.
-    /// Edits apply through the model's EDIT methods (`para.set_text`
-    /// rewrites the raw spans; EditorModel: safe on empty stage lines).
-    fn script_row(&mut self, ui: &mut egui::Ui, idx: usize) {
-        let Some(para) = self.doc.script.get(idx) else { return };
-        let speakers = self.speaker_entries();
-        let speaker = para.speaker_slot;
-        let kind = para.kind;
-        let empty_text = para.text.is_empty();
-
-        // Local edit buffers (applied after the row closure).
-        let mut new_text = para.text.clone();
-        let mut new_speaker = speaker;
-        let mut new_kind = kind;
-        let mut move_up = false;
-        let mut move_down = false;
-        let mut remove = false;
-
-        ui.horizontal(|ui| {
-            egui::ComboBox::from_id_salt(format!("spk{idx}"))
-                .selected_text(
-                    speakers
-                        .iter()
-                        .find(|(s, _)| *s == speaker)
-                        .map_or_else(|| format!("slot {speaker}"), |(_, n)| n.clone()),
-                )
-                .width(96.0)
-                .show_ui(ui, |ui| {
-                    for (s, n) in &speakers {
-                        ui.selectable_value(&mut new_speaker, *s, n);
-                    }
-                });
-            // The kind badge — click cycles Speak → Direction → Title.
-            let (badge, tip) = match kind {
-                ParaKind::Speak => ("SPK", "spoken line — click for direction"),
-                ParaKind::Direction => ("DIR", "stage direction — click for title"),
-                ParaKind::Title => ("TTL", "title card — click for spoken line"),
-            };
-            if ui.button(badge).on_hover_text(tip).clicked() {
-                new_kind = match kind {
-                    ParaKind::Speak => ParaKind::Direction,
-                    ParaKind::Direction => ParaKind::Title,
-                    ParaKind::Title => ParaKind::Speak,
-                };
-            }
-            let edit = egui::TextEdit::singleline(&mut new_text)
-                .id_salt(format!("para{idx}"))
-                .desired_width((ui.available_width() - 96.0).max(40.0))
-                .cursor_at_end(true);
-            let edit = if empty_text {
-                edit.hint_text("(stage line — ops replay verbatim)")
-            } else {
-                edit
-            };
-            ui.add(edit);
-            if ui.button("↑").clicked() {
-                move_up = true;
-            }
-            if ui.button("↓").clicked() {
-                move_down = true;
-            }
-            if ui.button("✕").clicked() {
-                remove = true;
-            }
-        });
-
-        // THE STRUCTURE ROW LAWS (round 207): every arm of the
-        // scaffold's row widget is a content edit — it marks the
-        // doc dirty (the title dot / close guard measure UNSAVED
-        // on the mutation frames; before this, structure edits
-        // never set the flag and the record law slept), refreshes
-        // the line slots, re-lights the list control (Relink45,
-        // the 205/206 twins), and reports through the status law
-        // (180).
-        if move_up && idx > 0 {
-            self.doc.script.swap(idx - 1, idx);
-            // THE RECORD RIDES THE SHIFT (round 212, the 589/692
-            // doctrine — the insert record rides the structure):
-            // the ⌘Z slot is INDEX-keyed (160), so a swap/remove
-            // strands its text on the shifted row — invalidate.
-            self.undo_slot = None;
-            self.row_edit_laws(format!("row {} moved up", idx + 1));
-            return; // this row's contents moved up; done for this frame
-        }
-        if move_down && idx + 1 < self.doc.script.len() {
-            self.doc.script.swap(idx, idx + 1);
-            self.undo_slot = None;
-            self.row_edit_laws(format!("row {} moved down", idx + 1));
-            return;
-        }
-        if remove {
-            self.doc.script.remove(idx);
-            self.undo_slot = None;
-            self.row_edit_laws(format!("removed row {}", idx + 1));
-            return;
-        }
-        // (The status string is COLLECTED inside the `get_mut`
-        // borrow and the laws run after it drops — the cast-name
-        // lookup and the relight both need `self` free.)
-        let mut edited: Option<String> = None;
-        if let Some(para) = self.doc.script.get_mut(idx) {
-            if para.speaker_slot != new_speaker {
-                para.speaker_slot = new_speaker;
-                edited = Some(format!("slot {new_speaker}"));
-            }
-            if para.kind != new_kind {
-                para.kind = new_kind;
-                match para.set_text(&new_text) {
-                    Ok(()) => {
-                        edited = Some(match new_kind {
-                            ParaKind::Speak => "Speak",
-                            ParaKind::Direction => "Direction",
-                            ParaKind::Title => "Title",
-                        }
-                        .to_string())
-                    }
-                    Err(e) => self.error = Some(e),
-                }
-            } else if para.text != new_text {
-                if let Err(e) = para.set_text(&new_text) {
-                    // The text was rejected (poison law) — the para keeps
-                    // its old bytes; the message explains, the box reverts
-                    // next frame (the buffer clones para.text again).
-                    self.error = Some(e);
-                } else {
-                    edited = Some(String::new());
-                }
-            }
-        }
-        if let Some(status) = edited {
-            self.row_edit_laws(if status.is_empty() {
-                format!("row {} edited", idx + 1)
-            } else if status.starts_with("slot ") {
-                let name = self
-                    .doc
-                    .cast
-                    .iter()
-                    .find(|m| m.slot == new_speaker)
-                    .map_or_else(|| status.clone(), |m| m.name.clone());
-                format!("row {} speaker → {name}", idx + 1)
-            } else {
-                format!("row {} → {status}", idx + 1)
-            });
-        }
-    }
 }
 
 impl eframe::App for EditorApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        // THE DOCUMENT TITLE (round 168): the Mac classic document
-        // window — the play file's name in the title bar, and the
-        // unsaved-changes dot (the close box's ● rides the bar while
-        // the record has UNSAVED changes — the close-guard's own
-        // fingerprint law, `unsaved_changes`, measured on the mutation
-        // frames the repaint flag names; `dirty` alone is a repaint
-        // flag, not the document state). Sent only when the string
-        // changes.
-        if self.dirty {
-            self.last_unsaved = self.unsaved_changes();
-        }
-        let want_title = format!(
-            "{}{}",
-            window_title(&self.path),
-            if self.last_unsaved { " \u{25cf}" } else { "" }
-        );
-        if self.shown_title != want_title {
-            self.shown_title = want_title.clone();
-            ui.ctx()
-                .send_viewport_cmd(egui::ViewportCommand::Title(want_title));
-        }
-        // HWH_EDITOR_PICKER_PROBE=<slot>: the GUI smoke seam — open the
-        // design picker on the first frame (a click-free capture path;
-        // the value is the character-slot index, clamped to the row).
-        if let Some(slot) = self.picker_probe.take() {
-            self.ensure_assets();
-            self.open_design_picker(slot.min(6), self.design_anchor);
-        }
-        // GUI-6 seams: the same first-frame pattern for the states the
+        // Round 216: the OS window title is fixed ("Hollywood High",
+        // main.rs) — the play file's name lives in the FACADE's title
+        // bar (the golden's law), and the egui-era dirty dot is retired.
+        // GUI-6 seams: the first-frame pattern for the states the
         // sweep could only reach with brittle System-Events clicks.
         if let Some(slot) = self.scene_probe.take() {
             self.chrome_scene_sel = Some(slot.min(5));
@@ -1512,6 +1594,8 @@ impl eframe::App for EditorApp {
                 pitch: hwh_host::editor_ui::CHAR_MENU_PITCH,
                 sel: None,
                 bar: true,
+                bar_col: Some(1),
+                payload: MenuPayload::Rows,
             });
             self.dirty = true;
         }
@@ -1526,7 +1610,7 @@ impl eframe::App for EditorApp {
                 self.chrome_dialog = ChromeDialog::Alert(id);
                 self.dirty = true;
             } else {
-                self.error = Some(format!("alert probe: {id} is not an alert record"));
+                self.fail(format!("alert probe: {id} is not an alert record"));
             }
         }
         if self.nameprompt_probe {
@@ -1556,7 +1640,7 @@ impl eframe::App for EditorApp {
                 self.chrome_dialog = ChromeDialog::ArtPanel(id);
                 self.dirty = true;
             } else {
-                self.error = Some(format!("art-panel probe: {id} is not a carrier record"));
+                self.fail(format!("art-panel probe: {id} is not a carrier record"));
             }
         }
         if self.profile_probe {
@@ -1642,61 +1726,7 @@ impl eframe::App for EditorApp {
             self.status = "print: the page dialog is a P3 lane".into();
         }
 
-        // THE PICKER KEYBOARD (round 164): the open design grid answers
-        // the arrows (four cells per row — ±1 / ±4, clamped), Enter
-        // stages the highlighted cell (the CastBtn path = arm +
-        // confirm, the round-150 gate), Esc closes it (the PairClear45
-        // disarm twin). The grid owns the keys while it is open (the
-        // Mac modal-popup law).
-        if self.design_open.is_some() && !self.thumbs.is_empty() && matches!(self.mode, Mode::Edit) {
-            let (up, down, left, right, enter, esc) = ui.ctx().input_mut(|i| {
-                (
-                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
-                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown),
-                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowLeft),
-                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowRight),
-                    i.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
-                    i.consume_key(egui::Modifiers::NONE, egui::Key::Escape),
-                )
-            });
-            let n = self.thumbs.len();
-            if esc {
-                self.picker_gate.disarm(); // PairClear45 (fn6 0x0389)
-                self.design_open = None;
-                self.design_sel = None;
-            } else if enter {
-                self.stage_design_cell(self.design_sel.unwrap_or(0).min(n - 1));
-            } else if up || down || left || right {
-                let cur = self.design_sel.unwrap_or(0).min(n - 1) as i32;
-                let d = match (up, down, left) {
-                    (true, _, _) => -4,
-                    (_, true, _) => 4,
-                    (_, _, true) => -1,
-                    _ => 1,
-                };
-                let next = (cur + d).clamp(0, n as i32 - 1) as usize;
-                self.design_sel = Some(next);
-                self.dirty = true;
-                if let Some(t) = self.thumbs.get(next) {
-                    self.status = format!("cell {} · {}", next + 1, t.name);
-                }
-            } else if let Some(ch) = menu_typed(ui.ctx()) {
-                // THE GRID TYPE-AHEAD (round 166): the typed letter
-                // jumps the highlight to the NEXT design whose name
-                // starts with it (the same Mac type-select law).
-                let names: Vec<String> =
-                    self.thumbs.iter().map(|t| t.name.clone()).collect();
-                if let Some(next) = seek_menu(&names, self.design_sel, ch) {
-                    self.design_sel = Some(next);
-                    self.dirty = true;
-                    if let Some(t) = self.thumbs.get(next) {
-                        self.status = format!("cell {} · {}", next + 1, t.name);
-                    }
-                }
-            }
-        }
 
-        // THE MENU KEYBOARD (round 165): an open popup answers Up/Down
         // (stepping the REAL rows, skipping separator gaps — the Mac
         // menu law), Enter picks the highlighted row (the SAME
         // `MenuItem` dispatch the mouse rides), Esc closes it. The
@@ -1774,7 +1804,6 @@ impl eframe::App for EditorApp {
         if matches!(self.mode, Mode::Edit)
             && self.chrome_menu.is_none()
             && self.chrome_dialog == ChromeDialog::None
-            && self.design_open.is_none()
             && !self.action_open
         {
             let f10 = ui.ctx().input_mut(|i| {
@@ -1816,67 +1845,10 @@ impl eframe::App for EditorApp {
             }
         }
 
-        // THE ACTIONS POPUP KEYBOARD (round 170): the pose list answers
-        // Up/Down (clamped, the lit row bolds in the list), Enter picks
-        // the lit row (the SAME stance lane the button click rides),
-        // Esc closes (the modal law).
-        if self.action_open && matches!(self.mode, Mode::Edit) {
-            let (up, down, enter, esc) = ui.ctx().input_mut(|i| {
-                (
-                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
-                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown),
-                    i.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
-                    i.consume_key(egui::Modifiers::NONE, egui::Key::Escape),
-                )
-            });
-            if esc {
-                self.action_open = false;
-                self.action_sel = None;
-                self.dirty = true;
-            } else if up || down || enter {
-                let target = self
-                    .selected
-                    .and_then(|s| self.doc.cast.iter().find(|m| m.slot == s))
-                    .map(|m| (m.slot, m.design, m.mood, m.facing))
-                    .filter(|&(_, d, _, _)| d != 0);
-                if let Some((slot, design, mood, facing)) = target {
-                    let rows: Vec<(i16, String)> = self
-                        .db
-                        .as_ref()
-                        .map(|db| {
-                            (0..8i16)
-                                .filter_map(|p| {
-                                    db.poses.get(&(design, p as u16)).map(|r| (p, r.name.clone()))
-                                })
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                    if !rows.is_empty() {
-                        if enter {
-                            if let Some((pose, name)) =
-                                rows.get(self.action_sel.unwrap_or(0).min(rows.len() - 1))
-                            {
-                                let (pose, name) = (*pose, name.clone());
-                                self.apply_pose(slot, mood, facing, pose, &name);
-                                self.action_sel = None;
-                            }
-                        } else {
-                            let cur = self.action_sel.unwrap_or(0).min(rows.len() - 1);
-                            let next = if up {
-                                cur.saturating_sub(1)
-                            } else {
-                                (cur + 1).min(rows.len() - 1)
-                            };
-                            self.action_sel = Some(next);
-                            self.dirty = true;
-                            if let Some((pose, name)) = rows.get(next) {
-                                self.status = format!("pose {pose} — {name}");
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        // Round 216: the Actions popup's OWN keyboard block is retired —
+        // the pose list IS a `chrome_menu` now, so THE MENU KEYBOARD
+        // (arrows/Enter/Esc/type-ahead) above drives it, and its
+        // MenuItem dispatch rides the poses arm.
 
         // THE CAST CYCLE KEYS (round 172): ← / → walk the cast strip
         // in the CAST VECTOR's order (the strip is a one-row list
@@ -1959,39 +1931,10 @@ impl eframe::App for EditorApp {
             }
         }
 
-        // THE STRIP ENTER (round 174): with the cycle lit and nothing
-        // open over the strip, Enter opens the design picker for the
-        // selected member — the slot click's twin at the strip's
-        // default anchor. The cast strip runs MOUSE-FREE now: ←/→
-        // pick the member, Enter opens the grid, the grid's arrows/
-        // type-ahead move (rounds 164/166), Enter stages.
-        if self.selected.is_some()
-            && !self.doc.cast.is_empty()
-            && self.design_open.is_none()
-            && self.chrome_menu.is_none()
-            && self.chrome_dialog == ChromeDialog::None
-            && !self.action_open
-            && !self.script_focus
-            && !self.script_focused
-        {
-            let enter = ui.ctx().input_mut(|i| {
-                i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
-            });
-            if enter {
-                if let Some(pos) = self
-                    .selected
-                    .and_then(|s| self.doc.cast.iter().position(|m| m.slot == s))
-                {
-                    self.ensure_assets();
-                    // The picker rides the cast VECTOR's position
-                    // (the thumb click's windowed law, round 182) —
-                    // the min(6) clamp is the seven THUMB art's, not
-                    // the staging slot's: windowed members stage
-                    // themselves, not slot 6.
-                    self.open_design_picker(pos, self.design_anchor);
-                }
-            }
-        }
+        // Round 216: the strip's Enter lane rode the design grid, which
+        // is retired — the staging surface is the name popup (the
+        // NameDropdown's captured law); the strip keys stay ←/→/⇧/type-
+        // ahead/Delete.
 
         // THE SCENE CYCLE KEYS (round 175): [ and ] walk the setting
         // strip (six slots) — the doc row rides the strip's law (the
@@ -2046,7 +1989,7 @@ impl eframe::App for EditorApp {
                 // set_scene_row owns the rewrite (the row-space law);
                 // the lit slot rides through untouched.
                 if let Err(e) = self.doc.set_scene_row(row) {
-                    self.error = Some(e);
+                    self.fail(e);
                 } else {
                     self.dirty = true;
                     self.relight_script_pane();
@@ -2100,7 +2043,6 @@ impl eframe::App for EditorApp {
         // the strip takes it BEFORE the focused edit zone can.
         if strip_owns
             && !self.doc.cast.is_empty()
-            && self.design_open.is_none()
             && self.chrome_menu.is_none()
             && self.chrome_dialog == ChromeDialog::None
             && !self.action_open
@@ -2176,7 +2118,6 @@ impl eframe::App for EditorApp {
         if strip_owns
             && self.selected.is_some()
             && !self.pose_ids.is_empty()
-            && self.design_open.is_none()
             && self.chrome_menu.is_none()
             && self.chrome_dialog == ChromeDialog::None
             && !self.action_open
@@ -2368,174 +2309,35 @@ impl eframe::App for EditorApp {
             }
         }
 
-        // ---- top bar -----------------------------------------------------
-        egui::Panel::top("bar")
-            .frame(egui::Frame::default().inner_margin(6.0))
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.menu_button("File", |ui| {
-                        if ui.button("New Play").clicked() {
-                            ui.close();
-                            self.new_play();
-                        }
-                        if ui.button("Open .hhi…").clicked() {
-                            ui.close();
-                            self.open_play();
-                        }
-                        if ui.button("Save").clicked() {
-                            ui.close();
-                            self.save_play();
-                        }
-                    });
-                    ui.separator();
-                    ui.label("path:");
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.path)
-                            .id_salt("path")
-                            .desired_width(220.0),
-                    );
-                    if ui.button("Open").clicked() {
-                        self.open_play();
-                    }
-                    if ui.button("Save").clicked() {
-                        self.save_play();
-                    }
-                    if ui.button("New").clicked() {
-                        self.new_play();
-                    }
-                    ui.separator();
-                    match &self.mode {
-                        Mode::Edit => {
-                            if ui.button("▶ Preview (frame @ tick 0)").clicked() {
-                                self.run_preview();
-                            }
-                            if ui.button("🎬 Play movie (theater)").clicked() {
-                                self.run_theater(true);
-                            }
-                        }
-                        Mode::Preview(_) => {
-                            if ui.button("✎ Back to edit").clicked() {
-                                self.mode = Mode::Edit;
-                                self.dirty = true;
-                            }
-                        }
-                        Mode::Theater(_) => {
-                            if ui.button("⏹ Stop").clicked() {
-                                self.mode = Mode::Edit;
-                                self.dirty = true;
-                            }
-                        }
-                    }
-                });
-                ui.horizontal(|ui| {
-                    ui.weak(format!(
-                        "v{} · scene_row {} ({}) · cel {} · {} staged · {} lines",
-                        self.doc.version,
-                        self.doc.scene_row,
-                        if self.doc.row_space {
-                            "op-8 row space"
-                        } else {
-                            "op-18 scene space"
-                        },
-                        self.doc
-                            .stage_backdrop_cel()
-                            .map_or_else(|| "none".to_string(), |c| c.to_string()),
-                        self.doc.cast.len(),
-                        self.doc.script.len()
-                    ));
-                    if let Some(e) = &self.error {
-                        ui.colored_label(Color32::LIGHT_RED, format!("⚠ {e}"));
-                    } else {
-                        ui.weak(&self.status);
-                    }
-                });
-            });
-
-        // ---- left: the script pane ----------------------------------------
-        egui::Panel::left("script")
-            .resizable(false)
-            .exact_size(460.0)
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label("Title:");
-                    // EDIT through set_title (rewrites the op-9/op-8 token;
-                    // Err = the writer's poison law, shown inline).
-                    let mut title = self.doc.title.clone();
-                    if ui
-                        .add(
-                            egui::TextEdit::singleline(&mut title)
-                                .id_salt("title")
-                                .desired_width(ui.available_width()),
-                        )
-                        .changed()
-                    {
-                        if let Err(e) = self.doc.set_title(&title) {
-                            self.error = Some(e);
-                        }
-                    }
-                });
-                ui.horizontal(|ui| {
-                    ui.label(if self.doc.row_space {
-                        "Scene row:"
-                    } else {
-                        "Scene id:"
-                    });
-                    if ui
-                        .add(DragValue::new(&mut self.scene_row_edit).range(0..=99))
-                        .lost_focus()
-                    {
-                        if let Err(e) = self.doc.set_scene_row(self.scene_row_edit) {
-                            self.error = Some(e);
-                        } else {
-                            self.dirty = true;
-                            self.relight_script_pane(); // scene edit relinks
-                        }
-                    }
-                    ui.weak(format!(
-                        "(cel {})",
-                        self.doc
-                            .stage_backdrop_cel()
-                            .map_or_else(|| "none".to_string(), |c| c.to_string())
-                    ));
-                });
-                ui.separator();
-                egui::ScrollArea::vertical()
-                    .id_salt("script-list")
-                    .show(ui, |ui| {
-                        let mut i = 0;
-                        while i < self.doc.script.len() {
-                            self.script_row(ui, i);
-                            i += 1;
-                        }
-                    });
-                ui.separator();
-                ui.horizontal(|ui| {
-                    if ui.button("+ Speak").clicked() {
-                        let mut para = Para::new(ParaKind::Speak, 0);
-                        para.set_text("").expect("empty text is valid");
-                        self.doc.script.push(para);
-                        self.append_row_laws("Speak");
-                    }
-                    if ui.button("+ Direction").clicked() {
-                        let mut para = Para::new(ParaKind::Direction, 0);
-                        para.set_text("").expect("empty text is valid");
-                        self.doc.script.push(para);
-                        self.append_row_laws("Direction");
-                    }
-                    if ui.button("+ Title").clicked() {
-                        let mut para = Para::new(ParaKind::Title, 0);
-                        para.set_text(&self.doc.title).expect("doc title is valid text");
-                        self.doc.script.push(para);
-                        self.append_row_laws("Title");
-                    }
-                });
-            });
+        // Round 216: the egui top toolbar and the 460-px side script
+        // pane are STRIPPED — the File/Edit/Online bar is the chrome's
+        // screen strip (drawn below), the title edits through the Titles
+        // dialog, the scene rides the setting strip, and the script
+        // pane is the chrome's own Script mode (Tab flips it; ⌘V adds
+        // rows — the ord45 ClipPaste45 law; the Edit menu's Clear and
+        // the Delete key remove).
 
         // ---- center: the stage + inspector column ----------------------------
-        egui::CentralPanel::default().show(ui, |ui| {
-            // Preview swap-back when edits resumed under a frozen frame.
-            if self.dirty && matches!(self.mode, Mode::Preview(_)) {
-                self.mode = Mode::Edit;
+        {
+            // THE BOOT LANE (round 217): the intro plays before the
+            // editor — the original opens on the main activity's
+            // splash + credits roll on EVERY launch (INTRO-LANE §1/§7;
+            // silent — §6). Done → the editor (the doc, if `--open`
+            // pre-loaded it, is already in place).
+            if matches!(self.mode, Mode::Intro(_)) {
+                self.ensure_assets();
+                let done = match &self.mode {
+                    Mode::Intro(i) => i.done() || self.assets.is_none(),
+                    _ => true,
+                };
+                if done {
+                    self.mode = Mode::Edit;
+                    self.dirty = true;
+                } else {
+                    let tick = if let Mode::Intro(i) = &self.mode { i.tick() } else { 0 };
+                    self.paint_intro(ui, tick);
+                    return;
+                }
             }
             // THE THEATER KEYS (round 190): SPACE pauses/resumes the
             // walk (the pump is wall-clock-anchored: the head FREEZES
@@ -2546,7 +2348,7 @@ impl eframe::App for EditorApp {
             // Theater AND Preview (round 191 — the silent wall-clock
             // twin: the same keys drive the same pause law), before
             // the pump.
-            if matches!(self.mode, Mode::Theater(_) | Mode::Preview(_)) {
+            if matches!(self.mode, Mode::Theater(_)) {
                 let (space, esc, left, right) = ui.ctx().input_mut(|i| {
                     (
                         i.consume_key(egui::Modifiers::NONE, egui::Key::Space),
@@ -2594,44 +2396,9 @@ impl eframe::App for EditorApp {
                     }
                 }
                 if space {
-                    self.theater_paused = !self.theater_paused;
-                    // THE TAPE RIDES THE FREEZE (round 209): the
-                    // cpal stream PAUSES with the head (the 197-era
-                    // "audio runs underneath" [INFERENCE] is retired
-                    // — the Mac tape deck stops with the freeze).
-                    // The cursor rides the stream, so the display
-                    // tick freezes too; resume continues from the
-                    // frozen position (190's law, now coherent).
-                    if let Mode::Theater(t) = &mut self.mode {
-                        if let Some(p) = t.playing.as_mut() {
-                            if let Err(e) = p.set_paused(self.theater_paused) {
-                                self.error = Some(e); // the cpal lane
-                            }
-                        } else {
-                            // THE SILENT FREEZE (round 209b): with
-                            // no stream to stop, the WALL stops —
-                            // pause latches the elapsed span,
-                            // resume re-anchors `wall` to the latch
-                            // so the display tick CONTINUES from
-                            // the frozen tick (no forward jump).
-                            if self.theater_paused {
-                                t.pause_pos = Some(t.wall.elapsed());
-                            } else if let Some(elapsed) = t.pause_pos.take() {
-                                t.wall = std::time::Instant::now() - elapsed;
-                            }
-                        }
-                    }
-                    self.status = if self.theater_paused {
-                        "theater: paused (tape stopped)".into()
-                    } else if let Mode::Theater(t) = &self.mode {
-                        if t.playing.is_some() {
-                            "theater: resuming at the audio cursor".into()
-                        } else {
-                            "theater: resuming at the wall clock".into()
-                        }
-                    } else {
-                        "theater: resuming".into()
-                    };
+                    // THE PROJECTOR CONTROL (round 219): SPACE rides the
+                    // same toggle the button click drives — one law.
+                    self.toggle_theater_pause();
                 }
                 if esc {
                     self.mode = Mode::Edit;
@@ -2646,7 +2413,7 @@ impl eframe::App for EditorApp {
                     t.pump();
                 }
                 if let Some(e) = t.failed.clone() {
-                    self.error = Some(e);
+                    self.fail(e);
                     self.mode = Mode::Edit;
                     self.dirty = true;
                     return;
@@ -2665,12 +2432,11 @@ impl eframe::App for EditorApp {
                     .get(t.head)
                     .map(|(_, plane)| plane.clone())
                     .or_else(|| t.placeholder.clone());
-                let (total, buffered, head, done, ready, status) =
-                    (t.total_ticks, t.frames.len(), t.head, t.done, t.ready, t.status.clone());
-                // Round-141 polish: when the walk finishes, the top bar
-                // mirrors the theater lane's terminal status
-                // ("N frames buffered") instead of the stale
-                // "theater: orchestrating…" set at entry.
+                let (total, done, ready, status) =
+                    (t.total_ticks, t.done, t.ready, t.status.clone());
+                // Round-141 polish: when the walk finishes, the status
+                // lane carries the theater's terminal line ("N frames
+                // buffered") instead of the stale entry line.
                 if done {
                     self.status = format!("theater: {status}");
                 }
@@ -2678,40 +2444,63 @@ impl eframe::App for EditorApp {
                     let mut fb =
                         hwh_host::Framebuffer::sized(hwh_host::STAGE_W, hwh_host::STAGE_H);
                     fb.plane_mut().copy_from_slice(&plane);
-                    self.paint_theater(ui, &fb, footer_row_y(ui));
-                } else {
-                    ui.spinner();
-                    ui.weak(&status);
+                    // THE PROJECTOR CONTROL'S DRAWN STATE (round 219):
+                    // the frozen frame carries 932 (the compose's
+                    // always-playing law); while PAUSED the control's
+                    // PLAY art (931) overlays at the same dest — the
+                    // drawn state follows the control.
+                    if self.theater_paused {
+                        if let Some(cel) = self.theater_play_cel.as_ref() {
+                            hwh_host::blit::blit_indices(
+                                &mut fb,
+                                &cel.pixels,
+                                cel.width,
+                                cel.height,
+                                hwh_host::PROJECTOR_BUTTON_DEST.0,
+                                hwh_host::PROJECTOR_BUTTON_DEST.1,
+                                None,
+                            );
+                        }
+                    }
+                    let (rect, _zoom, response) = self.paint_screen(ui, &fb);
+                    // THE THEATER'S TWO CONTROLS (rounds 218/219):
+                    // THE EXIT SIGN (round 218): the pink sign in strip
+                    // 961's band — the census pink bbox (581,15)–(636,63)
+                    // at the strip's (0,271) dest = the frame rect
+                    // (581,286)–(636,334) — is the theater screen's own
+                    // leave control. A click on it returns to the editor
+                    // (the same lane the Esc key drives, round 190).
+                    // [INFERENCE: the golden frames show the sign but
+                    // never a click on it; the leave law is the sign's
+                    // label's own convention.]
+                    // THE PROJECTOR CONTROL (round 219): the seg-13
+                    // control object's button at its compose dest
+                    // (113,427) 30×33 — a click toggles play/pause
+                    // (the Space key's lane; the art follows).
+                    if response.clicked() {
+                        if let Some(p) = response.interact_pointer_pos() {
+                            // The facade embeds the 640×455 frame at
+                            // (6,24) (os9::CANVAS_X/Y, the VIS-2 law).
+                            let fx = ((p.x - rect.left()) / _zoom).round() as i32
+                                - crate::os9::CANVAS_X;
+                            let fy = (((p.y - rect.top()) / _zoom).round() as i32
+                                - self.bar_strip_rows())
+                                - crate::os9::CANVAS_Y;
+                            let (bx, by) = hwh_host::PROJECTOR_BUTTON_DEST;
+                            if (581..=636).contains(&fx) && (286..=334).contains(&fy) {
+                                self.mode = Mode::Edit;
+                                self.status = "back from the theater (exit sign)".into();
+                                self.dirty = true;
+                            } else if (bx..bx + 30).contains(&fx) && (by..by + 33).contains(&fy)
+                            {
+                                self.toggle_theater_pause();
+                            }
+                        }
+                    }
                 }
-                let frac = (tick as f32 / total.max(1) as f32).clamp(0.0, 1.0);
-                ui.add(
-                    egui::ProgressBar::new(frac).text(format!(
-                        "tick {tick}/{total} · frame {}/{} {}",
-                        head + 1,
-                        buffered,
-                        if done { "· buffered" } else { "· streaming" }
-                    )),
-                );
                 if !done || tick < total || !ready {
                     ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
-                } else {
-                    ui.weak("🎬 end of movie — ⏹ Stop returns to the editor");
                 }
-                return;
-            }
-            if let Mode::Preview(p) = &self.mode {
-                let fb = p.fb.clone();
-                let stats = p.stats.clone();
-                self.paint_theater(ui, &fb, footer_row_y(ui));
-                ui.weak(format!(
-                    "PREVIEW — walked first frame @ tick 0 · {} commands · cast misses: {}",
-                    stats.commands,
-                    if stats.cast_misses.is_empty() {
-                        "none".to_string()
-                    } else {
-                        stats.cast_misses.join(", ")
-                    }
-                ));
                 return;
             }
             // The pixel-exact editor chrome: the canvas IS the editor
@@ -2719,37 +2508,26 @@ impl eframe::App for EditorApp {
             // every click routes through editor_ui::hit_test. The model
             // calls are the same ones the egui scaffold used.
             if self.dirty || self.stage_tex.is_none() {
-                self.refresh_chrome(ui.ctx());
+                self.refresh_chrome();
             }
-            let zoom = fit_zoom(ui);
-            let size = egui::vec2(f32::from(STAGE_W) * zoom, f32::from(STAGE_H) * zoom);
-            let (response, painter) = ui.allocate_painter(size, egui::Sense::click_and_drag());
-            let rect = response.rect;
-            if let Some(tex) = &self.stage_tex {
-                painter.image(
-                    tex.id(),
-                    rect,
-                    egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                    Color32::WHITE,
-                );
-            }
-            // The selection outline (theater window coords → widget coords).
-            let outline = self.selected.and_then(|slot| {
-                self.hits
-                    .iter()
-                    .find(|h| h.slot == slot)
-                    .map(|h| window_rect_to_widget(rect, zoom, h))
-            });
-            if let Some(r) = outline {
-                painter.rect_stroke(r, 0.0, egui::Stroke::new(1.5, Color32::YELLOW), egui::StrokeKind::Inside);
-            }
-            // Canvas point → chrome canvas coords (the widget is zoom-scaled).
+            // THE SCREEN (round 216): the widget is the composed image —
+            // the menu-bar strip rides ABOVE the facade, so every canvas
+            // coordinate is the widget point minus the strip's rows.
+            let bar_rows = self.bar_strip_rows();
+            let (rect, zoom, response) = {
+                let fb = self.chrome_plane_fb.clone().unwrap_or_default();
+                self.paint_screen(ui, &fb)
+            };
+            // Canvas point → chrome canvas coords (the widget is zoom-scaled
+            // and offset by the strip).
             let canvas_pt = |p: egui::Pos2| -> (i32, i32) {
                 (
                     ((p.x - rect.left()) / zoom).round() as i32,
-                    ((p.y - rect.top()) / zoom).round() as i32,
+                    (((p.y - rect.top()) / zoom).round() as i32 - bar_rows),
                 )
             };
+            // The facade's top edge in widget coords (the edit zones' pen).
+            let facade_top = rect.top() + bar_rows as f32 * zoom;
             // The drag path: only the stage panel drags actors; the point is
             // converted to THEATER window coords (panel (11,7) ↔ origin
             // (70,21): +59,+14) for the existing actor law.
@@ -2806,6 +2584,19 @@ impl eframe::App for EditorApp {
                         }
                     }
                 }
+                if matches!(hit_now, Some(EditorHit::DialogSfxScrollTrough(_))) {
+                    // THE SFX THUMB GRAB (round 221): the 158 law's twin
+                    // over the dialog's scroller.
+                    if let Some(p) = response.interact_pointer_pos() {
+                        let (_, py) = canvas_pt(p);
+                        let total = self.sfx_sounds().len();
+                        let (_, ty, _, th) =
+                            hwh_host::editor_ui::sfx_thumb_rect(total, self.sfx_scroll);
+                        if py >= ty && py < ty + th as i32 {
+                            self.sfx_thumb_grab = Some(py - ty);
+                        }
+                    }
+                }
             }
             if response.dragged() {
                 if let Some(off) = self.thumb_grab {
@@ -2823,13 +2614,25 @@ impl eframe::App for EditorApp {
                             self.dirty = true;
                         }
                     }
+                } else if let Some(off) = self.sfx_thumb_grab {
+                    // THE SFX THUMB DRAG (round 221): the same inverse —
+                    // the drag drives the list window.
+                    if let Some(p) = response.interact_pointer_pos() {
+                        let (_, py) = canvas_pt(p);
+                        let total = self.sfx_sounds().len();
+                        let top = hwh_host::editor_ui::sfx_thumb_top_to_scroll(py - off, total);
+                        if top != self.sfx_scroll {
+                            self.sfx_scroll = top;
+                            self.dirty = true;
+                        }
+                    }
                 } else if let (Some(slot), Some((gx, gy))) = (self.selected, self.grab) {
                     if let Some(p) = response.interact_pointer_pos() {
                         let (sx, sy) = theater_pt(p);
                         if let Err(e) =
                             self.doc.move_member(slot, (sx - gx).round() as i16, (sy - gy).round() as i16)
                         {
-                            self.error = Some(e);
+                            self.fail(e);
                         } else {
                             self.dirty = true;
                         }
@@ -2837,33 +2640,68 @@ impl eframe::App for EditorApp {
                 }
             }
             if response.clicked() {
-                if let (Some(p), Some(hit)) = (response.interact_pointer_pos(), hit_now.clone()) {
-                    self.dispatch_hit(hit, p, rect, zoom);
+                if let Some(p) = response.interact_pointer_pos() {
+                    let sx = ((p.x - rect.left()) / zoom).round() as i32;
+                    let raw_y = ((p.y - rect.top()) / zoom).round() as i32;
+                    // THE CLOSE BOX (round 217): the facade's captured
+                    // widget at (635..646, 4..15) closes the document
+                    // window in the original — the port rides the same
+                    // lane the File popup's Close row does (the 131
+                    // guard). [INFERENCE: the widget art is static in
+                    // every captured session; the box's press state is
+                    // unrendered — the click law is the Mac close-box
+                    // convention.]
+                    let fy = raw_y - bar_rows;
+                    if (crate::os9::BOX_Y..=(crate::os9::BOX_Y + 11)).contains(&fy)
+                        && (crate::os9::BOX_X..=(crate::os9::BOX_X + 11)).contains(&sx)
+                    {
+                        self.close_play();
+                    } else if raw_y < bar_rows {
+                        // THE SCREEN STRIP (round 216): rows above the
+                        // facade are the menu bar's — its labels open
+                        // the popups, an open popup's rows dispatch.
+                        // Round 195's EditorHit lane (the in-canvas
+                        // fold) is retired with it.
+                        self.screen_strip_click(p, rect, zoom);
+                    } else if let Some(hit) = hit_now.clone() {
+                        self.dispatch_hit(hit, p, rect, zoom);
+                    } else if self.chrome_menu.as_ref().is_some_and(|m| m.bar) {
+                        // A click beside an open bar popup dismisses it
+                        // (the Mac menu law; the canvas never hosts it).
+                        self.chrome_menu = None;
+                        self.dirty = true;
+                    }
                 }
             }
             if response.drag_stopped() {
                 // THE SIZE-BOX RELEASE: the thumb keeps the top it rode to.
                 self.thumb_grab = None;
+                self.sfx_thumb_grab = None;
             }
 
             // The invisible interaction zones: an egui TextEdit floats over
-            // the Titles dialog's text area (the chrome renders the field;
-            // egui owns the typing; commit = DialogOk through set_title).
+            // the Titles dialog's text area (the chrome renders the field
+            // AND the text it commits; the zone is fully transparent —
+            // frame off, ink transparent — so the chrome's own Times-14
+            // render is the only visible text; commit = DialogOk through
+            // set_title). Round 216: the zones ride the facade's top edge
+            // (the strip rows sit above it).
             if self.chrome_dialog == ChromeDialog::Titles {
                 let area = egui::Rect::from_min_size(
-                    egui::pos2(
-                        rect.left() + 67.0 * zoom,
-                        rect.top() + 96.0 * zoom,
-                    ),
+                    egui::pos2(rect.left() + 67.0 * zoom, facade_top + 96.0 * zoom),
                     egui::vec2(189.0 * zoom, 57.0 * zoom),
                 );
                 egui::Area::new(egui::Id::unique("title-edit-zone"))
                     .fixed_pos(area.left_top())
                     .show(ui.ctx(), |ui| {
+                        mac_selection(ui);
                         ui.set_max_size(area.size());
                         ui.add_sized(
                             area.size(),
-                            egui::TextEdit::multiline(&mut self.title_edit).id_salt("title-edit"),
+                            egui::TextEdit::multiline(&mut self.title_edit)
+                                .id_salt("title-edit")
+                                .frame(egui::Frame::NONE)
+                                .text_color(Color32::TRANSPARENT),
                         );
                     });
             }
@@ -2872,20 +2710,48 @@ impl eframe::App for EditorApp {
             // it (the Titles edit-zone pattern); commit = DialogOk.
             if self.chrome_dialog == ChromeDialog::NamePrompt {
                 let area = egui::Rect::from_min_size(
-                    egui::pos2(
-                        rect.left() + 244.0 * zoom,
-                        rect.top() + 166.0 * zoom,
-                    ),
+                    egui::pos2(rect.left() + 244.0 * zoom, facade_top + 166.0 * zoom),
                     egui::vec2(157.0 * zoom, 141.0 * zoom),
                 );
                 egui::Area::new(egui::Id::unique("name-prompt-zone"))
                     .fixed_pos(area.left_top())
                     .show(ui.ctx(), |ui| {
+                        mac_selection(ui);
                         ui.set_max_size(area.size());
                         ui.add_sized(
                             area.size(),
                             egui::TextEdit::singleline(&mut self.name_prompt_edit)
-                                .id_salt("name-prompt-edit"),
+                                .id_salt("name-prompt-edit")
+                                .frame(egui::Frame::NONE)
+                                .text_color(Color32::TRANSPARENT),
+                        );
+                    });
+            }
+            // THE PRONOUNCE FIELD'S ZONE (round 222): the third typed
+            // field — the kind-18 well at PRON_INPUT; the chrome draws
+            // the committed bytes (`pron_edit`), the zone owns the
+            // typing invisibly (the mac_selection band). The dictionary
+            // behavior behind OK/Change All stays the P3 lane.
+            if self.chrome_dialog == ChromeDialog::Pronounce {
+                let (ix, iy, iw, ih) = hwh_host::editor_ui::PRON_INPUT;
+                let area = egui::Rect::from_min_size(
+                    egui::pos2(
+                        rect.left() + (ix + 4) as f32 * zoom,
+                        facade_top + (iy + 4) as f32 * zoom,
+                    ),
+                    egui::vec2((iw - 8) as f32 * zoom, (ih - 8) as f32 * zoom),
+                );
+                egui::Area::new(egui::Id::unique("pron-edit-zone"))
+                    .fixed_pos(area.left_top())
+                    .show(ui.ctx(), |ui| {
+                        mac_selection(ui);
+                        ui.set_max_size(area.size());
+                        ui.add_sized(
+                            area.size(),
+                            egui::TextEdit::singleline(&mut self.pron_edit)
+                                .id_salt("pron-edit")
+                                .frame(egui::Frame::NONE)
+                                .text_color(Color32::TRANSPARENT),
                         );
                     });
             }
@@ -2965,7 +2831,7 @@ impl eframe::App for EditorApp {
                         let area = egui::Rect::from_min_size(
                             egui::pos2(
                                 rect.left() + bx as f32 * zoom,
-                                rect.top() + by as f32 * zoom,
+                                facade_top + by as f32 * zoom,
                             ),
                             egui::vec2((right - bx) as f32 * zoom, bh.max(17) as f32 * zoom),
                         );
@@ -2975,14 +2841,21 @@ impl eframe::App for EditorApp {
                         egui::Area::new(egui::Id::unique("script-edit-zone"))
                             .fixed_pos(area.left_top())
                             .show(ui.ctx(), |ui| {
+                                mac_selection(ui);
                                 ui.set_max_size(area.size());
-                                // The pane's surface is white with black
-                                // ink: light visuals or the zone would
-                                // drop a dark slab over the chrome.
-                                *ui.visuals_mut() = egui::Visuals::light();
+                                // Round 216: the zone is FULLY transparent
+                                // (frame off, ink transparent) — the pane's
+                                // chrome renders every committed byte in its
+                                // own Times-14 face (the commit below runs
+                                // per keystroke, so the display IS live);
+                                // the zone only owns the cursor/selection
+                                // state, invisibly.
                                 let r = ui.add_sized(
                                     area.size(),
-                                    egui::TextEdit::multiline(&mut buf).id_salt("script-edit"),
+                                    egui::TextEdit::multiline(&mut buf)
+                                        .id_salt("script-edit")
+                                        .frame(egui::Frame::NONE)
+                                        .text_color(Color32::TRANSPARENT),
                                 );
                                 if want_focus {
                                     r.request_focus();
@@ -3008,209 +2881,13 @@ impl eframe::App for EditorApp {
                                         self.refresh_scroll(); // the slot rides the edit
                                         self.line_obj.load(&self.script_edit); // buffer rides typing
                                         self.dirty = true;
-                                        self.error = None;
                                     }
-                                    Err(e) => self.error = Some(e),
+                                    Err(e) => self.fail(e),
                                 }
                             }
                         }
                     }
                 }
-            }
-        });
-        // THE ANIMATION PICKER (the char strip's Actions… well): EVERY
-        // pose the design ships (the wells show the first four; the
-        // picker scrolls). Click = set_member_stance with the design's
-        // own pose id — mood/facing ride through untouched.
-        if self.action_open {
-            let target = self
-                .selected
-                .and_then(|s| self.doc.cast.iter().find(|m| m.slot == s))
-                .map(|m| (m.slot, m.design, m.mood, m.facing))
-                .filter(|&(_, d, _, _)| d != 0);
-            match target {
-                Some((slot, design, mood, facing)) => {
-                    let rows: Vec<(i16, String)> = self
-                        .db
-                        .as_ref()
-                        .map(|db| {
-                            (0..8i16)
-                                .filter_map(|p| {
-                                    db.poses.get(&(design, p as u16)).map(|r| {
-                                        (p, r.name.clone())
-                                    })
-                                })
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                    egui::Window::new("Actions…")
-                        .id(egui::Id::unique("action-picker"))
-                        .default_pos([140.0, 120.0])
-                        .show(ui.ctx(), |ui| {
-                            egui::ScrollArea::vertical()
-                                .id_salt("action-list")
-                                .max_height(240.0)
-                                .show(ui, |ui| {
-                                    if rows.is_empty() {
-                                        ui.weak("this design ships no POSE rows");
-                                    }
-                                    for (k, (pose, name)) in rows.iter().enumerate() {
-                                        // THE LIT ROW (round 170): the
-                                        // keyboard highlight rides the
-                                        // list's own row (bold ink).
-                                        let rich =
-                                            egui::RichText::new(format!("{pose} — {name}"));
-                                        let rich = if self.action_sel == Some(k) {
-                                            rich.strong()
-                                        } else {
-                                            rich
-                                        };
-                                        if ui.add(egui::Button::new(rich)).clicked() {
-                                            self.apply_pose(slot, mood, facing, *pose, name);
-                                        }
-                                    }
-                                });
-                        });
-                }
-                None => self.action_open = false,
-            }
-        }
-
-        // THE DESIGN PICKER (the cast picker's art grid — the C's cast
-        // screen look): one cell per ACTR design 1..22 (the CastDb order,
-        // Larry first … Lilly 12 … Ed 22), 4 columns × 6 rows. Each cell
-        // is the design's pose-0 stance icon at 2× (the +56 icon cel
-        // family, nearest-sampled so the ink stays crisp) over its CastDb
-        // name; the slot's current design carries the chrome's red
-        // selection frame (RED_RGB — the +57 band's editor-side twin).
-        // A cell click stages through the CastBtn path (`add_cast_member`
-        // — the same call the direct slot click took) and closes.
-        if self.design_open.is_some() && self.design_icons.len() == self.thumbs.len() {
-            // The icon textures: built once, lazily inside the UI pass
-            // (the old thumbnail-picker precedent).
-            if self.design_tex.len() != self.thumbs.len() {
-                let ctx = ui.ctx();
-                let entries = self.assets.as_ref().map(|a| a.realized());
-                let icons = &self.design_icons;
-                self.design_tex = icons
-                    .iter()
-                    .enumerate()
-                    .map(|(k, icon)| match (icon, entries) {
-                        (Some(img), Some(entries)) => Some(ctx.load_texture(
-                            format!("design-icon-{k}"),
-                            stance_icon_rgba(img, entries),
-                            TextureOptions::NEAREST,
-                        )),
-                        _ => None,
-                    })
-                    .collect();
-            }
-            // The cells, captured up front (the Window closure borrows
-            // them; the pick applies after it returns).
-            let cells: Vec<(u32, &str, Option<&TextureHandle>)> = self
-                .thumbs
-                .iter()
-                .zip(&self.design_tex)
-                .map(|(t, tex)| (t.design, t.name.as_str(), tex.as_ref()))
-                .collect();
-            let sel_design = self
-                .design_open
-                .and_then(|i| self.thumbs.get(i))
-                .map(|t| t.design);
-            // The keyboard highlight (round 166): the lit cell rides
-            // the theme's selection band (the popup highlight family).
-            let lit_k = self.design_sel;
-            let mut open = true;
-            let mut picked: Option<usize> = None;
-            let anchor = self.design_anchor;
-            // Open up-left of the click (the slots sit at the window's
-            // bottom): the 6-row grid rises over the canvas.
-            let pos = egui::pos2((anchor.x - 224.0).max(8.0), (anchor.y - 750.0).max(30.0));
-            egui::Window::new("Choose your characters")
-                .id(egui::Id::unique("design-picker"))
-                .fixed_pos(pos)
-                .resizable(false)
-                .open(&mut open)
-                .show(ui.ctx(), |ui| {
-                    egui::Grid::new("design-grid")
-                        .num_columns(4)
-                        .spacing([6.0, 6.0])
-                        .show(ui, |ui| {
-                            for (k, &(design, name, tex)) in cells.iter().enumerate() {
-                                let selected = Some(design) == sel_design;
-                                let clicked = ui
-                                    .vertical(|ui| {
-                                        let resp = if let Some(tex) = tex {
-                                            let img = egui::Image::from_texture(tex)
-                                                .fit_to_exact_size(egui::vec2(100.0, 96.0));
-                                            ui.add(
-                                                egui::Button::image(img)
-                                                    .min_size(egui::vec2(100.0, 96.0)),
-                                            )
-                                        } else {
-                                            // The honest miss (no invented
-                                            // art): the design number cell.
-                                            ui.add_sized(
-                                                [100.0, 96.0],
-                                                egui::Label::new(format!("design {design}")),
-                                            )
-                                        };
-                                        let stroke = if selected {
-                                            egui::Stroke::new(3.0, Color32::from_rgb(208, 64, 56))
-                                        } else {
-                                            egui::Stroke::new(1.0, Color32::GRAY)
-                                        };
-                                        ui.painter().rect_stroke(
-                                            resp.rect,
-                                            2.0,
-                                            stroke,
-                                            egui::StrokeKind::Middle,
-                                        );
-                                        if lit_k == Some(k) {
-                                            let sel =
-                                                &ui.style().visuals.selection;
-                                            ui.painter().rect_filled(
-                                                resp.rect,
-                                                2.0,
-                                                // The theme fill is OPAQUE
-                                                // (egui 0.37 `from_rgb`):
-                                                // alpha it so the stance
-                                                // icon shows through.
-                                                sel.bg_fill.gamma_multiply(0.35),
-                                            );
-                                            ui.painter().rect_stroke(
-                                                resp.rect,
-                                                2.0,
-                                                sel.stroke,
-                                                egui::StrokeKind::Middle,
-                                            );
-                                        }
-                                        let label = egui::RichText::new(name).small();
-                                        if selected {
-                                            ui.label(label.strong());
-                                        } else {
-                                            ui.weak(label);
-                                        }
-                                        resp.clicked()
-                                    })
-                                    .inner;
-                                if clicked {
-                                    picked = Some(k);
-                                }
-                                if (k + 1) % 4 == 0 {
-                                    ui.end_row();
-                                }
-                            }
-                        });
-                });
-            if let Some(k) = picked {
-                // THE STAGING LAW extracted (round 164) — the CastBtn
-                // path + pair gate ride `stage_design_cell` (the grid's
-                // keyboard Enter lane runs the SAME fn).
-                self.stage_design_cell(k);
-            } else if !open {
-                self.picker_gate.disarm(); // PairClear45 (fn6 0x0389)
-                self.design_open = None;
             }
         }
     }
@@ -3290,19 +2967,24 @@ impl EditorApp {
         });
         // MenuState borrows the popup's rows per frame (the Voice picker's
         // rows are owned VOX names; the corpus tables stay 'static).
-        let menu = self.chrome_menu.as_ref().map(|m| MenuState {
-            items: m.items.iter().map(|s| s.as_str()).collect(),
-            keys: m
-                .keys
-                .as_ref()
-                .map(|k| k.iter().map(|s| s.as_str()).collect()),
-            checked: m.checked,
-            highlighted: m.sel,
-            x: m.x,
-            y: m.y,
-            pitch: m.pitch,
-            with_menu_bar: m.bar,
-        });
+        // Round 216: BAR menus are excluded — they render in the screen
+        // strip (paint_screen), never in the canvas plane.
+        let menu = self
+            .chrome_menu
+            .as_ref()
+            .filter(|m| !m.bar)
+            .map(|m| MenuState {
+                items: m.items.iter().map(|s| s.as_str()).collect(),
+                keys: m
+                    .keys
+                    .as_ref()
+                    .map(|k| k.iter().map(|s| s.as_str()).collect()),
+                checked: m.checked,
+                highlighted: m.sel,
+                x: m.x,
+                y: m.y,
+                pitch: m.pitch,
+            });
         EditorState {
             pane: self.chrome_pane,
             dialog: self.chrome_dialog,
@@ -3328,12 +3010,15 @@ impl EditorApp {
             script_lines: lines,
             script_scroll: self.chrome_scroll.min(self.doc.script.len().saturating_sub(1)),
             menu,
-            selected_sound: None,
+            selected_sound: self.sfx_selected,
+            sfx_scroll: self.sfx_scroll,
+            sfx: &self.sfx,
+            sfx_category: self.sfx_category,
             title_text: self.title_edit.as_str(),
-            title_duration: TITLE_DURATION_DEFAULT,
-            pron_text: self.title_edit.as_str(),
+            title_duration: self.titles_duration,
+            pron_text: self.pron_edit.as_str(),
             pron_change_all: false,
-            idea_text: "Suddenly, a story begins!",
+            idea_text: self.idea_text.as_str(),
             profile_name: name,
             profile_role: role_idx, // the Char role id − 1 (the round-42/43 law; MAX = none)
             profile_hobby: hobby_idx.unwrap_or(7),
@@ -3363,40 +3048,6 @@ impl EditorApp {
     fn dispatch_hit(&mut self, hit: EditorHit, p: egui::Pos2, rect: egui::Rect, zoom: f32) {
         match hit {
             EditorHit::None => {}
-            EditorHit::MenuBar(x) => {
-                // THE LIVE MENU BAR (round 161): the MBAR 128 label's
-                // column opens that menu's popup — items verbatim (the
-                // bar column law, MBAR 128). Round 195: the column
-                // mapping and the popup build moved to `bar_popup` so
-                // the keyboard step (System 7 ←/→) rides ONE law.
-                let cols = hwh_host::editor_ui::menu_bar_cols(self.font_sans);
-                let col = if x < cols[0] {
-                    0
-                } else if x < cols[1] {
-                    1
-                } else if x < cols[2] {
-                    2
-                } else {
-                    3
-                };
-                let open_px = match col {
-                    0 | 1 => cols[0],
-                    2 => cols[1],
-                    _ => cols[2],
-                };
-                if self
-                    .chrome_menu
-                    .as_ref()
-                    .is_some_and(|m| m.bar && m.x == open_px)
-                {
-                    // THE TOGGLE (round 171): clicking the OPEN label
-                    // closes its popup (Mac's click-again dismissal).
-                    self.chrome_menu = None;
-                    self.dirty = true;
-                    return;
-                }
-                self.bar_popup(col);
-            }
             EditorHit::ScriptOval => {
                 // Toggle the bottom pane; the oval reads the other mode.
                 self.chrome_pane = match self.chrome_pane {
@@ -3412,18 +3063,27 @@ impl EditorApp {
                 // scene-Enter twin (2139) reports the flip.
                 self.status = "setup pane up (setting strip)".into();
             }
-            EditorHit::TheaterOval => {
-                self.run_preview();
-            }
-            EditorHit::PlayBtn => {
-                self.run_preview();
+            EditorHit::TheaterOval | EditorHit::PlayBtn => {
+                // Round 216: the original's Theater oval and Play button
+                // enter the THEATER (the movie plays, audio and all) —
+                // the frozen-frame preview lane they used to arm is
+                // retired with the egui furniture.
+                self.run_theater(true);
             }
             EditorHit::SfxBtn => {
                 self.chrome_dialog = ChromeDialog::SoundEffects;
+                // The list opens at the head (the golden's scroll-0 state).
+                self.sfx_scroll = 0;
+                self.sfx_thumb_grab = None;
                 self.dirty = true;
             }
             EditorHit::IdeaBtn => {
                 self.chrome_dialog = ChromeDialog::IdeaMachine;
+                // THE GOLDEN'S SEED (editor-07's captured well state):
+                // the dialog opens with the prompt line; the buttons
+                // replace it with the composed corpus sentences.
+                self.idea_text = "Suddenly, a story begins!".into();
+                self.idea_picks = [0; 3];
                 self.dirty = true;
             }
             EditorHit::TitleBtn => {
@@ -3433,6 +3093,7 @@ impl EditorApp {
             }
             EditorHit::PronBtn => {
                 self.chrome_dialog = ChromeDialog::Pronounce;
+                self.pron_edit.clear(); // the field opens empty (no persisted dictionary lane)
                 self.dirty = true;
             }
             EditorHit::NameDropdown => {
@@ -3447,6 +3108,8 @@ impl EditorApp {
                     pitch: hwh_host::editor_ui::CHAR_MENU_PITCH,
                     sel: None,
                     bar: false,
+                    bar_col: None,
+                    payload: MenuPayload::Rows,
                 });
                 self.dirty = true;
             }
@@ -3469,6 +3132,8 @@ impl EditorApp {
                     // re-selects it (round 166).
                     sel: checked,
                     bar: false,
+                    bar_col: None,
+                    payload: MenuPayload::Rows,
                 });
                 self.dirty = true;
             }
@@ -3477,6 +3142,41 @@ impl EditorApp {
                 self.dirty = true;
                 let Some(m) = which else { return };
                 let items = m.items;
+                // THE PAYLOAD (round 223's enum): what the row select
+                // does — the pose list applies the stance, the duration
+                // rows set the picked duration, the category rows switch
+                // the SFX list; Rows falls through to the length ladders.
+                match &m.payload {
+                    MenuPayload::Poses { rows, target } => {
+                        if let Some(&(pose, ref name)) = rows.get(i) {
+                            let (slot, mood, facing) = *target;
+                            self.apply_pose(slot, mood, facing, pose, name);
+                        }
+                        return;
+                    }
+                    MenuPayload::Durations => {
+                        // The well's chrome display rides `titles_duration`;
+                        // the op-17 token write stays [VERIFY] — no doc
+                        // writer.
+                        self.titles_duration =
+                            i.min(hwh_host::editor_ui::TITLE_DURATIONS.len() - 1);
+                        self.status = format!(
+                            "titles: {}",
+                            hwh_host::editor_ui::TITLE_DURATIONS[self.titles_duration]
+                        );
+                        return;
+                    }
+                    MenuPayload::Categories => {
+                        // THE CATEGORY SWITCH (round 223): the list is the
+                        // new category's sounds, at its head, unselected.
+                        self.sfx_category = i.min(self.sfx.len().saturating_sub(1));
+                        self.sfx_scroll = 0;
+                        self.sfx_selected = None;
+                        self.dirty = true;
+                        return;
+                    }
+                    MenuPayload::Rows => {}
+                }
                 if items.len() == 1 && items[0] == "About Hollywood High…" {
                     // THE APPLE MENU (round 162): About opens the alert
                     // record — BLTd 130 [INFERENCE: the box's record id
@@ -3492,7 +3192,7 @@ impl EditorApp {
                             let (pose, facing) = (m.pose, m.facing);
                             let (x, y) = (m.x, m.y);
                             if let Err(e) = self.doc.set_member_stance(slot, pose, i as i16, facing) {
-                                self.error = Some(e);
+                                self.fail(e);
                             } else {
                                 let _ = (x, y);
                                 self.dirty = true; // the stage's mood re-select repaints
@@ -3587,7 +3287,7 @@ impl EditorApp {
                     if let Some(m) = self.doc.cast.iter().find(|m| m.slot == slot) {
                         let (mood, facing, design) = (m.mood, m.facing, m.design);
                         if let Err(e) = self.doc.set_member_stance(slot, pose, mood, facing) {
-                            self.error = Some(e);
+                            self.fail(e);
                         } else {
                             self.dirty = true;
                             // THE WELL REPORTS (round 212): the
@@ -3624,7 +3324,7 @@ impl EditorApp {
                         let facing = if m.facing == 0 { 1 } else { 0 };
                         let (pose, mood) = (m.pose, m.mood);
                         if let Err(e) = self.doc.set_member_stance(slot, pose, mood, facing) {
-                            self.error = Some(e);
+                            self.fail(e);
                         } else {
                             self.dirty = true;
                             // THE MIRROR REPORTS (round 213): the
@@ -3637,30 +3337,87 @@ impl EditorApp {
                 }
             }
             EditorHit::ActionBtn => {
-                // The char strip's Actions… well: the animation picker
-                // (the design's pose list over the canvas; cel-903 art
-                // carries the pressed state via `action_open`).
-                self.action_open = !self.action_open;
-                self.action_sel = None; // a fresh list opens unlit
+                // THE ACTIONS PICKER (round 216 re-home): the design's
+                // pose list IS a chrome popup now — the SAME surface the
+                // mood/voice wells draw (the popup law), riding the
+                // generic menu keyboard. The well's pressed cel rides
+                // `action_open` while the list is up.
+                if self.action_open {
+                    self.action_open = false;
+                    self.chrome_menu = None;
+                } else {
+                    let target = self
+                        .selected
+                        .and_then(|s| self.doc.cast.iter().find(|m| m.slot == s))
+                        .map(|m| (m.slot, m.design, m.mood, m.facing))
+                        .filter(|&(_, d, _, _)| d != 0);
+                    if let Some((slot, design, mood, facing)) = target {
+                        let rows: Vec<(i16, String)> = self
+                            .db
+                            .as_ref()
+                            .map(|db| {
+                                (0..8i16)
+                                    .filter_map(|p| {
+                                        db.poses
+                                            .get(&(design, p as u16))
+                                            .map(|r| (p, r.name.clone()))
+                                    })
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        if rows.is_empty() {
+                            self.status = "actions: this design ships no POSE rows".into();
+                        } else {
+                            // System 7 popups open lit on the member's own
+                            // pose row (the mood menu's law).
+                            let checked = self
+                                .doc
+                                .cast
+                                .iter()
+                                .find(|m| m.slot == slot)
+                                .and_then(|m| rows.iter().position(|(p, _)| *p == m.pose));
+                            self.action_open = true;
+                            self.chrome_menu = Some(ChromeMenu {
+                                items: rows.iter().map(|(_, n)| n.clone()).collect(),
+                                keys: None,
+                                checked,
+                                x: 560,
+                                y: 310,
+                                pitch: hwh_host::editor_ui::CHAR_MENU_PITCH,
+                                sel: checked,
+                                bar: false,
+                                bar_col: None,
+                                payload: MenuPayload::Poses {
+                                    rows,
+                                    target: (slot, mood, facing),
+                                },
+                            });
+                        }
+                    } else {
+                        self.status = "actions: stage a character first".into();
+                    }
+                }
+                self.dirty = true;
             }
             EditorHit::SettingThumb(i) => self.select_setting(i),
+            EditorHit::SettingStripUp => self.jump_setting_block(-10),
+            EditorHit::SettingStripDown => self.jump_setting_block(10),
+            EditorHit::CharacterStripUp => self.slide_strip_window(-1),
+            EditorHit::CharacterStripDown => self.slide_strip_window(1),
             EditorHit::CharacterThumb(i) => {
-                // THE CAST PICKER'S SLOT CLICK opens the design grid (the
-                // C's cast screen look — one cell per ACTR design 1..22)
-                // instead of staging the palette entry directly: every
-                // design is reachable, the slot's current design framed.
-                // The cell click takes the staging path verbatim
-                // (add_cast_member — the CastBtn law, in the popup block).
                 // THE CLICK SELECTS (round 187): the windowed member
-                // becomes the selection (the wells' mirror follows
-                // it — role/hobby/voice/pose all repaint), the red
-                // frame rides the clicked thumb, and the grid opens.
+                // becomes the selection (the wells' mirror follows it —
+                // role/hobby/voice/pose all repaint) and the red frame
+                // rides the clicked thumb. Round 216: the design grid it
+                // used to open is retired — staging rides the captured
+                // name popup (the NameDropdown's law; the CAST_NAMES
+                // dispatch arm), which covers every named design.
                 if let Some(m) = self.doc.cast.get(self.strip_base * 7 + i) {
                     self.selected = Some(m.slot);
                     self.chrome_char_sel = Some(i);
                     self.status = format!("cast strip → {} (slot {})", m.name, m.slot);
+                    self.dirty = true;
                 }
-                self.open_design_picker(self.strip_base * 7 + i, p);
             }
             EditorHit::ScrollUp => {
                 self.chrome_scroll = self.chrome_scroll.saturating_sub(1);
@@ -3728,7 +3485,7 @@ impl EditorApp {
                         self.dirty = true;
                     } else if self.doc.script.is_empty() {
                         self.status =
-                            "the pane edits existing lines — add one (+ Speak / + Direction) first"
+                            "the pane edits existing lines — add rows with \u{2318}V paste (ClipPaste45)"
                                 .into();
                     }
                 }
@@ -3738,6 +3495,21 @@ impl EditorApp {
                 let sx = cx as f32 - 11.0 + STAGE_ORIGIN.0 as f32;
                 let sy = cy as f32 - 7.0 + STAGE_ORIGIN.1 as f32;
                 self.selected = self.hit_test(sx, sy);
+            }
+            EditorHit::DialogIdeaStory | EditorHit::DialogIdeaTwist | EditorHit::DialogIdeaDialogue => {
+                // THE IDEA GENERATOR (round 226): the button composes a
+                // sentence from the SELECTED member's role band (the
+                // per-role STR# pool), the tokens substituted from the
+                // staged cast + the scene's name + the member's mood/
+                // role/hobby. Each button cycles its own pick (the
+                // deterministic law — no PRNG in the port). The
+                // button→table mapping rides [VERIFY]: the corpus pins
+                // the pools, not which button draws which stride.
+                self.idea_generate(match hit {
+                    EditorHit::DialogIdeaStory => 0,
+                    EditorHit::DialogIdeaTwist => 1,
+                    _ => 2,
+                });
             }
             EditorHit::DialogCancel => {
                 self.chrome_dialog = ChromeDialog::None;
@@ -3775,7 +3547,94 @@ impl EditorApp {
                         pitch: hwh_host::editor_ui::CHAR_MENU_PITCH,
                         sel: Some(self.voice_sel.min(self.voice_names.len() - 1)),
                         bar: false,
+                        bar_col: None,
+                        payload: MenuPayload::Rows,
                     });
+                }
+                self.dirty = true;
+            }
+            EditorHit::DialogSfxCategory => {
+                // THE CATEGORY POPUP (round 223): the decoded categories
+                // (sndF 0..13's names, table order) at the well; System 7
+                // popups open lit on the current category.
+                if self.sfx.is_empty() {
+                    self.status = "sfx: the category tables need the asset store".into();
+                } else {
+                    self.chrome_menu = Some(ChromeMenu {
+                        items: self.sfx.iter().map(|c| c.name.clone()).collect(),
+                        keys: None,
+                        checked: Some(self.sfx_category.min(self.sfx.len() - 1)),
+                        x: hwh_host::editor_ui::SFX_CATEGORY_DROPDOWN.0,
+                        y: hwh_host::editor_ui::SFX_CATEGORY_DROPDOWN.1
+                            + hwh_host::editor_ui::SFX_CATEGORY_DROPDOWN.3 as i32,
+                        pitch: hwh_host::editor_ui::CHAR_MENU_PITCH,
+                        sel: Some(self.sfx_category.min(self.sfx.len() - 1)),
+                        bar: false,
+                        bar_col: None,
+                        payload: MenuPayload::Categories,
+                    });
+                }
+                self.dirty = true;
+            }
+            EditorHit::DialogTitlesDuration => {
+                // BLTd 208's kind-26 menu (the round-107 audit): the five
+                // authored rows at the well; System 7 popups open lit on
+                // the current value (the mood menu's law).
+                self.chrome_menu = Some(ChromeMenu {
+                    items: hwh_host::editor_ui::TITLE_DURATIONS
+                        .iter()
+                        .map(|s| s.to_string())
+                        .collect(),
+                    keys: None,
+                    checked: Some(self.titles_duration),
+                    x: hwh_host::editor_ui::TITLES_SECONDS_DROPDOWN.0,
+                    y: hwh_host::editor_ui::TITLES_SECONDS_DROPDOWN.1
+                        + hwh_host::editor_ui::TITLES_SECONDS_DROPDOWN.3 as i32,
+                    pitch: hwh_host::editor_ui::CHAR_MENU_PITCH,
+                    sel: Some(self.titles_duration),
+                    bar: false,
+                    bar_col: None,
+                    payload: MenuPayload::Durations,
+                });
+                self.dirty = true;
+            }
+            EditorHit::DialogSfxRow(i) => {
+                // The clicked row selects (the draw highlights it — the
+                // editor-04 golden's row-3 state); the absolute row
+                // indexes the CURRENT category's sounds.
+                let last = self.sfx_sounds().len().saturating_sub(1);
+                self.sfx_selected = Some(i.min(last));
+                self.dirty = true;
+            }
+            EditorHit::DialogSfxScrollUp => {
+                self.sfx_scroll = self.sfx_scroll.saturating_sub(1);
+                self.dirty = true;
+            }
+            EditorHit::DialogSfxScrollDown => {
+                let max = self
+                    .sfx_sounds()
+                    .len()
+                    .saturating_sub(hwh_host::editor_ui::SFX_LIST_FIT);
+                self.sfx_scroll = (self.sfx_scroll + 1).min(max);
+                self.dirty = true;
+            }
+            EditorHit::DialogSfxScrollTrough(cy) => {
+                // Page toward the click outside the thumb (the script
+                // pane's law); ON the thumb = the drag grabs it (the
+                // size-box law, round 158's twin).
+                let total = self.sfx_sounds().len();
+                let (_, ty, _, th) =
+                    hwh_host::editor_ui::sfx_thumb_rect(total, self.sfx_scroll);
+                if cy >= ty && cy < ty + th as i32 {
+                    self.sfx_thumb_grab = Some(cy - ty);
+                } else {
+                    let page = hwh_host::editor_ui::SFX_LIST_FIT;
+                    let max = total.saturating_sub(hwh_host::editor_ui::SFX_LIST_FIT);
+                    self.sfx_scroll = if cy < ty {
+                        self.sfx_scroll.saturating_sub(page)
+                    } else {
+                        (self.sfx_scroll + page).min(max)
+                    };
                 }
                 self.dirty = true;
             }
@@ -3783,7 +3642,7 @@ impl EditorApp {
                 if self.chrome_dialog == ChromeDialog::Titles {
                     let text = self.title_edit.clone();
                     if let Err(e) = self.doc.set_title(&text) {
-                        self.error = Some(e);
+                        self.fail(e);
                     }
                 } else if self.chrome_dialog == ChromeDialog::NamePrompt {
                     // GUI-8: the typed name lands on the staged member
@@ -3810,16 +3669,13 @@ impl EditorApp {
             EditorHit::DialogChangeAll => {
                 self.status = "pron: dictionary is a P3 lane".into();
             }
-            EditorHit::DialogIdeaStory | EditorHit::DialogIdeaTwist | EditorHit::DialogIdeaDialogue => {
-                self.status = "idea machine: generators are a P3 lane".into();
-            }
         }
         let _ = (p, rect, zoom);
     }
 
-    /// Refresh the chrome canvas: the theater compose + the editor UI over
-    /// it, RGBA into the shared stage texture.
-    fn refresh_chrome(&mut self, ctx: &egui::Context) {
+    /// Refresh the chrome canvas: the theater compose + the editor UI
+    /// over it, into the raw plane `paint_screen` presents.
+    fn refresh_chrome(&mut self) {
         self.ensure_assets();
         let Some(assets) = self.assets.as_ref() else { return };
         let Some(ui) = self.editor_ui.as_ref() else { return };
@@ -4020,54 +3876,31 @@ impl EditorApp {
         let state = self.chrome_state(&lines);
         let mut fb = hwh_host::Framebuffer::new();
         ui.draw(&mut fb, &stage, &state, sans, serif, mini);
-        // Index → RGBA (the realized palette).
-        let entries = assets.realized();
-        let rgba: Vec<u8> = fb
-            .plane()
-            .iter()
-            .flat_map(|&idx| {
-                let c = &entries[idx as usize];
-                [c.r, c.g, c.b, 255]
-            })
-            .collect();
-        let image = ColorImage::from_rgba_unmultiplied(
-            [fb.width() as usize, fb.height() as usize],
-            &rgba,
-        );
-        match self.stage_tex.as_mut() {
-            Some(tex) => tex.set(image, TextureOptions::default()),
-            None => {
-                self.stage_tex = Some(ctx.load_texture("editor-chrome", image, TextureOptions::default()));
-            }
-        }
+        // Round 216: the chrome plane is stored RAW (the index plane) —
+        // the SCREEN composition (the bar strip + the facade + the bar
+        // popup) happens in `paint_screen`, the one surface the window
+        // shows.
+        self.chrome_plane_fb = Some(fb);
         self.dirty = false;
     }
 }
 
 impl EditorApp {
-}
-
-
-impl EditorApp {
-    /// Paint the PLAY VIEW (theater playback + the frozen preview) inside
-    /// the OS9 window facade (VIS-4): the 640×455 stage embeds at facade
-    /// (6,24) — the golden registration, canvas row 21 = the stage
-    /// frame-line interior edge at raw 105 — with the .hhi file name as
-    /// the title string. Presentational only: no hit targets change (the
-    /// play modes take no clicks), the canvas pixels pass through
-    /// untouched, and the close/zoom widgets are the captured static art.
-    fn paint_theater(
-        &mut self,
-        ui: &mut egui::Ui,
-        fb: &hwh_host::Framebuffer,
-        footer: f32,
-    ) {
-        // Owned RGBA first (Assets is not Clone; scoped borrow).
+    /// THE BOOT LANE's paint (round 217): the intro plane fullscreen —
+    /// the activity draws on the whole screen, no window chrome —
+    /// composed per tick (the splash, then the credits roll) and
+    /// repainting at the 30 Hz law. A missing cel is the honest miss.
+    fn paint_intro(&mut self, ui: &mut egui::Ui, tick: u32) {
+        self.ensure_assets();
         let rgba = {
             let Some(assets) = self.assets.as_ref() else { return };
+            let Mode::Intro(intro) = &mut self.mode else { return };
+            intro.compose(assets, tick);
             let palette = hwh_host::Palette::from_realized(assets.realized());
             let entries = palette.entries();
-            fb.plane()
+            intro
+                .fb
+                .plane()
                 .iter()
                 .flat_map(|&idx| {
                     let c = &entries[idx as usize];
@@ -4075,39 +3908,22 @@ impl EditorApp {
                 })
                 .collect::<Vec<u8>>()
         };
-        let stage = ColorImage::from_rgba_unmultiplied(
-            [STAGE_W as usize, STAGE_H as usize],
+        let image = ColorImage::from_rgba_unmultiplied(
+            [usize::from(crate::intro::INTRO_W), usize::from(crate::intro::INTRO_H)],
             &rgba,
         );
-        // The title: the play file's name (the original's window shows
-        // DEMO.HHI), measured at 1× for the stripe clearing, painted at
-        // the facade zoom on top of the facade image.
-        let title = window_title(&self.path);
-        let title_w = ui.ctx().fonts_mut(|f| {
-            f.layout_no_wrap(
-                title.clone(),
-                egui::FontId::proportional(crate::os9::TITLE_FONT_SIZE),
-                Color32::BLACK,
-            )
-            .size()
-            .x
-        });
-        let image = crate::os9::facade(&stage, title_w);
         match self.stage_tex.as_mut() {
             Some(tex) => tex.set(image, TextureOptions::default()),
             None => {
-                self.stage_tex = Some(ui.ctx().load_texture("stage", image, TextureOptions::default()));
+                self.stage_tex =
+                    Some(ui.ctx().load_texture("intro", image, TextureOptions::default()));
             }
         }
-        let zoom = fit_zoom_dims_reserve(
-            ui,
-            crate::os9::FACADE_W as f32,
-            crate::os9::FACADE_H as f32,
-            footer,
-        );
+        // Fullscreen at golden zoom (fit inside the viewport, centered).
+        let zoom = fit_zoom(ui, f32::from(crate::intro::INTRO_H));
         let size = egui::vec2(
-            crate::os9::FACADE_W as f32 * zoom,
-            crate::os9::FACADE_H as f32 * zoom,
+            f32::from(crate::intro::INTRO_W) * zoom,
+            f32::from(crate::intro::INTRO_H) * zoom,
         );
         let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
         if let Some(tex) = &self.stage_tex {
@@ -4118,76 +3934,305 @@ impl EditorApp {
                 Color32::WHITE,
             );
         }
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(33));
+    }
+
+    /// THE SCREEN COMPOSITION (round 216): one opaque image = the app's
+    /// menu-bar strip (the chrome's MBAR 128 law, always up — the
+    /// original's screen bar is visible whenever the app is frontmost)
+    /// with the OS9 window facade (VIS-4) around the mode plane (the
+    /// editor chrome canvas, or the theater stage). A bar popup
+    /// (File/Edit/Online) renders INTO the strip below the bar rows —
+    /// the screen-bar drop, over the facade's top edge exactly as the
+    /// original's popup hangs over its document window. Returns the
+    /// widget rect + zoom for the interaction map.
+    fn paint_screen(
+        &mut self,
+        ui: &mut egui::Ui,
+        fb: &hwh_host::Framebuffer,
+    ) -> (egui::Rect, f32, egui::Response) {
+        // The widget first: the composed screen at golden zoom (the
+        // early-return paths still hand back a live interaction rect).
+        let bar_rows = self.bar_strip_rows();
+        let total_h = crate::os9::FACADE_H as f32 + bar_rows as f32;
+        let zoom = fit_zoom(ui, total_h);
+        let size = egui::vec2(crate::os9::FACADE_W as f32 * zoom, total_h * zoom);
+        let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
+        let title = window_title(&self.path);
+        let title_w = ui.ctx().fonts_mut(|f| {
+            f.layout_no_wrap(
+                title.clone(),
+                egui::FontId::proportional(crate::os9::TITLE_FONT_SIZE),
+                Color32::BLACK,
+            )
+            .size()
+            .x
+        });
+        let Some(assets) = self.assets.as_ref() else {
+            return (rect, zoom, response);
+        };
+        let Some(chrome) = self.editor_ui.as_ref() else {
+            return (rect, zoom, response);
+        };
+        let image = compose_screen(
+            chrome,
+            assets,
+            fb,
+            self.chrome_menu.as_ref().filter(|m| m.bar),
+            self.font_sans,
+            title_w,
+        );
+        match self.stage_tex.as_mut() {
+            Some(tex) => tex.set(image, TextureOptions::default()),
+            None => {
+                self.stage_tex =
+                    Some(ui.ctx().load_texture("screen", image, TextureOptions::default()));
+            }
+        }
+        // 5. The paint + the title ink (the widget was allocated at the
+        //    head; the strip rows ride ABOVE the facade's title bar).
+        if let Some(tex) = &self.stage_tex {
+            ui.painter().image(
+                tex.id(),
+                rect,
+                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                Color32::WHITE,
+            );
+        }
+        // The facade's title ink rides ABOVE the strip rows.
         ui.painter().text(
             egui::pos2(
                 rect.left() + crate::os9::TITLE_CENTER_X * zoom,
-                rect.top() + crate::os9::TITLE_CENTER_Y * zoom,
+                rect.top() + (bar_rows as f32 + crate::os9::TITLE_CENTER_Y) * zoom,
             ),
             egui::Align2::CENTER_CENTER,
             title,
             egui::FontId::proportional(crate::os9::TITLE_FONT_SIZE * zoom),
             Color32::BLACK,
         );
+        (rect, zoom, response)
+    }
+
+    /// The strip's occupied rows this frame: the bar, plus an open bar
+    /// popup's height (the same law `draw_popup_menu` renders by).
+    fn bar_strip_rows(&self) -> i32 {
+        hwh_host::editor_ui::MENU_BAR_H as i32
+            + self
+                .chrome_menu
+                .as_ref()
+                .filter(|m| m.bar)
+                .map_or(0, |m| (m.items.len() as f32 * m.pitch).ceil() as i32 + 2)
     }
 }
 
-/// One stance icon → an egui texture image: the chrome's own palette
-/// realization (`Assets::realized`), with the sprite 0-law carried in (a
-/// drawn source index 0 is BLACK ink, not the palette's slot 0) and 255
-/// as the transparent filler (the Im08 convention).
-fn stance_icon_rgba(img: &hwh_assets::Im08Image, entries: &[hwh_assets::Rgb; 256]) -> ColorImage {
-    let rgba: Vec<u8> = img
-        .pixels
+
+/// THE SELECTION BAND (round 220): the invisible edit zones own the
+/// typing; the chrome paints the text. egui's theme-blue selection would
+/// bleed over the chrome's Times-14 — the zones style their selection as
+/// a neutral translucent band instead (a highlight the eye reads as the
+/// Mac's). [INFERENCE: System 7's highlight color is uncaptured; the
+/// neutral band is the port's choice.]
+fn mac_selection(ui: &mut egui::Ui) {
+    let vs = ui.visuals_mut();
+    vs.selection.bg_fill = Color32::from_black_alpha(70);
+    vs.selection.stroke = egui::Stroke::NONE;
+}
+
+/// Fit zoom for the composed screen (the strip + the facade) inside the
+/// available rect; the shell opens sized to it, so the golden zoom is 1.0.
+fn fit_zoom(ui: &egui::Ui, total_h: f32) -> f32 {
+    let avail = ui.available_size();
+    ((avail.x / crate::os9::FACADE_W as f32).min(avail.y / total_h)).clamp(0.5, 2.5)
+}
+
+/// THE SCREEN COMPOSITION (round 216, the shared law of `paint_screen`
+/// and `--screen-probe`): the mode plane → the OS9 facade (VIS-4), then
+/// the menu-bar strip drawn OVER the facade's top edge — the bar rows
+/// from the chrome's MBAR 128 law, an open bar popup below them (the
+/// screen-bar drop), the bar gray for the uncovered sliver right of the
+/// 640-wide bar in this 653-wide screen slice. `title_w` is the title
+/// ink width in 1× px (the stripe clearing's input).
+fn compose_screen(
+    chrome: &EditorUi,
+    assets: &Assets,
+    fb: &Framebuffer,
+    bar_menu: Option<&ChromeMenu>,
+    sans: &hwh_assets::GlyphAtlas,
+    title_w: f32,
+) -> ColorImage {
+    // 1. The mode plane → RGBA.
+    let palette = hwh_host::Palette::from_realized(assets.realized());
+    let entries = palette.entries();
+    let plane_rgba: Vec<u8> = fb
+        .plane()
         .iter()
-        .flat_map(|&i| {
-            if i == 255 {
+        .flat_map(|&idx| {
+            let c = &entries[idx as usize];
+            [c.r, c.g, c.b, 255]
+        })
+        .collect();
+    let plane = ColorImage::from_rgba_unmultiplied(
+        [fb.width() as usize, fb.height() as usize],
+        &plane_rgba,
+    );
+    // 2. The facade around the plane (the VIS-4 law).
+    let facade = crate::os9::facade(&plane, title_w);
+    // 3. The menu-bar strip: the bar (plus the open popup below it) into
+    //    a sentinel-cleared framebuffer. THE SENTINEL DODGES THE INK SET:
+    //    the chrome's black resolves to slot 255 in this palette (the
+    //    Im08 transparent slot), so a naive 255 sentinel would punch the
+    //    label glyphs transparent. Any slot outside the bar/popup draws'
+    //    ink set is unrepresentable in the strip and safe to test.
+    let bar_rows = hwh_host::editor_ui::MENU_BAR_H as i32
+        + bar_menu.map_or(0, |m| {
+            (m.items.len() as f32 * m.pitch).ceil() as i32 + 2
+        });
+    let reserved = [
+        chrome.red,
+        chrome.yellow,
+        chrome.blue,
+        chrome.lavender,
+        chrome.gray_shadow,
+        chrome.menu_bg,
+        chrome.black,
+        chrome.white,
+        chrome.menu_hl,
+    ];
+    let sentinel = (0..=255u8)
+        .find(|s| !reserved.contains(s))
+        .expect("256 slots minus a 9-slot ink set always leaves a sentinel");
+    let mut strip = Framebuffer::sized(
+        hwh_host::editor_ui::EDITOR_W,
+        bar_rows as u16,
+    );
+    strip.plane_mut().fill(sentinel);
+    chrome
+        .draw_menu_bar(&mut strip, sans, bar_menu.and_then(|m| m.bar_col));
+    if let Some(m) = bar_menu {
+        let menu = MenuState {
+            items: m.items.iter().map(|s| s.as_str()).collect(),
+            keys: m
+                .keys
+                .as_ref()
+                .map(|k| k.iter().map(|s| s.as_str()).collect()),
+            checked: m.checked,
+            highlighted: m.sel,
+            x: m.x,
+            y: hwh_host::editor_ui::MENU_BAR_H as i32,
+            pitch: m.pitch,
+        };
+        chrome.draw_popup_menu(&mut strip, &menu, sans);
+    }
+    let strip_rgba: Vec<u8> = strip
+        .plane()
+        .iter()
+        .flat_map(|&idx| {
+            if idx == sentinel {
                 [0, 0, 0, 0]
-            } else if i == 0 {
-                [0, 0, 0, 255]
             } else {
-                let c = entries[i as usize];
+                let c = &entries[idx as usize];
                 [c.r, c.g, c.b, 255]
             }
         })
         .collect();
-    ColorImage::from_rgba_unmultiplied([img.width as usize, img.height as usize], &rgba)
+    // 4. The compose: the strip rows over the facade's top edge, the
+    //    facade below.
+    let (bg_r, bg_g, bg_b) = hwh_host::editor_ui::MENU_BG_RGB;
+    let fw = facade.width();
+    let fh = facade.height();
+    let total_h = fh + bar_rows as usize;
+    let strip_w = hwh_host::editor_ui::EDITOR_W as usize;
+    let mut out = vec![Color32::from_rgb(bg_r, bg_g, bg_b); fw * total_h];
+    for y in 0..total_h {
+        for x in 0..fw {
+            let o = y * fw + x;
+            if y < bar_rows as usize {
+                if x < strip_w {
+                    let s = y * strip_w + x;
+                    if strip_rgba[s * 4 + 3] != 0 {
+                        out[o] = Color32::from_rgb(
+                            strip_rgba[s * 4],
+                            strip_rgba[s * 4 + 1],
+                            strip_rgba[s * 4 + 2],
+                        );
+                    }
+                }
+            } else {
+                out[o] = facade.pixels[(y - bar_rows as usize) * fw + x];
+            }
+        }
+    }
+    ColorImage {
+        size: [fw, total_h],
+        source_size: egui::Vec2::new(fw as f32, total_h as f32),
+        pixels: out,
+    }
 }
 
-/// Window-plane rect → widget rect through the stage origin + zoom.
-fn window_rect_to_widget(rect: egui::Rect, zoom: f32, h: &ActorHit) -> egui::Rect {
-    egui::Rect::from_min_max(
-        egui::pos2(
-            rect.left() + (STAGE_ORIGIN.0 as f32 + h.x as f32) * zoom,
-            rect.top() + (STAGE_ORIGIN.1 as f32 + h.y as f32) * zoom,
-        ),
-        egui::pos2(
-            rect.left() + (STAGE_ORIGIN.0 as f32 + (h.x + h.w) as f32) * zoom,
-            rect.top() + (STAGE_ORIGIN.1 as f32 + (h.y + h.h) as f32) * zoom,
-        ),
-    )
+/// The probe's chrome handle (`--screen-probe`): the EditorUi the
+/// composition needs.
+pub struct ScreenChrome {
+    pub ui: EditorUi,
+    pub sans: &'static hwh_assets::GlyphAtlas,
 }
 
-/// Fit zoom for a `w`×`h` image inside the available rect.
-fn fit_zoom_dims(ui: &egui::Ui, w: f32, h: f32) -> f32 {
-    fit_zoom_dims_reserve(ui, w, h, 0.0)
+pub fn chrome_for_probe(assets: &Assets) -> Result<ScreenChrome, String> {
+    Ok(ScreenChrome {
+        ui: EditorUi::new(assets)?,
+        sans: hwh_assets::faces::Face::Helv.atlas(),
+    })
 }
 
-/// Fit zoom that RESERVES `reserve_y` of the available height for the
-/// caller's footer row (the theater progress bar / the preview label) —
-/// the facade + its footer fit the panel in one column, no clipping.
-fn fit_zoom_dims_reserve(ui: &egui::Ui, w: f32, h: f32, reserve_y: f32) -> f32 {
-    let avail = ui.available_size();
-    ((avail.x / w).min((avail.y - reserve_y) / h)).clamp(0.5, 2.5)
-}
-
-/// The reserved footer row's cost: one interactive row + item spacing.
-fn footer_row_y(ui: &egui::Ui) -> f32 {
-    ui.spacing().interact_size.y + ui.spacing().item_spacing.y
-}
-
-/// Fit zoom for the 640×455 stage inside the available rect.
-fn fit_zoom(ui: &egui::Ui) -> f32 {
-    fit_zoom_dims(ui, f32::from(STAGE_W), f32::from(STAGE_H))
+/// The probe's screen: the empty Setup surface + the File popup open
+/// (the GUI-6 seam's rows) through [`compose_screen`]. Returns P6 RGB
+/// bytes + dims.
+pub fn compose_screen_probe(chrome: &ScreenChrome, assets: &Assets) -> (Vec<u8>, u32, u32) {
+    let _plane = Framebuffer::new(); // index 0 = the canvas fill
+    let stage = Framebuffer::new();
+    let serif = hwh_assets::faces::Face::Times.atlas();
+    let mini = hwh_assets::faces::Face::Mini.atlas();
+    let st = EditorState::default();
+    let mut fb = Framebuffer::new();
+    chrome
+        .ui
+        .draw(&mut fb, &stage, &st, chrome.sans, serif, mini);
+    let items: Vec<String> = hwh_host::editor_ui::FILE_MENU_ITEMS
+        .iter()
+        .map(|(t, _, _)| t.to_string())
+        .collect();
+    let keys: Vec<String> = hwh_host::editor_ui::FILE_MENU_ITEMS
+        .iter()
+        .map(|(_, k, _)| k.to_string())
+        .collect();
+    let menu = ChromeMenu {
+        items,
+        keys: Some(keys),
+        checked: None,
+        x: 26,
+        y: hwh_host::editor_ui::MENU_BAR_H as i32,
+        pitch: hwh_host::editor_ui::CHAR_MENU_PITCH,
+        sel: None,
+        bar: true,
+        bar_col: Some(1),
+        payload: MenuPayload::Rows,
+    };
+    let image = compose_screen(
+        &chrome.ui,
+        assets,
+        &fb,
+        Some(&menu),
+        chrome.sans,
+        crate::os9::GOLDEN_TITLE_WIDTH,
+    );
+    let rgb: Vec<u8> = image
+        .pixels
+        .iter()
+        .flat_map(|c| [c.r(), c.g(), c.b()])
+        .collect();
+    let w = image.width() as u32;
+    let h = image.height() as u32;
+    (rgb, w, h)
 }
 
 /// The OS9 window title: the play file's name (the original shows the
@@ -4233,25 +4278,51 @@ mod window_geom_tests {
     fn golden_editor_window_is_652x488_with_640_content() {
         assert_eq!((652, 488), (965 - 314 + 1, 629 - 142 + 1));
         // the port chrome plane is the golden content width
-        assert_eq!(640, i32::from(STAGE_W));
+        assert_eq!(640, i32::from(hwh_host::STAGE_W));
         // and the golden stage panel sits at content (11,7) 500×250
         assert_eq!((11, 7, 500, 250), hwh_host::editor_ui::STAGE_PANEL);
     }
 
-    /// The shell sizes itself so the chrome renders at golden-true
-    /// zoom 1.0 (golden pixels 1:1) beside the owner-kept 460-px script
-    /// pane and under the owner-kept egui top bar.
+    /// THE SCREEN SHELL (round 216): the viewport = the menu-bar strip
+    /// (the chrome's MENU_BAR_H) + the OS9 facade — sized so the strip,
+    /// the facade and the chrome plane all render at golden zoom 1.0.
     #[test]
-    fn shell_inner_size_pins_fit_zoom_to_one() {
+    fn shell_inner_size_is_the_bar_strip_plus_the_facade() {
         let [w, h] = shell_inner_size();
-        assert_eq!(w, SCRIPT_PANE_W + SHELL_MARGIN_W + f32::from(STAGE_W));
-        assert_eq!(h, SHELL_TOP_H + f32::from(STAGE_H) + SHELL_MARGIN_H);
-        // fit_zoom_dims' inputs: the central panel's available rect is the
-        // shell interior minus the pane/margins the law names.
-        let avail_w = w - SCRIPT_PANE_W - SHELL_MARGIN_W;
-        let avail_h = h - SHELL_TOP_H - SHELL_MARGIN_H;
-        let zoom = (avail_w / f32::from(STAGE_W)).min(avail_h / f32::from(STAGE_H)).clamp(0.5, 2.5);
+        assert_eq!(w, crate::os9::FACADE_W as f32);
+        assert_eq!(
+            h,
+            hwh_host::editor_ui::MENU_BAR_H as f32 + crate::os9::FACADE_H as f32
+        );
+        // fit_zoom's inputs: the whole composed height fits the shell.
+        let zoom = (w / crate::os9::FACADE_W as f32)
+            .min(h / (hwh_host::editor_ui::MENU_BAR_H as f32 + crate::os9::FACADE_H as f32))
+            .clamp(0.5, 2.5);
         assert_eq!(zoom, 1.0);
+    }
+
+    /// The strip's occupied rows: the bar alone, plus an open bar
+    /// popup's height (the draw law's rows+2 frame).
+    #[test]
+    fn bar_strip_rows_tracks_the_popup() {
+        let mut app = EditorApp::new();
+        assert_eq!(app.bar_strip_rows(), hwh_host::editor_ui::MENU_BAR_H as i32);
+        app.chrome_menu = Some(ChromeMenu {
+            items: vec!["New".into(), "Open…".into()],
+            keys: None,
+            checked: None,
+            x: 26,
+            y: hwh_host::editor_ui::MENU_BAR_H as i32,
+            pitch: hwh_host::editor_ui::CHAR_MENU_PITCH,
+            sel: None,
+            bar: true,
+            bar_col: Some(1),
+            payload: MenuPayload::Rows,
+        });
+        let want = hwh_host::editor_ui::MENU_BAR_H as i32
+            + (2.0 * hwh_host::editor_ui::CHAR_MENU_PITCH).ceil() as i32
+            + 2;
+        assert_eq!(app.bar_strip_rows(), want);
     }
 
     /// The File popup's REAL rows (ENGINE.RF MENU 129): arrows step

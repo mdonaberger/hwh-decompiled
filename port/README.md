@@ -54,10 +54,16 @@ port/
 │   │                        #   stage renderer feed, and the VOX casting law
 │   │                        #   (voice.rs — rounds 40-41). Siblings only,
 │   │                        #   std only.
-│   ├── hwh-editor-gui/      # the egui editor application: script pane, stage
-│   │                        #   canvas (click/drag actors), cast picker, VOX
-│   │                        #   voice picker, .hhi open/save, ▶ preview
-│   │                        #   through hwh-logic; --nogui gate. eframe dep.
+│   ├── hwh-editor-gui/      # the editor application — THE CHROME-ONLY
+│   │                        #   SHELL (round 216): the viewport is the
+│   │                        #   original's screen slice (the chrome's
+│   │                        #   menu-bar strip + the OS9 window facade
+│   │                        #   + the 640×455 census chrome plane at 1:1);
+│   │                        #   stage click/drag, cast/setting strips, VOX
+│   │                        #   voice picker, .hhi open/save through the
+│   │                        #   chrome popups, the theater with audio;
+│   │                        #   --nogui gate, --screen-probe headless
+│   │                        #   screen compose. eframe dep (input + raster).
 │   ├── rustvoicetts/        # RustVoiceTTS — the SVTTS playground GUI (bin
 │   │                        #   rustvoicetts): text box + Speak/Stop driving
 │   │                        #   hwh_tts::sv::SvEngine through cpal (one
@@ -191,7 +197,9 @@ cargo run -p hwh-logic --release --bin hwh-play -- demo.hhi --first-shot-check
 cargo run -p hwh-logic --release --bin hwh-play -- demo.hhi --frames /tmp/p1-frames
 cargo test -p hwh-editor --release          # PlayDoc roundtrip + VOX bridge gates
 cargo test -p hwh-tts --release             # SVTTS surface/voice/protocol/duration gates
-cargo run -p hwh-editor-gui --release                       # the editor GUI (🎬 Play movie = the theater)
+cargo run -p hwh-editor-gui --release                       # the editor GUI (the boot intro plays first; the chrome screen after)
+cargo run -p hwh-editor-gui --release -- --screen-probe /tmp/screen.ppm  # the headless screen compose (bar + File popup + facade)
+cargo run -p hwh-editor-gui --release -- --intro-probe 100 /tmp/intro.ppm  # the boot lane's plane at a tick (splash 0..71, credits 72..351)
 cargo run -p hwh-editor-gui --release -- --theater-smoke PLAY.hhi  # the theater pipeline, headless
 cargo run -p hwh-app --release --bin hwh-scene              # window demo
 cargo run -p hwh-app --release --bin hwh-scene -- --self-check

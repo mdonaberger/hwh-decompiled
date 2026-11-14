@@ -1,21 +1,22 @@
-//! Hollywood High EDITOR — the play-composition UI (the EditorGui lane).
+//! Hollywood High EDITOR — the play-composition UI, presented as THE
+//! ORIGINAL'S SCREEN (round 216): the chrome's menu-bar strip + the OS9
+//! document window facade around the 640×455 census chrome plane, all
+//! at golden 1:1 zoom. Stage click/drag, the cast/setting strips, the
+//! VOX voice picker, .hhi open/save through the chrome popups, and the
+//! theater (▶ through hwh-logic's executor + the SVTTS mixdown).
 //!
-//! GUI: the script pane (one row per para: speaker picker, kind badge,
-//! text, add/remove/reorder), the stage canvas (render_stage feed;
-//! click to select, drag to move, live pose/mood/facing steppers), the
-//! cast picker (the 22 ACTR designs as stance thumbnails), the VOX voice
-//! picker (the 26-entry vt table), File open/save of .hhi plays, and the
-//! ▶ Preview (the doc walked through hwh-logic's executor to its first
-//! frame at tick 0).
-//!
-//! Headless gate: `--nogui [--open FILE] [--out FILE]` — builds a new
+//! Headless gates: `--nogui [--open FILE] [--out FILE]` — builds a new
 //! play, modifies it, serializes, re-parses, byte-checks — the model
-//! wiring proven without a window (rc 0 = PASS).
+//! wiring proven without a window (rc 0 = PASS); `--screen-probe
+//! OUT.ppm` composes the screen headlessly and `--intro-probe TICK
+//! OUT.ppm` the boot lane's plane (the locked-display verification
+//! seams). `HWH_EDITOR_NO_INTRO=1` skips the boot intro (a port dev
+//! seam — the original plays it on every launch).
 
 mod app;
+mod intro;
 mod model;
 mod os9;
-mod preview;
 mod stage;
 mod theater;
 
@@ -34,6 +35,12 @@ fn main() {
     if args.first().map(String::as_str) == Some("--facade-probe") {
         std::process::exit(facade_probe(&args[1..]));
     }
+    if args.first().map(String::as_str) == Some("--screen-probe") {
+        std::process::exit(screen_probe(&args[1..]));
+    }
+    if args.first().map(String::as_str) == Some("--intro-probe") {
+        std::process::exit(intro_probe(&args[1..]));
+    }
     // --open FILE: start the GUI with that play loaded (the smoke/demo path).
     let open_path = args
         .iter()
@@ -42,11 +49,12 @@ fn main() {
         .cloned();
     let native = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("Hollywood High Editor")
-            // WINDOW-GEOM law: size the shell so the 640×455 chrome
-            // renders at golden-true zoom 1.0 (the golden editor window's
-            // content area embeds the chrome plane 1:1; see
-            // app::shell_inner_size and docs/readouts/WINDOW-GEOM.md).
+            .with_title("Hollywood High")
+            // THE SCREEN SHELL (round 216): the viewport is the screen
+            // slice — the chrome's menu-bar strip + the OS9 document
+            // window facade — so the 640×455 chrome renders at golden
+            // zoom 1.0. The play file's name lives in the FACADE's own
+            // title bar (the golden's law); the OS title is the app name.
             .with_inner_size(app::shell_inner_size()),
         ..Default::default()
     };
@@ -189,10 +197,108 @@ fn theater_smoke(args: &[String]) -> i32 {
     0
 }
 
+/// `--screen-probe OUT.ppm` (round 216's verification seam, the
+/// facade-probe pattern): composes the SCREEN exactly as the GUI's
+/// `paint_screen` does — the chrome plane (the empty Setup surface) +
+/// the menu-bar strip (the File popup open, the GUI-6 seam's rows) +
+/// the OS9 window facade — and writes the P6. The screen-capture lane
+/// is blocked on a locked display; this proves the composition with the
+/// REAL chrome pieces. rc 0 = written.
+fn screen_probe(args: &[String]) -> i32 {
+    let Some(out_path) = args.first() else {
+        eprintln!("usage: hwh-editor-gui --screen-probe OUT.ppm");
+        return 2;
+    };
+    let Some(root) = resolve_root() else {
+        eprintln!("screen probe: no asset root (set HWH_ROOT)");
+        return 1;
+    };
+    let assets = match hwh_assets::Assets::open(&root) {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("screen probe: assets: {e}");
+            return 1;
+        }
+    };
+    let chrome = match app::chrome_for_probe(&assets) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("screen probe: chrome: {e}");
+            return 1;
+        }
+    };
+    let (ppm, w, h) = app::compose_screen_probe(&chrome, &assets);
+    let mut out = format!("P6\n{w} {h}\n255\n").into_bytes();
+    out.extend_from_slice(&ppm);
+    if let Err(e) = std::fs::write(out_path, &out) {
+        eprintln!("cannot write {out_path}: {e}");
+        return 1;
+    }
+    eprintln!("screen probe PASS: {out_path} ({w}x{h})");
+    0
+}
+
+/// `--intro-probe TICK OUT.ppm` (round 217's verification seam): composes
+/// the boot lane's plane at TICK through the REAL `intro::Intro` law (the
+/// splash cel at tick 0, credits cel `20 + (tick−72)/5` after) and writes
+/// the 640×464 P6. rc 0 = written.
+fn intro_probe(args: &[String]) -> i32 {
+    let [tick_arg, out_path] = match (args.first(), args.get(1)) {
+        (Some(a), Some(b)) => [a, b],
+        _ => {
+            eprintln!("usage: hwh-editor-gui --intro-probe TICK OUT.ppm");
+            return 2;
+        }
+    };
+    let Ok(tick) = tick_arg.parse::<u32>() else {
+        eprintln!("TICK: {tick_arg} is not a number");
+        return 2;
+    };
+    let Some(root) = resolve_root() else {
+        eprintln!("intro probe: no asset root (set HWH_ROOT)");
+        return 1;
+    };
+    let assets = match hwh_assets::Assets::open(&root) {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("intro probe: assets: {e}");
+            return 1;
+        }
+    };
+    let Some(cel) = crate::intro::Intro::cel_for_tick(tick) else {
+        eprintln!("intro probe: tick {tick} is past the roll (total {})", app::INTRO_TOTAL_TICKS);
+        return 1;
+    };
+    let mut intro = crate::intro::Intro::start();
+    intro.compose(&assets, tick);
+    let palette = hwh_host::Palette::from_realized(assets.realized());
+    let entries = palette.entries();
+    let mut out = format!(
+        "P6\n{} {}\n255\n",
+        intro.fb.width(),
+        intro.fb.height()
+    )
+    .into_bytes();
+    for idx in intro.fb.plane() {
+        let c = &entries[*idx as usize];
+        out.extend_from_slice(&[c.r, c.g, c.b]);
+    }
+    if let Err(e) = std::fs::write(out_path, &out) {
+        eprintln!("cannot write {out_path}: {e}");
+        return 1;
+    }
+    eprintln!(
+        "intro probe PASS: {out_path} (tick {tick} = cel {cel}, {}x{})",
+        intro.fb.width(),
+        intro.fb.height()
+    );
+    0
+}
+
 /// `--facade-probe STAGE.ppm OUT.ppm [TITLE_WIDTH]`: the OS9 facade's
 /// headless seam (VIS-4) — embeds a 640×455 P6 stage through the REAL
 /// `os9::facade` law and writes the 653×489 facade as P6 (the golden
-/// side-by-side feed; the GUI wraps this call in `paint_theater`).
+/// side-by-side feed; the GUI wraps this call in `paint_screen`).
 /// TITLE_WIDTH is the title ink width in 1× px (default 58, the golden's
 /// measured DEMO.HHI ink). rc 0 = written.
 fn facade_probe(args: &[String]) -> i32 {

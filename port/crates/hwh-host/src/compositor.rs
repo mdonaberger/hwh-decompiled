@@ -128,6 +128,12 @@ pub struct TheaterChrome {
     /// session-static view art exactly like the strips; the port's walk
     /// always plays, so the loaded state is always the pause oval.
     pub projector_button: Im08Image,
+    /// THE OTHER STATE (round 219): 931 (PLAY, the green triangle) — the
+    /// control object's other art (`11a8:03c0`'s args hand both). The
+    /// compose never draws it (the walk always plays); the GUI's paused
+    /// frame overlays it at [`PROJECTOR_BUTTON_DEST`] — the drawn state
+    /// follows the control, System-software style.
+    pub projector_play: Im08Image,
 }
 
 /// MAIN.RF Im08 931 (PLAY): the green-triangle state of the seg-13 control
@@ -175,6 +181,7 @@ impl TheaterChrome {
         Some(TheaterChrome {
             cels: cels.try_into().ok()?,
             projector_button: assets.im08(CHROME_STEM, PROJECTOR_BUTTON_CEL_PAUSE)?,
+            projector_play: assets.im08(CHROME_STEM, PROJECTOR_BUTTON_CEL_PLAY)?,
         })
     }
 }

@@ -9,7 +9,9 @@ mod common;
 use hwh_host::editor_ui::{
     self, hit_test, setting_slot_rects, character_slot_rects, Dialog, EditorState, EditorUi,
     Pane, ScriptLine, CAST_NAMES, EDITOR_H, EDITOR_W, FILE_MENU_ITEMS, MOODS, ROLES, HOBBIES,
-    NAME_DROPDOWN, POSE_WELLS, STAGE_PANEL, DEST_SCRIPT_BTN,
+    NAME_DROPDOWN, POSE_WELLS, STAGE_PANEL, DEST_SCRIPT_BTN, CHARACTER_STRIP_DOWN,
+    CHARACTER_STRIP_UP, SFX_CATEGORY_DROPDOWN, SFX_LIST_BOX, SFX_LIST_PITCH,
+    SFX_LIST_SCROLLBAR, SETTING_STRIP_DOWN, SETTING_STRIP_UP, TITLES_SECONDS_DROPDOWN,
 };
 use hwh_assets::{Assets, GlyphAtlas};
 
@@ -294,19 +296,113 @@ fn hit_test_routes_the_chrome() {
     assert_eq!(hit_test(80, 298, &loaded), editor_ui::EditorHit::NameDropdown);
     assert_eq!(hit_test(230, 298, &loaded), editor_ui::EditorHit::MoodDropdown);
     assert_eq!(hit_test(350, 285, &loaded), editor_ui::EditorHit::PoseThumb(0));
-    // The setup rows.
+    // THE SETUP ROWS.
     let s = setting_slot_rects();
     assert_eq!(
         hit_test(s[2].0 + 5, s[2].1 + 5, &st),
         editor_ui::EditorHit::SettingThumb(2)
     );
+    // THE STRIP PAGING ARROWS (round 224): cel 953's baked boxes page
+    // the block (setting) and the window (character).
+    assert_eq!(
+        hit_test(SETTING_STRIP_UP.0 + 5, SETTING_STRIP_UP.1 + 5, &st),
+        editor_ui::EditorHit::SettingStripUp
+    );
+    assert_eq!(
+        hit_test(SETTING_STRIP_DOWN.0 + 5, SETTING_STRIP_DOWN.1 + 5, &st),
+        editor_ui::EditorHit::SettingStripDown
+    );
+    assert_eq!(
+        hit_test(CHARACTER_STRIP_UP.0 + 5, CHARACTER_STRIP_UP.1 + 5, &st),
+        editor_ui::EditorHit::CharacterStripUp
+    );
+    assert_eq!(
+        hit_test(CHARACTER_STRIP_DOWN.0 + 5, CHARACTER_STRIP_DOWN.1 + 5, &st),
+        editor_ui::EditorHit::CharacterStripDown
+    );
     // An open menu floats over everything.
     let items = MOODS.to_vec();
-    let menu = editor_ui::MenuState { items, keys: None, checked: Some(9), highlighted: Some(11), x: 168, y: 307, pitch: 17.5, with_menu_bar: false };
+    let menu = editor_ui::MenuState { items, keys: None, checked: Some(9), highlighted: Some(11), x: 168, y: 307, pitch: 17.5 };
     let menu_st = EditorState { menu: Some(menu), ..Default::default() };
     assert_eq!(hit_test(200, 307 + 1 + 187, &menu_st), editor_ui::EditorHit::MenuItem(10));
     assert_eq!(hit_test(20, 20, &menu_st), editor_ui::EditorHit::None, "menus swallow outside clicks");
+    // THE TITLES DURATION WELL (round 221): the well opens BLTd 208's
+    // kind-26 menu; the SFX dialog's list rows select (row 2 = the third
+    // visible row, the editor-04 row law: rows start 3 px into the box).
+    let titles_st = EditorState { dialog: editor_ui::Dialog::Titles, ..Default::default() };
+    assert_eq!(
+        hit_test(
+            TITLES_SECONDS_DROPDOWN.0 + 5,
+            TITLES_SECONDS_DROPDOWN.1 + 5,
+            &titles_st
+        ),
+        editor_ui::EditorHit::DialogTitlesDuration
+    );
+    let sfx_st = EditorState { dialog: editor_ui::Dialog::SoundEffects, ..Default::default() };
+    assert_eq!(
+        hit_test(
+            SFX_LIST_BOX.0 + 5,
+            SFX_LIST_BOX.1 + 3 + 2 * SFX_LIST_PITCH,
+            &sfx_st
+        ),
+        editor_ui::EditorHit::DialogSfxRow(2)
+    );
+    // THE CATEGORY WELL (round 223): the dropdown opens the categories
+    // popup.
+    assert_eq!(
+        hit_test(
+            SFX_CATEGORY_DROPDOWN.0 + 5,
+            SFX_CATEGORY_DROPDOWN.1 + 5,
+            &sfx_st
+        ),
+        editor_ui::EditorHit::DialogSfxCategory
+    );
+    // THE SFX SCROLLER (round 221): the trough hit (outside the thumb
+    // the click pages; ON the thumb the interaction layer grabs), the
+    // two arrows in the draw's 13 px band.
+    assert_eq!(
+        hit_test(
+            SFX_LIST_SCROLLBAR.0 + 5,
+            SFX_LIST_SCROLLBAR.1 + 5,
+            &sfx_st
+        ),
+        editor_ui::EditorHit::DialogSfxScrollTrough(SFX_LIST_SCROLLBAR.1 + 5)
+    );
+    let (ax, ay, aw, ah) = editor_ui::sfx_scroll_arrow_rects()[1];
+    assert_eq!(
+        hit_test(ax + aw as i32 / 2, ay + ah as i32 / 2, &sfx_st),
+        editor_ui::EditorHit::DialogSfxScrollDown
+    );
     let _ = (NAME_DROPDOWN, DEST_SCRIPT_BTN, EDITOR_W, EDITOR_H);
+}
+
+/// THE SFX SCROLLER'S LAWS (round 221): the thumb is proportional
+/// (58 rows in a 6-row window), never enters the arrows' band, pins at
+/// the top on scroll 0 and the scrollable bottom on max, and the
+/// inverse drag law round-trips the scroll.
+#[test]
+fn the_sfx_scroller_rides_the_proportional_laws() {
+    let total = hwh_host::editor_ui::SFX_ANIMALS.len();
+    let (_, cy, cw, ch) = hwh_host::editor_ui::SFX_LIST_SCROLLBAR;
+    let (tx, ty, tw, th) = hwh_host::editor_ui::sfx_thumb_rect(total, 0);
+    assert_eq!((tx, tw), (SFX_LIST_SCROLLBAR.0 + 1, cw - 2), "the 2 px inset");
+    assert_eq!(ty, cy + 1, "scroll 0 pins the thumb at the top");
+    assert!((12..=20).contains(&th), "the 58/6 thumb is narrow, got {th}");
+    // The thumb never enters the arrows' 2 × 13 band.
+    assert!(ty + th as i32 <= cy + ch as i32 - 2 * 13);
+    // Max scroll pins the thumb at the scrollable bottom, and the
+    // inverse law round-trips every scroll the thumb stands for.
+    let max = total - 6;
+    let (_, ty_max, _, _) = hwh_host::editor_ui::sfx_thumb_rect(total, max);
+    assert!(ty_max > ty, "max scroll moves the thumb down");
+    for s in [0usize, 1, 13, max] {
+        let (_, my, _, _) = hwh_host::editor_ui::sfx_thumb_rect(total, s);
+        assert_eq!(
+            hwh_host::editor_ui::sfx_thumb_top_to_scroll(my, total),
+            s.min(max),
+            "the inverse drag law round-trips scroll {s}"
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -588,7 +684,6 @@ fn file_menu_popup_draws_the_cmd_key_column() {
             x: 26,
             y: editor_ui::MENU_BAR_H as i32,
             pitch: editor_ui::CHAR_MENU_PITCH,
-            with_menu_bar: false,
         };
         let st = EditorState { menu: Some(menu), ..Default::default() };
         draw_surface(&ui, &sans, &serif, &mini, &st)

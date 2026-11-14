@@ -1,10 +1,8 @@
-//! Stage-canvas support: the per-actor hit rects (click/drag targets)
-//! and the cast-picker thumbnails.
+//! Stage-canvas support: the per-actor hit rects (click/drag targets).
 //!
-//! The canvas TEXTURE comes from the contract's `render_stage`
-//! (hwh-editor → `StageFrame.rgba`, the frame-locked composite). This
-//! module computes only what the frame doesn't carry: the clickable
-//! window rects per actor.
+//! The canvas comes from the chrome compose (round 216: the screen
+//! composition wraps `hwh-host::editor_ui`). This module computes only
+//! what the frame doesn't carry: the clickable window rects per actor.
 //!
 //! Hit-rect placement (cel_resolution.rs law 3, frame-verified):
 //! cel top-left (window) = authored stage position + STAGE_ORIGIN +
@@ -62,26 +60,3 @@ fn member_hit(m: &CastMember, assets: &Assets, db: &CastDb) -> Option<ActorHit> 
         h: cel.height as i32,
     })
 }
-
-/// One cast-picker thumbnail: the design's idle stance cel, cropped to
-/// its opaque bounding box.
-pub struct CastThumb {
-    pub design: u32,
-    pub name: String,
-}
-
-/// Render the ACTR designs' stance thumbnails (all 22 rows of the four
-/// ACTORS RFs; a design whose stance cel misses gets a placeholder —
-/// the honest miss, never invented art).
-pub fn cast_thumbnails(_assets: &Assets, db: &CastDb) -> Vec<CastThumb> {
-    db.actrs
-        .iter()
-        .map(|(&design, actr)| CastThumb {
-            design,
-            name: actr.name.clone(),
-        })
-        .collect()
-}
-
-
-

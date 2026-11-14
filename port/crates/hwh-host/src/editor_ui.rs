@@ -134,6 +134,17 @@ pub fn setting_slot_rects() -> Vec<(i32, i32, u32, u32)> {
         .collect()
 }
 
+/// THE STRIP PAGING ARROWS (round 224): cel 953's baked ↑/↓ boxes
+/// beside each strip (measured off the editor-01 A/B render — 14×19
+/// each at canvas x 603..616). The setting pair pages the scene-row
+/// BLOCK (the ⇧[ / ⇧] law's mouse twin, round 181); the character pair
+/// pages the cast strip's seven-slot window (the ⇧← / ⇧→ law's mouse
+/// twin, round 182).
+pub const SETTING_STRIP_UP: (i32, i32, u32, u32) = (603, 333, 14, 20);
+pub const SETTING_STRIP_DOWN: (i32, i32, u32, u32) = (603, 365, 14, 19);
+pub const CHARACTER_STRIP_UP: (i32, i32, u32, u32) = (603, 400, 14, 19);
+pub const CHARACTER_STRIP_DOWN: (i32, i32, u32, u32) = (603, 433, 14, 19);
+
 /// Character slots (cel 953 borders x 13,96,179,262,345,428,511 y 87..135).
 pub fn character_slot_rects() -> Vec<(i32, i32, u32, u32)> {
     (0..7)
@@ -519,6 +530,60 @@ pub fn script_thumb_top_to_scroll(ty: i32, total: usize, fit: usize) -> usize {
     ((dy * max_scroll as i32) / travel).min(max_scroll as i32) as usize
 }
 
+/// THE SFX SCROLLER (round 221): the dialog list's own proportional
+/// scroller over [`SFX_LIST_SCROLLBAR`]'s census rect — the same
+/// arithmetic as the script pane's laws (the Mac scroller twin), with
+/// the arrows sharing the trough's bottom band (2 × 13, the draw's
+/// arrow band). The thumb height rides fit/total (a 58-row list in a
+/// 6-row window ≈ 12 px).
+pub const SFX_LIST_FIT: usize = 6;
+pub const SFX_ARROW_H: i32 = 13;
+
+/// The trough's scrollable rows (the arrows' band excluded).
+fn sfx_travel_h() -> i32 {
+    let (_, _, _, ch) = SFX_LIST_SCROLLBAR;
+    ch as i32 - 2 * SFX_ARROW_H - 2
+}
+
+/// The thumb rect for `(total, scroll)` — [`script_thumb_rect`]'s law
+/// over the SFX trough.
+pub fn sfx_thumb_rect(total: usize, scroll: usize) -> (i32, i32, u32, u32) {
+    let (cx, cy, cw, _) = SFX_LIST_SCROLLBAR;
+    let travel_h = sfx_travel_h();
+    let th_h = (travel_h * SFX_LIST_FIT as i32 / total.max(1) as i32).clamp(12, travel_h);
+    let max_scroll = total.saturating_sub(SFX_LIST_FIT);
+    let t = scroll.min(max_scroll) as i32;
+    let denom = max_scroll.max(1) as i32;
+    let ty = cy + 1 + t * (travel_h - th_h - 2).max(0) / denom;
+    (cx + 1, ty, cw - 2, th_h as u32)
+}
+
+/// The inverse drag law ([`script_thumb_top_to_scroll`]'s twin): a
+/// thumb-top row maps to the scroll top it stands for.
+pub fn sfx_thumb_top_to_scroll(ty: i32, total: usize) -> usize {
+    let (_, cy, _, _) = SFX_LIST_SCROLLBAR;
+    let travel_h = sfx_travel_h();
+    let th_h = (travel_h * SFX_LIST_FIT as i32 / total.max(1) as i32).clamp(12, travel_h);
+    let max_scroll = total.saturating_sub(SFX_LIST_FIT);
+    let travel = (travel_h - th_h - 2).max(0);
+    if travel == 0 {
+        return 0;
+    }
+    let dy = (ty - (cy + 1)).max(0);
+    ((dy * max_scroll as i32) / travel).min(max_scroll as i32) as usize
+}
+
+/// The two square arrow buttons at the trough's bottom (the draw's
+/// 13 px band, stacked).
+pub fn sfx_scroll_arrow_rects() -> [(i32, i32, u32, u32); 2] {
+    let (cx, cy, cw, ch) = SFX_LIST_SCROLLBAR;
+    let ay = cy + ch as i32 - 2 * SFX_ARROW_H;
+    [
+        (cx + 1, ay, cw - 2, SFX_ARROW_H as u32),
+        (cx + 1, ay + SFX_ARROW_H, cw - 2, SFX_ARROW_H as u32),
+    ]
+}
+
 // ---- menus ------------------------------------------------------------------
 
 /// The menu bar (editor-11: bar height 20, bg 213; menus Apple/File/Edit/
@@ -749,16 +814,10 @@ pub const SFX_ANIMALS: [&str; 58] = [
     "woodpecker",
 ];
 
-/// The SFX dialog's category list (editor-04 shows "Animals"; the drawn
-/// list carries the captured rows verbatim = [`SFX_ANIMALS`]'s head).
-pub const SFX_CATEGORIES: [&str; 6] = [
-    "bluebird",
-    "camel grunt #1",
-    "camel grunt #2",
-    "canary #1",
-    "canary #2",
-    "cardinal",
-];
+// Round 223: the invented `SFX_CATEGORIES` placeholder is DELETED —
+// the category rows are the decoded sndF 0..13 names
+// (`hwh_assets::sfx::sfx_categories`; the editor-04 golden's "Animals"
+// = category 0).
 
 /// Title-duration dropdown items (BLTd 208's kind-26 menu label, decoded:
 /// "Title on screen\2 Seconds\4 Seconds\6 Seconds\8 Seconds\10 Seconds" —
@@ -850,8 +909,6 @@ pub struct MenuState<'a> {
     pub x: i32,
     pub y: i32,
     pub pitch: f32,
-    /// Draw the menu BAR + File menu behind this popup (editor-11 layout).
-    pub with_menu_bar: bool,
 }
 
 /// What the renderer needs to know about the editor's live state.
@@ -883,8 +940,16 @@ pub struct EditorState<'a> {
     pub script_scroll: usize,
     /// An open popup menu.
     pub menu: Option<MenuState<'a>>,
-    /// The sound list selection (SoundEffects dialog).
     pub selected_sound: Option<usize>,
+    /// THE SOUND LIST'S SCROLL (round 221): the list window's first row
+    /// (the thumb + hit laws consume it — [`sfx_thumb_rect`]).
+    pub sfx_scroll: usize,
+    /// THE SFX DIALOG'S DATA MODEL (round 223): the decoded category
+    /// tables — the dropdown's rows (`name`) + each category's sounds.
+    /// Empty = no asset store (the dialog draws its honest empty state).
+    pub sfx: &'a [hwh_assets::sfx::SfxCategory],
+    /// The selected category (an index into [`Self::sfx`]).
+    pub sfx_category: usize,
     /// The title text/duration (Titles dialog).
     pub title_text: &'a str,
     pub title_duration: usize,
@@ -933,6 +998,9 @@ impl<'a> Default for EditorState<'a> {
             script_scroll: 0,
             menu: None,
             selected_sound: None,
+            sfx_scroll: 0,
+            sfx: &[],
+            sfx_category: 0,
             title_text: "",
             title_duration: TITLE_DURATION_DEFAULT,
             pron_text: "",
@@ -1180,20 +1248,13 @@ impl EditorUi {
         {
             let stride = fb.width() as usize;
             let plane = fb.plane_mut();
-            // When the Mac menu bar is up it owns rows 0..MENU_BAR_H at
-            // FULL width (over the sidebar column too) — the bake starts
-            // below it (the editor-09 law; the bake's source master has
-            // no menu bar).
-            let bar_h = if state.menu.as_ref().is_some_and(|m| m.with_menu_bar) {
-                MENU_BAR_H as usize
-            } else {
-                0
-            };
+            // THE BAKE RUNS FROM ROW 0 (round 216): the menu bar is the
+            // SCREEN's, never the canvas's — the host draws it in its own
+            // strip above the window (`draw_menu_bar`), so the sidebar
+            // field bake covers rows 0.. unconditionally (the master has
+            // no bar, and the canvas no longer folds one in).
             for (r, row) in crate::chrome_bands::SIDEBAR_TOP.iter().enumerate() {
                 let y = r * stride;
-                if r < bar_h {
-                    continue;
-                }
                 let x = crate::chrome_bands::SIDEBAR_X as usize;
                 plane[y + x..y + stride].copy_from_slice(row);
             }
@@ -1253,23 +1314,12 @@ impl EditorUi {
                 blit_indices(fb, &cel.pixels, cel.width, cel.height, 0, 7, None);
             }
             self.draw_sidebar(fb, state);
-            // Re-apply the bit-identical overlays over the bezel redraw.
+            // Re-apply the bit-identical overlays over the bezel redraw
+            // (the bake runs from row 0 — round 216's screen-bar law).
             let stride = fb.width() as usize;
             let plane = fb.plane_mut();
-            // When the Mac menu bar is up it owns rows 0..MENU_BAR_H at
-            // FULL width (over the sidebar column too) — the bake starts
-            // below it (the editor-09 law; the bake's source master has
-            // no menu bar).
-            let bar_h = if state.menu.as_ref().is_some_and(|m| m.with_menu_bar) {
-                MENU_BAR_H as usize
-            } else {
-                0
-            };
             for (r, row) in crate::chrome_bands::SIDEBAR_TOP.iter().enumerate() {
                 let y = r * stride;
-                if r < bar_h {
-                    continue;
-                }
                 let x = crate::chrome_bands::SIDEBAR_X as usize;
                 plane[y + x..y + stride].copy_from_slice(row);
             }
@@ -1288,9 +1338,9 @@ impl EditorUi {
             }
         }
         if let Some(menu) = &state.menu {
-            if menu.with_menu_bar {
-                self.draw_menu_bar(fb, sans);
-            }
+            // Round 216: the canvas hosts IN-WINDOW popups only (the
+            // wells' dropdowns); the bar + its popups are the host's
+            // screen strip (`draw_menu_bar`, pub for that lane).
             self.draw_popup_menu(fb, menu, sans);
         }
     }
@@ -1670,36 +1720,49 @@ impl EditorUi {
     fn draw_dialog_sfx(&self, fb: &mut Framebuffer, state: &EditorState, sans: &GlyphAtlas) {
         self.dialog_backdrop(fb, 11, DEST_DLG_SFX, &DLG_SFX_BOXES);
         draw_text(fb, sans, "Category:", SFX_CATEGORY_LABEL.0, SFX_CATEGORY_LABEL.1, self.black);
+        // The category dropdown shows the SELECTED category's name (the
+        // decode's data model; the golden's "Animals" = category 0).
+        let cat_name = state
+            .sfx
+            .get(state.sfx_category)
+            .map_or("Animals", |c| c.name.as_str());
         draw_mac_dropdown(
             fb,
             SFX_CATEGORY_DROPDOWN,
-            "Animals",
+            cat_name,
             self.white,
             self.black,
             sans,
             false,
         );
-        // The list box + rows + selection (the Animals sounds, first six
-        // visible; the golden highlights row 3).
+        // The list box + rows + selection (the SELECTED category's
+        // sounds, a 6-row window at `sfx_scroll`; the golden highlights
+        // row 3 of the Animals head — scroll 0's third row).
         let (lx, ly, lw, lh) = SFX_LIST_BOX;
         fill_rect(fb, lx, ly, lw, lh, self.white);
         frame_rect(fb, lx, ly, lw, lh, self.black);
-        let rows = SFX_ANIMALS.len().min(SFX_LIST_ROWS as usize);
-        for (i, cat) in SFX_ANIMALS.iter().take(rows).enumerate() {
+        let sounds: &[String] = state
+            .sfx
+            .get(state.sfx_category)
+            .map_or(&[][..], |c| &c.sounds);
+        let max_scroll = sounds.len().saturating_sub(SFX_LIST_FIT);
+        let scroll = state.sfx_scroll.min(max_scroll);
+        for (i, cat) in sounds.iter().skip(scroll).take(SFX_LIST_FIT).enumerate() {
             let ry = ly + 2 + i as i32 * SFX_LIST_PITCH;
-            if state.selected_sound == Some(i) {
+            if state.selected_sound == Some(scroll + i) {
                 fill_rect(fb, lx + 2, ry, lw - SFX_LIST_SCROLLBAR.2 - 3, SFX_LIST_PITCH as u32, self.yellow);
             }
             draw_text(fb, sans, cat, lx + 8, ry + 2, self.black);
         }
-        // The scrollbar (thumb top, arrows bottom).
+        // The scrollbar (the proportional thumb, arrows bottom) — the
+        // round-221 scroller laws over the category's own total.
         let (cx, cy, cw, ch) = SFX_LIST_SCROLLBAR;
         frame_rect(fb, cx, cy, cw, ch, self.black);
-        fill_rect(fb, cx + 1, cy + 1, cw - 2, 30, self.lavender);
-        for k in 0..2 {
-            let ay = cy + ch as i32 - 2 * 13 + k * 13;
-            fill_rect(fb, cx + 1, ay, cw - 2, 13, self.menu_bg);
-            frame_rect(fb, cx + 1, ay, cw - 2, 13, self.black);
+        let (thx, thy, thw, thh) = sfx_thumb_rect(sounds.len(), scroll);
+        fill_rect(fb, thx, thy, thw, thh, self.lavender);
+        for (ax, ay, aw, ah) in sfx_scroll_arrow_rects() {
+            fill_rect(fb, ax, ay, aw, ah, self.menu_bg);
+            frame_rect(fb, ax, ay, aw, ah, self.black);
         }
         for (label, bx, by, bw, bh, style) in DLG_SFX_BUTTONS {
             draw_mac_button(fb, label, (bx, by, bw, bh), is_default_button(style), &self.btn_colors(), sans, true);
@@ -1899,37 +1962,62 @@ impl EditorUi {
 
     // ---- menus ------------------------------------------------------------
 
-    /// The Mac menu bar: bg 213, the rainbow apple + File Edit Online
-    /// (editor-11; the MBAR 128 law's three menus + the Apple).
-    fn draw_menu_bar(&self, fb: &mut Framebuffer, sans: &GlyphAtlas) {
+    /// THE MENU BAR (the SCREEN's, round 216): the host composes it into
+    /// its own strip ABOVE the document window — the original's bar is
+    /// screen furniture, not window content (bg 213, the rainbow apple +
+    /// File Edit Online; editor-11; the MBAR 128 law's three menus).
+    /// `open_col` (round 219): the open popup's bar column — System 7
+    /// inverts the open title (black box, white ink; the apple's glyph
+    /// box inverts with it). [INFERENCE: the System 7 convention; no
+    /// golden shows the app's bar with a menu open.]
+    pub fn draw_menu_bar(&self, fb: &mut Framebuffer, sans: &GlyphAtlas, open_col: Option<usize>) {
         fill_rect(fb, 0, 0, u32::from(EDITOR_W), MENU_BAR_H, self.menu_bg);
         // The apple glyph (the rainbow rings simplified to a banded disc).
         let cx = 10;
         let cy = MENU_BAR_H as i32 / 2;
+        let apple_inverted = open_col == Some(0);
+        if apple_inverted {
+            // The glyph's own box inverts (rows 3..17, cols 3..18).
+            fill_rect(fb, 3, 3, 15, 14, self.black);
+        }
         for dy in -5..6 {
             for dx in -5..6 {
                 let d = dx * dx + dy * dy;
                 if (4..=25).contains(&d) {
-                    let band = match (dy + 5) / 3 {
-                        0 => self.red,
-                        1 => self.yellow,
-                        2 => self.blue,
-                        _ => self.lavender,
+                    let band = if apple_inverted {
+                        self.white // the inverted apple reads white-on-black
+                    } else {
+                        match (dy + 5) / 3 {
+                            0 => self.red,
+                            1 => self.yellow,
+                            2 => self.blue,
+                            _ => self.lavender,
+                        }
                     };
                     set_px(fb, cx + dx, cy + dy, band);
                 }
             }
         }
         let mut x = 26;
-        for title in ["File", "Edit", "Online"] {
-            draw_text(fb, sans, title, x, 3, self.black);
+        for (col, title) in ["File", "Edit", "Online"].iter().enumerate() {
+            let open = open_col == Some(col + 1);
+            if open {
+                // The title's own text box (+4 px shoulders) inverts.
+                let w = sans_width(sans, title);
+                fill_rect(fb, x - 4, 3, u32::try_from(w + 8).unwrap_or(60), 14, self.black);
+                draw_text(fb, sans, title, x, 3, self.white);
+            } else {
+                draw_text(fb, sans, title, x, 3, self.black);
+            }
             x += sans_width(sans, title) + 16;
         }
     }
 
-    /// One popup menu surface (editor-08/09/11): bg 216, black border,
-    /// shadow, checked item ✓, purple full-width highlight, sans text.
-    fn draw_popup_menu(&self, fb: &mut Framebuffer, menu: &MenuState, sans: &GlyphAtlas) {
+    /// One popup menu surface (editor-08/09/11; pub since round 216):
+    /// the canvas lane renders the wells' dropdowns; the screen strip
+    /// renders the bar's popups into its own framebuffer. bg 216, black
+    /// border, shadow, checked item ✓, purple full-width highlight, sans.
+    pub fn draw_popup_menu(&self, fb: &mut Framebuffer, menu: &MenuState, sans: &GlyphAtlas) {
         let pitch = menu.pitch;
         let item_h = pitch as i32;
         let h = (menu.items.len() as f32 * pitch).ceil() as u32 + 2;
@@ -2783,6 +2871,12 @@ pub enum EditorHit {
     FlipBtn,
     ActionBtn,
     SettingThumb(usize),
+    /// THE STRIP PAGING ARROWS (round 224): cel 953's baked boxes — the
+    /// block jump's (181) and the strip window's (182) mouse twins.
+    SettingStripUp,
+    SettingStripDown,
+    CharacterStripUp,
+    CharacterStripDown,
     CharacterThumb(usize),
     /// The script pane's scrollbar: the up/down arrow buttons (k=0 is UP —
     /// the golden's own bottom order) and the trough above them (carries
@@ -2800,6 +2894,23 @@ pub enum EditorHit {
     /// The Voice picker's kind-26 well (BLTd 205): opens the 26-row vt
     /// table as the picker's popup.
     DialogVoiceWell,
+    /// The Titles dialog's duration well (round 221): opens BLTd 208's
+    /// kind-26 menu — the five authored rows.
+    DialogTitlesDuration,
+    /// The SFX dialog's category well (round 223): opens the decoded
+    /// categories popup (the sndF 0..13 names).
+    DialogSfxCategory,
+    /// The SFX dialog's list row (round 221): the clicked row selects
+    /// (the WINDOWED list's absolute row — `sfx_scroll` + the visible
+    /// row).
+    DialogSfxRow(usize),
+    /// The SFX scrollbar's trough (round 221): pages toward the click
+    /// outside the thumb; the interaction layer grabs the thumb when
+    /// the press lands on it.
+    DialogSfxScrollTrough(i32),
+    /// The SFX scrollbar's arrows (round 221): step one row.
+    DialogSfxScrollUp,
+    DialogSfxScrollDown,
     DialogSpeak,
     DialogSilence,
     DialogIdeaStory,
@@ -2807,7 +2918,6 @@ pub enum EditorHit {
     DialogIdeaDialogue,
     DialogPronSpeak,
     DialogChangeAll,
-    MenuBar(i32), // the bar's x — the MBAR 128 label column opens its menu
     /// An open menu's item.
     MenuItem(usize),
     None,
@@ -2834,9 +2944,9 @@ pub fn hit_test(x: i32, y: i32, state: &EditorState) -> EditorHit {
         }
         return EditorHit::None;
     }
-    if y < MENU_BAR_H as i32 {
-        return EditorHit::MenuBar(x);
-    }
+    // Round 216: the canvas no longer claims rows 0..MENU_BAR_H — the
+    // menu bar is the SCREEN's, drawn by the host in its own strip; the
+    // bar's hits never reach this canvas map.
     // Dialogs own the stage area.
     if state.dialog != Dialog::None {
         for (label, bx, by, bw, bh, _) in match state.dialog {
@@ -2869,6 +2979,45 @@ pub fn hit_test(x: i32, y: i32, state: &EditorState) -> EditorHit {
         }
         if state.dialog == Dialog::VoicePicker && within(x, y, DLG_VOICE_WELL) {
             return EditorHit::DialogVoiceWell;
+        }
+        // THE TITLES DURATION WELL (round 221): BLTd 208's kind-26 menu
+        // (the round-107 audit) carries exactly the five authored rows —
+        // the well opens that picker.
+        if state.dialog == Dialog::Titles && within(x, y, TITLES_SECONDS_DROPDOWN) {
+            return EditorHit::DialogTitlesDuration;
+        }
+        // THE CATEGORY WELL (round 223): the dropdown opens the decoded
+        // categories popup (the sndF 0..13 names, in table order).
+        if state.dialog == Dialog::SoundEffects && within(x, y, SFX_CATEGORY_DROPDOWN) {
+            return EditorHit::DialogSfxCategory;
+        }
+        // The scrollbar FIRST (round 221): it sits INSIDE the list box's
+        // right edge (the census rects overlap — 311..327 ⊂ 58..327).
+        // The trough pages toward the click outside the thumb (the
+        // interaction layer grabs the thumb), the two arrows step (the
+        // draw's 13 px band). The list's rows come second: a click
+        // selects the row (the WINDOWED list's absolute row).
+        if state.dialog == Dialog::SoundEffects {
+            if within(x, y, SFX_LIST_SCROLLBAR) {
+                for (k, (ax, ay, aw, ah)) in sfx_scroll_arrow_rects()
+                    .iter()
+                    .enumerate()
+                {
+                    if within(x, y, (*ax, *ay, *aw, *ah)) {
+                        return if k == 0 {
+                            EditorHit::DialogSfxScrollUp
+                        } else {
+                            EditorHit::DialogSfxScrollDown
+                        };
+                    }
+                }
+                return EditorHit::DialogSfxScrollTrough(y);
+            }
+            if within(x, y, SFX_LIST_BOX) {
+                let row = ((y - SFX_LIST_BOX.1 - 3) / SFX_LIST_PITCH)
+                    .clamp(0, SFX_LIST_ROWS as i32 - 1);
+                return EditorHit::DialogSfxRow(state.sfx_scroll + row as usize);
+            }
         }
         if state.dialog == Dialog::Pronounce && within(x, y, PRON_CHANGE_ALL) {
             return EditorHit::DialogChangeAll;
@@ -2936,6 +3085,21 @@ pub fn hit_test(x: i32, y: i32, state: &EditorState) -> EditorHit {
     }
     // Setup picker rows.
     if state.pane == Pane::Setup && y >= 313 {
+        // THE STRIP PAGING ARROWS first (round 224): cel 953's baked
+        // boxes beside each strip — the block jump's and the strip
+        // window's mouse twins.
+        if within(x, y, SETTING_STRIP_UP) {
+            return EditorHit::SettingStripUp;
+        }
+        if within(x, y, SETTING_STRIP_DOWN) {
+            return EditorHit::SettingStripDown;
+        }
+        if within(x, y, CHARACTER_STRIP_UP) {
+            return EditorHit::CharacterStripUp;
+        }
+        if within(x, y, CHARACTER_STRIP_DOWN) {
+            return EditorHit::CharacterStripDown;
+        }
         for (i, rect) in setting_slot_rects().iter().enumerate() {
             if within(x, y, *rect) {
                 return EditorHit::SettingThumb(i);

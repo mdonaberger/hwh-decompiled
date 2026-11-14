@@ -1,17 +1,29 @@
-# KEY-LAW — the editor keyboard census (condensed from PROGRESS.md rounds 157–212)
+# KEY-LAW — the editor keyboard census (condensed from PROGRESS.md rounds 157–215)
+
+> **Round-216 AMENDMENT (the chrome-only shell):** the design grid, the
+> frozen-frame preview, and the egui side panes are RETIRED — the window
+> shows only the chrome (the screen strip + the OS9 facade + the 640×455
+> plane). Consequences, row by row: the `Enter` (strip) and grid rows are
+> GONE (the staging surface is the captured name popup, editor-08's
+> well law); the actions popup IS a `chrome_menu` (its keyboard = the
+> popup-keyboard lane); every Theater/Preview gate is Theater-only.
+> The menu bar is the SCREEN's — drawn by `EditorUi::draw_menu_bar` in
+> the strip above the window (`app::compose_screen`); its clicks ride
+> `screen_strip_click`, its popups draw in the strip, and the canvas no
+> longer folds a bar (the `EditorHit::MenuBar` fold is retired).
 
 One row per live key lane in `hwh-editor-gui` (`app.rs`). Two gates ride
 every lane: the **focus guard** (round 163: a focused/armed row edit keeps
 bare keys as TYPE) and the **mode axis** (rounds 192/193: key lanes fire
-in `Mode::Edit`; the theater/preview facades own their two keys). The
-**modal set** = grid/menu/dialog/actions all closed (round 174).
+in `Mode::Edit`; the theater facade owns its keys). The
+**modal set** = menu/dialog/actions all closed (round 174; the grid leg
+retired 216).
 
 | Key | Lane | Law | Gate | Round |
 |---|---|---|---|---|
 | `Tab` | pane flip | Setup ↔ Script (the ovals' twin) | focus, dialog closed | 179/180 |
 | `←` `→` | cast cycle | walk the cast vec; scrolls the strip window, LIGHTS the walked frame | focus | 172/182/197 |
 | `⇧←` `⇧→` | strip window | slide the seven-slot window (cast > 7) | focus | 182 |
-| `Enter` (strip) | strip enter | open the design grid for the vec position | modal set | 174/183 |
 | `Del` (strip) | strip delete | strike the lit slot; the successor rides lit | focus | 176 |
 | `a–z` (strip) | type-ahead | seek law (166) forward-cycling; window follows the hit | modal set | 177/182 |
 | `[` `]` | scene cycle | walk the six slots; the row law + pane relink | focus | 175 |
@@ -26,14 +38,14 @@ in `Mode::Edit`; the theater/preview facades own their two keys). The
 | `↑` `↓` `Enter` `Esc` (menu) | popup keyboard | purple-band walk; `MenuItem` dispatch | menu+mode | 165/193 |
 | `←` `→` (bar) | bar step | System 7: step the open column, wrapping apple→File→Edit→Online | menu+mode | 195 |
 | `F10` | bar opener | open the File column (the click law); zero-mouse bar entry | modal set+mode | 196 |
-| arrows `Enter` (grid) | picker keyboard | cell walk + type-ahead; Enter stages the highlight | grid+mode | 164/166/193 |
-| `↑` `↓` `Enter` `Esc` `Del` (actions) | actions popup | pose-list walk; Enter applies; Del disarms | actions+mode | 168/170/193 |
+| arrows `Enter` (grid) | RETIRED 216 | the design grid is gone — staging rides the captured name popup (the NameDropdown arm) | — | 164→216 |
+| actions popup | actions picker | IS a `chrome_menu` now (round 216 re-home): the popup-keyboard lane drives it (↑/↓ walk, Enter applies via the poses arm, Esc closes, letters type-ahead) | menu+mode | 170→216 |
 | `⌘Z` | undo toggle | last-insert record (one slot, index-keyed); the swap relinks + reports (205); structural arms (remove, both moves) INVALIDATE the slot — the record rides the OLD doc (212, the 589/692 law) | unconditional (⌘-chord law) | 160/205/212 |
 | `⌘N` `⌘O` `⌘S` | file ops | MENU 129's items (live since 140) | unconditional | 140 |
 | `⌘W` `⌘Q` | close lane | MENU 129's W/Q bytes: unsaved → the 131 alert, else close | unconditional | 169 |
-| `Space` | theater pause | TRUE freeze: head + tape stop (audio: the cpal stream; silent: sync gate + wall re-anchor 209b); resume continues from the frozen position | Theater/Preview | 190/191/209 |
+| `Space` | theater pause | TRUE freeze: head + tape stop (audio: the cpal stream; silent: sync gate + wall re-anchor 209b); resume continues from the frozen position | Theater | 190/209/216 |
 | `←` `→` (paused) | theater scrub | ONE frame per press, stepped predicate gates step + report together (211: → at the frame tail is a no-op; simultaneous arrows no-op) — a VIEWING lane: resume snaps the head to the resumed tick's frame (tape-seek is a future round) | paused, frames non-empty, Theater only | 208/209/211 |
-| `Esc` (facade) | leave facade | back to the editor | Theater/Preview | 190/191 |
+| `Esc` (facade) | leave facade | back to the editor | Theater | 190/216 |
 
 Gate column: `+mode` = the round-192/193 mode axis (Edit only) on top
 of the named gate; rows naming only `focus` ride the same axis through

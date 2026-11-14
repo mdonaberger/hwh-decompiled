@@ -7105,12 +7105,385 @@ family's plumbing (Dur/Pan/Vol/Stop); the words' slot mapping and the
   45 s smoke (no panic; logic crate untouched — first-shot PASS
   stands from 172).
 
-Next: (a) Script-Editor polish per owner's call; (b) RESOLVED-UNFOUNDED
-— the .hhi carries no props (three surveys of HHI_FORMAT.md + doc.rs:
-zero prop data); the only prop surface is the chrome model's TAG_PROP
-census, gated in chrome_models; (c) RESOLVED round 200, UPGRADED 211 —
-the ord12 forwarders ride the pane-lane relay as the seg12 SOUND
-family's plumbing (Dur/Pan/Vol/Stop); the words' slot mapping and the
-0x1217 double-naming ride [VERIFY] until the handlers render.
+## 2026-11-13 round 216 (THE CHROME-ONLY SHELL — the egui furniture stripped, the screen reproduced)
+
+- THE SCREEN STRIP (hwh-host `editor_ui` + app `compose_screen`): the
+  menu bar is the SCREEN's, never the canvas's — `draw_menu_bar`/
+  `draw_popup_menu` are pub and the HOST renders them into a strip
+  ABOVE the document window; `draw()` bakes the sidebar field from row
+  0 unconditionally (the editor-09 fold's `bar_h` arm retired), and
+  `MenuState::with_menu_bar` + the `EditorHit::MenuBar` canvas arm are
+  deleted. The strip composes over the facade's top edge with the
+  open bar popup dropping across it (the screen-bar drop law); the
+  sentinel-vs-ink collision is dodged by construction (the chrome's
+  black slot IS 255 — the fill sentinel picks a slot outside the
+  bar/popup ink set). `--screen-probe OUT.ppm` (the facade-probe
+  pattern) composes the whole screen headlessly: bar + MENU 129 File
+  popup + OS9 facade + the chrome plane, verified pixel-level (the
+  locked display blocked screencapture).
+- THE SHELL (app.rs/main.rs): the viewport IS the screen slice —
+  `shell_inner_size` = the strip + the 653×489 facade (golden zoom
+  1.0); the OS title is "Hollywood High" (fixed; the round-168 dirty
+  dot and `shown_title`/`last_unsaved` retire — the play file's name
+  lives in the FACADE's title bar, `window_title` unchanged). THE
+  STRIPS: the egui top toolbar (File menu_button, the path field,
+  Open/Save/New/Preview/Theater buttons, the version/status line) and
+  the 460-px side script pane (Title/Scene-row edits, the para rows'
+  ComboBox/badge/reorder/remove, the + Speak/Direction/Title buttons)
+  are DELETED with their helpers (`script_row`, `append_row_laws`,
+  `row_edit_laws`, `speaker_entries`). The chrome's own Script pane is
+  THE pane (Tab flips it); adding lines rides ⌘V (the ord45
+  ClipPaste45 law); the Edit menu's Clear + Delete remove; the title
+  edits through the Titles dialog; the scene rides the setting strip.
+- THE ONLY ERROR SURFACE (BLTd 207): the port has no status strip (the
+  original had none) — `fail()` opens the runtime-filled 207 alert
+  (`alert_message`); every `self.error` site (open/parse/save/theater/
+  stance/paste/probes) converted; the field + its egui render die.
+  Status REPORTS stay written (the 180 doctrine) — log-only now.
+- THE PICKERS (no invention): the Actions popup IS a `chrome_menu`
+  (`ChromeMenu.poses` + `pose_target`; a row select applies the stance
+  through `apply_pose`; the generic menu keyboard drives it — the
+  round-170 keyboard block retires). The design grid (round 57's port-
+  built 4×6 egui surface, no census) is RETIRED with its machinery
+  (`design_*`, `thumbs`, `picker_gate`, `stage_design_cell`,
+  `open_design_picker`, `stance_icon_rgba`, `HWH_EDITOR_PICKER_PROBE`,
+  stage.rs's `CastThumb`); the staging surface is the CAPTURED name
+  popup (editor-08's well law, the CAST_NAMES dispatch arm — every
+  named design 11..22 + Narrator). Mode::Preview + preview.rs retire —
+  the Theater oval and Play button enter THE THEATER (the original's
+  behavior); the theater paint drops the egui ProgressBar/spinner/
+  footer (the placeholder covers pre-Ready). The yellow selection
+  outline retires (the 5-px green ring is the law, painted in-canvas).
+- THE INVISIBLE ZONES: the script/Titles/NamePrompt edit zones are
+  fully transparent (`frame(NONE)` + transparent ink) — the chrome's
+  own face renders every committed byte (the commit runs per
+  keystroke), so no egui font/dark slab ever shows over the chrome.
+- Gates: workspace 1260/0 (the +1 = bar_strip_rows law test); clippy
+  --workspace --all-targets 0; `--nogui` 6 PASS lines; `--theater-smoke
+  demo.hhi` PASS (4823 frames cover 0..=4822, audio lane Ready);
+  `--screen-probe` visual (bar/popup/facade/chrome all render; black
+  text, ⌘ column, shadow, apple disc).
+
+## 2026-11-13 round 217 (THE BOOT LANE — the program opens the way the original opens)
+
+- THE INTRO AT BOOT (`intro.rs` + `Mode::Intro`): every launch now
+  plays the main activity's startup sequence before the editor — the
+  splash (MAIN.RF Im08 9 = scene 9 "nowhere"'s backdrop, INTRO-LANE
+  §2) dwelling 72 ticks [VERIFY — unpinned; fixed by the owner's 352-
+  tick total reading], then the 56-cel credits roll (cels 20..75 at
+  5 ticks/cel, the owner's 6 fps ruling §7) — 352 ticks ≈ 11.7 s at
+  the 30 Hz law. The rendering is `hwh-app --example intro`'s law
+  verbatim (splash at (0,0); credits cards centered on the 640×464
+  plane); the lane is SILENT (the boot's high `snd` preloads never
+  shipped — §6); the wall clock anchors the tick (the theater pump's
+  shape); done → `Mode::Edit`. The intro plane paints FULLSCREEN —
+  the activity draws on the whole screen, no window chrome, no bar.
+  `HWH_EDITOR_NO_INTRO=1` skips the lane (a port dev seam for the
+  capture loop, documented as such — the original plays it on every
+  launch). Law test `intro_ticks_cover_the_splash_and_the_roll`
+  (352 ticks; the walk covers cel 9 + all 56 band ids, 5 ticks each).
+- THE UNTITLED LAW (the 217 correctness fix): a fresh play's facade
+  title read "play.hhi" — a file that doesn't exist. The default path
+  is now empty and `window_title`'s Mac convention shows "untitled";
+  Save/Open on an empty path ride the 207 alert (the 216 lanes).
+- THE CLOSE BOX (the facade's captured widget, (635..646, 4..15)):
+  clicking it rides the close lane — the 131 guard's Save / Cancel /
+  Don't Save alert, the same law the File popup's Close row and ⌘W/⌘Q
+  drive. [INFERENCE: the widget art is static in every captured
+  session; the click law is the Mac close-box convention.]
+- `--intro-probe TICK OUT.ppm` (the verification seam): composes the
+  boot lane's plane at a tick through the REAL `intro::Intro` law —
+  verified: tick 0 renders the HOLLYWOOD HIGH splash art, tick 100
+  the "Project Manager / Fern Friedman" credits card, both 640×464.
+  Live GUI smoke: boot → intro → (kill at 10 s, mid-roll), 0 panics.
+- Gates: workspace 1261/0 (the +1 = the intro pacing law); clippy
+  --workspace --all-targets 0; live intro boot smoke panic-free.
+
+## 2026-11-13 round 218 (THE THEATER SCREEN CLOSES ON THE GOLDEN — the chrome placeholder + the EXIT sign's click)
+
+- THE THEATER PRESENTATION CONFIRMED AGAINST THE GOLDEN (the
+  theater-idle-capture frames, e.g. f00010): the original's theater is
+  the golden-locked `compose` screen — black field, the movie
+  letterboxed at the stage origin, the projector + reels + light cone
+  bottom-left, the pink EXIT sign right — NOT the editor chrome. The
+  port's WALK frames already render exactly this (`recompose` →
+  `compose` carries `cels.chrome`); verified side-by-side (hwh-play
+  shot00 vs f00010: same presentation, same surround). No change
+  needed in the streamed lane.
+- THE PLACEHOLDER CARRIES THE CHROME (app.rs `run_theater`): the
+  pre-Ready frame used to show a BARE stage compose; the view is
+  session-static (readout 000 §1/§3 — the surround is 100% static
+  across the golden frames), so entering the theater now blits
+  `TheaterChrome::load`'s five strips + the projector button (932,
+  opaque — the strips' 241 fill IS the background) over the doc's
+  stage compose. The placeholder is the theater screen from frame 0.
+- THE EXIT SIGN'S CLICK (app.rs theater arm): the sign's pink census
+  bbox in strip 961 — (581,15)–(636,63) cel at the (0,271) dest =
+  the frame rect (581,286)–(636,334) — is the theater screen's own
+  leave control; a click on it returns to the editor (the Esc key's
+  lane, 190). [INFERENCE: the goldens show the sign but never a click
+  on it; the leave law is the sign's label's own convention.]
+- THE MENU CENSUS FINDINGS (new decode, recorded not wired):
+  ENGINE.RF carries MENU 1290 (File with `Play −`/`Page Setup
+  ⌘(dim)`/`Print ⌘P (dim)`/`Quit ⌘Q`) and MENU 1300 (Edit: every row
+  dimmed — Undo/Cut/Copy/Paste/Clear) — dimmed VARIANTS of 129/130,
+  the theater's (or the no-play state's) swapped menus [VERIFY which
+  state swaps them; no golden shows a theater File menu OPEN]. MBAR
+  128 = `[0,3, 128, 129, 131]` — the apple (128), File (129), and a
+  MENU **131 that exists in NO RF** (the Online column's content law
+  stays the port's single-row stub). The GOLDEN bar's fifth title
+  (Help) + the right-side clock + the application menu are the MAC
+  APP's own menu bar — that binary is not in this repo's Windows-only
+  ISO, and the RF corpus carries no Help MENU; per the never-invent
+  doctrine the bar stays the corpus's three menus and the gap rides
+  this row (the Mac app binary would be the evidence source).
+- Gates: workspace 1261/0; clippy --workspace --all-targets 0;
+  `--nogui` OK; theater frame visual (hwh-play shot00: projector,
+  cone, EXIT sign, letterboxed stage — the f00010 presentation).
+
+## 2026-11-13 round 219 (THE THEATER'S CONTROL SPEAKS + THE BAR'S OPEN TITLE)
+
+- THE PROJECTOR CONTROL IS LIVE (hwh-host compositor + app theater
+  arm): the seg-13 control object's two arts (`11a8:03c0` — 931 PLAY,
+  932 PAUSE) are now BOTH carried (`TheaterChrome.projector_play`);
+  the drawn state follows the control — the walk frames carry 932
+  (the compose's always-playing law), and while PAUSED the GUI
+  overlays 931 at the same dest (113,427; verified: the gold oval +
+  green triangle on the projector body). Clicking the button toggles
+  play/pause — ONE law with the SPACE key (`toggle_theater_pause`,
+  the 209 tape-freeze semantics extracted from the key lane; the
+  button rect = the dest + 30×33). [INFERENCE: the goldens show the
+  932 state only and never a click; the toggle law is the control
+  object's own two-state design.]
+- THE BAR'S OPEN TITLE (hwh-host `draw_menu_bar` + `ChromeMenu.
+  bar_col`): the open popup's column inverts its title — black box,
+  white ink; the apple's glyph box inverts with it (System 7's law).
+  `bar_popup` records the column (0 = apple, 1..3 = File/Edit/Online
+  — the apple popup opens at File's pen, the 171 seam, so the column
+  must ride the state, not the x). Verified in `--screen-probe`:
+  File reads inverted with the File popup open. [INFERENCE: System 7
+  convention; no golden shows the app's bar with a menu open.]
+- Gates: workspace tests green (the +0 law — the compositor test
+  fixture carries the new field); clippy --workspace --all-targets 0;
+  `--nogui` OK; `--screen-probe` bar visual (apple disc + inverted
+  File + black Edit/Online); paused-frame visual (931's gold oval +
+  green triangle at the projector dest).
+
+## 2026-11-13 round 220 (THE LAST BLEED — the zones' selection band goes neutral)
+
+- THE SELECTION BAND (`mac_selection`, the three invisible zones): the
+  zones own the typing; the chrome paints the text. egui's theme-blue
+  selection was the one visible Rust color left over the chrome — it
+  painted through whenever a range was selected in the Titles /
+  NamePrompt / script zones. The zones style their selection as a
+  neutral translucent band (`from_black_alpha(70)`, no stroke — a
+  highlight the eye reads as the Mac's). [INFERENCE: System 7's
+  highlight color is uncaptured; the neutral band is the port's
+  choice.]
+- THE SFX PREVIEW STAYS A STUB (recorded): the sound decode
+  (`hwh-assets::sfx` — the sndF 0 census carries the NAMES; the
+  [u16be snd id] fields are recoverable at each name's −3 offset) and
+  the playback lane (`hwh_app::playback`) both exist in-tree — but the
+  dialog's decoded buttons are Silence/Cancel/OK only (BLTd 203): no
+  decoded trigger plays a sound, and wiring row-click-to-play would
+  invent one. The stub rides the dispatch row; the id-column decode is
+  the recorded next step if an owner golden ever shows the trigger.
+- THE TITLE FONT STAYS EGUI-DEFAULT (recorded): the repo carries no
+  Chicago bytes (fonts/ = Marker Felt + Comic Sans + the carved
+  atlases) — `os9.rs`'s law ("drawn by egui") stands; a Chicago TTF
+  drop-in would be the fix.
+- Gates: workspace suite green (bg run); clippy --workspace
+  --all-targets 0; `--nogui` OK; live boot smoke panic-free (rc 124 =
+  the timeout kill, the expected shape).
+
+## 2026-11-13 round 221 (THE DIALOGS' WELLS SPEAK — the duration picker + the SFX rows)
+
+- THE TITLES DURATION WELL IS LIVE (hwh-host `EditorHit::
+  DialogTitlesDuration` + app arm): the well (TITLES_SECONDS_DROPDOWN)
+  opens BLTd 208's kind-26 menu — the five authored rows verbatim
+  (2/4/6/8/10 Seconds, the round-107 audit's census) — as a chrome
+  popup lit on the current value (the mood menu's System 7 law); a row
+  select sets `titles_duration` and the dropdown displays it
+  (`draw_mac_dropdown`'s existing law). The op-17 token's duration arg
+  stays [VERIFY] — no writer exists in doc.rs, and writing unverified
+  bytes would breach the format law. Hit law pinned in
+  `hit_test_routes_the_chrome`.
+- THE SFX LIST'S ROWS SELECT (hwh-host `EditorHit::DialogSfxRow(usize)`
+  + app arm): the six visible rows (the editor-04 row law — rows start
+  3 px into the box, pitch 16); a click sets `sfx_selected`, which the
+  draw already highlights (`selected_sound`'s law — the golden's row-3
+  state). Hit law pinned. The Category dropdown stays dead (the other
+  categories are undecoded — `SFX_CATEGORIES` is the Animals head's
+  placeholder census).
+- THE SFX LIST'S SCROLLER IS LIVE (the same round, the recorded open
+  work closed): `EditorState.sfx_scroll` + the proportional-thumb laws
+  (`sfx_thumb_rect` / `sfx_thumb_top_to_scroll` — the script pane's
+  arithmetic over the dialog's census rect, the arrows' 2 × 13 band
+  excluded from the travel) + the hit arms (the trough pages toward
+  the click outside the thumb, ON the thumb the drag grabs it — the
+  158 size-box law's twin, `DialogSfxScrollTrough` — and the arrows
+  step ±1). The draw windows the rows at the scroll and rides the
+  thumb law. THE CENSUS GOTCHA pinned in the hit law: the scrollbar
+  sits INSIDE the list box's right edge (311..327 ⊂ 58..327), so the
+  scroller's hit check comes FIRST. Verified visually (scroll 10:
+  the window opens on `cat yowling #2`, row 13 `cow moo #1` rides the
+  yellow band, the thumb mid-trough). Law test
+  `the_sfx_scroller_rides_the_proportional_laws` (proportionality,
+  the band, both pins, the inverse round-trip).
+- Gates: workspace suite green; clippy --workspace --all-targets 0;
+  hwh-host's editor_ui suite 19/0 (the hit laws + the scroller law
+  test).
+
+## 2026-11-13 round 222 (THE THIRD TYPED FIELD + THE A/B RECHECK)
+
+- THE PRONOUNCE FIELD'S ZONE (`pron_edit` + the invisible zone at
+  PRON_INPUT's pen): the third typed field — the kind-18 well accepts
+  typing, the chrome draws the committed bytes (`pron_text`'s draw
+  law), the zone owns the cursor/selection invisibly (the mac_selection
+  band, 220). The buffer clears at open (no persisted dictionary lane);
+  OK/Change All/Speak stay the P3 lane. The chrome_state borrow hack
+  dies (`pron_text` rode `title_edit`'s buffer).
+- THE A/B RECHECK (the round-216 bake change's regression gate): the
+  editor_ab harness re-rendered all eight states; editor-01.ab matches
+  the golden-verified chrome plane (the black stage panel, the sidebar
+  ovals + media buttons, the Narrator strip, the census picker pages —
+  eyeball-verified against editor-01.png; the bake law tests green in
+  the suite).
+- Gates: workspace suite green; clippy --workspace --all-targets 0;
+  gui tests 12/0; live boot smoke panic-free.
+
+## 2026-11-13 round 223 (THE SFX DIALOG'S REAL DATA MODEL — the fourteen categories)
+
+- THE CATEGORY DECODE (hwh-assets `sfx::sfx_categories`): MAIN.RF
+  sndF 0..13 — FOURTEEN category tables, each resource's first
+  printable run the CATEGORY name, the rest its sounds. The probe
+  census: Animals 58, Bells and Alarms 25, Cartoons and Sci-Fi 34,
+  Cooking and Eating 24, Crashes and Explosions 14, Crowds 17, Doors
+  13, Humans 44, Miscellaneous 54, Musical Themes 21, Musical Stings
+  46, Setting Sounds 30, Transportation 18, Weather 6 — the whole
+  dialog's data model, which the port read as Animals-only. Census
+  gate `the_sfx_categories_are_the_sndf_tables` (the count, the first
+  and last tables, the golden's row 1, four spot names).
+- THE CATEGORY WELL IS LIVE (hwh-host `EditorHit::DialogSfxCategory` +
+  app arm): the dropdown opens the categories popup lit on the current
+  category (the mood menu's law); a row select switches the list — the
+  scroll resets to the head, the selection clears (a new category's
+  own state). The draw reads the model through `EditorState::sfx`
+  (the selected category's name in the dropdown — the golden's
+  "Animals" = category 0 — and its sounds windowed at `sfx_scroll`;
+  the scroller's total is the category's own). The invented
+  `SFX_CATEGORIES` placeholder is DELETED (clean cutover — the decode
+  supersedes it).
+- THE MENU PAYLOAD ENUM (`MenuPayload`, the flag creep retired):
+  `Rows` (the length-ladder pickers) / `Durations` / `Categories` /
+  `Poses { rows, target }` — one `payload` field replaces
+  `poses` + `pose_target` + `is_durations`; the dispatch match reads
+  it before the ladders.
+- Gates: workspace suite green; clippy --workspace --all-targets 0;
+  hwh-host editor_ui 19/0 (the category-well hit law rides
+  `hit_test_routes_the_chrome`); hwh-assets sfx_census 1/0; gui tests
+  12/0; `--nogui` OK.
+
+## 2026-11-13 round 224 (THE STRIPS' BAKED ARROWS SPEAK — the paging twins)
+
+- THE STRIP PAGING ARROWS ARE LIVE (hwh-host `SettingStripUp/Down` +
+  `CharacterStripUp/Down`, app `jump_setting_block` /
+  `slide_strip_window`): cel 953's baked ↑/↓ boxes beside each strip —
+  measured off the editor-01 A/B render (14×19 each at canvas
+  x 603..616; setting ↑ (603,333), ↓ (603,365); character ↑ (603,400),
+  ↓ (603,433); the bands match their strips' slots) — were DEAD
+  PIXELS. Each pair is the mouse twin of an established keyboard law:
+  the setting arrows run the BLOCK JUMP body verbatim (the ⇧[ / ⇧]
+  lane, round 181 — the ±10 hop, the 0..=90 clamp, the relight, the
+  frame's clamp-heal, the block status) and the character arrows run
+  the STRIP WINDOW body verbatim (the ⇧← / ⇧→ lane, round 182 — the
+  seven-slot window's clamp, the frame reset, the window status). Hit
+  law pinned in `hit_test_routes_the_chrome` (all four boxes).
+- Gates: workspace suite green; clippy --workspace --all-targets 0;
+  hwh-host editor_ui 19/0.
+
+## 2026-11-13 round 225 (THE IDEA CORPUS LOCATED — the per-role STR# bands, recorded not decoded)
+
+- THE IDEA MACHINE'S GENERATION CORPUS IS LOCATED (census, no code):
+  MAIN.RF's STR# band is per-role BLOCKS OF TEN ids (base+0 empty,
+  base+1 the role's ACTIVITIES — babysitter "make the children
+  dinner", cheerleader "cheer at games", slacker "sleep in class" —
+  base+2 the gerunds, base+3/+4 the prop singular/plural, base+5..9
+  THE TEMPLATE SENTENCES). The sentences carry the SUBSTITUTION
+  GRAMMAR: `Name1/Name2/Name3` (cast names), `HobbyPluralNoun1` /
+  hobby forms (the ROLE/HBBY tables' singular/plural/gerund), `Mood1`
+  + `MoodStatementIntro1` / `MoodQuestionIntro1` (mood intros —
+  base+6's 26-string table), `Setting1` (the scene's own name).
+  Examples: 1018 "Don't tell your parents I let you stay up past your
+  bedtime…"; 1128 "Hey buddy, who said you could walk here in this
+  Setting1?"; 1068 "MoodStatementIntro1 I'm feeling pretty Mood1
+  today…".
+- WHAT THIS OPENS (a proper decode session, owner-call sized): the
+  Idea Machine's three buttons (Story Starter / Plot Twist / Dialogue)
+  draw from these bands — which table feeds which button and the
+  substitution rules are UNPINNED [VERIFY]. AND the mood-intro
+  templates suggest the THEATER's character speech is generated from
+  the same grammar (the captions lane's "demo-corpus data" limitation
+  could dissolve) — the engine-speech decode rides the same ticket.
+  The port's hardcoded "Suddenly, a story begins!" placeholder state
+  stands until that session.
+- No code this round — the finding is the record (the census probe
+  was throwaway, deleted; the tree carries rounds 220-224 only).
+- Gates: workspace 1263/0 (unchanged); clippy 0 (unchanged).
+
+## 2026-11-13 round 226 (THE IDEA GENERATOR + THE MOOD SPEECH GRAMMAR — the two lanes land)
+
+- THE CORPUS MODULE (`hwh_assets::idea`): the per-role bands decode
+  (`role_bands` — roles 1..30, the live sub-tables 1/2/3/4/8), and the
+  speech pool's SELF-CLASSIFICATION decoded: a LEADING
+  `MoodStatementIntro{k}`/`MoodQuestionIntro{k}` marks a MOOD INTRO
+  row, a TRAILING `MoodStatementTag{k}`/`MoodQuestionTag{k}` marks a
+  MOOD STATEMENT row, and the unmarked rows are the Idea Machine's
+  plain dialogue (`is_mood_intro`/`is_mood_statement`/`idea_rows`/
+  `mood_speech_rows`). The census: 10 of the rock star's 26 rows are
+  mood speech; the babysitter's 7 are all plain dialogue.
+- THE GRAMMAR (`compose` + `IdeaSubs`): every token substitutes from
+  in-tree tables — `Name1..4` (the staged cast in slot order),
+  `RoleVerb/RoleVerbing/RoleAbility/RoleAbilitying/RoleSingularNoun/
+  RolePluralNoun/RoleSingularObject{k}` (the band's own rows, the
+  number suffix picking DISTINCT rows), `RoleTitle{}/RoleTitlePlural{}`
+  (the ROLE table), `HobbyVerbing{}/HobbyPluralNoun{}` (the HBBY row),
+  `Mood{}` (the mood word), `Setting{}` + the object forms (the
+  scene's own name — the SCNE decode), `SheHe{}` (the caller's
+  pronoun — the ACTR gender mapping stays [VERIFY]),
+  `CharacterObject{}` → the scene name [VERIFY]. The classifier tokens
+  strip (the row tags, never substitutions). Six law tests
+  (names/hobby, the intro strip, the tag strip, the pool's cast
+  filter, the distinct-row picks, the settings/pronouns) + the corpus
+  gate `the_corpus_bands_decode_and_pool` (role 1's band, the rock
+  star's 10-row mood pool, a real-row composition).
+- LANE 1 — THE IDEA MACHINE'S BUTTONS ARE REAL (app
+  `idea_generate`): Story Starter / Plot Twist / Dialogue each compose
+  from the SELECTED member's role band (no member → role 1's band),
+  the tokens from the staged cast + the SCNE name (`scene_name`, the
+  id = the doc's row) + the member's mood/role/hobby tables; each
+  button cycles its own pick (deterministic — no PRNG); the composed
+  sentence rides the well's wrapped draw. The golden's captured seed
+  line ("Suddenly, a story begins!") seeds the well at open. The
+  button→table mapping rides [VERIFY] (the corpus pins the pools, not
+  the stride per button).
+- LANE 2 — THE MOOD SPEECH: the composition + the classified pools
+  land (`mood_speech_rows` — role 6's 10 rows, gated); the THEATER
+  wiring awaits the trigger/timing decode — every port playback walk
+  carries a runtime oracle (theater.rs's baked+injected
+  RuntimeWindows), so the caption surface is owned by the play's own
+  para text, and wiring mood reactions without the original's
+  trigger/duration law would desync the golden states. The
+  composition is consumable the moment that evidence lands.
+- Gates: workspace suite green; clippy --workspace --all-targets 0;
+  hwh-assets idea 6/0 + idea_census 1/0; gui tests 12/0; live boot
+  smoke panic-free.
+
+Next: (a) Script-Editor polish per owner's call; (b) the MOOD SPEECH
+theater wiring (lane 2's playback half — needs the trigger/duration
+decode); (c) RESOLVED round 200, UPGRADED 211 — the ord12 forwarders
+ride the pane-lane relay as the seg12 SOUND family's plumbing
+(Dur/Pan/Vol/Stop); the words' slot mapping and the 0x1217
+double-naming ride [VERIFY] until the handlers render.
 
 

@@ -99,9 +99,11 @@ const BAND_Y1: i32 = 15;
 /// Stripe column span (facade) — raw 316..940.
 const STRIPE_X0: i32 = 6;
 const STRIPE_X1: i32 = 630;
-/// The widget's facade rect — raw cols 945..956, rows 64..75.
-const BOX_X: i32 = 635;
-const BOX_Y: i32 = 4;
+/// The widget's facade rect — raw cols 945..956, rows 64..75; pub
+/// since round 217 (the close box's click law rides the same rect the
+/// art draws).
+pub const BOX_X: i32 = 635;
+pub const BOX_Y: i32 = 4;
 
 /// The captured title-bar widget, 12×12 at four levels (D dark border
 /// and bars, M mid edges, g glyph interior, L the gray face). Replica of
