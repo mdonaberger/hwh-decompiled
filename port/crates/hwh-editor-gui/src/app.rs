@@ -91,9 +91,17 @@ const SETTING_PALETTE_LEN: usize = 51;
 const SETTING_PAGE_ROWS: usize = 6;
 const SETTING_PAGES: usize = SETTING_PALETTE_LEN.div_ceil(SETTING_PAGE_ROWS);
 
-/// The palette position of a scene row (the carousel law).
-fn palette_setting_pos(row: i16) -> usize {
-    ((i32::from(row) - 35).rem_euclid(SETTING_PALETTE_LEN as i32)) as usize
+/// The palette position of a scene row — `None` for rows the carousel
+/// doesn't hold (the fresh doc's row 0, the 30..34 gap, 67+): they
+/// never light a well (the honest state).
+fn palette_setting_pos(row: i16) -> Option<usize> {
+    if (35..=66).contains(&row) {
+        Some((row - 35) as usize)
+    } else if (11..=29).contains(&row) {
+        Some((row + 21) as usize) // the second run starts at pos 32 = row 11
+    } else {
+        None
+    }
 }
 
 /// The scene row at a palette position (`35..66`, then `11..29`).
@@ -1090,14 +1098,21 @@ impl EditorApp {
 
     /// THE SETTING PALETTE'S PAGE LAW (round 227): the strip's baked
     /// ↑/↓ page the browser window over the 51-row carousel (the
-    /// original's palette browser; the doc's row rides lit when its
-    /// page is visible).
+    /// original's palette browser). The doc row's lit frame rides
+    /// page-aware: it shows only if the landed page contains the row.
     fn page_setting_palette(&mut self, d: i32) {
         let page = (self.setting_page as i32 + d).clamp(0, SETTING_PAGES as i32 - 1) as usize;
         if page == self.setting_page {
             return;
         }
         self.setting_page = page;
+        // THE LIT FRAME IS PAGE-AWARE: the doc row's slot shows only on
+        // its own page (a frame on a row the page doesn't hold would
+        // lie about the doc's state).
+        let pos = palette_setting_pos(self.doc.scene_row);
+        self.chrome_scene_sel = pos
+            .filter(|p| p / SETTING_PAGE_ROWS == page)
+            .map(|p| p % SETTING_PAGE_ROWS);
         self.dirty = true;
         let first = palette_setting_row(page * SETTING_PAGE_ROWS).unwrap_or(35);
         self.status = format!("setting palette → rows {first}..");
@@ -2040,9 +2055,10 @@ impl eframe::App for EditorApp {
                     // slot re-derives from the landed row's palette
                     // position, and the browser page follows it (the
                     // selection stays visible — the Mac browser law).
-                    let pos = palette_setting_pos(row);
-                    self.setting_page = pos / SETTING_PAGE_ROWS;
-                    self.chrome_scene_sel = Some(pos % SETTING_PAGE_ROWS);
+                    if let Some(pos) = palette_setting_pos(row) {
+                        self.setting_page = pos / SETTING_PAGE_ROWS;
+                        self.chrome_scene_sel = Some(pos % SETTING_PAGE_ROWS);
+                    }
                     self.status = format!("setting block → row {row}");
                 }
             }
@@ -4303,9 +4319,64 @@ fn resolve_root() -> Option<PathBuf> {
     None
 }
 
+
 #[cfg(test)]
 mod window_geom_tests {
     use super::*;
+
+    /// THE PALETTE PAGE LAWS (round 227): the arrows page the browser
+    /// windows with the clamps at both ends, the character page resets
+    /// the lit frame, and the setting page keeps the lit frame ONLY
+    /// when the landed page holds the doc's row (the page-aware law).
+    #[test]
+    fn the_palette_pages_law() {
+            let mut app = EditorApp::new();
+            assert_eq!(app.setting_page, 0);
+            assert_eq!(app.strip_base, 0);
+
+            // THE SETTING PAGE: +1 pages, the ends clamp, and the lit slot
+            // rides page-aware — the fresh doc's row 0 is OFF-carousel (the
+            // palette starts at row 11), so the lit is None on every page
+            // (the honest state: nothing selected).
+            app.page_setting_palette(1);
+            assert_eq!(app.setting_page, 1);
+            assert_eq!(
+                palette_setting_pos(app.doc.scene_row),
+                None,
+                "the fresh row 0 rides no carousel position"
+            );
+            assert_eq!(app.chrome_scene_sel, None, "the lit rides page-aware");
+
+            // THE END CLAMPS: paging to the last page and past it pins.
+            app.setting_page = SETTING_PAGES - 1;
+            app.page_setting_palette(1);
+            assert_eq!(app.setting_page, SETTING_PAGES - 1, "the end clamps");
+            app.page_setting_palette(-1);
+            assert_eq!(app.setting_page, SETTING_PAGES - 2);
+
+            // THE CHARACTER PAGE: +1 pages unconditionally (the 227 law —
+            // no cast-size gate), the lit frame resets with the page, and
+            // the ends clamp.
+            app.slide_strip_window(1);
+            assert_eq!(app.strip_base, 1);
+            assert_eq!(app.chrome_char_sel, None, "the frame resets with the page");
+            app.strip_base = CHARACTER_PAGES - 1;
+            app.slide_strip_window(1);
+            assert_eq!(app.strip_base, CHARACTER_PAGES - 1, "the end clamps");
+            app.slide_strip_window(-1);
+            assert_eq!(app.strip_base, CHARACTER_PAGES - 2);
+
+            // THE CAROUSELS: the row/design round-trips over the full
+            // universe (every pos maps back to its row/design).
+            for p in 0..SETTING_PALETTE_LEN {
+                let row = palette_setting_row(p).expect("every pos in the len maps");
+                assert_eq!(palette_setting_pos(row), Some(p), "the row round-trips at {p}");
+            }
+            for p in 0..CHARACTER_PALETTE_LEN {
+                let d = palette_design(p).expect("every pos in the len maps");
+                assert_eq!(palette_design_pos(d), p, "the design round-trips at {p}");
+            }
+        }
 
     /// The golden law (WINDOW-GEOM): the editor document window is
     /// 652×488 — border rect (314,142)–(965,629) in wake3.png, byte-

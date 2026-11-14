@@ -7486,6 +7486,39 @@ ride the pane-lane relay as the seg12 SOUND family's plumbing
 (Dur/Pan/Vol/Stop); the words' slot mapping and the 0x1217
 double-naming ride [VERIFY] until the handlers render.
 
+## 2026-11-13 round 228 (THE PALETTE LAWS HARDENED — the page-aware lit + the corpus resolution gates)
+
+- THE LIT FRAME IS PAGE-AWARE (the round-227 follow-up bug): paging
+  away from the doc's row kept the stored lit slot — the red frame
+  would draw on a row the landed page doesn't hold (a lie about the
+  doc's state). `page_setting_palette` re-derives: the lit shows ONLY
+  when the landed page holds the doc row. The law rode a palette-pos
+  fix: the carousel is TWO CONTIGUOUS RUNS (35..66, then 11..29 —
+  pos = row−35 / row+21), NOT a rotation (the mod formula lied at the
+  seam: row 11 read pos 27, its true pos is 32), and rows outside the
+  runs (the fresh doc's row 0, the 30..34 gap, 67+) hold NO position —
+  they never light a well (the honest state; the golden's empty
+  editor shows no frame ✓).
+- THE CORPUS RESOLUTION GATES (`hwh-logic tests/palette_gates.rs`):
+  the round-227 claim "the palette rows all resolve" is now a LAW —
+  every setting row 35..=66 resolves a thumb, all 22 designs resolve
+  their portrait cels (the browser's full universe has real art; no
+  blank wells in the browsable set).
+- THE PAGE-LAW TEST (`the_palette_pages_law`): the arrows page with
+  the clamps at both ends, the character page resets the lit frame,
+  the setting page keeps the lit only page-aware, and both carousels
+  round-trip over their full universes.
+- Gates: workspace suite green; clippy --workspace --all-targets 0;
+  gui tests 13/0 (the page-law test); hwh-logic palette_gates 2/0;
+  live boot smoke panic-free.
+
+Next: (a) Script-Editor polish per owner's call; (b) the MOOD SPEECH
+theater wiring (lane 2's playback half — needs the trigger/duration
+decode); (c) RESOLVED round 200, UPGRADED 211 — the ord12 forwarders
+ride the pane-lane relay as the seg12 SOUND family's plumbing
+(Dur/Pan/Vol/Stop); the words' slot mapping and the 0x1217
+double-naming ride [VERIFY] until the handlers render.
+
 ## 2026-11-13 round 227 (THE STRIPS ARE PALETTE BROWSERS — the arrows page everything, the owner's report)
 
 - THE OWNER'S REPORT: the strips' ↑/↓ arrows didn't function — round
@@ -7520,6 +7553,39 @@ double-naming ride [VERIFY] until the handlers render.
 - Gates: gui tests 12/0; hwh-host editor_ui 19/0 (the hit laws
   unchanged — the rects are the art's); clippy --workspace
   --all-targets 0; live boot smoke panic-free.
+
+Next: (a) Script-Editor polish per owner's call; (b) the MOOD SPEECH
+theater wiring (lane 2's playback half — needs the trigger/duration
+decode); (c) RESOLVED round 200, UPGRADED 211 — the ord12 forwarders
+ride the pane-lane relay as the seg12 SOUND family's plumbing
+(Dur/Pan/Vol/Stop); the words' slot mapping and the 0x1217
+double-naming ride [VERIFY] until the handlers render.
+
+## 2026-11-13 round 228 (THE PALETTE LAWS HARDENED — the page-aware lit + the corpus resolution gates)
+
+- THE LIT FRAME IS PAGE-AWARE (the round-227 follow-up bug): paging
+  away from the doc's row kept the stored lit slot — the red frame
+  would draw on a row the landed page doesn't hold (a lie about the
+  doc's state). `page_setting_palette` re-derives: the lit shows ONLY
+  when the landed page holds the doc row. The law rode a palette-pos
+  fix: the carousel is TWO CONTIGUOUS RUNS (35..66, then 11..29 —
+  pos = row−35 / row+21), NOT a rotation (the mod formula lied at the
+  seam: row 11 read pos 27, its true pos is 32), and rows outside the
+  runs (the fresh doc's row 0, the 30..34 gap, 67+) hold NO position —
+  they never light a well (the honest state; the golden's empty
+  editor shows no frame ✓).
+- THE CORPUS RESOLUTION GATES (`hwh-logic tests/palette_gates.rs`):
+  the round-227 claim "the palette rows all resolve" is now a LAW —
+  every setting row 35..=66 resolves a thumb, all 22 designs resolve
+  their portrait cels (the browser's full universe has real art; no
+  blank wells in the browsable set).
+- THE PAGE-LAW TEST (`the_palette_pages_law`): the arrows page with
+  the clamps at both ends, the character page resets the lit frame,
+  the setting page keeps the lit only page-aware, and both carousels
+  round-trip over their full universes.
+- Gates: workspace suite green; clippy --workspace --all-targets 0;
+  gui tests 13/0 (the page-law test); hwh-logic palette_gates 2/0;
+  live boot smoke panic-free.
 
 Next: (a) Script-Editor polish per owner's call; (b) the MOOD SPEECH
 theater wiring (lane 2's playback half — needs the trigger/duration

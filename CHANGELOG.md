@@ -116,6 +116,20 @@ the input/raster substrate.
   doc-row block jump with the page following. The thumbs rebuild stamps
   on the pages alone (the constant-palette law, now literal).
 
+### The palette laws hardened (228)
+- The lit frame is PAGE-AWARE: paging away from the doc's row drops the
+  red frame (a frame on a row the landed page doesn't hold would lie
+  about the doc's state). The fix rode a carousel-math correction: the
+  setting palette is two contiguous runs (35..66, then 11..29), not a
+  rotation — the old mod formula lied at the seam (row 11 read pos 27,
+  its true pos is 32) — and rows outside the runs (the fresh doc's row
+  0, the 30..34 gap, 67+) hold no position and never light a well.
+- Corpus gates: every setting row 35..=66 resolves a thumb and all 22
+  designs resolve portraits — the browsable universe has real art, no
+  blank wells. Page-law test: the arrows page with both end clamps, the
+  character page resets the lit frame, the setting page keeps it only
+  page-aware, both carousels round-trip.
+
 ### Retired / cleaned
 - `preview.rs` (the frozen-frame lane — the Theater oval and Play
   button enter the theater directly), the design grid + its machinery
