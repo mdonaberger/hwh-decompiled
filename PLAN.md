@@ -1,325 +1,848 @@
-# PLAN.md — Hollywood High Bit-Perfect Rust Recompilation
+# PLAN.md — Static Recompilation of Hollywood High to Native arm64 macOS
 
-## Mission
-
-Reimplement the decompiled Hollywood High engine (HH16.EXE + MAIN16.DLL + UNMAIN16.DLL
-behavior) in Rust so that it **plays `.hhi` plays back identically to the original
-Win16/Mac binary** — same frames, same audio, same timing — while building and running
-on modern macOS/Linux. The 1996 "SV soft-voice" TTS (SVTTS.dll/SVTRAN.dll, native to the
-Win 3.1/95 and Mac OS 7 era) is replaced by a **plugin system of modern local TTS
-engines with many varied voices**, selectable in a settings window.
-
-Modeled on console decomp/recomp projects (see https://decomp.dev/projects —
-Super Smash Bros. Melee, Pikmin, Legend of Mana etc., and https://decompilation.wiki/):
-a per-function progress ledger, seams that mirror the original's module boundaries, and
-a verification harness that stands in for the binary-diff step console projects use.
-
-## What "bit-for-bit" means here
-
-The original is a Win16 NE binary; we are not emitting a byte-identical NE file.
-"Match" = **behavioral match verified by golden capture**: per-tick 256-color
-framebuffers, PCM audio, and TTS event/duration logs recorded from the original
-(QEMU + Win98 SE; Mac OS 9 as a second reference) and diffed byte-for-byte against the
-reimplementation's output (`tools/goldendiff`).
-
-This is achievable because the codebase exploration confirmed:
-
-- **No PRNG anywhere** in `decomp/` (no `rand`/`_rand`/seed calls).
-- **No wall-clock reads in the gameplay path** (`GETTICKCOUNT` only in the error-report path).
-- All timing is **integer tick arithmetic** (ticks/frame, delay-in-ticks), pumped by
-  WM_TIMER (~30fps, `FUN_1098_015b`) and a 100 ms dialog timer (ID 99).
-- The engine is fully deterministic given: script + tick counts + speech durations.
-
-## Architecture (mirrors the original's seams)
-
-The original splits host/guest: HH16.EXE (all OS APIs: GDI, waveOut, TTS DLLs) hosts
-MAIN16.DLL (pure game logic) through a registered function-pointer table bound via
-`GetProcAddress("_SCRIPTMAIN")` (`FUN_10b0_0373`); UNMAIN16.DLL is the .RF resource
-manager. UNLOCK.EXE is just an OWL DDE launcher shell. We preserve the split as a trait
-boundary between `hwh-host` and `hwh-logic`.
-
-```
-recomp/
-├── Cargo.toml               # workspace
-├── PROGRESS.md              # per-function ledger: Ghidra address → name → Rust item → status (decomp.me-compatible)
-├── docs/golden-capture.md   # QEMU harness recipe
-├── crates/
-│   ├── hwh-assets/          # .RF container, Im08, PackBits, clut 999, palette realization, snd/TEXT — port of hollywood-asset-dumper
-│   ├── hwh-hhi/             # .hhi text parser (Header/Char/Chunk/Map) — port of hhi-reader + seg 11c0 scanf templates
-│   ├── hwh-logic/           # MAIN16.DLL port: token tree, opcode dispatch, speech orchestration, keygen, dialog logic
-│   ├── hwh-host/            # engine host: framebuffer, layers/z-sort, tick queue, animation, movement, text engine
-│   ├── hwh-tts/             # TTS plugin system (trait + engines)
-│   └── hwh-app/             # binary: main loop, settings window, golden-match mode
-└── tools/
-    ├── goldencap/           # capture harness: original → per-tick frame PNGs + PCM + events.jsonl
-    └── goldendiff/          # byte-diff two captures; reports first divergence tick
-```
-
-**Dependency policy** (extends the repo's std-only convention): core crates
-(`hwh-assets`, `hwh-hhi`, `hwh-logic`, `hwh-tts` trait) stay dependency-free; only
-`hwh-host` and `hwh-app` may take `winit`/`cpal` and a small UI lib. TTS engines are
-**external subprocesses** (piper / kokoro / espeak-ng binaries) speaking WAV over
-stdio — zero Rust deps, hundreds of local voices, swappable without rebuilds.
-
-## TTS plugin system (replaces SV soft-voice)
-
-Original surface (hh16_raw.c lines ~42447–42810, seg 1130): 16 dynamically-resolved
-exports — `SVOpenSpeech`, `SVCloseSpeech`, `SVTextToPhon`, `SVNarrate`,
-`SVGetErrorText`, `SVSetRate`, `SVSetPitch`, `SVSetF0Perturb`, `SVSetVowelFactor`,
-`SVSetPersonality`, `SVSetVoicingMode` (+5 with unresolved names) — with async
-speech-completion delivered as a registered window message (`SVSyncMessages`,
-case 999 = engine start hook). Per-character `voiceType` 1–10 in `Char:` lines picks a
-voice profile; voice→channel mapping in `FUN_11a0_047d`.
-
-The plugin trait mirrors this 1:1 (`speak`/`stop`/`set_rate`/`set_pitch`/
-`set_f0_perturb`/`set_vowel_factor`/`set_personality`/`set_voicing_mode`/
-`duration_of`/`event`). Engines: **piper** (local ONNX, ~100+ voices), **kokoro**
-(local, top quality), **espeak-ng** (local, 100+ voices, fast/robotic), cloud providers
-feature-gated off. **Bit-perfect timing**: `goldencap` records the original's per-line
-speech durations into a duration LUT; match mode replays those exact durations so the
-timeline stays frame-identical regardless of the audible engine.
-
-## Phases → tickets (the 2026-10 original plan — historical; see the ROADMAP below for the live state)
-
-Work was tracked as sequentially executable tickets in `tickets/NNN-slug.md`. Each has
-background (with decomp addresses), tasks, acceptance criteria, verification commands,
-and checker notes for a reviewing model.
-
-| Phase | Tickets | Match point |
-|---|---|---|
-| 0 — Foundation | 001 workspace · 002 QEMU goldencap · 003 goldendiff | harness records original deterministically |
-| 1 — Assets | 004 RF/Im08 · 005 palette/audio/text · 006 UNMAIN16 annotation | sprites byte-identical to `extracted/` |
-| 2 — Play files | 007 parser · 008 token tree · 009 opcodes | token tree matches original parse logs |
-| 3 — Rendering | 010 framebuffer · 011 layers/z-sort · 012 sprites/fades · 013 font/text | frozen scene frame-identical |
-| 4 — Time & animation | 014 tick queue · 015 animation · 016 movement/actor · **017 demo.hhi match** | **every frame identical** (the big one) |
-| 5 — Audio | 018 cpal + channel model | PCM-identical sound cues |
-| 6 — TTS | 019 trait · 020 piper · 021 espeak-ng · 022 kokoro · 023 duration LUT · 024 settings window | timeline frame-identical with modern voice |
-| 7 — UI | 025 dialog manager · 026 select/about dialogs · 027 registration | full user session matches |
-| 8 — Certification | 028 Mac OS 9 reference (optional) · 029 certification | 100% byte-clean runs + match report |
-
-## ROADMAP — 2026-10-19, post-wave-56 (supersedes the phase table above)
-
-> Written from the ledger state after wave 56 (see `recomp/PROGRESS.md`,
-> waves 4–56) and internalizing `recomp/report-2026-10-18.html` (the
-> independent agent's mission report — its phase framing, frontier
-> taxonomy, and standing doctrine are adopted here; the report itself
-> remains a wave-54-era snapshot).
+> **Restatement of the request (acceptance source).** Research, using the web,
+> the best possible path for performing a **static recompilation** of the
+> Hollywood High executables and DLLs from the original **MacOS 7 / Windows 95
+> HH16 program files** to **modern arm64 macOS**. **RustVoiceTTS** may serve as
+> the text-to-speech API sidecar. The goal is achieved when an **arm64 build of
+> Hollywood High has all graphics, all scenes, and all functions of the
+> original program implemented**. Golden masters recorded by the owner
+> illustrate what the original looks like and are the fidelity authority.
 >
-> **State**: pins bioclass 8.5206 · demo 3.4365 · 005 5.1276 · philned
-> 4.9193 · jjfood 7.8723 (byte-held); suite 1779/0; ledger 71/71 + the
-> 1,957-id decomp census closed; byte-exact .hhi save round-trip proven.
+> **Refinement, pass 3 (2026-11-23).** Owner directive: **start over from
+> scratch.** The swept trees stay swept — nothing is restored, recovered, or
+> reused from the deleted `decomp/`/`src2/`/swept `port/` crates. The plan
+> starts from the only on-disk source of truth — the original binaries in
+> `iso_extract/` — statically lifted to native C (§3), presented via the
+> Metal seam (§2A), verified against the golden masters, with the retained
+> `hwh-tts` sidecar as the TTS engine.
+>
+> Research performed 2026-11-23 (three passes). Every load-bearing external
+> claim below carries a primary-source URL. Repo-local facts are cited by
+> path and were verified in this checkout (`branch attempt2`,
+> `HEAD 1d2cb8ba`). `[INFERENCE]` / `[VERIFY]` mark anything not directly
+> observed. This document is a **plan**, not implementation; no code was
+> changed.
 
-### Landed — wave 56 (the title lane)
+---
 
-The title lane landed per the w55 census (`target/w55-title/`): the
-placement law (canvas x=320 centered, top y=172, pitch 45, leading `\r`
-= blank line, face (216,222,87)+shadow, z over actors; op-9 style =
-hold seconds — the port's trailing_fire_ticks confirmed against the
-golden bracket), a harvested 40-glyph title atlas
-(`assets/title-atlas.bin`) through `hwh-host/src/title.rs`, stamped
-between the actor ring and the captions with the clear law at all four
-dispatch shapes and the beat tighten moved to op-FIRE. Two measured
-data rows ride it (the exitride/span-arm precedent):
-`title_measured_onset` (005 → 6, philned → 30 — the VM's click→paint
-latency) and `title_measured_clear_row` (demo → 300, 005 → 381 — the
-LUT binds caption ink onset, which trails the speech-start clear).
-Gates: **005 5.2729 → 5.1276 (25 improve / 0 worsen) · demo 3.4463 →
-3.4365 (2/0) · philned 4.9335 → 4.9193 (18/0) · jjfood 7.8723
-byte-held (0 rows moved) · bioclass 8.5206 byte-identical; suite
-1779/0; zero worsened rows corpus-wide.**
+## 0. The single most important finding: this is a solved problem shape
 
-The jjfood card is the pacing disposition: the golden span [6,126) ends
-at the para-1 move-op fire 126, but the port's v100 immediate model
-fires that cluster at tick 0, so under the beat-at-op-fire law the card
-window collapses to empty — the engine-truth card renders and jjfood
-byte-holds its baseline (A/B-proven). Expressing the golden span is the
-pacing lane's job (queue row 1): once it lands, the beat law composes
-to 126 with no title-side change. The census's two hazards retired by
-law, not suppression: 005's act-2 reprise paints the opening window
-(the header's own op-9 never dispatches); THE END fires at 4200, past
-the last scored row (4191).
+True static recompilation of a 1996 **Win16 NE (16-bit segmented x86)** CD-ROM
+title — a thin host `.EXE` + a large engine `.DLL` — to a **native arm64** binary
+is **not speculative**. It has been done for same-era, same-shape binaries, and
+the tooling is open source:
 
-### The frontier queue (post-wave-56, priority order)
+- **[M-HT/SR](https://github.com/M-HT/SR)** statically recompiles **16-bit
+  real-mode DOS** games (Albion, X-COM: UFO Defense, Warcraft: Orcs & Humans)
+  and Windows games (Septerra Core, Battle Isle 3) to **x86 / x64 / ARM /
+  LLVM-IR ("llasm")**, shipping **Windows / Linux / macOS** builds including
+  **arm64**. This is direct precedent that CD-era x86-16 → arm64 works.
+- **[sp00nznet/pcrecomp](https://github.com/sp00nznet/pcrecomp)** is a reusable
+  static-recomp pipeline with a **dedicated Win16 NE front end** — the missing
+  "N64Recomp for NE": `tools/ne/` (`ne_parse`, `ne_codemap`, `ne_decode`,
+  `ne_xref`, `win16.py` ordinal→API map from Wine's 16-bit `.spec` files,
+  `gen_win16_stubs`, `gen_segments_h`, `gen_image`), `lift/ne_lift.py`
+  (**x86-16 → C**: far calls via relocations, Win16 imports as
+  `MODULE_API(cpu)`, x87, segment-aware memory), `runtime/win16` (CPU header +
+  link-on-day-one stubs), and `lift/difftest16.py --ne` (**Unicorn differential
+  testing of every lifted function** against real NE segments). See
+  [tools/ne/README.md](https://github.com/sp00nznet/pcrecomp/blob/main/tools/ne/README.md)
+  and [docs/PHILOSOPHY.md](https://github.com/sp00nznet/pcrecomp/blob/main/docs/PHILOSOPHY.md).
+- **[Catz (1996)](https://github.com/sp00nznet/catz-recomp)** is *the exact HWH
+  shape* — a thin host EXE + big engine `CATZDLL.DLL`, 16-bit NE — lifted to C
+  and **playable as native code** (MIT): playpen, pet state machine, toys,
+  adoption, menus, saving, sound, on a Win16-on-Win32/GDI32 shim layer. Its
+  residual debt (4 dead Options dialogs, 9 reached stub imports, `-O2`
+  mandatory, `work/`+`game/` gitignored as non-redistributable) is this plan's
+  reality check, and its `tools/relift.py` recipe the primary spike template.
+  **[Microsoft Bob](https://github.com/sp00nznet/bob)** (1995) lifts six NE
+  modules including the Jet database engine link-clean, runs ~277K lifted calls,
+  and verifies engine init against a Unicorn oracle. Other shipped Win16 NE
+  proofs: SimAnt (12,612 lifted blocks, 0 unresolved calls), The Even More
+  Incredible Machine (Borland C++ Win16 NE, 27 code segments), Magic School
+  Bus, SkiFree.
+- **[N64: Recompiled](https://github.com/N64Recomp/N64Recomp)** and
+  **[Zelda 64: Recompiled](https://github.com/Zelda64Recomp/Zelda64Recomp)**
+  (which ships **macOS Apple Silicon** builds) establish the general pattern the
+  plan follows: literal binary→C translation per function, a metadata/symbol
+  catalog from a decompilation, a host runtime that reimplements the guest OS
+  API, and `LOOKUP_FUNC`/`RELOC_*` macros for indirect calls and relocations.
+  [jamulator](https://andrewkelley.me/post/jamulator.html) (6502→LLVM IR, 2013)
+  and [ido-static-recomp](https://github.com/decompals/ido-static-recomp)
+  (IRIX MIPS→modern macOS/Linux, with `TARGET=universal` ARM/x86_64 builds)
+  are the lineage.
 
-Standing gate on every row that renders: the five-play improve-or-hold
-whole-render gate, and bioclass's 8.5206 byte pin — it moves only
-through the owner's refreeze protocol, never as a side effect.
+**Definition (used throughout):** *static recompilation* = ahead-of-time
+translation of machine code from a source ISA to a target ISA/language without
+original source; the output is compiled once and runs as native code
+([Wikipedia: Binary translation](https://en.wikipedia.org/wiki/Binary_translation)).
+It is distinct from **matching decompilation** (source that, built with the
+*original compiler*, reproduces the shipped binary byte-for-byte, e.g.
+[decomp.wiki intro](https://decomp.wiki/en/resources/decomp-intro)),
+**dynamic binary translation** (runtime code-cache translation),
+**emulation** (guest hardware reimplemented), and **clean-room
+reimplementation** (top-down behavioral rewrite). Conflating these is exactly
+the failure mode the [decomp.dev sunset post](https://decomp.dev/) warns about.
 
-1. (`S`) **measured_fire_page pacing lane** — census at
-   `target/w57-pacing`; unlocks jjfood's card (the beat law then
-   composes to the golden's fire-126 span with zero title-side change),
-   the bioclass laugh arm rows, and the act arm gap (the wave-26 TODO).
-   Acceptance: the golden jjfood card span expressed; five-play
-   improve-or-hold, bioclass byte-identical.
-2. (`S`) **title carve-v2** — decision pending `target/w57-carve`: a
-   re-carve against the 250×125 metric (not raw FP+FN) if the lane is
-   worth another pass. Acceptance: closes part of 005's card-share
-   residual (the stamped card ~6.06 vs the census's post-clear floor
-   5.21); five-play improve-or-hold, bioclass byte-flat by
-   construction.
-3. (`S`) **`delivery_fam_at` pocket** — landing w57; the sentinel-row
-   mechanism spec'd in `.ultrawork/TICKET-w56-delivery-fam-gap.md`
-   (size S) covers the walk-boundary pocket (5 ticks, ≈−0.005) + the
-   4821 terminal that one payload cannot restate. Acceptance: coverage
-   through the 4590 walk boundary; five-play improve-or-hold, bioclass
-   byte-identical.
-4. (`O`) **PR-B — Mitch's metric ruling** — Phase 0.1 + Phase 2: the
-   per-slot realization LUT, the single biggest lever on the board
-   (jjfood −1.55 · bioclass −0.19 · philned −0.13 · demo −0.08 · 005
-   inert). Acceptance: lands bioclass-checked-first, globally second,
-   only after the ruling (fix the chain = a methodology change, all
-   five pins re-freeze); five-play improve-or-hold.
-5. (`O`) **bioclass τ-band — the first-bioclass-refreeze packet** —
-   Phase 0.2 (`target/w54-captionband/DECISION.md`, GO): Gary's laugh
-   ACTN 1605 at τ=1 vs the golden's τ=5; two hunks, expected ≈8.477.
-   Acceptance: the packet's fully-specified first-bioclass-refreeze
-   protocol executed under a gate PASS — moving the byte-pin is
-   policy, not law.
-6. (`B`) **ticket-003 audio** — capture-blocked: needs TTS + a
-   play-anchored full-play capture (the demo golden holds only a 6.33s
-   TTS-speech window). Capture work, not recomp code; no render gate.
-7. (`S`) **UI shell tickets 024–027** — settings window, dialog
-   manager, select dialogs, registration UI (Phase 5). Acceptance: the
-   full user session matches; wire when the engine beneath stops
-   moving.
+### Verdict on "which original binary family"
 
-### Phase 0 — Rulings before laws (owner; they gate queue rows 4–5)
+The repo holds **only Win16 NE binaries** (verified with `file`): `HH16.exe`,
+`unlock.exe` (NE EXE), `svtts.dll`/`svtran.dll` (NE DLL), a 32-bit PE
+`uninst.exe`, and `iso_extract/{HH16.EXE, MAIN16.DLL, UNMAIN16.DLL,
+UNLOCK.EXE}` + 14 `.RF` files. **There is no classic-Mac executable in the
+tree** — only a Mac preferences `.sit` and a Virtual-CD utility `.sit`.
 
-Two gates are policy, not code — a 1994 shop's *known-good reference
-build* decision: you don't move the reference the same night you move
-the code. Wave 56 proved the data lanes move without them (the title
-lane landed; bioclass byte-identical throughout).
+The Mac version is real and obtainable — a 226 MB `.sit` / 259 MB Toast / the
+384 MB **hybrid `[Mac-PC]` ISO on the Internet Archive**
+([archive.org/details/hollywood-high](https://archive.org/details/hollywood-high)) —
+but **no Mac app binary is in the current tree**, so its exact format is
+**unverified here**. A secondary catalog
+([Macintosh Repository](https://www.macintoshrepository.org/6166-hollywood-high))
+labels it "68K + PPC (FAT)", Mac OS 7.1→9.2, min MC68030/8 MB/System 7.1;
+contemporary box requirements point to a **68K-era** Mac (Mac LC III-class).
+[VERIFY] — these are secondary claims, not confirmed by an extracted binary in
+this repo. If the Mac app is **FAT 68K CODE + PPC PEF**
+([Apple Runtime Architectures](https://developer.apple.com/library/archive/documentation/mac/pdf/MacOS_RT_Architectures.pdf),
+[PEF](https://en.wikipedia.org/wiki/Preferred_Executable_Format),
+[Color QuickDraw 8-bit CLUT](https://developer.apple.com/library/archive/documentation/mac/pdf/Imaging_With_QuickDraw/Color_QuickDraw.pdf)),
+Mac OS 9 would execute the **PPC fragments**; but which code body the
+`golden/macos9/*` captures reflect is **also unverified** (read the session
+`meta.txt`). Treat **"extract the HFS volume + detect the real format + confirm
+capture provenance" as a bounded Phase-0 check**, not a foregone PPC-PEF plan.
 
-1. **The metric-chain ruling** (`target/w48-fg/`): the frozen chain's
-   golden-side 641→640 squeeze mis-samples demo (PR-A's engine truth is
-   decoded and golden-verified on all 8 overlays: `fg_canvas =
-   (59+anchor_x, 14+anchor_y)`); fix the chain (a methodology change →
-   all five pins re-freeze) or play-gate the engine-correct x-base.
-   **PR-B (−1.55 jjfood estimate) waits on this** (queue row 4).
-2. **The first-bioclass-refreeze ruling**
-   (`target/w54-captionband/DECISION.md`, GO): Gary's laugh ACTN 1605 at
-   τ=1 vs the golden's τ=5; two hunks; bioclass's byte-pin is the
-   project's regression anchor — moving it is policy, not law
-   (queue row 5).
+**Decision:** **target the Win16 NE family in `iso_extract/` — the original
+binaries are in-tree and are the only recomp source of truth** (the surviving
+`src/` annotated C++ is a read-only semantic reference). **The Mac OS 9
+goldens are the acceptance oracle.** A Mac-side lift
+([macrecomp](https://github.com/sp00nznet/macrecomp) is the analogous framework,
+with a 1,177-entry A-trap map) is the **escalation path only if** the Phase-0
+format/provenance check plus observed Win16-vs-Mac drift justifies it — and the
+target code body (68K `'CODE'` vs PPC PEF) is chosen from the **detected
+format**, not assumed. Emulators (SheepShaver/NewSheep/Basilisk II/QEMU
+`mac99`) are **capture rigs only**, never the deliverable
+([QEMU PowerPC docs](https://wiki.qemu.org/Documentation/Platforms/PowerPC),
+[macemu](https://github.com/kanjitalk755/macemu)).
 
-### Phase 1 — Land the spec'd data lanes (no ruling needed)
+---
 
-- ~~JJ fam-pin rows~~ **landed w55** (jjfood −0.2947; the walk-boundary
-  pocket parked behind the `delivery_fam_at` gap ticket — the one new
-  engine decode this lane opened).
-- ~~philned opening mouth rows~~ **landed w55** (−0.0137; the rest of
-  the block belongs to the title lane).
-- ~~THE TITLE LANE~~ **landed w56** (the harvested 40-glyph atlas over
-  the censused placement law; the measured rows + the jjfood pacing
-  disposition — see Landed above). Realized vs the w55 census bounds:
-  005 −0.1453 of the −0.197 headline (the gap = the atlas's per-row
-  card-share fidelity vs the post-clear floor 5.21); philned −0.0142 ·
-  demo −0.0098; jjfood's −0.021 stays parked on the pacing lane
-  (queue row 1). Refinement if ever worth another pass: the carve-v2
-  (queue row 2).
-- The `delivery_fam_at` gap ticket (one payload cannot restate both the
-  base and strip consumers at the walk boundary; ≈−0.005) — queue
-  row 3, landing w57.
+## 1. Repo state — a deliberate clean slate (verified, do not skip)
 
-### Phase 2 — PR-B after the ruling (queue row 4)
+HEAD (`1d2cb8ba`) is two commits past the owner's reset:
 
-The per-slot realization LUT (per-slot CONTENT, not a color transform —
-raw slots 3+60 share RGB yet realize differently). Seed tables measured
-×5 plays (`target/w49-prb/`); r1750 compliance argued; **bioclass
-checked first, globally second**. Estimates: jjfood −1.55 · bioclass
-−0.19 · philned −0.13 · demo −0.08 · 005 inert. The single biggest
-lever on the board.
-
-### Phase 3 — The absent-DLL doctrine (standing, not a work item)
-
-SVTTS.dll never shipped in the ISO — per-voice rates and the per-word
-phoneme stream are golden-only. Doctrine (proven ×3: WalkProfile,
-RATELAND, the mouth class stream): **carry measured data openly, print
-its provenance, validate on reproduction %, never fit row-by-row.** The
-word-sync act clock was ruled redundant on this evidence.
-
-### Phase 4 — Finish the editor lane (MAIN16's remaining surface)
-
-Byte-exact save proven end-to-end (the document model is right). What
-remains is finite message-driven UI decode: the popup system (law
-unmapped), the recorder census beyond 22ee/24cb/2dee, the seg-1000 scan
-engine FUN_1000_1f52, 1108_0bbd's pump exit path.
-
-### Phase 5 — The shell, last (queue rows 6–7)
-
-OWL dialogs are plumbing; all four DlgProcs sit ported 1:1 and the
-keygen is frozen. Wire tickets 024–027 when the engine beneath stops
-moving. Blocked/external: ticket-003 audio (needs a play-anchored
-full-play capture), CloudMounter (005 geometry + the Matt/Gus body
-byte-lock).
-
-### Frontier taxonomy (O/S/B/D/F — keep every queue row classified)
-
-**O** owner ruling · **S** spec ready / census-first · **B** blocked
-externally · **D** decode/data open (documented, not hidden — e.g. the
-walk bounded-opens in `walk.rs`) · **F** floor & document-only (the
-r1750 certified capture floor: 46.8% recorder tone + 13.7% capture +
-~39% era-encoder = 0% code-addressable; never model the recorder).
-
-### Standing doctrine (what 56 waves proved)
-
-1. **Census first, always.** One probe is an anecdote; the sweeps are
-   the law. F1's −0.4..−0.7 prediction died on a broken golden chain.
-2. **The whole-render gate outranks the spec.** Three landings were
-   falsified by their own gates (the Tiffanie exit, PR-A's first form,
-   the exit-ride park rows) — reverted clean, each revert producing the
-   correct law on re-adjudication.
-3. **Byte pins are the regression anchor.** bioclass's 0/1689 row-exact
-   gate held through 25 consecutive landings (wave 56's title lane the
-   latest).
-4. **Never model the recorder.** The CEO ruling stands.
-
-## Key risks & mitigations
-
-| Risk | Mitigation |
+| Commit | Meaning |
 |---|---|
-| UNMAIN16.DLL annotation is an empty stub (`src/util/resource_manager.cpp`) | Ticket 006 reconstructs it from `decomp/unmain16_raw.c` (~66K chars, smallest binary) before the asset layer freezes |
-| 5 unnamed SVTTS exports (globals 0x3cfe/0x3d37/0x3d41/0x3d76/0x3dcc/0x3d85) | Ticket 019: call-site analysis of hh16_raw.c 42447–42810 maps them to open/close/get-error |
-| GDI text rasterization (Monaco → Helvetica) | Ticket 013 captures the engine's pre-rendered glyph cache (seg 1bf0) from the golden VM — never re-rasterize |
-| Borland x87 extended-precision floats (interp `FUN_10c0_0667`, text measure `FUN_1138_0db2`) | Ticket 016 pins exact f32/f64 op sequences + boundary tests |
-| 16-bit integer wraparound in tick/ID math | `u16`/`i16` + wrapping ops in logic crates; vectors from decomp constants |
-| Fixed-size pool exhaustion ("Too_many_rects_in_one_time_slice" cap 100, "No_room_for_animation_record", "Too_many_backgrounds__Increase_k") | Replicate pool sizes exactly — they are behavior |
+| `fe0c8e53` (2026-11-23) | **"clearing out failed recomp or port exploration efforts… starting over with a static recomp as the goal."** Deleted 5,688 files (~1.63 M lines): the old `decomp/`/`src2/` trees and seven swept `port/` crates. **They stay deleted — nothing in this plan restores, reads, or rebuilds them.** |
+| `1d2cb8ba` (HEAD) | Restored the RustVoiceTTS sidecar (`hwh-tts` + `rustvoicetts`) out of the sweep. |
 
-## Conventions
+**What the plan starts from — everything below is on disk, verified:**
 
-- Frozen reference material: `decomp/`, `extracted/`, `src/`, root install files — never hand-edit.
-- Keygen algorithm frozen (verified on real XP hardware; canonical: `keygen/keygen.py`).
-- Golden artifacts under `golden/` (gitignored).
-- Every ported function lands in `recomp/PROGRESS.md` against its Ghidra address.
+- **`iso_extract/` — the recomp source of truth**: the four original Win16 NE
+  link products (`HH16.EXE` 507,904 B; `MAIN16.DLL` 595,408 B, 57 segments;
+  `UNMAIN16.DLL` 26 KB; `UNLOCK.EXE` 500,736 B) + 14 `.RF` asset containers
+  (ACTORS1–4, SCENES1–3, SOUND1–5, MAIN, ENGINE, UNMAIN, HOLLYWD).
+- **`src/` — annotated C++ decompilations by subsystem** (`engine/`,
+  `sprite/`, `scene/`, `text/`, `auth/`, `util/`, `sound/`, `debug/`,
+  `BCPP-STYLE.md`): readable semantic reference for naming and structure.
+  Read-only input; not a build tree.
+- **`golden/` — the acceptance oracle**: Mac OS 9 session captures
+  (`golden/macos9/sessions/*`: frames, `durations.json`, `vm_manifest.tsv`,
+  `meta.txt`) and frozen baselines (`golden/baselines/*.meta.json`: pinned
+  `mean_mae`, `pairs`, `render_flags`).
+- **`extracted/` + `hollywood-asset-dumper/`** — the asset side is done and
+  survives: 10,972 `Im08` sprites (44-byte header, PackBits, QuickDraw Region
+  masks), 915 `snd ` WAVs (22 kHz mono), 2,910 text strings; the master
+  256-color `clut 999` in `MAIN.RF` is **realized** through the 20 reserved
+  VGA system colors (the displacement-cascade law from `FUN_10f8_05e4`,
+  `hollywood-asset-dumper/src/palette.rs`).
+- **`port/crates/hwh-tts` + `rustvoicetts`** — the retained TTS sidecar: the
+  reconstructed SoftVoice SV engine (std-only) + its GUI; `protocol.rs` is
+  the stdio session contract (§6).
+- **TTS oracles**: repo-root `svtts.dll`/`svtran.dll` (pristine Win16), the
+  `svtts/bin/` Win32 set, `svref/svwin/` frozen reference WAVs, and
+  `port/crates/hwh-tts/tests/fixtures/engine-captures/` (byte-verified engine
+  tables/rings/PCM under pinned Wine).
+- **Tooling + laws**: `scripts/` (NE tooling incl. `dis_ne.py`), `tools/`,
+  `keygen/` (live oracle: `6 K 7 B` → `M C B`), `HHI_FORMAT.md` (play-file
+  law), plays (`demo.hhi`, `bioclass.hhi`, `example hhi/`), `fonts/`.
+  `.vm/` (gitignored Borland/Win31 VM) is legacy state — not part of the
+  lift path.
 
-## Ticket index
+### Ground truth on the binaries/assets (verified)
 
-- [001 — Workspace scaffold + PROGRESS.md](tickets/001-workspace-scaffold.md)
-- [002 — QEMU golden-capture harness (goldencap)](tickets/002-golden-capture-harness.md)
-- [003 — Golden diff tool (goldendiff)](tickets/003-golden-diff-tool.md)
-- [004 — hwh-assets: .RF container + Im08 + PackBits](tickets/004-hwh-assets-rf-im08.md)
-- [005 — hwh-assets: clut, palette realization, snd/text decode](tickets/005-hwh-assets-palette-audio-text.md)
-- [006 — Reconstruct UNMAIN16.DLL resource-manager annotation](tickets/006-unmain16-annotation.md)
-- [007 — hwh-hhi: .hhi text parser](tickets/007-hwh-hhi-parser.md)
-- [008 — hwh-logic: token tree](tickets/008-hwh-logic-token-tree.md)
-- [009 — hwh-logic: opcode dispatch + instruction semantics](tickets/009-hwh-logic-opcodes.md)
-- [010 — hwh-host: window + 256-color double buffer](tickets/010-hwh-host-framebuffer.md)
-- [011 — hwh-host: layers, z-sort, dirty rects](tickets/011-hwh-host-layers.md)
-- [012 — hwh-host: Im08 masked draw + fades](tickets/012-hwh-host-sprites-fades.md)
-- [013 — Font: glyph atlas capture + text engine](tickets/013-font-text-engine.md)
-- [014 — hwh-host: tick queue + timers](tickets/014-tick-queue.md)
-- [015 — hwh-host: animation records](tickets/015-animation-records.md)
-- [016 — Movement interpolation + actor state machine](tickets/016-movement-actor-state.md)
-- [017 — MATCH POINT: demo.hhi frame-identical playback](tickets/017-match-demo-hhi.md)
-- [018 — hwh-audio: cpal output + channel model](tickets/018-audio.md)
-- [019 — hwh-tts: TtsEngine trait + registry](tickets/019-tts-trait.md)
-- [020 — TTS engine: piper](tickets/020-tts-piper.md)
-- [021 — TTS engine: espeak-ng](tickets/021-tts-espeak-ng.md)
-- [022 — TTS engine: kokoro](tickets/022-tts-kokoro.md)
-- [023 — Duration LUT + match-mode timing](tickets/023-duration-lut.md)
-- [024 — Settings window + voice catalog](tickets/024-settings-window.md)
-- [025 — Dialog manager + core dialogs](tickets/025-dialog-manager.md)
-- [026 — CharacterSelect / VoiceSelect / About dialogs](tickets/026-select-dialogs.md)
-- [027 — Registration dialog (keygen port)](tickets/027-registration.md)
-- [028 — Mac OS 9 golden reference (optional)](tickets/028-macos9-reference.md)
-- [029 — Certification + match report + docs](tickets/029-certification.md)
+`file` confirms **Win16 NE** for `HH16.exe`, `unlock.exe`, `svtts.dll`,
+`svtran.dll`; `uninst.exe` is PE32. `iso_extract/` holds the 4 NE link products
++ 14 `.RF` containers (ACTORS1–4, SCENES1–3, SOUND1–5, MAIN, ENGINE, UNMAIN,
+HOLLYWD). `README.md` documents the asset law: **10,972** `Im08` sprites
+(44-byte header, PackBits + 4-byte row padding, QuickDraw Region masks), **915**
+`snd ` WAVs (22 kHz mono PCM), **2,910** text strings, 1 PICT, 9 icons; the
+master 256-color `clut 999` in `MAIN.RF` is **realized** through the 20
+reserved VGA system colors (from `FUN_10f8_05e4`), not indexed directly
+(`hollywood-asset-dumper/src/palette.rs`). `.hhi` is a **plain-text screenplay**
+(`HHI_FORMAT.md`: `Header`/`Char`/`Chunk`/`Map`, `Char:` field 5 = `voiceType`);
+the shipped `readme.wri` documents **cross-platform `.hhi` interchange**.
+`PackBits` is public ([Wikipedia](https://en.wikipedia.org/wiki/PackBits));
+`Im08`/`.RF` are Theatrix-proprietary with **no external documentation** —
+the repo's `hollywood-asset-dumper` is the only format law. Golden masters:
+`golden/macos9/sessions/*` (frames + `durations.json` + `vm_manifest.tsv` +
+`meta.txt`), `golden/baselines/*.meta.json` (pinned `mean_mae`, `pairs`,
+`render_flags`, `play_hhi_sha256_16`), plus `example hhi/*.hhi` and root
+`bioclass.hhi`/`demo.hhi`.
+
+---
+
+## 2. Why native arm64 + Metal on the M1 is the only durable deliverable
+
+- Win16 NE is **16-bit segmented x86** (16:16 far pointers, per-segment fixup
+  tables, ordinal entry tables, protected-mode ring-3 task / VM86 for
+  real-mode-style code) — [Wikipedia: New Executable](https://en.wikipedia.org/wiki/New_Executable),
+  [NE format field reference](https://www.retroreversing.com/WindowsExecutables),
+  [Windows on Windows](https://en.wikipedia.org/wiki/Windows_on_Windows).
+- **x64/long mode has no VM86** ("Virtual 8086 mode is not available in x86-64
+  long mode", [Wikipedia](https://en.wikipedia.org/wiki/Virtual_8086_mode));
+  Microsoft: "64-bit versions of Windows don't support 16-bit programs"
+  ([KB 896458](https://learn.microsoft.com/en-us/troubleshoot/windows-client/application-management/x64-windows-not-support-16-bit-programs)).
+- **Rosetta 2 translates x86_64 only** — "capable of running code compiled for
+  the **x86_64** instruction set"
+  ([Apple security guide](https://support.apple.com/guide/security/rosetta-2-on-a-mac-with-apple-silicon-secebb113be1/web));
+  no i386, no 16-bit. It is also being **retired**: "available … using macOS 27
+  or earlier. Starting with macOS 28 … only for certain older, unmaintained
+  games" ([Apple support 102527](https://support.apple.com/en-us/102527)).
+  Rosetta (2006, PPC→Intel, based on Transitive QuickTransit) and QuickTransit
+  (MIPS→Itanium, x86→POWER) prove cross-ISA translation is viable but never did
+  **device/timing fidelity** ([QuickTransit](https://en.wikipedia.org/wiki/QuickTransit)).
+- **winevdm/otvdm** is the existence proof that Win16-on-64-bit is possible, but
+  only by **embedding a CPU emulator** ("64-bit Windows cannot modify LDT"),
+  plus Wine 16→32 relays and HANDLE conversion
+  ([otya128/winevdm](https://github.com/otya128/winevdm)). Wine 11.0 (Jan 2026)
+  added "16-bit apps supported in new WoW64 mode"
+  ([Wine announce](https://list.winehq.org/hyperkitty/list/wine-announce@list.winehq.org/message/MXULWEMXQ5C24UEJ2STHPIUHNOZ7AZPQ/)),
+  but native ARM64 Wine has no x86 execution core on macOS; FEX/Box64/Hangover
+  are Linux-only; QEMU user-mode supports **Linux/BSD hosts only**, not macOS
+  ([QEMU user-mode docs](https://www.qemu.org/docs/master/user/main.html)). On
+  Apple Silicon, x86 therefore means slow **full-system TCG** emulation, which
+  Apple is actively deprecating.
+- **No off-the-shelf SBT tool ingests NE + 16-bit segmented x86 end-to-end**
+  ([INFERENCE] across declared arch/format lists): rev.ng (i386/x86-64/ARM/
+  AArch64/MIPS/s390x, [rev.ng](https://rev.ng/blog/the-road-ahead)), McSema,
+  RetDec (C *for analysis*, no NE loader), Rellume/Instrew, UQBT/SecondWrite/
+  LLBT all target 32/64-bit, flat-memory guests. Ghidra has `x86:LE:16:Real
+  Mode` + a rough NE loader, but with documented gaps — "far returns and
+  indirect far branches lose CS" (issue #9677), segment-relative jump tables
+  (#6353), NE loader overflow (#98) — so p-code→C/LLVM
+  ([Pcode2C](https://www.philipzucker.com/pcode2c/)) is a cross-check, not the
+  primary producer. **pcrecomp's `ne_lift` is the one purpose-built exception.**
+
+**Feasibility verdict:** as a *push-button toolchain*, Win16 NE → arm64 static
+recomp is **infeasible today**; as an **engineered project** it is
+**FEASIBLE / HARD**, with every blocker already solved in prior art: (1)
+function recovery — pcrecomp's `ne_codemap`/entry tables/seeds automate it,
+with per-function `difftest16 --ne` verification and abort-loud stubs making
+misses loud; (2) 16:16 segmented memory in one flat arm64 arena +
+`GlobalAlloc`/`GlobalLock` handle table; (3) a KERNEL/USER/GDI/MMSYSTEM relay
+subset whose ordinals are mechanically verifiable from NE import tables; (4)
+runtime `LOOKUP_FUNC` tables for indirect far calls/callbacks; (5) pure AOT
+(no JIT → no hardened-runtime entitlement friction). The surviving `src/`
+annotated C++ is the semantic cross-reference during recovery.
+
+### 2A. The Metal presentation seam (added pass 2; M1 MacBook Pro, 2020)
+
+The render law is unchanged and load-bearing: **the CPU-authored 640×455
+8-bit indexed framebuffer is the authoritative, diffed artifact** — Metal only
+presents it. Concretely:
+
+- **The seam is one ~130-line Objective-C++ file** (`metal_present.mm`) with a
+  3-function C ABI — `hwh_metal_init(ns_view)`,
+  `hwh_metal_set_palette(const uint8_t bgra[256*4])`,
+  `hwh_metal_present(const uint8_t idx[640*455])` — and **zero new Rust
+  crates**. AppKit setup is three lines:
+  `view.wantsLayer = YES; view.layer = [CAMetalLayer layer];`
+  ([CAMetalLayer](https://developer.apple.com/documentation/quartzcore/cametallayer)).
+- **Upload + palette**: the index buffer becomes a 640×455 `R8Uint` texture
+  via `replaceRegion…withBytes:bytesPerRow:640` immediate copies (291
+  KB/frame); the palette is a 256×1 `BGRA8Unorm` LUT re-uploaded **only when
+  it changes** (1 KB); a 3-line fragment shader does `out = lut[idx]`. This
+  keeps the CPU buffer untouched (goldendiff keeps diffing it) and makes
+  palette updates ~1 KB instead of 1.16 MB. CPU-expand is the equally-valid
+  dumb alternative (35 MB/s ≈ 0.05% of M1's ~68 GB/s —
+  [MTLGPUFamily.apple7](https://developer.apple.com/documentation/metal/mtlgpufamily/apple7)
+  is "Apple A14 and M1 GPUs").
+- **Layer config**: `pixelFormat = BGRA8Unorm` (no 8-bit indexed format
+  exists — expansion is mandatory either way), `drawableSize` **fixed at
+  640×455** (the compositor scales; keeps presentation deterministic),
+  `displaySyncEnabled = YES` (default vsync), `maximumDrawableCount = 3`,
+  `presentsWithTransaction = NO`.
+- **Pacing**: **present once per 30 Hz game tick** — the tick stays the clock.
+  On the 60 Hz panel presents land on alternating vblanks; if phase-lock is
+  ever wanted, `MTKView.preferredFramesPerSecond = 30` is Apple's knob
+  ([doc](https://developer.apple.com/documentation/metalkit/mtkview/preferredframespersecond)).
+  Guard `nextDrawable()` — it **blocks** when the pool is exhausted
+  (skip-frame-if-stale, never block the tick thread).
+- **Rejected as primary**: the Rust `metal` crate — its README marks it
+  **deprecated** ("use `objc2` and `objc2-metal` instead";
+  [metal-rs](https://github.com/gfx-rs/metal-rs)) — and **wgpu**, which does
+  use [native Metal on macOS](https://docs.rs/wgpu/latest/wgpu/struct.Backends.html)
+  but is abstraction overkill for one fullscreen quad. `objc2-metal`
+  ([crates.io](https://crates.io/crates/objc2-metal)) is the maintained
+  pure-Rust fallback if the host ever goes Rust-first; its window seam is
+  [`RawWindowHandle::AppKit { ns_view }`](https://docs.rs/raw-window-handle/latest/raw_window_handle/struct.AppKitWindowHandle.html).
+- **Precedent**: **RT64 ships a native Metal backend** ("D3D12, Vulkan and
+  Metal", [rt64](https://github.com/rt64/rt64)); Zelda64Recomp's macOS builds
+  require "Apple Silicon… Metal Argument Buffers Tier 2"
+  ([README](https://github.com/Zelda64Recomp/Zelda64Recomp)) — the recomp
+  ecosystem presents via native Metal on macOS, not MoltenVK.
+- **Coexistence**: softbuffer (the swept port's presenter) is
+  [CoreGraphics-based, not Metal](https://github.com/rust-windowing/softbuffer/blob/master/src/backends/cg.rs);
+  the golden path needs no window at all (offscreen CPU buffer), so Metal and
+  goldendiff never interact. Shaders compile at runtime via
+  `newLibraryWithSource` — no offline shader toolchain
+  ([doc](https://developer.apple.com/documentation/metal/mtldevice/makelibrary(source:options:))).
+
+---
+
+## 3. The recommended path — from-scratch static lift of the in-tree binaries
+
+### Simplicity doctrine (binding)
+
+- **Start from the binaries.** The only recomp source of truth is
+  `iso_extract/{HH16.EXE, MAIN16.DLL, UNMAIN16.DLL, UNLOCK.EXE}` (Win16 NE).
+  Nothing swept comes back; nothing is restored or reused.
+- **One machine target first**: this M1 (arm64, macOS 11+ floor, 60 Hz panel,
+  `apple7` GPU). No universal2, no x86_64 slice, no App Store.
+- **One game binary**: lifted C + HAL C + **one** Objective-C++ file, ad-hoc
+  signed. **Zero new Rust crates in the game.** Rust appears only as the
+  retained TTS sidecar (`hwh-tts`/`rustvoicetts`) and tooling.
+- **One build file**: a plain **Makefile** (the sm64 school); shaders compile
+  at runtime; Command Line Tools only — no full Xcode needed.
+- **Ad-hoc codesign locally** (`codesign -s -`; the linker does it
+  automatically on arm64); Developer ID + notarization **deferred** until
+  distribution to others — Apple requires it only then.
+- **Reuse the proven open-source pipeline instead of inventing tooling**:
+  pcrecomp's NE front end. Everything else — wgpu, Piper/Kokoro, a Mac-side
+  lifter — stays out of the plan.
+
+### Option 1 — RECOMMENDED: pcrecomp-style static lift of the NE binaries → native C
+
+The literal static recompilation of the original program:
+
+1. **Recover the code map** — `ne_parse` (segments, relocations, imports,
+   entry tables) → `ne_codemap` (recursive-descent function recovery from
+   CS:IP, the entry table, branches, jump tables, prologues; speculative
+   seeds kept only if they decode cleanly) → coverage scored per tool.
+   Cross-check semantics against the surviving `src/` annotated C++
+   (subsystem atlas: engine/sprite/scene/text/auth/util) — read-only
+   reference for naming, never a build input.
+2. **Lift** — one `ne_link.py` run lifts the whole tree (`--shims
+   <pcrecomp>/runtime/win16/host --shims runtime`, DLLs first, host last):
+   renumbers all modules into one segment space, turns cross-module imports
+   into direct calls, and emits `segNNN.c` + `mem_layout.h`/`RECOMP_MODULES[]`
+   + the `gen_dispatch`/`gen_win16_stubs`/`gen_unresolved_stubs` glue.
+   `patch_borland_eh.py` is the documented companion for Borland C++ guests —
+   this target is BCC 4.52. The host `main()` runs each DLL's LibMain from
+   `RECOMP_MODULES[]` before host startup.
+3. **Runtime** — the Win16 API layer the census demands: 16:16 flat arena +
+   per-segment bases; `GlobalAlloc`/`GlobalLock` handle table;
+   `RELOC_*`/`LOOKUP_FUNC` macros; USER message loop/window/dialog manager,
+   GDI blits + palette into the CPU indexed framebuffer (`clut 999`
+   realization law), KERNEL memory/segments, exact PASCAL purge counts
+   (`gen_win16_stubs` refuses an unknown purge), the 30 Hz integer tick,
+   `waveOut` → CoreAudio, `SVTTS` → the §6 sidecar pipes. **On macOS this
+   layer is built from scratch** — pcrecomp's own Win16 host is
+   Win16-on-Win32, and its off-Windows `win32hle` is PE32-only — so it is the
+   dominant hand-work cost, sized by the census.
+4. **Present** — `metal_present.mm` (§2A).
+5. **Verify per function** — `difftest16.py --ne` (Unicorn: every register,
+   flag and byte) before a function is accepted; unresolved targets become
+   **abort-loud stubs** (`gen_unresolved_stubs.py`), never silent no-ops;
+   runtime misses feed back via `seed_misses.py` + `entry_seeds.json`.
+6. **Verify behavior** — the native binary's `--capture` seam dumps the CPU
+   framebuffer per tick; the golden-diff harness (rebuilt in Stage 0) scores
+   per-frame MAE + first-divergence-tick against `golden/baselines/`.
+
+Precedents: [Catz](https://github.com/sp00nznet/catz-recomp) is the same
+shape (thin host EXE + big engine DLL, 16-bit NE) and is **playable**;
+[Microsoft Bob](https://github.com/sp00nznet/bob), [SimAnt](https://github.com/sp00nznet/simant)
+and [The Even More Incredible Machine](https://github.com/sp00nznet/tim)
+prove multi-module NE lift+link; [M-HT/SR](https://github.com/M-HT/SR)
+proves the arm64 target class. The lift is automated; the hand work
+concentrates in the HAL — and the census makes that surface finite and
+mechanically verifiable from the import tables.
+
+### Option 2 — REJECTED: clean-room/hand port (the sweep retired this class)
+
+A fresh hand-written reimplementation — from `src/` or from scratch, in any
+language — is exactly the effort the sweep retired, and it is not static
+recompilation: "all functions implemented" grows linearly by hand and
+completeness is unprovable. Not planned.
+
+### Option 3 — REJECTED as deliverable: emulation/DBT wrapper
+
+QEMU/DOSBox-X hosting the NE binaries is the golden re-capture rig only — it
+fails "native arm64 + Metal", is slow, and Apple is deprecating x86
+translation.
+
+| Criterion (weight) | 1 Static lift | 2 Hand port | 3 Emulation |
+|---|---|---|---|
+| Is a static recomp of the original program (3) | ✅ its bytes | ❌ rewrite | ❌ |
+| Native arm64 + Metal on M1 (3) | ✅ | ✅ | ❌ |
+| **Simplicity — moving parts (3)** | ✅ lift automated; HAL is the only hand surface | ❌ everything hand | ✅ |
+| "All functions" mechanically provable (3) | ✅ every target lifts or aborts loudly | ❌ unprovable | ✅ |
+| Pre-golden verification (2) | ✅ difftest16 per function | ❌ | ✅ |
+| Legal exposure (2) | ⚠️ derivative lift (§7) | ✅ lowest | ✅ lowest |
+| **Weighted** | **best** | rejected | rig only |
+
+**Caveats (all evidenced):** (a) **code-map misses** — pcrecomp's own hardest
+lesson was a disassembler silently missing 7,331 functions, so the coverage
+ledger (every call target lifts or aborts loudly) is a first-class DONE gate
+and difftest16 + reached-stub accounting turn misses into loud failures;
+(b) **`-O2` is mandatory** — at -O0 guest intra-segment jumps become host
+recursion and blow the stack (Catz pins it); (c) **PASCAL purge exactness** —
+`gen_win16_stubs` refuses an import whose purge it cannot derive; (d)
+**register-indirect calls / vtables inside code segments** need
+`LOOKUP_FUNC`-style runtime tables (Bob promoted them); (e) **lifted C
+inherits the original's UB** — SM64's non-matching builds need `AVOID_UB=1`
+(the "runs ~70% faster when optimized" class), so UBSan smoke runs +
+goldendiff gate every landing, with fixes flagged as deviations, never
+silently patched; (f) **OWL is a dead end on macOS** — OWLNext supports
+MSVC/Windows (clang only under Wine), so UNLOCK.EXE's DDE launcher is
+*reimplemented* on the HAL, last and optional, never compiled through OWL.
+
+---
+
+## 4. Staged execution plan (from scratch)
+
+Dependencies flow downward; each stage has an observable done-criterion.
+
+### Stage 0 — Toolchain + census + harness
+1. **Vendor pcrecomp** beside the repo (MIT; pin the fork). Verify `ne_parse`,
+   `ne_codemap`, `ne_xref`, `ne_lift`, `difftest16`, and the `gen_*`/`seed_*`
+   helpers run on this machine (Python 3, no build step).
+2. **NE recon**: `ne_parse.py` + `ne_xref.py --imports` over the 4 NE products
+   → `docs/ne-census.md`: every imported module/ordinal (the HAL TODO list),
+   the segment map, entry-table exports. `[VERIFY]` WinG/MMSYSTEM presence.
+3. **Code map**: `ne_codemap.py` per module → `docs/code-map.md`: function
+   census, coverage score, unresolved/indirect targets. Cross-read the
+   surviving `src/` annotated C++ for subsystem naming only.
+4. **Golden-diff harness (rebuilt from scratch)**: a small tool (a few
+   hundred lines) that diffs captured per-tick frames against
+   `golden/macos9/sessions/*` per `vm_manifest.tsv` + `durations.json`,
+   reporting per-frame MAE + first-divergence tick + skipped pairs; the
+   frozen `golden/baselines/*.meta.json` are the pins. Define the native
+   binary's `--capture` seam contract here (dump the CPU 8-bit indexed
+   framebuffer per tick; PNG + palette or raw dump — §9.7).
+   - **Done when:** `docs/ne-census.md` + `docs/code-map.md` committed; the
+     harness self-test reproduces a baseline's numbers on a stored golden
+     session pair.
+
+### Stage 1 — Runtime skeleton: arena + HAL + window + presenter
+1. **Makefile** (sm64 school): lifted C + HAL at `-O2` (**mandatory** — at
+   -O0 guest intra-segment jumps become host recursion and blow the stack);
+   the presenter with `-x objective-c++ … -framework Metal -framework AppKit
+   -framework Foundation`; `cargo build -p hwh-tts` for the sidecar; ad-hoc
+   `codesign -s -`. CLT suffices — no full Xcode needed (verified on this
+   machine: a CLI-compiled ObjC++ Metal kernel ran, ad-hoc signed).
+2. **16:16 flat arena** + per-segment bases from the NE segment tables with
+   fixups applied (`gen_image` reference); `GlobalAlloc`/`GlobalLock` handle
+   table; `RELOC_*`/`LOOKUP_FUNC` macros; all-resident placement.
+3. **Win16 relay subset** from the census, winevdm/WOW-shaped but written
+   from this repo's own evidence: exact PASCAL purge counts (refuse unknown),
+   thunk-style WndProc dispatch, 16↔native HANDLE conversion, the 30 Hz
+   integer tick (`SetTimer` analogue; determinism = tick count — the game
+   path has no wall-clock reads, verified law).
+4. Minimal **AppKit shell** + `metal_present.mm` (§2A); the `--capture` seam;
+   TTS sidecar spawn (§6).
+   - **Done when:** `make` yields one ad-hoc-signed arm64 Mach-O that opens a
+     Metal window and presents a test pattern at the tick rate; a probe
+     function lifts and passes `difftest16 --ne`; `lipo -archs` = `arm64`;
+     `vtool -show-build` = `minos 11.0`.
+
+### Stage 2 — Lift + bring-up
+1. Lift the whole tree in **one `ne_link.py` run** (`--shims` per §3.2, DLLs
+   first, host last; `patch_borland_eh.py` for the BCC guest).
+2. **Early milestone — stock-host boot (go-before-HAL)**: run the lifted tree
+   on pcrecomp's stock Win32 host — any Windows box, or an x86_64 build under
+   CrossOver/Wine on this Mac via Rosetta. This validates census coverage,
+   lift correctness, LibMain startup, and game behavior end-to-end **before
+   the macOS HAL exists**. `RecompGame` supplies install dir + INI fallbacks +
+   palette resource + a `GetProcAddress` hook for DLLs the game loads but
+   we don't lift — that hook is the SVTTS/SVTRAN → §6 sidecar seam.
+3. Bring-up/difftest order: UNMAIN16 (`.RF` manager, smallest) → MAIN16 →
+   HH16; per-function `difftest16 --ne`; unresolved targets = abort-loud
+   stubs; seed closure from run logs (`seed_misses.py` + `entry_seeds.json`).
+   UNLOCK.EXE last: reimplement its DDE handshake on the HAL (OWL is
+   Windows-only) — optional.
+4. **UB discipline**: `-fsanitize=undefined` smoke runs on the plays; every
+   fix is a flagged deviation, never silently patched; goldendiff after each
+   landing.
+   - **Done when:** 0 lift errors, 0 unresolved call targets, all modules
+     difftest-clean; the binary boots the original splash → menu and loads a
+     play from `HWH_ROOT`; goldendiff bioclass/demo within pins.
+
+### Stage 3 — Features: graphics, scenes, all functions
+1. **All graphics**: the engine's own lifted blits land in the CPU indexed
+   buffer; the presenter shows it. No re-rasterized text — the engine's own
+   text path renders it. Preserve "no floats in render path", the integer
+   30 Hz tick, and error strings **verbatim**
+   (`"Too_many_rects_in_one_time_slice"` etc.).
+2. **All scenes**: every `SCENES*.RF` and every `.hhi` play (`bioclass`,
+   `demo`, `005`, `jjfood`, `philned`, `hippie`, `Brndead`, theater-idle,
+   editor states) must render; `.hhi` is cross-platform by design.
+3. **All functions — the exhaustive matrix**: all 37 scenes / 55 settings
+   ([Wikipedia](https://en.wikipedia.org/wiki/Hollywood_High_(video_game))),
+   every menu/dialog/opcode/import; editor open/edit/save round-trip;
+   theater + intro/credits; keygen (oracle `keygen/keygen.py`, `6 K 7 B` →
+   `M C B`); registration; popups; idea machine. Require **0 reached
+   abort-stubs and 0 unhandled imports** across the whole matrix, and the
+   coverage ledger at **zero unresolved targets** (or a documented
+   unreachable proof per residual).
+   - **Done when:** the matrix passes with zero loud failures; goldendiff
+     within pins on every pinned play.
+
+### Stage 4 — Polish: bundle + TTS + determinism
+1. `.app` bundle: `Contents/MacOS` + an 8-key `Info.plist`
+   (`LSMinimumSystemVersion` 11.0, `NSHighResolutionCapable`), then
+   `codesign -s - --force`. Notarization deferred (distribution-only).
+2. RustVoiceTTS sidecar spawn (§6); `engine.ini` keys (`softvoice`,
+   `maxdelay`, `SVSyncMessages` — strings at `HH16.EXE` ~0x740c9 [VERIFY]);
+   `HWH_ROOT` asset loading.
+3. Determinism gate: no PRNG, no wall-clock in the gameplay path; integer
+   ticks; first-divergence-tick reporting.
+
+### Stage 5 — Certification (the DONE gate)
+See §5. **Every stage ends with `make` clean + `cargo test -p hwh-tts` + a
+goldendiff run; the frozen baselines never move except by an explicit
+AMENDMENT re-freeze** (repo law: "goldendiff measures, never tunes").
+
+---
+
+## 5. Verification & the concrete DONE gate (golden masters are the authority)
+
+### Method
+
+The repo's methodology is **stronger** than the flagship recomp projects:
+[Zelda64Recomp](https://github.com/Zelda64Recomp/Zelda64Recomp) has **no
+automated golden-image gate**, while this repo diffs every rendered frame
+against a captured original. Keep it. Precedents: SM64's `make COMPARE=1`
+ROM-SHA1 gate is the canonical "fail CI if fidelity regresses"
+([n64decomp/sm64](https://github.com/n64decomp/sm64)); [objdiff](https://github.com/encounter/objdiff)
+does per-function object comparison (decomp.dev is sunsetting — do not depend
+on it); [PPSSPP framedumps](https://github.com/hrydgard/ppsspp-framedumps) is
+the emulator golden-frame precedent.
+
+**Primary metric = per-frame MAE + first-divergence tick**, not SSIM: MAE/
+pixelmatch-style compare is the default in visual-regression tooling
+([Vitest](https://main.vitest.dev/guide/browser/visual-regression-testing));
+SSIM is a *perceptual* metric that can score two different frames as similar
+([Wikipedia](https://en.wikipedia.org/wiki/Structural_similarity_index_measure))
+— use it only as a diagnostic. Compare indexed 8-bit buffers in the game's own
+color space; never resize at diff time.
+
+**Gate-verdict hygiene:** acceptance verdicts come from fresh measurements
+only — your own diff/checksum runs on artifacts whose mtimes postdate the
+run. A failed or missing gate run is **"no proof (blocked)"**, which is a
+different verdict from a measured **mismatch**; never conflate the two in
+reports or gates.
+
+**Measured limitation (fix this early):** `vm_manifest.tsv` references
+`frames/*.jpg` — **JPEG is lossy**, so golden frames carry capture-stage noise
+that sets the MAE floor (~5–40 observed) and makes byte-identical frame
+comparison impossible against these goldens. Best practice: re-capture goldens
+as **lossless PNG** (QEMU `screendump` writes PPM; convert losslessly, fixed
+crop, no resize — [ffmpeg frame-extraction caveats](https://ffmpeg-cookbook.com/en/articles/extract-frames/)),
+pin the QEMU `-cpu` model ([QEMU Win95 guest](https://wiki.qemu.org/Documentation/GuestOperatingSystems/Windows95)),
+and optionally use **QEMU record/replay** (`-icount rr=record`,
+[QEMU replay docs](https://www.qemu.org/docs/master/system/replay.html),
+supports i386 **and PowerPC**) for reproducible capture. This lowers the MAE
+floor toward byte-identity. Keep the existing `meta.txt` guest-state logging —
+capture *state*, not wall-clock, is the anchor. Mac OS 9 goldens are best
+regenerated with `qemu-system-ppc -M mac99` ([QEMU](https://wiki.qemu.org/Documentation/Platforms/PowerPC))
+or SheepShaver/NewSheep.
+
+**Audio/TTS are largely structural — but strict PCM parity is a real remaining
+gate, not impossible-by-definition.** The SV DLLs are absent from
+`iso_extract/` (not on the CD volume), yet **pristine originals are preserved
+in-repo** (repo-root `svtts.dll`/`svtran.dll`, the `svtts/bin/` Win32 set) and
+`port/crates/hwh-tts/tests/fixtures/engine-captures/` holds **byte-verified
+engine event tables, phoneme rings, and PCM rendered under pinned Gcenx Wine
+11.0** (`PROVENANCE.md`). The limitation is therefore **provenance/version
+uncertainty** (which build the Mac goldens used), not impossibility.
+`b6_reference_gate.rs` documents the open debt: `strict_pcm_tier_gate` runs but
+its hard IDENTICAL/NEAR assertions stay off at **MISMATCH** (mean |RMS δ|
+11.76 → 4.46 dB, 7/25 pairs within ±2.5 dB; the remaining delta traces to
+`fn+0x08` emitted phonemizer/duration trajectories), while F0-scale,
+event-parity, consumption, and cross-utterance-carry gates already pass
+byte-exact. **Split TTS certification into 4 tiers:** (a) table/emission
+parity, (b) sample-exact synthesis, (c) timeline integration, (d) the sidecar
+contract. Gate (a)+(c) as functional DONE; keep (b) as a tracked open gate
+against the frozen `svref/svwin/` reference — never silently ignored. For
+non-TTS `snd ` cues, byte-compare decoded PCM with first-differing-sample
+reporting (ticket 003).
+
+### DONE gate — the goal is achieved when ALL of these pass on arm64 macOS
+
+1. **Build (M1 + Metal).** `make` produces a **single native arm64 Mach-O**
+   (C++17 + one ObjC++ file) that presents through **Metal**
+   (`CAMetalLayer`; `MTLGPUFamily apple7`) on the M1 MacBook Pro (2020);
+   `lipo -archs` = `arm64`; `vtool -show-build` = `minos 11.0`;
+   `codesign --verify --deep --strict` passes on the ad-hoc signature
+   (Developer ID + `notarytool` only when distributing to others).
+2. **Graphics / scenes.** For **every pinned play** (`bioclass`, `demo`,
+   `005`, `jjfood`, `philned`, plus theater-idle and editor states), the
+   goldendiff run against `golden/baselines/<play>.meta.json` satisfies:
+   `mean_mae ≤` the pinned value; per-frame table matches the frozen
+   `*.perframe.*`; **first-divergence tick non-decreasing**; no new skipped
+   pairs; `pairs` count does not shrink (coverage completeness). Freeze/re-freeze
+   requires two identical consecutive runs + an AMENDMENT entry.
+3. **All functions — an exhaustive matrix, not sampled plays.** Drive a
+   scripted feature matrix over **all 37 scenes / 55 settings**
+   ([Wikipedia](https://en.wikipedia.org/wiki/Hollywood_High_(video_game))),
+   every `SCENES*.RF` and every `.hhi` play, **every menu/dialog/opcode/import**,
+   editor open/edit/save round-trip (byte-exact), theater + intro/credits,
+   keygen (oracle `keygen.py`, `6 K 7 B` → `M C B`), registration, popups,
+   idea machine. Require: **0 reached abort-stubs and 0 unhandled imports**
+   across the whole matrix, and **zero unresolved decode/branch targets** (or a
+   documented unreachable proof per residual) in the global accounting ledger —
+   a Catz-style "boots and plays" sample would miss its 9 reached stubs and 4
+   dead dialogs. Classify renderer-vs-TTS-vs-capture residuals separately
+   before scoring MAE (the corpus's r1750 floor already separates ~46.8%
+   recorder tone / 13.7% capture / ~39% era-encoder **0%-code-addressable**
+   residual); accept via behavior/events + per-feature visual tolerances, never
+   "zero MAE" alone.
+4. **TTS.** All 17 SV entry points bound; the RustVoiceTTS **stdio session
+   contract** (`protocol.rs`: `voice=`/`vt=`/`text=` → `duration_ticks=`/
+   `wav_len=`/PCM) **tested end-to-end**; narration windows match the golden
+   duration LUT within ~1 tick; the strict-PCM tier reported, never silently
+   ignored; **no assumption that a modern voice reproduces the LUT
+   automatically**.
+5. **Suite.** `cargo test -p hwh-tts` green (the retained sidecar);
+   `difftest16 --ne` clean for every lifted function; UBSan smoke clean on
+   the plays.
+
+Concrete capture/diff shape (built in Stage 0; the seam contract the native
+binary must honor):
+
+```
+./hwh16 --play demo.hhi --capture frames_out/    # dumps the CPU framebuffer PNGs per tick
+goldendiff frames_out/ golden/macos9/sessions/<play>/ \
+  --vm-manifest golden/macos9/sessions/<play>/vm_manifest.tsv \
+  --crop-golden 378,103,1018,558 --out PERFRAME  # per-frame MAE + first-divergence tick
+```
+
+### CI
+
+GitHub-hosted **arm64** runners `macos-15`/`macos-26` (3 vCPU M1, 7 GB;
+`macos-14` retired — [runner reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners),
+[retirement notice](https://github.blog/changelog/2026-10-01-github-actions-macos-14-runner-image-retirement/)).
+`runs-on: macos-15` + `cargo build --locked --release --target
+aarch64-apple-darwin` + the goldendiff gate against **frozen baselines only**;
+ad-hoc-sign artifacts. **Nested virtualization is unavailable** on those
+runners, so golden *capture* stays on the dedicated capture machine (QEMU TCG
+works; HVF-accelerated nested VMs do not). Reproducibility target = the
+**pre-sign** binary + the MAE numbers; signing timestamps change bytes, so
+sign last. Note `[VERIFY]`: current `cpal` (0.18 in `rustvoicetts`) pins min
+macOS 14.2 for CoreAudio — confirm deployment target.
+
+---
+
+## 6. TTS sidecar — RustVoiceTTS (refined)
+
+The original TTS is **SoftVoice, Inc.**'s formant synthesizer: repo-root
+`svtts.dll` (1994, Joseph Katz, 30 ordinals) + `svtran.dll` (text→phoneme),
+loaded **by name at runtime** via `LoadLibrary`/`GetProcAddress` (no import-table
+dependency), with 17 game-facing `SV*` entry points (`SVOpenSpeech`,
+`SVCloseSpeech`, `SVTextToPhon`, `SVNarrate`, `SVSetRate/Pitch/Personality/…`,
+sample rates 8000/11025/22050). `voiceType` 1–10 per `Char:` line selects one of
+20 personalities. The Win32 `svtts/TalkIt!.exe` set is the later sibling. Mac
+side is [Speech Manager / MacinTalk](https://en.wikipedia.org/wiki/PlainTalk)
+[VERIFY — no Mac binary in repo; `golden/macos9/audio/*.wav` is the only
+Mac-TTS ground truth]. The engine logs `"droped phonemes: %d of %d, lost time
+%ld (%ld)"` — narration is scheduled against the tick timeline with an explicit
+**drop tolerance**, so ~1-tick timing parity is the correct bar, not sample
+exactness. **The SV DLLs are not on the ISO** (`iso_extract/` has none), but
+pristine `svtts.dll`/`svtran.dll`, the Win32 `svtts/bin/` set, and
+byte-verified engine captures **are preserved in-repo as golden oracles**
+(§5). Every shipping TTS is still a reimplementation — but strict PCM parity
+is an **open, tractable gate**, not an impossibility.
+
+**Recommendation (ranked):**
+
+1. **Keep `hwh-tts::sv::SvEngine` as the canonical native arm64 engine** (pure
+   Rust, std-only). **RustVoiceTTS is its playground GUI** — extend it, don't
+   wrap or replace it. The user's "API sidecar" is a **transport over this same
+   engine**: a long-lived **stdio session process** implementing the existing
+   [`hwh-tts/src/protocol.rs`](port/crates/hwh-tts/src/protocol.rs) contract
+   (`voice=`/`vt=`/`text=` request lines → `duration_ticks=`/`wav_len=` + PCM
+   WAV). **Current gap (state it, don't assume):** `rustvoicetts` today ships
+   only the GUI and `--nogui <text> [--out FILE]` one-shot — it does **not**
+   yet implement the session protocol. The host's `LoadLibrary`/
+   `GetProcAddress` SVTTS shim calls that protocol adapter (a subprocess
+   speaking stdio over pipes), **not** an in-process C-ABI dylib — a dylib
+   would be a plugin, not the requested API sidecar. Durations stay
+   deterministic and in-engine (frame counts → `ticks = floor(frames×30/rate)`,
+   `duration.rs`), so the game consumes integer frame counts with **no floats
+   and no timing drift**. `surface.rs` models the 17-name SV surface; retain
+   the in-repo parity gates (F0/event/consumption byte-exact; strict-PCM tier
+   open per §5). Process isolation keeps AVFAudio/objc/GPL deps out of the
+   std-only render crates; a plain spawn+pipe needs no XPC entitlement.
+2. **AVSpeechSynthesizer** (`say`/[AVFAudio](https://developer.apple.com/documentation/avfoundation/speech-synthesis.md),
+   on-device, arm64-native) as an **optional voice-substitution skin only** —
+   its async queue gives no upfront duration, so narration windows must still
+   come from the LUT/SvEngine. Never the timing authority. `say` and the
+   MacinTalk bundle are verified universal (x86_64+arm64e) on this machine.
+3. **Reject in-loop:** Piper (GPL-3.0 via `piper1-gpl`+espeak-ng; upstream
+   archived 2025-10-06; ONNX weight), Kokoro-82M (82M params, espeak
+   phonemizer GPL question, nondeterministic), espeak-ng (GPL-3.0 — only as a
+   GPL-separated process), and running the original `SVTTS.dll` (needs Win16
+   emulation; capture-rig only). See
+   [piper licensing](https://github.com/rhasspy/piper/discussions/271),
+   [espeak-ng](https://github.com/espeak-ng/espeak-ng),
+   [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M).
+
+**Open TTS items:** `voiceType`→personality mapping is golden-side data
+(`hwh-tts/src/voice.rs` `[VERIFY]`); `engine.ini` `maxdelay` drop-budget
+semantics unmapped; Mac-version TTS lineage unverified.
+
+---
+
+## 7. Legal / preservation posture `[NON-LEGAL-ADVICE]`
+
+- **Copyright is alive.** Published 1996, work-made-for-hire → ~2092
+  ([17 U.S.C. §302](https://www.law.cornell.edu/uscode/text/17/302)).
+  "Abandonware" has **no legal standing**
+  ([Wikipedia](https://en.wikipedia.org/wiki/Abandonware),
+  [ScummVM FAQ](https://docs.scummvm.org/en/latest/help/faq.html)). Rights
+  chain: Theatrix → acquired by **Sanctuary Woods** (1997-08-12) → out of
+  business 2001
+  ([Theatrix](https://en.wikipedia.org/wiki/Theatrix_Interactive),
+  [Sanctuary Woods](https://en.wikipedia.org/wiki/Sanctuary_Woods),
+  [SEC 8-K](https://www.sec.gov/Archives/edgar/data/900748/000101287099002211/0001012870-99-002211.txt)).
+  Trademark presumptively lapsed via non-use ([15 U.S.C. §1127](https://www.law.cornell.edu/uscode/text/15/1127)) [VERIFY].
+- **Reverse engineering the act is protected; distribution of derived output is
+  the contested part.** [Sega v. Accolade](https://www.copyright.gov/fair-use/summaries/segaenters-accolade-9thcir1992.pdf)
+  and [Sony v. Connectix](https://www.copyright.gov/fair-use/summaries/sony-connectix-9thcir2000.pdf)
+  (9th Cir.) hold intermediate copying for interoperability to be fair use;
+  limits in [Bowers v. Baystate](https://en.wikipedia.org/wiki/Bowers_v._Baystate_Technologies,_Inc.)
+  (EULA can override) and [Davidson v. Jung](https://ecf.ca8.uscourts.gov/opndir/05/09/043654P.pdf).
+  EU [Directive 2009/24/EC Art. 6](https://www.legislation.gov.uk/eudr/2009/24/article/6/2020-01-31/data.xht?view=snippet&wrap=true)
+  permits decompilation **only** for interoperability and forbids "substantially
+  similar in expression" programs — a byte-exact recomp is outside it.
+- **DMCA §1201 exemptions are irrelevant here.** The CD has no access-control
+  TPM, and the 2024 exemptions ([Register's Recommendation](https://www.copyright.gov/1201/2024/2024_Section_1201_Registers_Recommendation.pdf),
+  [Federal Register](https://www.federalregister.gov/documents/2021/10/28/2021-23311/exemption-to-prohibition-on-circumvention-of-copyright-protection-systems-for-access-control))
+  **never authorize fan distribution**. Do not "preservation-wash" the plan
+  with §1201 language.
+- **Cross-project consensus:** every surviving project ships **zero original
+  assets / zero original code**, requires the user's own copy, and uses
+  disclaimers. [Zelda64Recomp](https://github.com/Zelda64Recomp/Zelda64Recomp):
+  "This repository and its releases do not contain game assets. The original
+  game is required to build or run this project."
+  [devilutionX](https://github.com/diasurgical/devilutionX) requires
+  `DIABDAT.MPQ` under a non-commercial license;
+  [ScummVM](https://docs.scummvm.org/en/latest/help/faq.html) replaces the EXE
+  and refuses ZIP support; [MAME](https://mamedev.org/legal.html) ships no
+  ROMs; [OpenTTD](https://github.com/OpenTTD/OpenTTD) uses user-copied or open
+  replacement assets. Nintendo's 2020 SM64-port takedowns
+  ([TorrentFreak](https://torrentfreak.com/nintendo-lawyers-file-copyright-complaints-against-super-mario-64-pc-port-200508/))
+  show the enforcement reality, though a 1996 educational title has ~zero
+  comparable appetite [INFERENCE].
+- **This repo:** the [Internet Archive hybrid ISO](https://archive.org/details/hollywood-high)
+  is a public provenance anchor, but **keep extracted `.RF` assets and the
+  Borland rebuild outputs out of distributed releases** (gitignored frozen
+  inputs; `HWH_ROOT`/user-disc loading — the ScummVM/devilutionX pattern, and
+  this repo's existing "IP/asset provenance law"). Commit **tooling, runtime,
+  metadata, and the generated-lift generator**; gitignore the lift output
+  (pcrecomp/bob/catz precedent). Non-commercial / Sustainable-Use-style
+  license, no affiliation claim, avoid the standalone "Hollywood High" product
+  name.
+- **Distribution:** ad-hoc sign all arm64 binaries (unsigned arm64 won't launch);
+  for public releases, **Developer ID + Hardened Runtime + secure timestamp +
+  `notarytool` + `stapler staple`** in a notarized DMG
+  ([Apple](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution.md),
+  [$99/yr program]; unnotarized `xattr -d com.apple.quarantine` is the
+  degraded-UX fallback). No App Store path needed. **Voice licensing:** Apple
+  system voices stay inside the OS license (never ship Apple voice files); if a
+  piper voice is ever bundled, use only CC-BY/PD-trained lineage
+  (`libritts/high`/LJSpeech), **not** the Blizzard-licensed `lessac` derivatives
+  ([piper #271](https://github.com/rhasspy/piper/discussions/271)); espeak-ng
+  only as a GPL-separated process.
+
+---
+
+## 8. Risk register
+
+| # | Risk | Likelihood / impact | Mitigation |
+|---|---|---|---|
+| R1 | **Docs drift**: root docs describe trees that were deliberately swept | Low / Medium | PLAN §1 is the state of record; swept trees stay swept (owner directive) — the plan starts from the `iso_extract/` binaries only. |
+| R2 | **Function-recovery gaps**: the codemap misses indirect-only functions | Medium / High | `difftest16 --ne` per function; reached-stub accounting (abort-loud stubs make misses loud); `seed_misses.py` + `entry_seeds.json` closure from runs; coverage ledger driven to zero (§5.3). |
+| R3 | **Lifted code inherits 16-era semantics that clang-arm64 may expose** (UB, x87, 16-bit `int`) | High / High | UBSan smoke runs + goldendiff on every landing; SM64 `AVOID_UB`/V-Rally audit ([retroreversing](https://www.retroreversing.com/byte-matching-decompilation-accuracy)); integer-only render law; guest math stays in 16-bit ctx types (R12). |
+| R4 | **Indirect far calls / self-relocating code** (UNLOCK.EXE keygen used hidden relocation records, `keygen/KEYGEN.md`) | Medium / High | `LOOKUP_FUNC` runtime tables (N64Recomp); entry-seed closure from run logs (`seed_misses.py` + `entry_seeds.json`); abort-loud unresolved stubs; interpreter fallback for unhandled indirect flows. |
+| R5 | **Golden masters are JPEG + Mac OS 9 while the recomp source is Win16; Mac binary format unverified** | High / Medium | Re-capture lossless PNG with pinned QEMU CPU / `-icount rr`; Phase-0 HFS-extract + format-detect + confirm capture provenance (`meta.txt`); goldens = *behavioral* acceptance; Mac lifter only on unexplained drift. |
+| R6 | **TTS provenance/version uncertainty + open strict-PCM debt** (DLLs off-ISO; pristine copies + captured oracles in-repo) | Certain / Medium | 4-tier TTS certification (§5/§6); stdio sidecar contract tested e2e; `strict_pcm_tier_gate` tracked as an open gate, never ignored; ~1-tick drop tolerance for the timeline. |
+| R7 | Lifted C / `.RF` assets are derivative works | High if shipped | Ship tooling+runtime+metadata only, user-supplied disc, no assets in releases, non-commercial framing (§7). |
+| R8 | Rosetta retirement (macOS 28), cpal min macOS 14.2, hardened-runtime policy drift | Medium / Low | Native arm64 AOT (no JIT entitlement), pin deployment target + toolchain in `rust-toolchain.toml`, re-verify at freeze. |
+| R9 | **The Win16 API layer is the whole hand surface on macOS** — pcrecomp's Win16 host is Win16-on-Win32 and its off-Windows `win32hle` is PE32-only, so USER (message loop/window/dialog manager), GDI, KERNEL, and MMSYSTEM are all unbuilt, unreferenced work | **High / High (top risk)** | Census makes the surface finite; **Stage-1 spike = go/no-go** (window + message loop + BitBlt/palette + timer + waveOut presenting via Metal); **Stage-2 stock-host boot** validates lift/behavior before the HAL is written (§4); unreached relays log loudly on first hit; the exhaustive matrix (§5.3) is the close-out gate. |
+| R10 | Missing Mac app binary / version drift (IA item is v1.0.2) | Low / Medium | Hybrid ISO is one download away; confirm which engine version the goldens used before any Mac-side escalation. |
+| R11 | Golden baseline re-tune ("measuring, never tuning" law broken) | Medium / Medium | CI compares against frozen `*.meta.json` only; re-freeze requires two identical runs + AMENDMENT. |
+| R12 | **16-bit vs host-`int` mixing in hand-written HAL glue** | Low / Medium | Lifted code already uses explicit 16-bit ctx types; HAL glue must not widen guest values into host `int` — guest math stays in lifted functions; UBSan + goldendiff on every landing. |
+
+---
+
+## 9. Open questions to resolve before Stage 2 (all answerable locally/web, in priority order)
+
+1. **Phase-0 Mac gate.** Extract the hybrid ISO's HFS volume, **detect the real
+   Mac app binary format** (68K `'CODE'` vs PPC PEF vs fat), and read
+   `golden/macos9/sessions/*/meta.txt` for capture VM/binary provenance. Win16
+   NE stays primary **until this evidence** justifies a Mac lifter; do not
+   assume PPC PEF. The single biggest ranking input.
+2. **Win16 import census** — run `ne_parse` over the 4 NE products; the shim
+   surface must be finite and enumerated. `[VERIFY]` WinG/MMSYSTEM/VBRUN
+   presence.
+3. **x87 density** in the lifted code — the "no floats in render path" rule
+   suggests fixed-point, which would be favorable; confirm.
+4. **`voiceType`→personality map**, `engine.ini maxdelay`, Mac TTS lineage,
+   and strict-PCM tier closure (§5/§6).
+5. **Licensing of any voice model** currently used by `rustvoicetts` (check its
+   MODEL_CARD against piper #271 criteria) before bundling anything.
+6. **pcrecomp pin** — vendor a fork beside the repo; track upstream; decide
+   the C emission layout (one file per function vs grouped) for build times.
+7. **Capture seam** — fix the `--capture` contract (PNG per tick vs raw
+   indexed dump + palette sidecar) so goldendiff diffs the true 8-bit buffer
+   without color-managed conversion.
+
+---
+
+## 10. Source index (primary sources, grouped)
+
+**Static recomp / decomp methodology**
+- [N64: Recompiled](https://github.com/N64Recomp/N64Recomp) · [N64ModernRuntime](https://github.com/N64Recomp/N64ModernRuntime) · [Zelda 64: Recompiled](https://github.com/Zelda64Recomp/Zelda64Recomp) · [RT64](https://github.com/rt64/rt64)
+- [Shipwright (Ship of Harkinian)](https://github.com/HarbourMasters/Shipwright) · [2ship2harkinian](https://github.com/HarbourMasters/2ship2harkinian) · [sm64 decomp](https://github.com/n64decomp/sm64) · [perfect_dark](https://github.com/fgsfdsfgs/perfect_dark)
+- [M-HT/SR](https://github.com/M-HT/SR) · [pcrecomp](https://github.com/sp00nznet/pcrecomp) · [pcrecomp tools/ne](https://github.com/sp00nznet/pcrecomp/blob/main/tools/ne/README.md) · [pcrecomp PHILOSOPHY](https://github.com/sp00nznet/pcrecomp/blob/main/docs/PHILOSOPHY.md) · [catz-recomp](https://github.com/sp00nznet/catz-recomp) · [bob](https://github.com/sp00nznet/bob) · [simant](https://github.com/sp00nznet/simant) · [tim](https://github.com/sp00nznet/tim)
+- [jamulator](https://andrewkelley.me/post/jamulator.html) · [ido-static-recomp](https://github.com/decompals/ido-static-recomp) · [XenonRecomp / UnleashedRecomp](https://github.com/hedge-dev/UnleashedRecomp) · [macrecomp](https://github.com/sp00nznet/macrecomp)
+- [decomp.dev sunset](https://decomp.dev/) · [decompilation.wiki](https://decompilation.wiki/) · [decomp.wiki intro](https://decomp.wiki/en/resources/decomp-intro) · [decomp.me](https://github.com/decompme/decomp.me) · [decomp.me FAQ](https://www.decomp.me/faq) · [objdiff](https://github.com/encounter/objdiff) · [retroreversing: byte-matching accuracy](https://www.retroreversing.com/byte-matching-decompilation-accuracy) · [Wikipedia: Binary translation](https://en.wikipedia.org/wiki/Binary_translation)
+
+**Win16 NE / x86 / ARM**
+- [Wikipedia: New Executable](https://en.wikipedia.org/wiki/New_Executable) · [NE format fields](https://www.retroreversing.com/WindowsExecutables) · [DDJ 1994: NE fixup tables](https://jacobfilipp.com/DrDobbs/articles/DDJ/1994/9409/9409h/9409h.htm) · [Windows on Windows](https://en.wikipedia.org/wiki/Windows_on_Windows) · [WoW64](https://en.wikipedia.org/wiki/WoW64) · [Virtual 8086 mode](https://en.wikipedia.org/wiki/Virtual_8086_mode)
+- [Microsoft KB 896458](https://learn.microsoft.com/en-us/troubleshoot/windows-client/application-management/x64-windows-not-support-16-bit-programs) · [winevdm](https://github.com/otya128/winevdm) · [Wine 11.0 announce](https://list.winehq.org/hyperkitty/list/wine-announce@list.winehq.org/message/MXULWEMXQ5C24UEJ2STHPIUHNOZ7AZPQ/)
+- [Apple support 102527 (Rosetta retirement)](https://support.apple.com/en-us/102527) · [Rosetta 2 security guide](https://support.apple.com/guide/security/rosetta-2-on-a-mac-with-apple-silicon-secebb113be1/web) · [Wikipedia: Rosetta](https://en.wikipedia.org/wiki/Rosetta_(software)) · [QuickTransit](https://en.wikipedia.org/wiki/QuickTransit) · [why Rosetta 2 is fast](https://dougallj.wordpress.com/2022/11/09/why-is-rosetta-2-fast/)
+- [rev.ng](https://rev.ng/blog/the-road-ahead) · [rev.ng paper](https://rev.ng/downloads/iccst-18-paper.pdf) · [McSema](https://github.com/lifting-bits/mcsema) · [RetDec](https://github.com/avast/retdec) · [Rellume](https://github.com/aengelke/rellume) · [Pcode2C](https://www.philipzucker.com/pcode2c/) · [capstone](https://github.com/capstone-engine/capstone) · [QEMU user-mode](https://www.qemu.org/docs/master/user/main.html) · [FEX-Emu](https://github.com/FEX-Emu/FEX)
+
+**Classic Mac / Hollywood High**
+- [Wikipedia: Hollywood High](https://en.wikipedia.org/wiki/Hollywood_High_(video_game)) · [Wikipedia: Hollywood](https://en.wikipedia.org/wiki/Hollywood_(video_game)) · [Wikipedia: Theatrix Interactive](https://en.wikipedia.org/wiki/Theatrix_Interactive) · [Macintosh Repository: Hollywood High](https://www.macintoshrepository.org/6166-hollywood-high) · [Internet Archive: Hollywood High v1.0.2 hybrid ISO](https://archive.org/details/hollywood-high) · [classicreload](https://classicreload.com/win3x-hollywood-high.html)
+- [Apple: MacOS Runtime Architectures (PDF)](https://developer.apple.com/library/archive/documentation/mac/pdf/MacOS_RT_Architectures.pdf) · [Code Fragment Manager (PDF)](https://developer.apple.com/library/archive/documentation/mac/pdf/PPC_System_Software/Code_Frag_Mgr.pdf) · [PEF](https://en.wikipedia.org/wiki/Preferred_Executable_Format) · [Resource fork](https://en.wikipedia.org/wiki/Resource_fork) · [Fat binary](https://en.wikipedia.org/wiki/Fat_binary) · [Color QuickDraw (PDF)](https://developer.apple.com/library/archive/documentation/mac/pdf/Imaging_With_QuickDraw/Color_QuickDraw.pdf) · [Sound Manager (PDF)](https://developer.apple.com/library/archive/documentation/mac/pdf/Sound/Sound_Manager.pdf) · [PlainTalk / Speech Manager](https://en.wikipedia.org/wiki/PlainTalk) · [PackBits](https://en.wikipedia.org/wiki/PackBits)
+- [macemu (SheepShaver/Basilisk II arm64)](https://github.com/kanjitalk755/macemu) · [QEMU PowerPC / mac99](https://wiki.qemu.org/Documentation/Platforms/PowerPC) · [QEMU MacOS9 guest](https://wiki.qemu.org/Documentation/GuestOperatingSystems/MacOS9) · [dingusppc](https://github.com/dingusdev/dingusppc) · [Executor](https://en.wikipedia.org/wiki/Executor_(software)) · [Mini vMac](https://www.gryphel.com/c/minivmac/)
+
+**Verification / arm64 delivery**
+- [QEMU record/replay](https://www.qemu.org/docs/master/system/replay.html) · [QEMU Win95 guest](https://wiki.qemu.org/Documentation/GuestOperatingSystems/Windows95) · [PPSSPP framedumps](https://github.com/hrydgard/ppsspp-framedumps) · [Vitest visual regression](https://main.vitest.dev/guide/browser/visual-regression-testing) · [SSIM](https://en.wikipedia.org/wiki/Structural_similarity_index_measure) · [ffmpeg frame extraction](https://ffmpeg-cookbook.com/en/articles/extract-frames/)
+- [rustc aarch64-apple-darwin](https://doc.rust-lang.org/rustc/platform-support/apple-darwin.html) · [Apple universal macOS binary](https://developer.apple.com/documentation/apple-silicon/building-a-universal-macos-binary.md) · [softbuffer](https://github.com/rust-windowing/softbuffer) · [cpal](https://github.com/RustAudio/cpal) · [Apple notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution.md) · [GitHub arm64 runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) · [macos-14 retirement](https://github.blog/changelog/2026-10-01-github-actions-macos-14-runner-image-retirement/)
+
+**TTS / legal**
+- [AVSpeechSynthesizer / speech synthesis](https://developer.apple.com/documentation/avfoundation/speech-synthesis.md) · [AVSpeechSynthesisVoice](https://developer.apple.com/documentation/avfaudio/avspeechsynthesisvoice) · [piper licensing](https://github.com/rhasspy/piper/discussions/271) · [piper1-gpl](https://github.com/OHF-voice/piper1-gpl) · [espeak-ng](https://github.com/espeak-ng/espeak-ng) · [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M)
+- [17 U.S.C. §302](https://www.law.cornell.edu/uscode/text/17/302) · [15 U.S.C. §1127](https://www.law.cornell.edu/uscode/text/15/1127) · [Abandonware](https://en.wikipedia.org/wiki/Abandonware) · [ScummVM FAQ](https://docs.scummvm.org/en/latest/help/faq.html) · [Sega v. Accolade](https://www.copyright.gov/fair-use/summaries/segaenters-accolade-9thcir1992.pdf) · [Sony v. Connectix](https://www.copyright.gov/fair-use/summaries/sony-connectix-9thcir2000.pdf) · [Bowers v. Baystate](https://en.wikipedia.org/wiki/Bowers_v._Baystate_Technologies,_Inc.) · [Davidson v. Jung](https://ecf.ca8.uscourts.gov/opndir/05/09/043654P.pdf) · [EU 2009/24/EC Art. 6](https://www.legislation.gov.uk/eudr/2009/24/article/6/2020-01-31/data.xht?view=snippet&wrap=true) · [§1201 2024 Register's Recommendation](https://www.copyright.gov/1201/2024/2024_Section_1201_Registers_Recommendation.pdf) · [2021 Federal Register rule](https://www.federalregister.gov/documents/2021/10/28/2021-23311/exemption-to-prohibition-on-circumvention-of-copyright-protection-systems-for-access-control) · [devilutionX](https://github.com/diasurgical/devilutionX) · [OpenTTD](https://github.com/OpenTTD/OpenTTD) · [MAME legal](https://mamedev.org/legal.html) · [SM64 takedowns](https://torrentfreak.com/nintendo-lawyers-file-copyright-complaints-against-super-mario-64-pc-port-200508/)
+
+**macOS Metal / native build (pass 2)**
+- [CAMetalLayer](https://developer.apple.com/documentation/quartzcore/cametallayer) · [MTKView preferredFramesPerSecond](https://developer.apple.com/documentation/metalkit/mtkview/preferredframespersecond) · [MTLTexture replaceRegion](https://developer.apple.com/documentation/metal/mtltexture/replace(region:mipmaplevel:slice:withbytes:bytesperrow:bytesperimage:)) · [newLibraryWithSource](https://developer.apple.com/documentation/metal/mtldevice/makelibrary(source:options:)) · [MTLGPUFamily.apple7](https://developer.apple.com/documentation/metal/mtlgpufamily/apple7)
+- [Big Sur 11.0.1 release notes (arm64 ad-hoc signing)](https://developer.apple.com/documentation/macos-release-notes/macos-big-sur-11_0_1-universal-apps-release-notes) · [Command Line Tools vs Xcode](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools) · [LSMinimumSystemVersion](https://developer.apple.com/documentation/bundleresources/information_property_list/lsminimumsystemversion)
+- [devilution (bug-preservation doctrine)](https://github.com/diasurgical/devilution) · [devilutionX platform tree](https://github.com/diasurgical/devilutionX/tree/master/Source/platform) · [devilutionX building](https://github.com/diasurgical/devilutionX/blob/master/docs/building.md) · [jfbuild compat.h](https://github.com/jonof/jfbuild/blob/master/include/compat.h) · [ReflectionHLE](https://github.com/ReflectionHLE/ReflectionHLE) · [skifree_sdl](https://github.com/jeff-1amstudios/skifree_sdl)
+- [OWLNext supported compilers](https://sourceforge.net/p/owlnext/wiki/Supported_Compilers/) · [OWLNext: replacing the Borland class libraries](https://sourceforge.net/p/owlnext/wiki/Replacing_the_Borland_C%2B%2B_Class_Libraries/) · [ReactOS stl_bids.h](https://doxygen.reactos.org/d3/d02/stl__bids_8h_source.html)
+- [metal-rs (deprecated → objc2-metal)](https://github.com/gfx-rs/metal-rs) · [objc2-metal](https://crates.io/crates/objc2-metal) · [wgpu Backends::METAL](https://docs.rs/wgpu/latest/wgpu/struct.Backends.html) · [raw-window-handle AppKitWindowHandle](https://docs.rs/raw-window-handle/latest/raw_window_handle/struct.AppKitWindowHandle.html) · [softbuffer CG backend](https://github.com/rust-windowing/softbuffer/blob/master/src/backends/cg.rs)
+- [sm64 Makefile (AVOID_UB)](https://github.com/n64decomp/sm64/blob/master/Makefile) · [decomp.wiki: GCC differences](https://decomp.wiki/compilers/GCC)

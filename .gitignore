@@ -538,3 +538,4 @@ archives/
 # PROVENANCE.md records source + terms)
 !svtts/**
 !svtts/bin/**
+/work/

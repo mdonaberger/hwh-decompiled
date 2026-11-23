@@ -1,45 +1,70 @@
-# Hollywood High (1996) — decompilation & Rust port
+# Hollywood High (1996) — from-scratch static recompilation
 
-Reverse-engineering the 1996 Theatrix CD-ROM (HH16.EXE, MAIN16.DLL, UNMAIN16.DLL, UNLOCK.EXE).
-On this branch (`attempt2`) **`port/` is the only non-frozen tree** (Rust workspace);
-`decomp/`, `extracted/`, `iso_extract/`, `golden/`, `keygen/`, `scripts/`,
-`hollywood-asset-dumper/` are read-only inputs.
+Reverse-engineering the 1996 Theatrix CD-ROM (HH16.EXE, MAIN16.DLL,
+UNMAIN16.DLL, UNLOCK.EXE — all Win16 NE, in `iso_extract/`) into a **native
+arm64 macOS (Metal) build on the owner's M1 MacBook Pro (2020)**.
 
-## Commands
+**Authoritative plan: `PLAN.md` (repo root) — read it before any work.**
+Strategy: static lift of the original NE binaries to C (pcrecomp-style:
+`ne_codemap`/`ne_lift`/`difftest16`), a thin Win16 HAL, an ObjC++ Metal
+presenter, and the retained RustVoiceTTS sidecar. Verification = per-function
+`difftest16 --ne` (Unicorn) + goldendiff against the Mac OS 9 golden masters.
+
+## State (2026-11-23, branch `attempt2`)
+
+- The previous `decomp/`/`src2/` trees and seven `port/` crates were
+  **deliberately swept** (`fe0c8e53`) and **stay deleted — never restore,
+  read, or rebuild them.** Only `port/crates/hwh-tts` + `rustvoicetts`
+  survive (the TTS sidecar).
+- No build exists yet; the tree is inputs + `PLAN.md` + the sidecar.
+
+## On-disk inputs (verified)
+
+- `iso_extract/` — the four NE binaries + 14 `.RF` asset containers (recomp
+  source of truth)
+- `src/` — annotated C++ decompilation by subsystem (read-only reference)
+- `golden/macos9/` + `golden/baselines/` — acceptance oracle (frozen pins)
+- `extracted/` + `hollywood-asset-dumper/` — assets already decoded (10,972
+  sprites, 915 WAVs, 2,910 strings; `clut 999` realization law in
+  `hollywood-asset-dumper/src/palette.rs`)
+- `port/crates/hwh-tts` — SVTTS engine reimplementation; `protocol.rs` = the
+  stdio sidecar contract; `rustvoicetts` = its GUI
+- `svtts.dll`/`svtran.dll` + `svtts/bin/` + `svref/svwin/` + engine-capture
+  fixtures under `port/crates/hwh-tts/tests/fixtures/` — TTS golden oracles
+- `keygen/` (live oracle), `HHI_FORMAT.md` (play-file law), `scripts/`,
+  `tools/`, `example hhi/`, `fonts/`
+
+## Commands (currently valid)
 
 ```bash
-cd port
-cargo build --workspace --release
-cargo test --workspace --release   # 1259 tests, 0 fail (2026-11-12)
-./hwh.sh                          # editor GUI (default); ./hwh.sh <bin> [args…] launches any workspace binary
-cargo run -p hwh-logic --release --bin hwh-play -- demo.hhi --first-shot-check
-
-python3 keygen/keygen.py "6 K 7 B"   # → "M C B"
+python3 keygen/keygen.py "6 K 7 B"   # → "M C B" (registration oracle)
+cargo build -p hwh-tts && cargo test -p hwh-tts   # the retained sidecar
 ```
 
 Binaries/assets locate the repo root via `HWH_ROOT` (or walking up from cwd).
 
-## Key files
+## Hard rules (surviving project law)
 
-- `port/README.md` — **authoritative**: workspace layout, provenance law, full command list
-- `port/PROGRESS.md` — per-function porting ledger, single source of truth (row format: root `PLAN.md:49`)
-- `port/docs/` — evidence docs: FONT-LAW, INTRO-LANE, OVERLAY-LANE, SRC2-PORT, UNLOCK-HANDSHAKE, readouts/
-- `HHI_FORMAT.md` — the `.hhi` play-file format law
-- `decomp/*_raw.c` — raw Ghidra output (~173K lines, ground truth); `decomp/src/` — annotated C++ by subsystem
-- `golden/baselines/*.meta.json` — frozen goldendiff baselines
-
-## Hard rules
-
-- std-only by policy; GUI/audio deps confined to `hwh-app` (winit/softbuffer/cpal), `hwh-editor-gui`/`rustvoicetts` (eframe/cpal)
-- No floats in game/render path; deterministic 30 Hz tick (WM_TIMER analogue); actors never scaled
-- Every ported module opens with `// law: <carrier path>:<lines>` citing Ghidra FUN ids; never fabricate RE claims — mark `[INFERENCE]`/`[VERIFY]` or `deferred`
-- goldendiff **measures, never tunes**; baseline changes require re-freeze + AMENDMENT
-- Error strings are behavior — preserve verbatim (e.g. `"Too_many_rects_in_one_time_slice"`)
+- No floats in the game/render path; deterministic 30 Hz integer tick; actors
+  never scaled
+- Error strings are behavior — preserve verbatim
+  (`"Too_many_rects_in_one_time_slice"`)
+- goldendiff **measures, never tunes**; baseline changes require two
+  identical consecutive runs + AMENDMENT re-freeze
+- Gate verdicts = fresh measurements only; **"no proof (blocked)" ≠
+  "mismatch"**
+- Never fabricate RE claims — mark `[INFERENCE]`/`[VERIFY]` or `deferred`
+- Never restore, read, or rebuild the swept trees (`decomp/`, `src2/`, swept
+  `port/` crates) — owner directive; git history is archive only
+- `.vm/` (gitignored Borland/Win31 VM) is legacy state, not part of the lift
+  path
 
 ## Gotchas
 
-- **`AGENTS.md` and `RUN.md` are stale** (pre-`attempt2`): they say `recomp/` (now `port/`), `app/`/`.taskloom/` (deleted), `play_hhi` (now `hwh-play`/`hwh-scene`), MAE 12.90 (re-frozen to 8.5206 @ 1689 pairs). Trust `port/README.md` + `port/PROGRESS.md`.
-- `/tmp/hh/` RE tooling (ne3.py, fixparse2.py, engine_api_table.json) is volatile — regenerable, never cited as permanent evidence
+- `README.md`, `AGENTS.md`, `RUN.md`, `CHANGELOG.md`, `HANDOFF.md` describe
+  the swept trees and are stale — **`PLAN.md` is the single source of truth**
+- `/tmp/hh/` RE tooling (ne3.py, fixparse2.py, engine_api_table.json) is
+  volatile — regenerable, never cited as permanent evidence
 - Root `README.md` is a showcase, not a dev guide
 
 <!-- OMC:START -->
