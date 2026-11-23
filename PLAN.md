@@ -592,23 +592,30 @@ Dependencies flow downward; each stage has an observable done-criterion.
      where the `fl=1` open came from), and the runtime vtable-slot fill
      for 0x29AB (grep `0x29AB` as an immediate in seg089.c — vtables are
      built by code, so image-byte searches cannot hit).
-   - **Idle-poll chain COMPLETE down to one hop (hostboot23):** the
-     8-channel poll's return offset is 0x2D7 — its caller is
-     **seg081_02C0** (HH16 seg 21; the periodic callback whose prologue
-     runs seg061_41CB + seg077_0FBA before the poll). seg081_02BC/02C0 is
-     far-dispatch-only (0x51:02BC/02C0); static far-call sites into it
-     exist at seg020:611 / seg025:547 (return-addr pushes) and vtable
-     slot `+0x104` dispatches from seg026:658/673 — the enqueue/
-     dispatch site for THIS activation is the remaining hop `[VERIFY]`
-     (a runtime check at 02C0's entry — same ret_off technique — settles
-     it in one run). Chain: `[dispatcher] → seg081_02C0 → seg077_15F2 →
-     poll 1612 (×8 channels) → seg078_04CE/04D2/04F4 → seg089_0CC1 →
-     seg083_0D3D → seg065_1412 → walk`. Note the seg half of every
-     lifted return address is a frozen cpu->cs (0x3D, set at boot and
-     never changed — retf is `sp += 4`); only return OFFSETS identify
-     sites. The seg061 04FF-0694 fragment is RTL scanf/number conversion
-     (offset coincidence), not an interpreter; seg061_04FF is not a
-     caller (fnc: zero).
+   - **Chain corrected AGAIN (final, fnc + lifted sites):** seg081_0330
+     (→0334→0370) calls seg081_02BC/02C0 (×543,883) → seg077_0FBA +
+     seg077_15F2 (×543,567; tail `jmp 0x1612`) → poll 1612 (×542,874) →
+     1876/187A ×8 (×4,345,704) → seg078_04CE (×543,931) → 04D2 → 04F4
+     (×543,907) → walk (×543,847). Wording traps recorded: the
+     `push cs; push 0x04FF` at seg078.c:882-883 is the lifter's
+     far-RETURN slot (cs = the frozen 0x3D), not a callback argument —
+     the walk's only argument is si (caller pops 2); the seg061
+     04D3–0694 fragment is RTL scanf/number conversion, NOT a
+     "script/activity runner" (that sentence is deleted).
+     seg081_01CD and seg081_0313 are dispatch-only drivers gated on
+     `ds:[0x1554]` (the audio-enable flag: set/cleared by the
+     dispatch-only seg081_02F9/02DF) — **the poll is the audio mixer's
+     periodic tick, dispatched continuously while audio is enabled.**
+     Reframe: the "18 M/s spin" is very likely NORMAL mixer-tick idle —
+     the engine may already be sitting in its post-splash idle state.
+     The outstanding questions shrink to: (a) why the main window is
+     never SHOWN (`USER_SHOWWINDOW` call sites unexamined; the window
+     was created without WS_VISIBLE and no ShowWindow landed in any
+     log), and (b) whether the activity/script state advanced past the
+     logo (`now` steady-state `[VERIFY]` stands). Next session: read the
+     `USER_SHOWWINDOW` sites (seg085/seg088/seg094 per the earlier grep)
+     and their guards; instrument `now` at 144C post-store; decide
+     splash-skip vs media.
    - **Walk semantics corrected**: `seg065_1514/153A/18C7` are ONE
      ring-walk; `[node+0x31]==0` is the normal not-due path; the service
      path (`1546`) never appears in the ring — nothing ever comes due. The
