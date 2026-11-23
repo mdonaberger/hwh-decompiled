@@ -539,3 +539,6 @@ archives/
 !svtts/**
 !svtts/bin/**
 /work/
+/recomp/build/
+/recomp/hwh16
+/hwh16

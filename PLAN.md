@@ -472,6 +472,17 @@ Dependencies flow downward; each stage has an observable done-criterion.
      Metal window and presents a test pattern at the tick rate; a probe
      function lifts and passes `difftest16 --ne`; `lipo -archs` = `arm64`;
      `vtool -show-build` = `minos 11.0`.
+     **Status 2026-11-23: DONE** — `make` builds `./hwh16` (native arm64,
+     minos 11.0, ad-hoc signed); AppKit shell + CAMetalLayer presenter
+     (measured plane table, runtime-compiled MSL, LUT expansion shader)
+     renders the deterministic test pattern headless and windowed; 30-tick
+     capture run green (`tNNNNN.png` per tick, LUT ramp verified, bar
+     position exact); probe lifts pass `difftest16 --ne` against real guest
+     code: UNMAIN16 seg 2 = **534/534 pairs all agree** (267 instructions ×
+     2 vectors; after fixing an LP64 CRC-width bug in the pinned fork —
+     commit `06d7117` there), MAIN16 seg 3 = 22/22 all agree. Unicorn 2.1.4
+     installed (owner-approved). Hal skeleton: deterministic
+     GETTICKCOUNT/TIMEGETTIME from the tick counter.
 
 ### Stage 2 — Lift + bring-up
 1. Lift the whole tree in **one `ne_link.py` run** (`--shims` per §3.2, DLLs
@@ -612,12 +623,22 @@ reporting (ticket 003).
    goldendiff run against `golden/baselines/<play>.meta.json` satisfies:
    `mean_mae ≤` the pinned value; per-frame table matches the frozen
    `*.perframe.*`; **first-divergence tick non-decreasing**; no new skipped
-   pairs; `pairs` count does not shrink (coverage completeness). Freeze/re-freeze
-   requires two identical consecutive runs + an AMENDMENT entry. **The
-   frozen `mean_mae` pins are not comparable until a native render exists**
-   (they were produced by the swept goldendiff + swept port); Stage 2
-   therefore includes *re-freezing the baselines under this harness
-   procedure (AMENDMENT)* before these pins bind.
+   pairs; `pairs` count does not shrink (coverage completeness). Freeze/
+   re-freeze requires two identical consecutive runs + an AMENDMENT entry.
+   **Gate decision (owner, 2026-11-23): option (b) — golden-side noise
+   floor.** The gate is derived from evidence about the ORIGINAL only, never
+   from a candidate render: measure the capture-noise floor between two
+   captures of the same original play (bioclass: `bioclass-vm-capture`
+   1280×768/400 frames vs `original-bioclass` 1308×978/3,691 frames — the
+   1308×978 game plane must be measured first, same frame-line method as the
+   1280×768 plane), then set DONE-gate 2's per-frame pin at **floor +
+   margin**, with the margin justified by the measured pin-vs-mine
+   separation on the stored pair (steady-state delta ≈ +7 RGB-MAE at
+   full-res; the pins themselves sit in the downscaled-luma family:
+   luma250-bil ≈ 4.53/4.57 vs pins 3.4979/3.5241 — exact old filter
+   unresolved without the swept tool from git history, owner call whether to
+   pursue). "Measures, never tunes" holds: the candidate's own output never
+   sets its bar.
 3. **All functions — an exhaustive matrix, not sampled plays.** Drive a
    scripted feature matrix over **all 37 scenes / 55 settings**
    ([Wikipedia](https://en.wikipedia.org/wiki/Hollywood_High_(video_game))),

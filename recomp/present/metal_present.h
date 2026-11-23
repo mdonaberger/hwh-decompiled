@@ -1,0 +1,36 @@
+/* Metal presenter — C ABI over the ObjC++ implementation (PLAN §2A).
+ * The CPU-authored 640x455 8-bit indexed framebuffer is the authoritative
+ * artifact; Metal only presents it (or, headless, copies it back). */
+#ifndef HWH_METAL_PRESENT_H
+#define HWH_METAL_PRESENT_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define HWH_PLANE_W 640
+#define HWH_PLANE_H 455
+
+/* ns_view: opaque NSView* from the AppKit shell; NULL = headless mode
+ * (renders into an offscreen texture; fetch with hwh_metal_last_bgra). */
+int  hwh_metal_init(void *ns_view);
+
+/* 256*4 bytes, BGRA byte order (B,G,R,A per entry), alpha 0xFF. */
+void hwh_metal_set_palette(const uint8_t *bgra_256x4);
+
+/* Upload idx[640*455] (8-bit indices), render through the palette LUT,
+ * present to the drawable (window mode) or copy back (headless). */
+int  hwh_metal_present(const uint8_t *idx_640x455);
+
+/* Headless only: BGRA bytes of the last rendered frame (640*455*4). */
+const uint8_t *hwh_metal_last_bgra(void);
+
+void hwh_metal_shutdown(void);
+
+#ifdef __cplusplus
+}
+#endif /* __cplusplus */
+
+#endif /* HWH_METAL_PRESENT_H */
