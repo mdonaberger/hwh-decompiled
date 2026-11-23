@@ -503,6 +503,19 @@ Dependencies flow downward; each stage has an observable done-criterion.
 ### Stage 2 — Lift + bring-up
 1. Lift the whole tree in **one `ne_link.py` run** (`--shims` per §3.2, DLLs
    first, host last; `patch_borland_eh.py` for the BCC guest).
+   **Status 2026-11-23: lift DONE.** One `ne_link.py` run over
+   `UNMAIN16.DLL MAIN16.DLL HH16.EXE` (seeds `tools/entry_seeds.json` from
+   run-log misses; shims: pcrecomp's `runtime/win16/host` + this repo's
+   `recomp/shims/`): 28,119 lifted functions, 22,711 distinct call targets,
+   **0 unresolved**, 0.00%; `patch_borland_eh.py` after it, identical argv
+   (advisor gate (a): ≥1 guard applied — 2 applied, MAIN16.DLL seg058 +
+   HH16.EXE seg100; UNMAIN16 has no walker bytes). Purge table completed
+   (fork patch 0004, 31 APIs from Wine spec arg lists; the same derivation
+   reproduces 233/233 of pcrecomp's known purges). Advisor amendments:
+   (b) selector-step decision = 1 (consecutive tiles), `RecompGame.selector_step`
+   = 1, never mixed — `__AHSHIFT`×250 sites make this load-bearing;
+   (c) mingw-w64 compile-only pre-flight: 0 errors across 102 lifted TUs + host
+   before any CrossOver investment.
 2. **Early milestone — stock-host boot (go-before-HAL)**: run the lifted tree
    on pcrecomp's stock Win32 host — any Windows box, or an x86_64 build under
    CrossOver/Wine on this Mac via Rosetta. This validates census coverage,
@@ -510,11 +523,40 @@ Dependencies flow downward; each stage has an observable done-criterion.
    the macOS HAL exists**. `RecompGame` supplies install dir + INI fallbacks +
    palette resource + a `GetProcAddress` hook for DLLs the game loads but
    we don't lift — that hook is the SVTTS/SVTRAN → §6 sidecar seam.
+   **Status 2026-11-23: boot RUNS, splash→menu BLOCKED on a data gap.**
+   `make stock-host` cross-compiles the lifted tree + host + `recomp/game.c`
+   (mingw-w64, 22 MB PE32+); `make run-host` runs it under CrossOver
+   (bottle `squingus`). Verified by running: both DLL LibMains return ax=1;
+   `GetProcAddress(MAIN16, _SCRIPTMAIN)` resolves into lifted code
+   (`0005:1E00`) after fork patch 0006 (LoadLibrary stem dedup — the game
+   loads its own DLL by path, which double-registered it); the engine opens
+   all 16 `.RF` containers, realizes its palette (`[pal] REPLACED (0E03)`),
+   registers `HW\HWindow` (WNDPROC lifted seg95:0C19), creates the 642×479
+   frame + scrollbar + two COMBOBOX children; `prefs.ini` (the repo's
+   ORIGINAL `[configuration]` file) is read live (`Name=Hollywd`,
+   `Main Activity=main`, `Alternate Directory=E:\`). The run then spins at
+   ~18 M calls/s in HH16's seg-5 scheduler (`seg065_1514/153A/18C7` ring,
+   ~1.07–1.4 G calls/min) waiting on a ready-flag never set. **Root cause
+   candidates tested and ruled out by A/B:** the synthetic clock
+   (`real_clock=1`: same count), wave ordinal stubs
+   (`recomp/shims/wave16.c`: open succeeds — engine calls it once with
+   `fl=1` (query/no callback), never writes; same count). **Prime suspect
+   (evidence, not proven): `Hob_Logo.wmo` — the Hobbes-logo splash movie —
+   open-FAILED right before the spin; the file exists in no copy of the game
+   data on this machine (iso_extract = the Mac-mastered hybrid CD's 20
+   files; `find`+`mdfind` over the repo and machine: nothing). The Windows
+   installer created it. Next: (i) confirm the linkage by tracing the
+   scheduler node created after the failed open; (ii) if a Windows install
+   tree or the CD's Windows session exists elsewhere, source the `.wmo` set
+   from it; (iii) else find the engine's skip path (prefs key / alternate
+   activity), never fabricate the object.**
 3. Bring-up/difftest order: UNMAIN16 (`.RF` manager, smallest) → MAIN16 →
    HH16; per-function `difftest16 --ne`; unresolved targets = abort-loud
    stubs; seed closure from run logs (`seed_misses.py` + `entry_seeds.json`).
-   UNLOCK.EXE last: reimplement its DDE handshake on the HAL (OWL is
-   Windows-only) — optional.
+   **In progress:** the seed loop closed `HH16 seg 1 : 0x41F4` and
+   `0x1DA0` (fork patch 0005 teaches `seed_misses.py` the
+   `[UNLIFTED] branch` miss class). UNLOCK.EXE last: reimplement its DDE
+   handshake on the HAL (OWL is Windows-only) — optional.
 2. **UB discipline**: `-fsanitize=undefined` smoke runs on the plays; every
    fix is a flagged deviation, never silently patched; goldendiff after each
    landing.
