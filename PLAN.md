@@ -139,7 +139,7 @@ HEAD (`1d2cb8ba`) is two commits past the owner's reset:
 
 - **`iso_extract/` — the recomp source of truth**: the four original Win16 NE
   link products (`HH16.EXE` 507,904 B; `MAIN16.DLL` 595,408 B, 57 segments;
-  `UNMAIN16.DLL` 26 KB; `UNLOCK.EXE` 500,736 B) + 14 `.RF` asset containers
+  `UNMAIN16.DLL` 26 KB; `UNLOCK.EXE` 500,736 B) + 16 `.RF` asset containers
   (ACTORS1–4, SCENES1–3, SOUND1–5, MAIN, ENGINE, UNMAIN, HOLLYWD).
 - **`src/` — annotated C++ decompilations by subsystem** (`engine/`,
   `sprite/`, `scene/`, `text/`, `auth/`, `util/`, `sound/`, `debug/`,
@@ -417,9 +417,17 @@ Dependencies flow downward; each stage has an observable done-criterion.
 1. **Vendor pcrecomp** beside the repo (MIT; pin the fork). Verify `ne_parse`,
    `ne_codemap`, `ne_xref`, `ne_lift`, `difftest16`, and the `gen_*`/`seed_*`
    helpers run on this machine (Python 3, no build step).
+   **Status 2026-11-23: done** — `ne_parse`/`ne_xref`/`ne_codemap` exercised
+   on all four modules; `ne_lift`/`ne_link`/`gen_*`/`seed_misses` execute
+   inside the Stage-2 link window; `difftest16` parses but its Unicorn
+   backend is **not installed** (`pip install unicorn` = Stage-2
+   prerequisite).
 2. **NE recon**: `ne_parse.py` + `ne_xref.py --imports` over the 4 NE products
    → `docs/ne-census.md`: every imported module/ordinal (the HAL TODO list),
    the segment map, entry-table exports. `[VERIFY]` WinG/MMSYSTEM presence.
+   **Done:** MMSYSTEM present (wave family), WinG/VBRUN absent; named map
+   built from Wine `.spec` files, committed at `analysis/win16_imports.json`
+   (a prerequisite — purges are keyed by API name).
 3. **Code map**: `ne_codemap.py` per module → `docs/code-map.md`: function
    census, coverage score, unresolved/indirect targets. Cross-read the
    surviving `src/` annotated C++ for subsystem naming only.
@@ -430,9 +438,13 @@ Dependencies flow downward; each stage has an observable done-criterion.
    frozen `golden/baselines/*.meta.json` are the pins. Define the native
    binary's `--capture` seam contract here (dump the CPU 8-bit indexed
    framebuffer per tick; PNG + palette or raw dump — §9.7).
-   - **Done when:** `docs/ne-census.md` + `docs/code-map.md` committed; the
-     harness self-test reproduces a baseline's numbers on a stored golden
-     session pair.
+   - **Done when:** `docs/ne-census.md` (named 249-entry HAL table) +
+     `docs/code-map.md` committed; the harness self-test suite (identity +
+     flipped-pixel → exact first-divergence tick + truncation) passes on a
+     stored golden session; the frozen `mean_mae` pins flagged
+     not-comparable until the Stage-2 re-freeze.
+     **Status 2026-11-23: done** — self-test suite green on jjfood
+     (435/435 pairs, identity MAE 0.0000).
 
 ### Stage 1 — Runtime skeleton: arena + HAL + window + presenter
 1. **Makefile** (sm64 school): lifted C + HAL at `-O2` (**mandatory** — at
@@ -447,8 +459,13 @@ Dependencies flow downward; each stage has an observable done-criterion.
 3. **Win16 relay subset** from the census, winevdm/WOW-shaped but written
    from this repo's own evidence: exact PASCAL purge counts (refuse unknown),
    thunk-style WndProc dispatch, 16↔native HANDLE conversion, the 30 Hz
-   integer tick (`SetTimer` analogue; determinism = tick count — the game
-   path has no wall-clock reads, verified law).
+   integer tick (`SetTimer` analogue; determinism = tick count).
+   **Wall-clock reads exist and are census-verified** — `USER.13
+   GETTICKCOUNT` (10 sites), `MMSYSTEM.607 TIMEGETTIME` (8), `MMSYSTEM.412
+   WAVEOUTGETPOSITION` (2), all in the seg-29 audio module
+   (`docs/ne-census.md`) — the HAL services them deterministically from the
+   tick counter (timeGetTime = tick×33 ms; position = samples played), never
+   from the host clock.
 4. Minimal **AppKit shell** + `metal_present.mm` (§2A); the `--capture` seam;
    TTS sidecar spawn (§6).
    - **Done when:** `make` yields one ad-hoc-signed arm64 Mach-O that opens a
@@ -471,9 +488,13 @@ Dependencies flow downward; each stage has an observable done-criterion.
    stubs; seed closure from run logs (`seed_misses.py` + `entry_seeds.json`).
    UNLOCK.EXE last: reimplement its DDE handshake on the HAL (OWL is
    Windows-only) — optional.
-4. **UB discipline**: `-fsanitize=undefined` smoke runs on the plays; every
+2. **UB discipline**: `-fsanitize=undefined` smoke runs on the plays; every
    fix is a flagged deviation, never silently patched; goldendiff after each
    landing.
+3. **Baseline re-freeze (AMENDMENT)**: once the native render is
+   golden-stable, re-freeze `golden/baselines/*` under the rebuilt
+   goldendiff procedure — the old pins came from the swept tool + swept
+   port and are not comparable to the new metric (§5.2).
    - **Done when:** 0 lift errors, 0 unresolved call targets, all modules
      difftest-clean; the binary boots the original splash → menu and loads a
      play from `HWH_ROOT`; goldendiff bioclass/demo within pins.
@@ -592,7 +613,11 @@ reporting (ticket 003).
    `mean_mae ≤` the pinned value; per-frame table matches the frozen
    `*.perframe.*`; **first-divergence tick non-decreasing**; no new skipped
    pairs; `pairs` count does not shrink (coverage completeness). Freeze/re-freeze
-   requires two identical consecutive runs + an AMENDMENT entry.
+   requires two identical consecutive runs + an AMENDMENT entry. **The
+   frozen `mean_mae` pins are not comparable until a native render exists**
+   (they were produced by the swept goldendiff + swept port); Stage 2
+   therefore includes *re-freezing the baselines under this harness
+   procedure (AMENDMENT)* before these pins bind.
 3. **All functions — an exhaustive matrix, not sampled plays.** Drive a
    scripted feature matrix over **all 37 scenes / 55 settings**
    ([Wikipedia](https://en.wikipedia.org/wiki/Hollywood_High_(video_game))),
@@ -622,7 +647,7 @@ Concrete capture/diff shape (built in Stage 0; the seam contract the native
 binary must honor):
 
 ```
-./hwh16 --play demo.hhi --capture frames_out/    # dumps the CPU framebuffer PNGs per tick
+./hwh16 --play demo.hhi --capture frames_out/  # one 640x455 PNG per presented tick, tick-indexed tNNNNN.png
 goldendiff frames_out/ golden/macos9/sessions/<play>/ \
   --vm-manifest golden/macos9/sessions/<play>/vm_manifest.tsv \
   --crop-golden 378,103,1018,558 --out PERFRAME  # per-frame MAE + first-divergence tick
@@ -663,6 +688,12 @@ pristine `svtts.dll`/`svtran.dll`, the Win32 `svtts/bin/` set, and
 byte-verified engine captures **are preserved in-repo as golden oracles**
 (§5). Every shipping TTS is still a reimplementation — but strict PCM parity
 is an **open, tractable gate**, not an impossibility.
+
+Playback note: the engine drives `waveOut*` **directly** (HH16 seg 29:
+WAVEOUTOPEN → PREPAREHEADER → WRITE → RESET, census-verified), so playback
+is HAL work (`waveOut` → CoreAudio) even though narration originates in the
+sidecar — the sidecar feeds `SVNarrate`, the engine plays through its own
+`waveOut` calls.
 
 **Recommendation (ranked):**
 

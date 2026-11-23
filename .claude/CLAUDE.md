@@ -20,7 +20,7 @@ presenter, and the retained RustVoiceTTS sidecar. Verification = per-function
 
 ## On-disk inputs (verified)
 
-- `iso_extract/` — the four NE binaries + 14 `.RF` asset containers (recomp
+- `iso_extract/` — the four NE binaries + 16 `.RF` asset containers (recomp
   source of truth)
 - `src/` — annotated C++ decompilation by subsystem (read-only reference)
 - `golden/macos9/` + `golden/baselines/` — acceptance oracle (frozen pins)

@@ -17,6 +17,29 @@
 | UNLOCK.EXE | 41 | 2,550 | 131,712 | 225 |
 | **Tree total** | **140** | **8,522** | **403,099** | **1,206** |
 
+### Coverage
+
+**Coverage score vs an external reference catalog: not computable** — no
+IDA export, linker map, or `.SYM` ships with these binaries, and
+`test_ne_codemap.py` skips without IDA exports. **Unresolved/indirect
+targets are a Stage-2 product**: they materialize when `ne_link.py` runs
+(`gen_unresolved_stubs.py` emits abort-loud stubs; `seed_misses.py` +
+run logs close them), per PLAN §5.3's coverage ledger.
+
+A **byte-coverage proxy is computable now** (codemap `code_ranges` spans vs
+segment bytes, from `work/ne/*.parse.txt`):
+
+| Module | Covered bytes | Code+data bytes | Proxy |
+|---|---|---|---|
+| UNMAIN16.DLL | 18,162 | 18,321 | 99.1% |
+| MAIN16.DLL | 358,750 | 416,399 | 86.2% |
+| HH16.EXE | 364,447 | 374,398 | 97.3% |
+| UNLOCK.EXE | 358,485 | 368,360 | 97.3% |
+
+(Denominator includes the data segment(s); ranges overlap-tolerant. MAIN16's
+86.2% = the 56-segment DLL with its DGROUP/data plane — the lift, not the
+codemap, is the authority on what executes.)
+
 JSON shape: top-level keys are 1-based segment numbers; each segment holds
 `functions` (entry offsets), `heads` (instruction-head offsets), and
 `code_ranges` (`[start, end]` spans covered by the map).
@@ -25,8 +48,10 @@ Notes:
 
 - **HH16.EXE ≈ UNLOCK.EXE** again at the code-map level (2,599 vs 2,550
   functions, same 41 code segments) — consistent with the census finding
-  that UNLOCK is HH16 with the unlock/DDE segment rewritten. Lift them from
-  the same `ne_link.py` run.
+  that UNLOCK is HH16 with the unlock/DDE segment rewritten. Whether both
+  hosts can come out of **one** `ne_link.py` run is `[VERIFY]` (the
+  documented shape is DLLs first, ONE host last); otherwise each host links
+  against the shared DLL tree separately.
 - Function counts here are *recovered entry points*, not the final truth:
   Stage 2's per-function `difftest16 --ne` plus reached-stub accounting is
   what turns a miss into a loud failure (PLAN §5.3, §8 R2).
@@ -38,8 +63,9 @@ Notes:
 
 ## Semantic cross-reference (`src/`, read-only)
 
-The surviving annotated C++ attributes the tree by subsystem and is the
-naming reference during lift:
+The surviving annotated C++ attributes the tree by subsystem — attribution
+lives in each `src/` file's header comment (binary + segment offsets) — and
+is the naming reference during lift:
 
 | `src/` area | Subsystem | Origin module |
 |---|---|---|
