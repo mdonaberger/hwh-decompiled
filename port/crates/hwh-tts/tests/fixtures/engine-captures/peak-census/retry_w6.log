@@ -1,0 +1,20 @@
+[host] init rc=0 rate=11025 bits=16 langs=0x3
+[host] speak 'cafe' (personality 6)
+[census wp06 cafe] 6954 samples 0.63 s peak 32504 wraps 16 rms 6170 clip 0 -> /tmp/census/enginew_pcm_p06_MellowMale_cafe.wav
+[host] speak 'cabana' (personality 6)
+[census wp06 cabana] 7226 samples 0.66 s peak 32736 wraps 62 rms 8865 clip 2 -> /tmp/census/enginew_pcm_p06_MellowMale_cabana.wav
+[host] speak 'hello' (personality 6)
+[census wp06 hello] 5771 samples 0.52 s peak 32560 wraps 61 rms 9073 clip 0 -> /tmp/census/enginew_pcm_p06_MellowMale_hello.wav
+[host] speak 'fox' (personality 6)
+[census wp06 fox] 6589 samples 0.60 s peak 32760 wraps 84 rms 7417 clip 1 -> /tmp/census/enginew_pcm_p06_MellowMale_fox.wav
+[host] speak 'banana' (personality 6)
+[census wp06 banana] 7317 samples 0.66 s peak 32688 wraps 28 rms 8845 clip 0 -> /tmp/census/enginew_pcm_p06_MellowMale_banana.wav
+[host] speak 'The quick brown fox jumps over the lazy dog.' (personality 6)
+[census wp06 pangram] 31160 samples 2.83 s peak 32760 wraps 588 rms 10430 clip 7 -> /tmp/census/enginew_pcm_p06_MellowMale_pangram.wav
+[summary]
+  wp06 cafe 6954 32504 16 6170
+  wp06 cabana 7226 32736 62 8865
+  wp06 hello 5771 32560 61 9073
+  wp06 fox 6589 32760 84 7417
+  wp06 banana 7317 32688 28 8845
+  wp06 pangram 31160 32760 588 10430

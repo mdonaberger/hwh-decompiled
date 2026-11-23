@@ -1,0 +1,9 @@
+[dbg] set: Wine-dbg>
+[dbg] break: Invalid address 0x0000001c005ab1, can't set breakpoint
+Unable to add breakpoint, will check again an
+[host] init rc=0 rate=11025 bits=16 langs=0x3
+[host] speak 'hello' (personality 10)
+[probe] regs {'EBX': '0x00000000', 'EBP': '0x003a2452', 'ESI': '0x003a29e8', 'EDI': '0x003a2318', 'ECX': '0x003a2452', 'EDX': '0x003a2aea'}
+[probe] EBP+0xfa -> table 0x003a2ce0 (lead dur 75 code 1b) VALID
+[stage 1] ctx=0x3a2452 table=0x3a2ce0 ring 2 rec Σframes 30; events 3232 bytes / 101 events (term @0xca0)
+[stage 1] wrote /tmp/recapture/stage_hello_1c005ab1_10_h1.json (101 events)

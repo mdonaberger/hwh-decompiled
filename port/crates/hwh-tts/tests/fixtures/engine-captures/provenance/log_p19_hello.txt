@@ -1,0 +1,202 @@
+[dbg] set: Wine-dbg>
+[dbg] break: Invalid address 0x0000001c0063a3, can't set breakpoint | Unable to add breakpoint, will check again any time a new DLL is loaded | Wine-dbg>
+[host] init rc=0 rate=11025 bits=16 langs=0x3
+[host] speak 'hello' (personality 19)
+[utt u1] ebx=0x3a2402 class 13 n 2 state {'e8': 2, 'ea': 0, 'ec': 0, 'f0': 0, 'f2': 0, 'f4': 0, 'f6': 11010}
+[utt u1] cursors {'c8': '003a06a4', 'cc': '003a06a9', 'd0': '003a06ae', 'd4': '003a06b1', 'd8': '003a06b6', 'dc': '003a06bd', 'e0': '003a06c5', 'e4': '003a06c0'}
+[utt u1] c8 | ff 00 00 41 39
+[utt u1] cc | ff 00 00 40 38
+[utt u1] d0 | ff 00 00 08 00
+[utt u1] d4 | 08 00 ff 00 00
+[utt u1] d8 | 00 00 ff 00 00
+[utt u1] dc | ff 00 00 01 01
+[utt u1] e0 | 29 c0 ff 39 00
+[utt u1] e4 | 01 01 ff 00 80
+[utt u1] ring: 26 records, Σframes 188
+  ring[00] code   0 dur   0 stress 0 ctx 00000000 flags 0000
+  ring[01] code   0 dur   0 stress 0 ctx 00000000 flags 0000
+  ring[02] code   0 dur   0 stress 0 ctx 00000000 flags 0000
+  ring[03] code   0 dur   0 stress 0 ctx 00000000 flags 0000
+  ring[04] code   0 dur   0 stress 0 ctx 00000000 flags 0000
+  ring[05] code   0 dur 117 stress 0 ctx 03780000 flags 003a
+  ring[06] code   0 dur   0 stress 0 ctx 00000000 flags 0000
+  ring[07] code   0 dur   0 stress 0 ctx 00000000 flags 0000
+  ring[08] code   0 dur   0 stress 0 ctx 00000000 flags 0000
+  ring[09] code   0 dur   0 stress 0 ctx 00000000 flags 0000
+  ring[10] code   0 dur  17 stress 0 ctx 00750000 flags 0000
+  ring[11] code   0 dur   0 stress 0 ctx 00000000 flags 0000
+  ring[12] code   0 dur   0 stress 0 ctx 00000000 flags 0000
+  ring[13] code   0 dur   0 stress 0 ctx 00000000 flags 0000
+  ring[14] code   0 dur   0 stress 0 ctx 00000000 flags 0000
+  ring[15] code   0 dur   0 stress 0 ctx 00030000 flags 0006
+  ring[16] code   0 dur   0 stress 0 ctx 0000005c flags 0000
+  ring[17] code  27 dur 120 stress 0 ctx 20800100 flags 0000
+  ring[18] code  27 dur 120 stress 0 ctx 20800100 flags 0000
+  ring[19] code  75 dur  59 stress 0 ctx 00800104 flags 01f0
+  ring[20] code  13 dur 322 stress 5 ctx 1a801080 flags 0070
+  ring[21] code  30 dur 117 stress 0 ctx 08802800 flags 0060
+  ring[22] code  39 dur 292 stress 0 ctx 9aa00010 flags 00cc
+  ring[23] code   4 dur  96 stress 0 ctx 20800100 flags 0000
+  ring[24] code  27 dur 120 stress 0 ctx 20800100 flags 0100
+  ring[25] code  27 dur 120 stress 0 ctx 20800100 flags 0000
+[utt u1] events: 4992 bytes, 156 events (terminator at 0x1380)
+  [000] 0e 34 46 24 28 00 76 a0 7c 1e | +10 00 00 00 5c | dur  45 code 1b wave 06/06 mix ff | pitch  3685 seq   0 | w1c 0000 w1e 15e8
+  [001] 0e 34 46 24 28 00 76 a0 7c 1e | +10 00 00 00 5c | dur  45 code 1b wave 06/06 mix ff | pitch  3712 seq   1 | w1c 0000 w1e 15e8
+  [002] 0e 34 46 24 28 00 76 a0 7c 1e | +10 00 00 00 5c | dur  45 code 1b wave 06/06 mix ff | pitch  3733 seq   2 | w1c 0000 w1e 15e8
+  [003] 0e 34 46 24 28 00 76 a0 7c 1e | +10 00 00 00 5c | dur  45 code 1b wave 06/06 mix ff | pitch  3745 seq   3 | w1c 0000 w1e 15e8
+  [004] 0f 36 47 24 28 00 97 b0 7c 1e | +10 00 00 00 5a | dur  45 code 1b wave 06/06 mix ff | pitch  3748 seq   4 | w1c 0000 w1e 15e8
+  [005] 10 37 47 24 28 00 a8 b0 7c 1e | +10 00 00 00 5a | dur  45 code 1b wave 06/06 mix ff | pitch  3742 seq   5 | w1c 0000 w1e 15e8
+  [006] 11 38 48 24 28 00 a8 c0 7c 1e | +10 00 00 00 5a | dur  45 code 1b wave 06/06 mix ff | pitch  3730 seq   6 | w1c 0000 w1e 15e8
+  [007] 12 39 48 24 28 00 b9 c0 7c 1e | +10 00 00 00 58 | dur  45 code 1b wave 06/06 mix ff | pitch  3719 seq   7 | w1c 0000 w1e 15e8
+  [008] 13 3a 48 24 28 00 c9 c0 7c 1e | +10 00 00 00 58 | dur  45 code 1b wave 06/06 mix ff | pitch  3708 seq   8 | w1c 0000 w1e 15e8
+  [009] 14 3b 49 24 28 00 ca c0 7c 1e | +10 00 00 00 58 | dur  45 code 1b wave 06/06 mix ff | pitch  3701 seq   9 | w1c 0000 w1e 15e8
+  [010] 15 3d 49 24 28 00 da d0 7c 1e | +10 00 00 00 58 | dur  45 code 1b wave 06/06 mix ff | pitch  3695 seq  10 | w1c 0000 w1e 15e8
+  [011] 15 3d 49 24 28 00 da d0 7c 1e | +10 00 00 00 58 | dur  45 code 1b wave 06/06 mix ff | pitch  3690 seq  11 | w1c 0000 w1e 15e8
+  [012] 15 3d 49 24 28 00 da d0 7c 1e | +10 00 00 00 56 | dur  45 code 1b wave 06/06 mix ff | pitch  3682 seq  12 | w1c 0000 w1e 15e8
+  [013] 15 3d 49 24 28 00 da d1 7c 1e | +10 00 0e 00 54 | dur  45 code 1b wave 06/06 mix ff | pitch  3671 seq  13 | w1c 0000 w1e 15e8
+  [014] 15 3d 49 24 28 00 da d4 7c 1e | +10 00 1c 00 52 | dur  45 code 1b wave 06/06 mix ff | pitch  3658 seq  14 | w1c 0000 w1e 15e8
+  [015] 15 3d 49 24 28 00 da d6 7c 1e | +10 00 24 00 4e | dur  45 code 4b wave 06/06 mix ff | pitch  3635 seq   0 | w1c 0000 w1e 15e8
+  [016] 15 3d 49 24 28 00 da d7 7c 1e | +10 00 26 00 4a | dur  45 code 4b wave 06/06 mix ff | pitch  3617 seq   1 | w1c 0000 w1e 15e8
+  [017] 15 3d 49 24 28 00 da d8 7c 1e | +10 00 26 00 4c | dur  45 code 4b wave 06/06 mix ff | pitch  3605 seq   2 | w1c 0000 w1e 15e8
+  [018] 15 3d 49 24 28 00 ca c9 7c 1e | +10 0e 26 00 50 | dur  45 code 4b wave 06/06 mix ff | pitch  3591 seq   3 | w1c 0000 w1e 15e8
+  [019] 15 3d 49 24 28 00 ca c9 7c 1e | +10 1e 24 00 56 | dur  45 code 4b wave 06/06 mix ff | pitch  3570 seq   4 | w1c 0000 w1e 15e8
+  [020] 15 3d 49 24 28 00 ca c9 7c 1e | +10 28 22 00 54 | dur  45 code 4b wave 06/06 mix ff | pitch  3515 seq   5 | w1c 0000 w1e 15e8
+  [021] 15 3d 49 24 28 00 c9 cb 7c 1e | +10 30 1c 00 52 | dur  45 code 4b wave 06/06 mix ff | pitch  3445 seq   6 | w1c 0000 w1e 15e8
+  [022] 15 3d 49 24 28 00 b9 cc 7c 1e | +10 36 14 00 4e | dur  45 code 0d wave 06/06 mix ff | pitch  3344 seq   0 | w1c 0000 w1e 15e8
+  [023] 15 3d 49 24 28 00 a9 bc 7c 1e | +10 38 10 00 4a | dur  45 code 0d wave 06/06 mix ff | pitch  3249 seq   1 | w1c 0000 w1e 15e8
+  [024] 15 3d 49 24 28 00 a8 bc 7c 1e | +10 3a 12 00 48 | dur  45 code 0d wave 06/06 mix ff | pitch  3183 seq   2 | w1c 0000 w1e 15e8
+  [025] 15 3d 49 24 28 00 98 bc 7c 1e | +10 3a 12 00 48 | dur  45 code 0d wave 06/06 mix ff | pitch  3138 seq   3 | w1c 0000 w1e 15e8
+  [026] 15 3d 49 24 28 00 97 bc 7c 1e | +10 3a 12 00 48 | dur  45 code 0d wave 06/06 mix ff | pitch  3104 seq   4 | w1c 0000 w1e 15e8
+  [027] 15 3d 49 24 28 00 97 ac 7c 1e | +10 3a 12 00 48 | dur  45 code 0d wave 06/06 mix ff | pitch  3087 seq   5 | w1c 0000 w1e 15e8
+  [028] 15 3d 49 24 28 00 87 ac 7c 1e | +10 3c 14 00 48 | dur  45 code 0d wave 06/06 mix ff | pitch  3075 seq   6 | w1c 0000 w1e 15e8
+  [029] 15 3d 49 24 28 00 86 ac 7c 1e | +10 3a 12 00 48 | dur  45 code 0d wave 06/06 mix ff | pitch  3081 seq   7 | w1c 0000 w1e 15e8
+  [030] 15 3d 49 24 28 00 76 ac 7c 1e | +10 3c 14 00 48 | dur  45 code 0d wave 06/06 mix ff | pitch  3077 seq   8 | w1c 0000 w1e 15e8
+  [031] 15 3d 49 24 28 00 76 ac 7c 1e | +10 3a 12 00 48 | dur  45 code 0d wave 06/06 mix ff | pitch  3086 seq   9 | w1c 0000 w1e 15e8
+  [032] 15 3d 49 24 28 00 76 ac 7c 1e | +10 3c 14 00 48 | dur  45 code 0d wave 06/06 mix ff | pitch  3093 seq  10 | w1c 0000 w1e 15e8
+  [033] 15 3c 49 24 28 00 65 ac 7c 1e | +10 3a 12 00 46 | dur  45 code 0d wave 06/06 mix ff | pitch  3096 seq  11 | w1c 0000 w1e 15e8
+  [034] 15 3c 49 24 28 00 65 ac 7c 1e | +10 3c 14 00 48 | dur  45 code 0d wave 06/06 mix ff | pitch  3097 seq  12 | w1c 0000 w1e 15e8
+  [035] 15 3c 49 24 28 00 55 9c 7c 1e | +10 3a 12 00 48 | dur  45 code 0d wave 06/06 mix ff | pitch  3096 seq  13 | w1c 0000 w1e 15e8
+  [036] 15 3b 49 24 28 00 55 9c 7c 1e | +10 3c 14 00 4a | dur  45 code 0d wave 06/06 mix ff | pitch  3096 seq  14 | w1c 0000 w1e 15e8
+  [037] 15 3b 49 24 28 00 55 9c 7c 1e | +10 3a 12 00 4a | dur  45 code 0d wave 06/06 mix ff | pitch  3097 seq  15 | w1c 0000 w1e 15e8
+  [038] 15 3b 49 24 28 00 54 9c 7c 1e | +10 3c 14 00 4c | dur  45 code 0d wave 06/06 mix ff | pitch  3101 seq  16 | w1c 0000 w1e 15e8
+  [039] 15 3a 49 24 28 00 54 9c 7c 1e | +10 3a 12 00 4c | dur  45 code 0d wave 06/06 mix ff | pitch  3106 seq  17 | w1c 0000 w1e 15e8
+  [040] 15 3a 49 24 28 00 54 9c 7c 1e | +10 3c 14 00 4e | dur  45 code 0d wave 06/06 mix ff | pitch  3108 seq  18 | w1c 0000 w1e 15e8
+  [041] 15 3a 49 24 28 00 44 9c 7c 1e | +10 3a 12 00 4e | dur  45 code 0d wave 06/06 mix ff | pitch  3106 seq  19 | w1c 0000 w1e 15e8
+  [042] 15 39 49 24 28 00 44 9c 7c 1e | +10 3c 14 00 4e | dur  45 code 0d wave 06/06 mix ff | pitch  3096 seq  20 | w1c 0000 w1e 15e8
+  [043] 15 39 49 24 28 00 44 9c 7c 1e | +10 3a 12 00 4e | dur  45 code 0d wave 06/06 mix ff | pitch  3080 seq  21 | w1c 0000 w1e 15e8
+  [044] 15 38 49 24 28 00 44 9c 7c 1e | +10 3c 14 00 50 | dur  45 code 0d wave 06/06 mix ff | pitch  3061 seq  22 | w1c 0000 w1e 15e8
+  [045] 15 38 49 24 28 00 44 9c 7c 1e | +10 3a 12 00 50 | dur  45 code 0d wave 06/06 mix ff | pitch  3042 seq  23 | w1c 0000 w1e 15e8
+  [046] 14 37 49 24 28 00 44 9c 7c 1e | +10 3c 14 00 52 | dur  45 code 0d wave 06/06 mix ff | pitch  3026 seq  24 | w1c 0000 w1e 15e8
+  [047] 14 37 49 24 28 00 44 9c 7c 1e | +10 3a 12 00 52 | dur  45 code 0d wave 06/06 mix ff | pitch  3020 seq  25 | w1c 0000 w1e 15e8
+  [048] 14 36 49 24 28 00 44 9c 7c 1e | +10 3c 14 00 54 | dur  45 code 0d wave 06/06 mix ff | pitch  3022 seq  26 | w1c 0000 w1e 15e8
+  [049] 14 35 4a 24 28 00 45 9c 7c 1e | +10 3c 14 00 54 | dur  45 code 0d wave 06/06 mix ff | pitch  3032 seq  27 | w1c 0000 w1e 15e8
+  [050] 14 34 4a 24 28 00 45 8c 7c 1e | +10 3c 14 00 56 | dur  45 code 0d wave 06/06 mix ff | pitch  3047 seq  28 | w1c 0000 w1e 15e8
+  [051] 14 34 4a 24 28 00 45 8c 7c 1e | +10 3c 14 00 58 | dur  45 code 0d wave 06/06 mix ff | pitch  3063 seq  29 | w1c 0000 w1e 15e8
+  [052] 14 33 4a 24 28 00 45 8c 7c 1e | +10 3c 14 00 58 | dur  45 code 0d wave 06/06 mix ff | pitch  3078 seq  30 | w1c 0000 w1e 15e8
+  [053] 14 33 4a 24 28 00 45 8c 7c 1e | +10 3c 14 00 58 | dur  45 code 0d wave 06/06 mix ff | pitch  3088 seq  31 | w1c 0000 w1e 15e8
+  [054] 14 32 4a 24 28 00 45 8c 7c 1e | +10 3c 14 00 58 | dur  45 code 0d wave 06/06 mix ff | pitch  3095 seq  32 | w1c 0000 w1e 15e8
+  [055] 14 31 4a 24 28 00 46 8c 7c 1e | +10 3c 14 00 58 | dur  45 code 0d wave 06/06 mix ff | pitch  3100 seq  33 | w1c 0000 w1e 15e8
+  [056] 14 30 4b 24 28 00 46 8c 7c 1e | +10 3c 14 00 58 | dur  45 code 0d wave 06/06 mix ff | pitch  3106 seq  34 | w1c 0000 w1e 15e8
+  [057] 14 2f 4b 24 28 00 46 7c 7c 1e | +10 3c 14 00 58 | dur  45 code 0d wave 06/06 mix ff | pitch  3112 seq  35 | w1c 0000 w1e 15e8
+  [058] 14 2e 4b 24 28 00 46 7c 7c 1e | +10 3c 14 00 58 | dur  45 code 0d wave 06/06 mix ff | pitch  3118 seq  36 | w1c 0000 w1e 15e8
+  [059] 14 2d 4c 24 28 00 47 7c 7c 1e | +10 3c 14 00 56 | dur  45 code 0d wave 06/06 mix ff | pitch  3124 seq  37 | w1c 0000 w1e 15e8
+  [060] 14 2b 4c 24 28 00 57 6c 7c 1e | +10 3a 12 00 54 | dur  45 code 0d wave 06/06 mix ff | pitch  3125 seq  38 | w1c 0000 w1e 15e8
+  [061] 14 29 4c 24 28 00 57 6c 7c 1e | +10 38 10 00 52 | dur  45 code 0d wave 06/06 mix ff | pitch  3121 seq  39 | w1c 0000 w1e 15e8
+  [062] 14 29 4c 24 28 00 57 5b 7c 1e | +10 36 0e 00 4e | dur  45 code 1e wave 06/06 mix ff | pitch  3109 seq   0 | w1c 0000 w1e 15e8
+  [063] 14 28 4d 24 28 00 57 5b 7c 1e | +10 34 0c 00 4a | dur  45 code 1e wave 06/06 mix ff | pitch  3093 seq   1 | w1c 0000 w1e 15e8
+  [064] 14 28 4d 24 28 00 57 5b 7c 1e | +10 34 0c 00 48 | dur  45 code 1e wave 06/06 mix ff | pitch  3074 seq   2 | w1c 0000 w1e 15e8
+  [065] 14 28 4d 24 28 00 57 5b 7c 1e | +10 34 0c 00 48 | dur  45 code 1e wave 06/06 mix ff | pitch  3057 seq   3 | w1c 0000 w1e 15e8
+  [066] 14 28 4d 24 28 00 57 5b 7c 1e | +10 34 0c 00 48 | dur  45 code 1e wave 06/06 mix ff | pitch  3045 seq   4 | w1c 0000 w1e 15e8
+  [067] 14 27 4d 24 28 00 57 5a 7c 1e | +10 34 0c 00 4a | dur  45 code 1e wave 06/06 mix ff | pitch  3041 seq   5 | w1c 0000 w1e 15e8
+  [068] 14 27 4c 24 28 00 57 5a 7c 1e | +10 34 0c 00 4e | dur  45 code 1e wave 06/06 mix ff | pitch  3044 seq   6 | w1c 0000 w1e 15e8
+  [069] 14 27 4c 24 28 00 57 5a 7c 1e | +10 34 0c 00 4e | dur  45 code 1e wave 06/06 mix ff | pitch  3054 seq   7 | w1c 0000 w1e 15e8
+  [070] 13 27 4c 24 28 00 57 5a 7c 1e | +10 34 0c 00 52 | dur  45 code 1e wave 06/06 mix ff | pitch  3065 seq   8 | w1c 0000 w1e 15e8
+  [071] 13 27 4c 24 28 00 57 5a 7c 1e | +10 34 0c 00 54 | dur  45 code 1e wave 06/06 mix ff | pitch  3075 seq   9 | w1c 0000 w1e 15e8
+  [072] 13 27 4c 24 28 00 57 5a 7c 1e | +10 34 0c 00 58 | dur  45 code 1e wave 06/06 mix ff | pitch  3079 seq  10 | w1c 0000 w1e 15e8
+  [073] 12 27 4c 24 28 00 57 5a 7c 1e | +10 34 0c 00 58 | dur  45 code 1e wave 06/06 mix ff | pitch  3080 seq  11 | w1c 0000 w1e 15e8
+  [074] 12 26 4b 24 28 00 57 5a 7c 1e | +10 34 0c 00 56 | dur  45 code 1e wave 06/06 mix ff | pitch  3077 seq  12 | w1c 0000 w1e 15e8
+  [075] 12 26 4b 24 28 00 57 5a 7c 1e | +10 36 0e 00 54 | dur  45 code 1e wave 06/06 mix ff | pitch  3073 seq  13 | w1c 0000 w1e 15e8
+  [076] 12 26 4b 24 28 00 57 5a 7c 1e | +10 3a 12 00 52 | dur  45 code 1e wave 06/06 mix ff | pitch  3070 seq  14 | w1c 0000 w1e 15e8
+  [077] 17 2b 4a 24 28 00 56 59 7c 1e | +10 3c 14 00 4e | dur  45 code 27 wave 06/06 mix ff | pitch  3070 seq   0 | w1c 0000 w1e 15e8
+  [078] 17 2b 49 24 28 00 56 59 7c 1e | +10 3c 14 00 4a | dur  45 code 27 wave 06/06 mix ff | pitch  3074 seq   1 | w1c 0000 w1e 15e8
+  [079] 17 2b 48 24 28 00 55 49 7c 1e | +10 3c 14 00 48 | dur  45 code 27 wave 06/06 mix ff | pitch  3079 seq   2 | w1c 0000 w1e 15e8
+  [080] 17 2b 47 24 28 00 55 49 7c 1e | +10 3c 14 00 48 | dur  45 code 27 wave 06/06 mix ff | pitch  3082 seq   3 | w1c 0000 w1e 15e8
+  [081] 17 2b 47 24 28 00 65 49 7c 1e | +10 3c 14 00 48 | dur  45 code 27 wave 06/06 mix ff | pitch  3084 seq   4 | w1c 0000 w1e 15e8
+  [082] 17 2b 46 24 28 00 65 49 7c 1e | +10 3c 14 00 48 | dur  45 code 27 wave 06/06 mix ff | pitch  3081 seq   5 | w1c 0000 w1e 15e8
+  [083] 17 2b 46 24 28 00 65 49 7c 1e | +10 3c 14 00 48 | dur  45 code 27 wave 06/06 mix ff | pitch  3077 seq   6 | w1c 0000 w1e 15e8
+  [084] 17 2b 46 24 28 00 64 49 7c 1e | +10 3c 14 00 48 | dur  45 code 27 wave 06/06 mix ff | pitch  3073 seq   7 | w1c 0000 w1e 15e8
+  [085] 17 2c 45 24 28 00 64 49 7c 1e | +10 3a 12 00 48 | dur  45 code 27 wave 06/06 mix ff | pitch  3071 seq   8 | w1c 0000 w1e 15e8
+  [086] 17 2c 45 24 28 00 64 49 7c 1e | +10 3a 12 00 48 | dur  45 code 27 wave 06/06 mix ff | pitch  3075 seq   9 | w1c 0000 w1e 15e8
+  [087] 17 2b 45 24 28 00 64 48 7c 1e | +10 3a 12 00 46 | dur  45 code 27 wave 06/06 mix ff | pitch  3084 seq  10 | w1c 0000 w1e 15e8
+  [088] 16 2b 45 24 28 00 64 48 7c 1e | +10 3a 12 00 48 | dur  45 code 27 wave 06/06 mix ff | pitch  3097 seq  11 | w1c 0000 w1e 15e8
+  [089] 16 2b 45 24 28 00 64 48 7c 1e | +10 3a 12 00 48 | dur  45 code 27 wave 06/06 mix ff | pitch  3112 seq  12 | w1c 0000 w1e 15e8
+  [090] 16 2b 45 24 28 00 64 48 7c 1e | +10 3a 12 00 4a | dur  45 code 27 wave 06/06 mix ff | pitch  3122 seq  13 | w1c 0000 w1e 15e8
+  [091] 16 2a 45 24 28 00 64 48 7c 1e | +10 3a 12 00 4a | dur  45 code 27 wave 06/06 mix ff | pitch  3125 seq  14 | w1c 0000 w1e 15e8
+  [092] 15 2a 45 24 28 00 64 48 7c 1e | +10 38 10 00 4c | dur  45 code 27 wave 06/06 mix ff | pitch  3121 seq  15 | w1c 0000 w1e 15e8
+  [093] 15 2a 45 24 28 00 64 48 7c 1e | +10 38 10 00 4c | dur  45 code 27 wave 06/06 mix ff | pitch  3108 seq  16 | w1c 0000 w1e 15e8
+  [094] 14 29 45 24 28 00 64 48 7c 1e | +10 38 10 00 4e | dur  45 code 27 wave 06/06 mix ff | pitch  3091 seq  17 | w1c 0000 w1e 15e8
+  [095] 14 29 45 24 28 00 64 48 7c 1e | +10 38 10 00 50 | dur  45 code 27 wave 06/06 mix ff | pitch  3073 seq  18 | w1c 0000 w1e 15e8
+  [096] 14 29 45 24 28 00 64 48 7c 1e | +10 38 10 00 4e | dur  45 code 27 wave 06/06 mix ff | pitch  3058 seq  19 | w1c 0000 w1e 15e8
+  [097] 13 28 45 24 28 00 64 48 7c 1e | +10 38 10 00 50 | dur  45 code 27 wave 06/06 mix ff | pitch  3048 seq  20 | w1c 0000 w1e 15e8
+  [098] 13 28 45 24 28 00 64 48 7c 1e | +10 36 0e 00 50 | dur  45 code 27 wave 06/06 mix ff | pitch  3042 seq  21 | w1c 0000 w1e 15e8
+  [099] 12 28 45 24 28 00 64 48 7c 1e | +10 36 0e 00 52 | dur  45 code 27 wave 06/06 mix ff | pitch  3041 seq  22 | w1c 0000 w1e 15e8
+  [100] 12 27 45 24 28 00 64 48 7c 1e | +10 36 0e 00 52 | dur  45 code 27 wave 06/06 mix ff | pitch  3042 seq  23 | w1c 0000 w1e 15e8
+  [101] 12 27 45 24 28 00 64 48 7c 1e | +10 36 0e 00 54 | dur  45 code 27 wave 06/06 mix ff | pitch  3042 seq  24 | w1c 0000 w1e 15e8
+  [102] 12 26 45 24 28 00 64 48 7c 1e | +10 36 0e 00 54 | dur  45 code 27 wave 06/06 mix ff | pitch  3043 seq  25 | w1c 0000 w1e 15e8
+  [103] 11 26 45 24 28 00 64 48 7c 1e | +10 34 0c 00 56 | dur  45 code 27 wave 06/06 mix ff | pitch  3043 seq  26 | w1c 0000 w1e 15e8
+  [104] 11 26 45 24 28 00 64 48 7c 1e | +10 36 0e 00 58 | dur  45 code 27 wave 06/06 mix ff | pitch  3047 seq  27 | w1c 0000 w1e 15e8
+  [105] 10 25 45 24 28 00 64 48 7c 1e | +10 36 0e 00 58 | dur  45 code 27 wave 06/06 mix ff | pitch  3066 seq  28 | w1c 0000 w1e 15e8
+  [106] 10 25 45 24 28 00 64 48 7c 1e | +10 34 0c 00 58 | dur  45 code 27 wave 06/06 mix ff | pitch  3080 seq  29 | w1c 0000 w1e 15e8
+  [107] 10 25 45 24 28 00 64 48 7c 1e | +10 34 0c 00 58 | dur  45 code 27 wave 06/06 mix ff | pitch  3120 seq  30 | w1c 0000 w1e 15e8
+  [108] 10 25 45 24 28 00 64 48 7c 1e | +10 34 0c 00 58 | dur  45 code 27 wave 06/06 mix ff | pitch  3165 seq  31 | w1c 0000 w1e 15e8
+  [109] 10 25 45 24 28 00 64 48 7c 1e | +10 32 0a 00 58 | dur  45 code 27 wave 06/06 mix ff | pitch  3219 seq  32 | w1c 0000 w1e 15e8
+  [110] 10 25 45 24 28 00 64 48 7c 1e | +10 32 0a 00 58 | dur  45 code 27 wave 06/06 mix ff | pitch  3291 seq  33 | w1c 0000 w1e 15e8
+  [111] 10 25 45 24 28 00 64 48 7c 1e | +10 30 08 00 56 | dur  45 code 27 wave 06/06 mix ff | pitch  3404 seq  34 | w1c 0000 w1e 15e8
+  [112] 10 25 45 24 28 00 64 48 7c 1e | +10 2e 06 00 54 | dur  45 code 27 wave 06/06 mix ff | pitch  3555 seq  35 | w1c 0000 w1e 15e8
+  [113] 10 25 45 24 28 00 64 48 7c 1e | +10 2c 04 00 52 | dur  45 code 27 wave 06/06 mix ff | pitch  3768 seq  36 | w1c 0000 w1e 15e8
+  [114] 10 25 45 24 28 00 64 47 7c 1e | +10 28 00 00 4e | dur  45 code 04 wave 06/06 mix ff | pitch  4035 seq   0 | w1c 0000 w1e 15e8
+  [115] 10 25 45 24 28 00 64 47 7c 1e | +10 20 00 00 4a | dur  45 code 04 wave 06/06 mix ff | pitch  4240 seq   1 | w1c 0000 w1e 15e8
+  [116] 10 25 45 24 28 00 64 47 7c 1e | +10 1a 00 00 48 | dur  45 code 04 wave 06/06 mix ff | pitch  4377 seq   2 | w1c 0000 w1e 15e8
+  [117] 10 25 45 24 28 00 64 47 7c 1e | +10 0e 00 00 48 | dur  45 code 04 wave 06/06 mix ff | pitch  4475 seq   3 | w1c 0000 w1e 15e8
+  [118] 10 29 45 24 28 00 75 77 7c 1e | +10 06 00 00 4a | dur  45 code 04 wave 06/06 mix ff | pitch  4531 seq   4 | w1c 0000 w1e 15e8
+  [119] 0f 2c 45 24 28 00 76 87 7c 1e | +10 00 00 00 4e | dur  45 code 04 wave 06/06 mix ff | pitch  4579 seq   5 | w1c 0000 w1e 15e8
+  [120] 0f 2f 46 24 28 00 77 a7 7c 1e | +10 00 00 00 50 | dur  45 code 04 wave 06/06 mix ff | pitch  4593 seq   6 | w1c 0000 w1e 15e8
+  [121] 0f 31 46 24 28 00 88 b7 7c 1e | +10 00 00 00 54 | dur  45 code 04 wave 06/06 mix ff | pitch  4616 seq   7 | w1c 0000 w1e 15e8
+  [122] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 58 | dur  45 code 04 wave 06/06 mix ff | pitch  4612 seq   8 | w1c 0000 w1e 15e8
+  [123] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 56 | dur  45 code 04 wave 06/06 mix ff | pitch  4607 seq   9 | w1c 0000 w1e 15e8
+  [124] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 54 | dur  45 code 04 wave 06/06 mix ff | pitch  4615 seq  10 | w1c 0000 w1e 15e8
+  [125] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 52 | dur  45 code 04 wave 06/06 mix ff | pitch  4617 seq  11 | w1c 0000 w1e 15e8
+  [126] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 4e | dur  45 code 1b wave 06/06 mix ff | pitch  4625 seq   0 | w1c 0000 w1e 15e8
+  [127] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 4a | dur  45 code 1b wave 06/06 mix ff | pitch  4637 seq   1 | w1c 0000 w1e 15e8
+  [128] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 48 | dur  45 code 1b wave 06/06 mix ff | pitch  4651 seq   2 | w1c 0000 w1e 15e8
+  [129] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 48 | dur  45 code 1b wave 06/06 mix ff | pitch  4663 seq   3 | w1c 0000 w1e 15e8
+  [130] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 48 | dur  45 code 1b wave 06/06 mix ff | pitch  4667 seq   4 | w1c 0000 w1e 15e8
+  [131] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 4a | dur  45 code 1b wave 06/06 mix ff | pitch  4663 seq   5 | w1c 0000 w1e 15e8
+  [132] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 4e | dur  45 code 1b wave 06/06 mix ff | pitch  4650 seq   6 | w1c 0000 w1e 15e8
+  [133] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 4e | dur  45 code 1b wave 06/06 mix ff | pitch  4635 seq   7 | w1c 0000 w1e 15e8
+  [134] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 52 | dur  45 code 1b wave 06/06 mix ff | pitch  4621 seq   8 | w1c 0000 w1e 15e8
+  [135] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 54 | dur  45 code 1b wave 06/06 mix ff | pitch  4615 seq   9 | w1c 0000 w1e 15e8
+  [136] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 58 | dur  45 code 1b wave 06/06 mix ff | pitch  4619 seq  10 | w1c 0000 w1e 15e8
+  [137] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 58 | dur  45 code 1b wave 06/06 mix ff | pitch  4633 seq  11 | w1c 0000 w1e 15e8
+  [138] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 56 | dur  45 code 1b wave 06/06 mix ff | pitch  4653 seq  12 | w1c 0000 w1e 15e8
+  [139] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 54 | dur  45 code 1b wave 06/06 mix ff | pitch  4675 seq  13 | w1c 0000 w1e 15e8
+  [140] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 52 | dur  45 code 1b wave 06/06 mix ff | pitch  4693 seq  14 | w1c 0000 w1e 15e8
+  [141] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 4e | dur  45 code 1b wave 06/06 mix ff | pitch  4703 seq   0 | w1c 0000 w1e 15e8
+  [142] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 4a | dur  45 code 1b wave 06/06 mix ff | pitch  4704 seq   1 | w1c 0000 w1e 15e8
+  [143] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 48 | dur  45 code 1b wave 06/06 mix ff | pitch  4698 seq   2 | w1c 0000 w1e 15e8
+  [144] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 48 | dur  45 code 1b wave 06/06 mix ff | pitch  4688 seq   3 | w1c 0000 w1e 15e8
+  [145] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 48 | dur  45 code 1b wave 06/06 mix ff | pitch  4678 seq   4 | w1c 0000 w1e 15e8
+  [146] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 4a | dur  45 code 1b wave 06/06 mix ff | pitch  4671 seq   5 | w1c 0000 w1e 15e8
+  [147] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 4e | dur  45 code 1b wave 06/06 mix ff | pitch  4665 seq   6 | w1c 0000 w1e 15e8
+  [148] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 4e | dur  45 code 1b wave 06/06 mix ff | pitch  4658 seq   7 | w1c 0000 w1e 15e8
+  [149] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 52 | dur  45 code 1b wave 06/06 mix ff | pitch  4648 seq   8 | w1c 0000 w1e 15e8
+  [150] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 54 | dur  45 code 1b wave 06/06 mix ff | pitch  4634 seq   9 | w1c 0000 w1e 15e8
+  [151] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 58 | dur  45 code 1b wave 06/06 mix ff | pitch  4612 seq  10 | w1c 0000 w1e 15e8
+  [152] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 58 | dur  45 code 1b wave 06/06 mix ff | pitch  4590 seq  11 | w1c 0000 w1e 15e8
+  [153] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 56 | dur  45 code 1b wave 06/06 mix ff | pitch  4569 seq  12 | w1c 0000 w1e 15e8
+  [154] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 54 | dur  45 code 1b wave 06/06 mix ff | pitch  4558 seq  13 | w1c 0000 w1e 15e8
+  [155] 0e 34 46 24 28 00 88 c7 7c 1e | +10 00 00 00 52 | dur  45 code 1b wave 06/06 mix ff | pitch  4560 seq  14 | w1c 0000 w1e 15e8
+[host] DONE u=1 (17815 samples so far)
+[host] idle 20 s; speak complete
+[census u1] 17815 samples 1.62 s peak 6624 wraps 0 rms 1632 clip 0
+[done] hits 1, utterances 1

@@ -1,0 +1,8 @@
+[dbg] set: Wine-dbg>
+[dbg] break: Invalid address 0x0000001c0063a3, can't set breakpoint | Unable to add breakpoint, will check again any time a new DLL is loaded | Wine-dbg>
+[host] init rc=0 rate=11025 bits=16 langs=0x3
+[host] speak 'fox' (personality 3)
+[utt u1] ebx=0x3a26d2 class 14 n 1
+[utt u1] ring: 27 records, Σframes 153
+[utt u1] events: 3872 bytes, 121 events
+[census fox u1] 7440 samples peak 32712 wraps 21 rms 7386 clip 1 -> /tmp/census/enginew_pcm_fox_u1.wav
