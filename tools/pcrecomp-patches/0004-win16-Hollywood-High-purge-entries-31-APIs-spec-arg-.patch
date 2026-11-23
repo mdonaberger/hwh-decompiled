@@ -1,7 +1,7 @@
 From da3f7185ca4344cc7a6964efa3124767dff5981d Mon Sep 17 00:00:00 2001
 From: Mitch Effendi <windowsxp@gmail.com>
 Date: Mon, 23 Nov 2026 16:31:12 -0500
-Subject: [PATCH 4/8] win16: Hollywood High purge entries (31 APIs,
+Subject: [PATCH 4/7] win16: Hollywood High purge entries (31 APIs,
  spec-arg-list derived)
 
 First seen in Theatrix's Hollywood High (1996): the DDEML surface, the

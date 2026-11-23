@@ -1,7 +1,7 @@
 From 2bf7172b338d40fbebdbc1acc73a0ea23795b2db Mon Sep 17 00:00:00 2001
 From: Mitch Effendi <windowsxp@gmail.com>
 Date: Mon, 23 Nov 2026 16:43:52 -0500
-Subject: [PATCH 5/8] seed_misses: also parse the [UNLIFTED] branch miss class
+Subject: [PATCH 5/7] seed_misses: also parse the [UNLIFTED] branch miss class
 
 A lifted function branching into an unlifted address prints
 '[UNLIFTED] branch into seg061:41F4 has no lifted code' (main.c) --

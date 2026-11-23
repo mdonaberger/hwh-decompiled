@@ -94,7 +94,12 @@ const RecompGame recomp_game = {
     .ini_defaults = { NULL },
     .palette_type = 0, .palette_id = 0,
     .resource_tags = 0,
-    .resource_fallback = 1,   /* HH16.EXE passes its own handle for DLL strings */
+    .resource_fallback = 1,   /* bring-up setting, not evidence-derived [VERIFY]:
+                               * the header's own doc says 0 = Windows semantics;
+                               * 1 masks wrong-hInst bugs. Flip to 0 once the
+                               * boot progresses, and only re-set on an observed
+                               * LoadString/FindResource miss with the miss in
+                               * the log as evidence. */
     .serial_key = NULL, .serial_help = NULL,
     .real_windows = 0,        /* [VERIFY] boot first; editor chrome may need 1 */
     .proc_address = hwh_proc_address,

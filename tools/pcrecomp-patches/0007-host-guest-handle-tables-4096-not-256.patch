@@ -1,7 +1,7 @@
 From 7a5781b36be73ebc8c2d907c6b8bf5a049c9fc0b Mon Sep 17 00:00:00 2001
 From: Mitch Effendi <windowsxp@gmail.com>
 Date: Mon, 23 Nov 2026 16:54:51 -0500
-Subject: [PATCH 7/8] host: guest handle tables 4096, not 256
+Subject: [PATCH 7/7] host: guest handle tables 4096, not 256
 
 Hollywood High keeps hundreds of memory DCs live at once (one per
 loaded scene/actor surface); 256 exhausted mid-splash and the engine

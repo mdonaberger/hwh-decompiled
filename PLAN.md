@@ -513,7 +513,17 @@ Dependencies flow downward; each stage has an observable done-criterion.
    (advisor gate (a): ≥1 guard applied — 2 applied, MAIN16.DLL seg058 +
    HH16.EXE seg100; UNMAIN16 has no walker bytes). Purge table completed
    (fork patch 0004, 31 APIs from Wine spec arg lists; the same derivation
-   reproduces 233/233 of pcrecomp's known purges). Advisor amendments:
+   reproduces 233/233 of pcrecomp's known purges. **retf-purge oracle
+   caveat:** the real Win31 SYSTEM binaries live at
+   `.vm/win31/Win/WINDOWS/SYSTEM`; `retf_purge` sweeps for the first
+   `retf N` and reproduces 30/31 of the table — the one disagreement,
+   `KERNEL.THROW` (retf=10 vs table=6), is the retf heuristic misreading
+   a NON-RETURNING export (Throw never executes a normal `ret`; caller
+   evidence in the lifted tree: seg068 pushes exactly 6 bytes and the
+   wrapper tail-jmps Throw with that frame intact). The table's 6
+   stands; the sweep is unreliable for non-returning exports — do not
+   "correct" the table from it, and never generalize it to the 217
+   known entries.) Advisor amendments:
    (b) selector-step decision = 1 (consecutive tiles), `RecompGame.selector_step`
    = 1, never mixed — `__AHSHIFT`×250 sites make this load-bearing;
    (c) mingw-w64 compile-only pre-flight: 0 errors across 102 lifted TUs + host
