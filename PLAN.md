@@ -557,15 +557,16 @@ Dependencies flow downward; each stage has an observable done-criterion.
      existed on this SKU. `Hob_Logo` occurs exactly once on the disc (a bare
      name in MAIN16.DLL's string table, in a Mac-init string cluster);
      the `.wmo` resolver literal composes name+extension at run time.
-   - **FPU A/B REDONE (the first was invalid):** `WF_80x87` is 0x0400 per
-     the guest's own WINDOWS.H (`.vm/win31/Win/BC31/INCLUDE/WINDOWS.H`),
-     not 0x0004 — the first A/B (AX=0x2D) set WF_CPU386 and never touched
-     the coprocessor bit (false negative; positive control absent). Fork
-     patch 0008 fixes GETWINFLAGS to 0x0429 (also aligning it with the
-     `__WINFLAGS` OFFSET16 absolute 0x0403, which already said FPU
-     present — the host was self-inconsistent). With the correct bit set
-     the RTL STILL walks WIN87EM/`__FPMATH` (positive control failed), so
-     the FPU path remains not-the-driver.
+   - **FPU A/B (closed, valid negative):** `WF_80x87` is 0x0400 per the
+     guest's own WINDOWS.H (`.vm/win31/Win/BC31/INCLUDE/WINDOWS.H`);
+     the first A/B (AX=0x2D) set WF_CPU386 and was invalid. Fork patch
+     0008 fixes GETWINFLAGS to 0x0429 (aligning with the `__WINFLAGS`
+     OFFSET16 absolute 0x0403). The lifted RTL CONSUMES the bit
+     (`test ax,0x400` in each module's startup — seg061.c:92-110), and
+     the loop/ring counts are unchanged with it set: flag consumed,
+     outcome unchanged. WIN87EM.`__FPMATH` is register-protocol glue
+     (bx=0..3 selector, purge 0) reached either way and unrelated to the
+     flag.
    - **Scheduler pass structure (measured, hostboot10 fnc report):**
      543,847 walk passes (`seg065_150C` count) × ~198 node entries per pass
      (1514 = 107.98 M); the service path DOES run (1546 ×397, 1564 ×397,
@@ -584,11 +585,13 @@ Dependencies flow downward; each stage has an observable done-criterion.
      reachable only via `seg089_29CF`, gated on `seg089_0189(0x20)`
      (an allocation) returning nonzero. Its caller `seg089_29AB` — itself
      far-dispatch-only (0x59:29AB, a runtime-built callback pointer; no
-     image copy) — RAN once, called the lookup `seg089_237F` (fnc ×1),
-     which returned AL=0 → 29AB returned early → 2A14 never reached.
-     **Next: why does 237F fail** (args: 0, [bp+0xE], far 0x89:0x56EE — a
-     DGROUP table; read 237F and the table), and whether the
-     WAVE_FORMAT_QUERY fix changes which callbacks get queued.
+     image copy) — **never called** (absent from the fnc report, as are
+     29CF/0189/2781/27FC/28B8/294A); only `seg089_237F` ran (fnc ×1) from
+     some other caller — the 29AB→29CF→2A14 chain never starts. The
+     bail-out is NOT inside that chain: find 237F's real caller (it may be
+     where the `fl=1` open came from), and the runtime vtable-slot fill
+     for 0x29AB (grep `0x29AB` as an immediate in seg089.c — vtables are
+     built by code, so image-byte searches cannot hit).
    - **Walk semantics corrected**: `seg065_1514/153A/18C7` are ONE
      ring-walk; `[node+0x31]==0` is the normal not-due path; the service
      path (`1546`) never appears in the ring — nothing ever comes due. The

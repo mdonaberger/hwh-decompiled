@@ -51,17 +51,16 @@ static void wr32(CPU *cpu, uint16_t s, uint16_t o, uint32_t v) {
 }
 
 /* waveOutOpen(lphwo@18, wDevID@16, lpFmt@12, dwCallback@8, dwInst@4, fl@0).
- * WAVE_FORMAT_QUERY (fl bit 0) only validates the format: return 0 and
- * allocate NOTHING — minting a handle here made the engine believe a
- * device was open, skip the real open, and never reach buffer prep
- * (seg089_2A14), which is what arms the mixer clock the scheduler's
- * `now` runs on (boot16-18 traces). On a non-query open, mint a synthetic
- * handle (a real waveOutOpen needs a converted WAVEFORMATEX; silent
- * completion is the bring-up contract, real buffered playback is Stage 4). */
+ * Constants from the guest's own MMSYSTEM.H (.vm/win31/Win/BC31/INCLUDE):
+ * CALLBACK_TYPEMASK 0x70000, CALLBACK_WINDOW 0x10000, CALLBACK_FUNCTION
+ * 0x30000; WAVE_FORMAT_QUERY is fl bit 0. A QUERY only validates the
+ * format — allocate nothing. On a real open, mint a synthetic handle
+ * (a real waveOutOpen needs a converted WAVEFORMATEX; silent completion
+ * is the bring-up contract, real buffered playback is Stage 4). */
 void MMSYSTEM_WAVEOUTOPEN(CPU *cpu) {
     uint32_t fl = a32(cpu, 0), cb = a32(cpu, 8);
     uint16_t lphwo_s = (uint16_t)(a32(cpu, 18) >> 16), lphwo_o = (uint16_t)a32(cpu, 18);
-    if ((fl & 0x30000) == 0x10000) {   /* CALLBACK_FUNCTION: not HWH's shape */
+    if ((fl & 0x70000) == 0x30000) {   /* CALLBACK_FUNCTION: not HWH's shape */
         fprintf(stderr, "[wave16] CALLBACK_FUNCTION unsupported\n");
         ret16(cpu, 2 /*MMSYSERR_INVALPARAM*/, 22); return;
     }
@@ -73,7 +72,7 @@ void MMSYSTEM_WAVEOUTOPEN(CPU *cpu) {
     if (g_nwav >= MAXW) { ret16(cpu, 4 /*MMSYSERR_ALLOCATED*/, 22); return; }
     uint16_t guest = (uint16_t)(0xC001 | (uint16_t)(g_nwav << 5));
     g_wav[g_nwav].guest = guest;
-    g_wav[g_nwav].cbwnd = (fl & 0x30000) == 0x00000 ? (uint16_t)cb : 0;
+    g_wav[g_nwav].cbwnd = (fl & 0x70000) == 0x10000 ? (uint16_t)cb : 0;
     g_nwav++;
     if (lphwo_s) wr32(cpu, lphwo_s, lphwo_o, guest);
     fprintf(stderr, "[wave16] opened %04X fl=%08lX cb=%08lX cbwnd=%04X\n",
@@ -136,7 +135,7 @@ void MMSYSTEM_WAVEOUTGETPOSITION(CPU *cpu) {
     uint32_t mmt = a32(cpu, 2);
     uint16_t s = (uint16_t)(mmt >> 16), o = (uint16_t)mmt;
     if (s) {
-        mem_write16(cpu, s, o, 1 /* TIME_SAMPLES */);
+        mem_write16(cpu, s, o, 2 /* TIME_SAMPLES */);
         wr32(cpu, s, (uint16_t)(o + 2), 0);
     }
     ret16(cpu, 0, 8);

@@ -9,7 +9,7 @@ PIN="7c07a0b42059b6dc4313d9b4ebded6f7a72db8f3"  # upstream base
 # (HEAD 7a5781b). A fresh clone follows the fix hint below; intermediate
 # states are stale and refuse, so a partial `git am` cannot pass as OK.
 head="$(git -C "$PC" rev-parse HEAD)"
-PATCHED="dab4045a62354ed67ccd6948f32e0708fe511d3e"
+PATCHED="2378a6efd33a722b73f118198f8bfeba3e772335"
 case "$head" in
     "$PATCHED") ;;
     "$PIN")

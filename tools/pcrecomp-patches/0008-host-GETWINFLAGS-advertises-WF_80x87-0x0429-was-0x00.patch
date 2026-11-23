@@ -1,4 +1,4 @@
-From dab4045a62354ed67ccd6948f32e0708fe511d3e Mon Sep 17 00:00:00 2001
+From 2378a6efd33a722b73f118198f8bfeba3e772335 Mon Sep 17 00:00:00 2001
 From: Mitch Effendi <windowsxp@gmail.com>
 Date: Mon, 23 Nov 2026 17:43:34 -0500
 Subject: [PATCH 8/8] host: GETWINFLAGS advertises WF_80x87 (0x0429, was
@@ -15,7 +15,7 @@ WF_PMODE 0x0001.
  1 file changed, 10 insertions(+), 2 deletions(-)
 
 diff --git a/runtime/win16/host/win16_impl.c b/runtime/win16/host/win16_impl.c
-index 52639a3..e2f6960 100644
+index 52639a3..9fe694e 100644
 --- a/runtime/win16/host/win16_impl.c
 +++ b/runtime/win16/host/win16_impl.c
 @@ -1833,8 +1833,16 @@ void KERNEL_INITTASK(CPU *cpu) {
@@ -30,9 +30,9 @@ index 52639a3..e2f6960 100644
 +     * header, .vm/win31/Win/BC31/INCLUDE/WINDOWS.H: WF_80x87 0x0400,
 +     * WF_CPU486 0x0008, WF_ENHANCED 0x0020). The old 0x0029 omitted the
 +     * coprocessor bit, contradicting the __WINFLAGS OFFSET16 absolute
-+     * (win16.py WINFLAGS = 0x0403, FPU set) and telling the Borland RTL
-+     * there was no FPU, which sent it down the WIN87EM emulation path a
-+     * period machine never took. */
++     * (win16.py WINFLAGS = 0x0403, FPU set). The Borland RTL consumes the
++     * bit (test ax,0x400 in each module's startup); WIN87EM.__FPMATH is a
++     * register-protocol glue that runs either way and is unrelated. */
 +    cpu->dx = 0; cpu->ax = 0x0429;
      ret(cpu, 0);
  }
