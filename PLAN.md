@@ -488,8 +488,10 @@ Dependencies flow downward; each stage has an observable done-criterion.
      commit `06d7117` there), MAIN16 seg 3 = 22/22 all agree. Unicorn 2.1.4
      installed (owner-approved). Hal skeleton: deterministic
      GETTICKCOUNT/TIMEGETTIME from the tick counter.
-     **Tree-wide difftest16 proof**: 140/140 code segments all-agree,
-     52,952 instructions / 105,668 pairs vs Unicorn, 0 disagreements
+     **Tree-wide difftest16 proof** (standalone-testable instruction set;
+     see `docs/code-map.md` §Tree-wide difftest16 for the exclusion
+     classes): 140/140 code segments all-agree,
+     52,852 instructions / 105,668 pairs vs Unicorn, 0 disagreements
      (after three fork fixes: LP64 CRC width, LAR/LSL/VERR/VERW helpers,
      CS-read rejection — see `docs/code-map.md` §Tree-wide difftest16).
      **Explicitly deferred to the Stage-2 opening** (they are the runtime the

@@ -39,7 +39,13 @@ $(BIN): $(BUILD) $(OBJS)
 	$(CC) $(BASE) -o $@ $(OBJS) $(FRAMEWORKS)
 	$(SIGN) --force $@
 
-.PHONY: run-selftest verify-captures clean
+.PHONY: run-selftest verify-captures run-golden-selftest clean
+
+# goldendiff's identity/flip/truncation self-test on the stored golden
+# session (auto-crop both sides; no --crop-candidate).
+run-golden-selftest:
+	python3 tools/goldendiff.py --self-test \
+	  golden/macos9/sessions/user-corpus-captures/jjfood
 
 # Pixel-exact: recompute the expected frame per tick in Python and assert
 # every pixel of every capture matches (catches flips/channel swaps/stride).

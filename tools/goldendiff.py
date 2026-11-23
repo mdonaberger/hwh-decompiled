@@ -346,9 +346,11 @@ def main():
     crop_size = (crop[2] - crop[0], crop[3] - crop[1])
 
     # Candidate crop: mirror-identity self-tests compare the golden session
-    # against itself, so the candidate side gets the same plane. A real
-    # candidate (tick-indexed seam) is already the 640x455 plane: no crop.
-    if args.self_test and args.candidate == args.golden and args.crop_candidate is None:
+    # against itself, so BOTH sides get the same auto-detected plane —
+    # --crop-candidate is ignored in self-test mode (a different crop for
+    # the same image compares different rectangles; that failure mode
+    # masked the PLANE_BY_GEOMETRY fix once already).
+    if args.self_test and args.candidate == args.golden:
         ccrop = crop
     else:
         ccrop = (tuple(int(v) for v in args.crop_candidate.split(","))

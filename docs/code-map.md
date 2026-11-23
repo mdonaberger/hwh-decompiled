@@ -62,7 +62,7 @@ level by this table.
 | MAIN16.DLL | 56 of 56 | 1692+14876 = 16,568 | 3380+29,742 = 33,122 | **all agree** |
 | HH16.EXE | 41 of 41 | 1524+15559 = 17,083 | 3042+31,116 = 34,158 | **all agree** |
 | UNLOCK.EXE | 41 of 41 | 1524+15304 = 16,828 | 3042+30,606 = 33,648 | **all agree** |
-| **Tree total** | **140 of 140** | **52,952** | **105,668** | **0 disagreements** |
+| **Tree total** | **140 of 140** | **52,852** | **105,668** | **0 disagreements** |
 
 Three fork fixes were needed to get here:
 
