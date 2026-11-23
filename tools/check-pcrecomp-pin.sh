@@ -17,7 +17,7 @@ case "$head" in
             echo "  fix: git -C $PC am tools/pcrecomp-patches/0001-*.patch" >&2
             exit 1
         fi ;;
-    06d7117*|b0d1121*|c147c32*|da3f718*|2bf7172*|2d294ed*|7a5781b*)
+    06d7117*|b0d1121*|c147c32*|da3f718*|2bf7172*|2d294ed*|7a5781b*|0f52883*)
         ;; # pin + patches: the working state
     *)
         echo "FATAL: pcrecomp HEAD $head is neither the pin nor pin+patches" >&2

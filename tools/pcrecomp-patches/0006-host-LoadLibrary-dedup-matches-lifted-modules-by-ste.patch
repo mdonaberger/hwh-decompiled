@@ -1,7 +1,7 @@
 From 2d294ed5045cd3147e55241e3a4968f3c0bdc10d Mon Sep 17 00:00:00 2001
 From: Mitch Effendi <windowsxp@gmail.com>
 Date: Mon, 23 Nov 2026 16:49:36 -0500
-Subject: [PATCH 6/7] host: LoadLibrary dedup matches lifted modules by stem
+Subject: [PATCH 6/8] host: LoadLibrary dedup matches lifted modules by stem
 
 Hollywood High LoadLibrary's MAIN16.DLL by path; the base kept the
 extension and missed the lifted module registered as plain MAIN16, so
