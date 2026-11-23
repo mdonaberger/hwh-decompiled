@@ -549,20 +549,45 @@ Dependencies flow downward; each stage has an observable done-criterion.
    ORIGINAL `[configuration]` file) is read live (`Name=Hollywd`,
    `Main Activity=main`, `Alternate Directory=E:\`). The run then spins at
    ~18 M calls/s in HH16's seg-5 scheduler (`seg065_1514/153A/18C7` ring,
-   ~1.07–1.4 G calls/min) waiting on a ready-flag never set. **Ruled out by
-   A/B:** the synthetic clock (`real_clock=1`: same count) and the wave
-   ordinal stubs (`recomp/shims/wave16.c`: the engine opens once with
-   `fl=1` — query/no callback — never writes; same count). **Candidate
-   (evidence, not proven): `Hob_Logo.wmo` — the Hobbes-logo splash movie —
-   open-FAILED through a handled −1 path right before the spin; nothing
-   yet ties it to the loop. The file exists in no copy of the game
-   data on this machine (iso_extract = the Mac-mastered hybrid CD's 20
-   files; `find`+`mdfind` over the repo and machine: nothing). The Windows
-   installer may have created it. Next: (i) tie the loop to a cause — trace
-   the scheduler node and the ready-flag's writer; (ii) if a Windows install
-   tree or the CD's Windows session exists elsewhere, source the `.wmo` set
-   from it; (iii) else find the engine's skip path (prefs key / alternate
-   activity), never fabricate the object.**
+   ~1.07–1.4 G calls/min) walking the scheduler's queue with nothing due.
+   **Advisory close verdict (Stage2Close, 2026-11-23) + follow-up A/Bs:**
+   - **Media path is dead**: all three Internet Archive mirrors are
+     byte-identical (md5 `61fe0b18…`, 403,023,872 bytes) to our disc — there
+     is no purchasable/downloadable Windows SKU; `.wmo` files may never have
+     existed on this SKU. `Hob_Logo` occurs exactly once on the disc (a bare
+     name in MAIN16.DLL's string table, in a Mac-init string cluster);
+     the `.wmo` resolver literal composes name+extension at run time.
+   - **FPU falsified by A/B** (the only host-forced divergence from period
+     hardware: GETWINFLAGS advertised no-80x87 → the RTL took the WIN87EM
+     path, `__FPMATH` stub AX=0): advertising `WF_80X87` (RECOMP_FPU=1,
+     AX=0x2D) leaves the loop identical (449.8 M calls/20 s ≈ baseline rate;
+     same ring). Not the cause.
+   - **Walk semantics corrected**: `seg065_1514/153A/18C7` are ONE
+     ring-walk; `[node+0x31]==0` is the normal not-due path; the service
+     path (`1546`) never appears in the ring — nothing ever comes due. The
+     18 M/s is the caller re-invoking the pass idle; the open question is
+     the caller's `now` and what it waits for. The `.wmo` path builder
+     (`seg077_0C15`) ran exactly ONCE (fnc report) — "loader retries
+     forever" was wrong; the 4.3 M cluster (`seg077_1876/187A/18CA`) is a
+     registered 8-channel poll callback (`seg077_1612`: `si<8` loop),
+     reached by far dispatch, not the loader.
+   - **Loader call traced**: the `Hob_Logo` consumer is `seg026_03A2`
+     (MAIN16 seg 23), which dispatches far through vtable slot `+0x354` of
+     the object at `ds:[0x4F0C]`; the runtime target is **`0054:13D4` =
+     `seg084_13D4`** (HH16 seg 24) — a lifted record-memcpy (8 words from
+     `ds:0x733A`), no file I/O. The actual `open("…Hob_Logo.wmo")` site is
+     elsewhere (seg077 chain, run once); the ready-flag writer is still
+     untraced. **Next session: trace the flag-writer** — find who would
+     set the pending node's `[+0x31]` after a successful load, and what
+     the caller between passes polls. Per the verdict: if the writer lands
+     in the WMO success path, Stage 2 closes *"recompilation proven; boot
+     blocked on missing Hob_Logo.wmo (flag-writer confirmed)"* and Stage 3
+     opens with any logo-node skip marked as a reversible host deviation;
+     if it lands anywhere else, that landing is the real bug (candidates:
+     a starved timer/event, or an AppleEvent-era Mac branch half-ported).
+   - Control experiment impossible locally: CrossOver's wine64 refuses NE
+     Win16 (exit 5, `--cx-log` empty); the NE control belongs on the
+     golden QEMU/DOSBox-X rig.
 3. Bring-up/difftest order: UNMAIN16 (`.RF` manager, smallest) → MAIN16 →
    HH16; per-function `difftest16 --ne`; unresolved targets = abort-loud
    stubs; seed closure from run logs (`seed_misses.py` + `entry_seeds.json`).
