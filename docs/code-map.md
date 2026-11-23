@@ -45,23 +45,37 @@ codemap, is the authority on what executes.)
 ### Tree-wide difftest16 — instruction-level lift proof
 
 Ran `difftest16.py --ne` over **every code segment** of every module
-(2026-11-23, fork pinned at `7c07a0b` + LP64 CRC patch):
+(2026-11-23, fork pinned at `7c07a0b` + LP64 CRC patch + LAR/LSL/VERR/VERW
+helpers + CS-read rejection — 3 fork commits `06d7117`, `b0d1121`, `c147c32`):
 
 | Module | Segs tested | Instructions | Pairs vs Unicorn | Result |
 |---|---|---|---|---|
-| UNMAIN16.DLL | 1 of 2 (seg 1 = RTL init, compile-fail) | 267 | 534 | **all agree** |
-| MAIN16.DLL | 55 of 56 (seg 1 = RTL init, compile-fail) | 14,876 | 29,742 | **all agree** |
-| HH16.EXE | 40 of 41 (seg 1 = RTL init, compile-fail) | 15,559 | 31,116 | **all agree** |
-| UNLOCK.EXE | 40 of 41 (seg 1 = RTL init, compile-fail) | 15,304 | 30,606 | **all agree** |
-| **Tree total** | **136 of 140** | **46,006** | **91,998** | **0 disagreements** |
+| UNMAIN16.DLL | 2 of 2 | 2106+267 = 2373 | 4206+534 = 4740 | **all agree** |
+| MAIN16.DLL | 56 of 56 | 1692+14876 = 16,568 | 3380+29,742 = 33,122 | **all agree** |
+| HH16.EXE | 41 of 41 | 1524+15559 = 17,083 | 3042+31,116 = 34,158 | **all agree** |
+| UNLOCK.EXE | 41 of 41 | 1524+15304 = 16,828 | 3042+30,606 = 33,648 | **all agree** |
+| **Tree total** | **140 of 140** | **52,952** | **105,668** | **0 disagreements** |
 
-The 4 compile-fail segments are all **seg 1** (the Borland RTL/CRT init
-segment: contains `INITTASK`, `__FPMATH` setup and other RTL calls the
-`testable()` filter correctly passes through but the standalone difftest
-harness can't compile — those calls target runtime functions the HAL
-replaces). **Not a decoder gap** — the codemap decoded them fine (they
-appear in the coverage table above with full head counts), and the real
-proof for those segments comes at the Stage-2 stock-host boot.
+Three fork fixes were needed to get here:
+
+1. **LP64 CRC width** (`06d7117`): the generated harness accumulated the
+   memory CRC in `unsigned long` (64-bit on macOS/Linux) while the Python
+   reference masks to 32 bits per step — every instruction reported
+   "memory differs" on macOS. Fix: `uint32_t` + `%08X`.
+2. **Missing selector helpers** (`b0d1121`): `lift16.py` emits
+   `cpu_lar`/`cpu_lsl`/`cpu_verr`/`cpu_verw` for 286 protected-mode
+   selector instructions (`verr`, `verw`, `lar`, `lsl`) — the Borland RTL
+   init (seg 1) calls `verr ax` at its selector-validation step, but
+   `recomp16/cpu.h` never defined them. Added: in the flat-memory recomp
+   model all selectors resolve to the same arena, so all four succeed
+   (ZF=1 = usable) with a plausible access-rights byte (0xC09B: present,
+   32-bit, RW).
+3. **CS-read rejection** (`c147c32`): instructions that READ `cpu->cs`
+   (e.g. `mov ds:[si-0x64], cs` — the RTL saving its CS for far jumps)
+   cannot be compared: the C side's CS is 0 (flat `SEG_OFF`), the Unicorn
+   side's is `CODE_AT>>4` (16-bit IP fetch requires it). Both are correct
+   in their own model; the discrepancy is a harness property, not a lift
+   defect. Added to the same rejection class as `cs:` overrides.
 
 Reproduce:
 
