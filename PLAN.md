@@ -628,7 +628,22 @@ Dependencies flow downward; each stage has an observable done-criterion.
      has not yet executed. The scheduler's `now` therefore advances and
      the loop's driver is elsewhere — still unread (seg061_00B7's outer
      wait and the request-setters remain the open questions).
-   - **Pump dispatch located (hostboot31, ret-offset after prologue):**
+   - **WINDOW EXISTS (hostboot37):** the boot creates a real macOS window
+     — CGWindow id 76565, owner `hwh16.exe` (wine pid 45105), 500×500 at
+     (0,482) — it simply paints BLACK: `USER_BEGINPAINT`/`GDI_GETCLIPBOX`
+     are return-0 stubs (GETCLIPBOX is in every boot's unimplemented
+     list), so no paint is ever validated and nothing blits. THIS is the
+     visible-frame gate — narrower and more concrete than any scheduler
+     question. Note also: the original's launch flow (theater-idle
+     meta.txt) opened straight to the EDITOR after the 256-color notice —
+     matching our boot's built UI ("Untitled" frame + scrollbar + two
+     pickers) — so the editor window being shown IS the expected
+     milestone, and the Hob_Logo gate sits behind it, not before it.
+     Next session: implement `USER_BEGINPAINT`/`USER_ENDPAINT`/
+     `GDI_GETCLIPBOX` faithfully (BeginPaint fills a PAINTSTRUCT and
+     returns a real DC; GetClipBox returns the update-region rect) — the
+     engine's WM_PAINT path then validates and its first lifted blit
+     reaches the screen. Re-check with the same window capture.
      the state-machine pump (`seg072_01FC→0200`, ×543k ≈ once per pass)
      returns to offset **0x3D0F in the walk's own segment** — 12 lifted
      segments span that offset; `seg065_3CEF` (the walk's own segment,
