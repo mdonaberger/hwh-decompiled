@@ -27,6 +27,10 @@ int  hwh_metal_present(const uint8_t *idx_640x455);
 /* Headless only: BGRA bytes of the last rendered frame (640*455*4). */
 const uint8_t *hwh_metal_last_bgra(void);
 
+/* When on, present() also renders into the offscreen texture and copies the
+ * result back, so --capture reads real rendered content in windowed mode. */
+void hwh_metal_set_capture(int on);
+
 void hwh_metal_shutdown(void);
 
 #ifdef __cplusplus

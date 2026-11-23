@@ -9,6 +9,7 @@
 #include <unistd.h>
 
 #include "../hal/win16.h"
+#include "../hal/audio.h"
 #include "../present/metal_present.h"
 #include "app_shell.h"
 
@@ -55,6 +56,7 @@ int main(int argc, char **argv) {
         if (!strcmp(argv[i], "--present-frames") && i + 1 < argc) frames = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--capture") && i + 1 < argc) capture = argv[++i];
         else if (!strcmp(argv[i], "--headless")) headless = 1;
+        else if (!strcmp(argv[i], "--audio-tone")) { return hal_audio_test_tone(0.5f); }
         else if (!strcmp(argv[i], "--play") && i + 1 < argc) play = argv[++i];
         else { fprintf(stderr, "unknown arg: %s\n", argv[i]); return 1; }
     }
@@ -71,6 +73,7 @@ int main(int argc, char **argv) {
 
     build_palette();
     hwh_metal_set_palette(g_pal);
+    hwh_metal_set_capture(capture != NULL);
 
     for (uint32_t t = 0; t < (uint32_t)frames; t++) {
         hal_set_tick(t);

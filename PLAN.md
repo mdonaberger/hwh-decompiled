@@ -19,10 +19,9 @@
 >
 > Research performed 2026-11-23 (three passes). Every load-bearing external
 > claim below carries a primary-source URL. Repo-local facts are cited by
-> path and were verified in this checkout (`branch attempt2`,
-> `HEAD 1d2cb8ba`). `[INFERENCE]` / `[VERIFY]` mark anything not directly
-> observed. This document is a **plan**, not implementation; no code was
-> changed.
+> path. `[INFERENCE]` / `[VERIFY]` mark anything not directly observed.
+> Stage 0 + Stage 1 committed as `6ab21710f2`…`fdd77e6daa`; execution is
+> ongoing (see the Status lines inside each Stage).
 
 ---
 
@@ -90,7 +89,7 @@ the failure mode the [decomp.dev sunset post](https://decomp.dev/) warns about.
 The repo holds **only Win16 NE binaries** (verified with `file`): `HH16.exe`,
 `unlock.exe` (NE EXE), `svtts.dll`/`svtran.dll` (NE DLL), a 32-bit PE
 `uninst.exe`, and `iso_extract/{HH16.EXE, MAIN16.DLL, UNMAIN16.DLL,
-UNLOCK.EXE}` + 14 `.RF` files. **There is no classic-Mac executable in the
+UNLOCK.EXE}` + 16 `.RF` files. **There is no classic-Mac executable in the
 tree** — only a Mac preferences `.sit` and a Virtual-CD utility `.sit`.
 
 The Mac version is real and obtainable — a 226 MB `.sit` / 259 MB Toast / the
@@ -133,7 +132,7 @@ HEAD (`1d2cb8ba`) is two commits past the owner's reset:
 | Commit | Meaning |
 |---|---|
 | `fe0c8e53` (2026-11-23) | **"clearing out failed recomp or port exploration efforts… starting over with a static recomp as the goal."** Deleted 5,688 files (~1.63 M lines): the old `decomp/`/`src2/` trees and seven swept `port/` crates. **They stay deleted — nothing in this plan restores, reads, or rebuilds them.** |
-| `1d2cb8ba` (HEAD) | Restored the RustVoiceTTS sidecar (`hwh-tts` + `rustvoicetts`) out of the sweep. |
+| `1d2cb8ba` | Restored the RustVoiceTTS sidecar (`hwh-tts` + `rustvoicetts`) out of the sweep. Subsequent commits (`6ab21710f2`→) are Stage-0/1 execution. |
 
 **What the plan starts from — everything below is on disk, verified:**
 
@@ -172,7 +171,7 @@ HEAD (`1d2cb8ba`) is two commits past the owner's reset:
 
 `file` confirms **Win16 NE** for `HH16.exe`, `unlock.exe`, `svtts.dll`,
 `svtran.dll`; `uninst.exe` is PE32. `iso_extract/` holds the 4 NE link products
-+ 14 `.RF` containers (ACTORS1–4, SCENES1–3, SOUND1–5, MAIN, ENGINE, UNMAIN,
++ 16 `.RF` containers (ACTORS1–4, SCENES1–3, SOUND1–5, MAIN, ENGINE, UNMAIN,
 HOLLYWD). `README.md` documents the asset law: **10,972** `Im08` sprites
 (44-byte header, PackBits + 4-byte row padding, QuickDraw Region masks), **915**
 `snd ` WAVs (22 kHz mono PCM), **2,910** text strings, 1 PICT, 9 icons; the
@@ -414,7 +413,9 @@ MSVC/Windows (clang only under Wine), so UNLOCK.EXE's DDE launcher is
 Dependencies flow downward; each stage has an observable done-criterion.
 
 ### Stage 0 — Toolchain + census + harness
-1. **Vendor pcrecomp** beside the repo (MIT; pin the fork). Verify `ne_parse`,
+1. **Vendor pcrecomp** beside the repo (MIT; pin the fork + carry the LP64
+   CRC patch at `tools/pcrecomp-patches/`; guard `tools/check-pcrecomp-pin.sh`).
+   Verify `ne_parse`,
    `ne_codemap`, `ne_xref`, `ne_lift`, `difftest16`, and the `gen_*`/`seed_*`
    helpers run on this machine (Python 3, no build step).
    **Status 2026-11-23: done** — `ne_parse`/`ne_xref`/`ne_codemap` exercised
@@ -422,6 +423,10 @@ Dependencies flow downward; each stage has an observable done-criterion.
    inside the Stage-2 link window; `difftest16` parses but its Unicorn
    backend is **not installed** (`pip install unicorn` = Stage-2
    prerequisite).
+   **Update:** Unicorn 2.1.4 installed (owner-approved); `difftest16 --ne`
+   verified on the tree: **136/140 segments all-agree, 91,998 pairs, 0
+   disagreements** (4 seg-1 RTL-init segments compile-fail, not a decoder
+   gap — see `docs/code-map.md` §Tree-wide difftest16).
 2. **NE recon**: `ne_parse.py` + `ne_xref.py --imports` over the 4 NE products
    → `docs/ne-census.md`: every imported module/ordinal (the HAL TODO list),
    the segment map, entry-table exports. `[VERIFY]` WinG/MMSYSTEM presence.
@@ -483,6 +488,13 @@ Dependencies flow downward; each stage has an observable done-criterion.
      commit `06d7117` there), MAIN16 seg 3 = 22/22 all agree. Unicorn 2.1.4
      installed (owner-approved). Hal skeleton: deterministic
      GETTICKCOUNT/TIMEGETTIME from the tick counter.
+     **Explicitly deferred to the Stage-2 opening** (they are the runtime the
+     lifted tree boots *into*, and `ne_link`'s `gen_image`/`gen_win16_stubs`
+     generate their mechanical parts): the 16:16 flat arena + segment bases +
+     `RELOC_*`/`LOOKUP_FUNC`/`GlobalAlloc` table (item 2) and the Win16 relay
+     subset with purge-verified stubs + WndProc dispatch (item 3). The
+     presenter, capture seam, audio spike, tick law, and probe-lift
+     verification are the Stage-1 deliverables that are done.
 
 ### Stage 2 — Lift + bring-up
 1. Lift the whole tree in **one `ne_link.py` run** (`--shims` per §3.2, DLLs

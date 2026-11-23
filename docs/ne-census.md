@@ -1,8 +1,10 @@
 # NE census — the named HAL TODO list (Stage 0, from-scratch lift)
 
 > Generated 2026-11-23 with [pcrecomp](https://github.com/sp00nznet/pcrecomp)
-> `tools/ne/` (vendored at `../pcrecomp`, fork pinned at `7c07a0b42059b6dc4313d9b4ebded6f7a72db8f3`,
-> MIT). Ordinal names resolved from Wine's 16-bit `.spec` files via
+> `tools/ne/` — vendored at `../pcrecomp`, pinned at upstream `7c07a0b`
+> **plus** the LP64 CRC patch carried at `tools/pcrecomp-patches/0001-*.patch`
+> (`git am` after checkout; guard: `tools/check-pcrecomp-pin.sh`). MIT.
+> Ordinal names resolved from Wine's 16-bit `.spec` files via
 > `wine_spec_to_json.py`; the generated map is committed at
 > `analysis/win16_imports.json` (26 modules / 2,494 ordinals). Raw tool
 > outputs: `work/ne/*.parse.txt`, `work/ne/*.imports.txt` (gitignored

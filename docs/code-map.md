@@ -1,11 +1,13 @@
 # Code map — function recovery census (Stage 0, from-scratch lift)
 
 > Generated 2026-11-23 with [pcrecomp](https://github.com/sp00nznet/pcrecomp)
-> `ne_codemap.py` (fork pinned at `7c07a0b`, MIT) — native recursive-descent
-> recovery (no IDA): entry-table + CS:IP roots, branches, near/far calls,
-> jump tables, prologue seeds; speculative seeds kept only when everything
-> they reach decodes cleanly. Raw maps: `work/ne/<module>.codemap.json`
-> (gitignored scratch, regenerable — command at the bottom).
+> `ne_codemap.py` — fork pinned at upstream `7c07a0b` **plus**
+> `tools/pcrecomp-patches/0001-*.patch` (LP64 CRC fix; guard
+> `tools/check-pcrecomp-pin.sh`). Native recursive-descent recovery (no IDA):
+> entry-table + CS:IP roots, branches, near/far calls, jump tables, prologue
+> seeds; speculative seeds kept only when everything they reach decodes
+> cleanly. Raw maps: `work/ne/<module>.codemap.json` (gitignored scratch,
+> regenerable — command at the bottom).
 
 ## Per-module census
 
@@ -39,6 +41,41 @@ segment bytes, from `work/ne/*.parse.txt`):
 (Denominator includes the data segment(s); ranges overlap-tolerant. MAIN16's
 86.2% = the 56-segment DLL with its DGROUP/data plane — the lift, not the
 codemap, is the authority on what executes.)
+
+### Tree-wide difftest16 — instruction-level lift proof
+
+Ran `difftest16.py --ne` over **every code segment** of every module
+(2026-11-23, fork pinned at `7c07a0b` + LP64 CRC patch):
+
+| Module | Segs tested | Instructions | Pairs vs Unicorn | Result |
+|---|---|---|---|---|
+| UNMAIN16.DLL | 1 of 2 (seg 1 = RTL init, compile-fail) | 267 | 534 | **all agree** |
+| MAIN16.DLL | 55 of 56 (seg 1 = RTL init, compile-fail) | 14,876 | 29,742 | **all agree** |
+| HH16.EXE | 40 of 41 (seg 1 = RTL init, compile-fail) | 15,559 | 31,116 | **all agree** |
+| UNLOCK.EXE | 40 of 41 (seg 1 = RTL init, compile-fail) | 15,304 | 30,606 | **all agree** |
+| **Tree total** | **136 of 140** | **46,006** | **91,998** | **0 disagreements** |
+
+The 4 compile-fail segments are all **seg 1** (the Borland RTL/CRT init
+segment: contains `INITTASK`, `__FPMATH` setup and other RTL calls the
+`testable()` filter correctly passes through but the standalone difftest
+harness can't compile — those calls target runtime functions the HAL
+replaces). **Not a decoder gap** — the codemap decoded them fine (they
+appear in the coverage table above with full head counts), and the real
+proof for those segments comes at the Stage-2 stock-host boot.
+
+Reproduce:
+
+```sh
+for spec in "UNMAIN16.DLL:2" "MAIN16.DLL:56" "HH16.EXE:41" "UNLOCK.EXE:41"; do
+  mod="${spec%%:*}"; nseg="${spec##*:}"
+  for s in $(seq 1 "$nseg"); do
+    python3 ../pcrecomp/tools/lift/difftest16.py --ne "iso_extract/$mod" --seg "$s"
+  done
+done > work/ne/difftest-all-segments.log 2>&1
+```
+
+Log: `work/ne/difftest-all-segments.log` (gitignored scratch; the table
+above is the committed summary).
 
 JSON shape: top-level keys are 1-based segment numbers; each segment holds
 `functions` (entry offsets), `heads` (instruction-head offsets), and

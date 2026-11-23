@@ -15,6 +15,7 @@ static void ensure_app(void) {
     if (g_built) return;
     [NSApplication sharedApplication];
     [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+    [NSApp finishLaunching];   /* without run(), this is what makes the window come up/key */
     g_built = YES;
 }
 

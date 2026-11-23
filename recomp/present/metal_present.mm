@@ -28,6 +28,7 @@ static id<MTLTexture>          g_off;   /* BGRA8Unorm  640x455 (headless target)
 static id<MTLRenderPipelineState> g_pso;
 static uint8_t                 g_back[640 * 455 * 4];
 static int                     g_headless;
+static int                     g_capture_on;
 
 static NSString *kMSL = @R"MSL(
 #include <metal_stdlib>
@@ -106,6 +107,9 @@ int hwh_metal_init(void *ns_view) {
         layer.contentsScale = 1.0;          /* pixel-deterministic present */
         layer.maximumDrawableCount = 3;
         layer.displaySyncEnabled = YES;
+        /* compositor scaling must not bilinear-soften the 2x Retina upscale */
+        layer.magnificationFilter = kCAFilterNearest;
+        layer.minificationFilter = kCAFilterNearest;
         view.wantsLayer = YES;
         view.layer = layer;
         g_layer = layer;
@@ -148,6 +152,16 @@ int hwh_metal_present(const uint8_t *idx_640x455) {
         if (!d) return -1;
         encode_into(cb, d.texture);
         [cb presentDrawable:d];
+        if (g_capture_on) {
+            encode_into(cb, g_off);          /* same content, readable copy */
+            [cb commit];
+            [cb waitUntilCompleted];
+            [g_off getBytes:g_back
+                bytesPerRow:640 * 4
+                  fromRegion:MTLRegionMake2D(0, 0, 640, 455)
+             mipmapLevel:0];
+            return 0;
+        }
         [cb commit];
         [cb waitUntilCompleted];
         return 0;
@@ -161,6 +175,8 @@ int hwh_metal_present(const uint8_t *idx_640x455) {
          mipmapLevel:0];
     return 0;
 }
+
+void hwh_metal_set_capture(int on) { g_capture_on = on; }
 
 const uint8_t *hwh_metal_last_bgra(void) { return g_back; }
 
