@@ -644,6 +644,7 @@ Dependencies flow downward; each stage has an observable done-criterion.
      returns a real DC; GetClipBox returns the update-region rect) — the
      engine's WM_PAINT path then validates and its first lifted blit
      reaches the screen. Re-check with the same window capture.
+   - **Pump dispatch located (hostboot31, ret-offset after prologue):**
      the state-machine pump (`seg072_01FC→0200`, ×543k ≈ once per pass)
      returns to offset **0x3D0F in the walk's own segment** — 12 lifted
      segments span that offset; `seg065_3CEF` (the walk's own segment,
