@@ -592,6 +592,19 @@ Dependencies flow downward; each stage has an observable done-criterion.
      where the `fl=1` open came from), and the runtime vtable-slot fill
      for 0x29AB (grep `0x29AB` as an immediate in seg089.c — vtables are
      built by code, so image-byte searches cannot hit).
+   - **The idle-poll caller identified (runtime trace, hostboot22):**
+     every pass returns to **`seg061_04FF`** (HH16 seg 1 = the main
+     segment; first read mis-swapped off/seg — the return address is
+     seg=0x3D=61, off=0x4FF). `04FF` is a fragment of the main loop:
+     `mov al,0x65` → `jmp 0594` (event code pushed into the scheduler).
+     The engine's main loop spins on its own wait condition while
+     re-invoking the scheduler — the condition (a flag the scheduler
+     should set, the never-shown window's input, or the unfinished logo
+     activity) is the remaining question. Also unresolved: `now`'s
+     steady-state (the 144C diag read the slot BEFORE the store; rerun
+     printing after `mov [bp-0x14],ax` or at `seg095_18E5`'s return —
+     identical values at passes 1/200001/400001 either mean frozen or
+     that the slot is stale, one rerun decides the [VERIFY]).
    - **Walk semantics corrected**: `seg065_1514/153A/18C7` are ONE
      ring-walk; `[node+0x31]==0` is the normal not-due path; the service
      path (`1546`) never appears in the ring — nothing ever comes due. The
