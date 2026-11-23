@@ -63,7 +63,12 @@ run-selftest: $(BIN)
 # Cross-compiles the lifted tree + pcrecomp's Win16-on-Win32 host into a
 # Windows x64 exe and runs it under CrossOver. Validates the lift end to end
 # before any macOS HAL work. Requires: x86_64-w64-mingw32-gcc, CrossOver.
-# The lift itself (one ne_link run + patch_borland_eh) is NOT a Makefile step:
+# The lift itself (one ne_link run + patch_borland_eh) is NOT a Makefile step.
+# PCRECOMP_WIN16_IMPORTS pins the ordinal-name map: _find_map() checks work/
+# before analysis/, so a partial regeneration in scratch would silently shadow
+# the committed 2,494-ordinal map (that exact failure produced USER.Ord177
+# stubs once already).
+#   PCRECOMP_WIN16_IMPORTS=$PWD/analysis/win16_imports.json \
 #   python3 ../pcrecomp/tools/ne/ne_link.py --work work/recomp \
 #     --seeds tools/entry_seeds.json \
 #     --shims ../pcrecomp/runtime/win16/host --shims recomp/shims \

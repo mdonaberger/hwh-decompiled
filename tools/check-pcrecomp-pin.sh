@@ -5,22 +5,20 @@ set -e
 PC="${PCRECOMP_DIR:-$(cd "$(dirname "$0")/../.." && pwd)/pcrecomp}"
 PIN="7c07a0b42059b6dc4313d9b4ebded6f7a72db8f3"  # upstream base
 
-# The pin is upstream 7c07a0b + 5 patches (LP64 CRC, LAR/VERR helpers,
-# CS-read rejection, HWH purge table, UNLIFTED seed class, LoadLibrary stem dedup) carried at
-# tools/pcrecomp-patches/. Both the base and the patched state are
-# acceptable; anything else is stale.
+# The working state is the pin + ALL 8 patches at tools/pcrecomp-patches/
+# (HEAD 0f52883). A fresh clone follows the fix hint below; intermediate
+# states are stale and refuse, so a partial `git am` cannot pass as OK.
 head="$(git -C "$PC" rev-parse HEAD)"
+PATCHED="0f52883236d5ebf7333bee7b66d32e7e40232597"
 case "$head" in
+    "$PATCHED") ;;
     "$PIN")
-        if ! grep -q 'uint32_t crc = 0' "$PC/tools/lift/difftest16.py"; then
-            echo "FATAL: clone at pin but lacks the LP64 CRC fix" >&2
-            echo "  fix: git -C $PC am tools/pcrecomp-patches/0001-*.patch" >&2
-            exit 1
-        fi ;;
-    06d7117*|b0d1121*|c147c32*|da3f718*|2bf7172*|2d294ed*|7a5781b*|0f52883*)
-        ;; # pin + patches: the working state
+        echo "FATAL: pcrecomp is at the bare pin - the 8 local patches are missing" >&2
+        echo "  fix: git -C $PC am tools/pcrecomp-patches/*.patch" >&2
+        exit 1 ;;
     *)
-        echo "FATAL: pcrecomp HEAD $head is neither the pin nor pin+patches" >&2
+        echo "FATAL: pcrecomp HEAD $head is neither the patched state ($PATCHED) nor the pin" >&2
+        echo "  fix: git -C $PC checkout $PIN && git -C $PC am tools/pcrecomp-patches/*.patch" >&2
         exit 1 ;;
 esac
 if ! grep -q 'uint32_t crc = 0' "$PC/tools/lift/difftest16.py"; then
