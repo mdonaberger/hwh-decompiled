@@ -592,24 +592,22 @@ Dependencies flow downward; each stage has an observable done-criterion.
      where the `fl=1` open came from), and the runtime vtable-slot fill
      for 0x29AB (grep `0x29AB` as an immediate in seg089.c — vtables are
      built by code, so image-byte searches cannot hit).
-   - **The idle-poll caller — evidence recorded, frame UNRESOLVED
-     (hostboot22):** byte-level stack at the pass entry (`150C`/`144C`
-     frame): bp+1..bp+5 = `FF FF FF 04 3D 3D 00`. Two readings, each with
-     a contradiction: (a) far-return `seg 0x3D=61, off 0x4FF` — a main
-     loop fragment (`mov al,0x65 → jmp 0594`, event-code dispatch,
-     per-'e' iteration budget at `[bp+0xC]` with `+`/`-` handling — a
-     script-interpreter shape) — but NO fragment in 04FF–0694 has any
-     fnc line, so no entry ever RECOMP_ENTERed there, contradicting a
-     live activation; (b) `off 0x3D, seg 0x4FF` — selector 0x4FF is
-     outside the lifted range and maps to RECOMP_GUARD (main.c:446), so
-     no lifted caller lives there either; near-frame reading would make
-     those words arguments, not a return. `[VERIFY]` next session with a
-     byte-dump: print `[bp+2]..[bp+9]` (8 bytes) + `cpu->cs` at the pass
-     entry once, and the same at `0EB7` (the true entry per fnc ×544k),
-     to disambiguate frame shape vs garbage. The 'e'-interpreter
-     fragment (04FF→0594→05A1/05B1: 'E'/'e' events, `+`/`-` cases,
-     budget `[bp+0xC]`) is real code regardless — it is the
-     script/activity runner the scheduler serves.
+   - **Idle-poll caller chain RESOLVED (advisor read + fnc confirmation):
+     the frame I couldn't read was the innermost far-call return.**
+     seg078_04CE/04D2/04F4 (HH16 seg 18) each ran ~543k times — exactly
+     one per pass: 04F4 calls seg089_0CC1 → seg083_0D3D → seg065_1412(si)
+     (the walk) and stores its AL at [bp-3]; with si==0 it also runs
+     seg065_29C1 + seg064_1888. The `04FF` in the walk's frame is the
+     far-call RETURN ADDRESS of that seg065_1412 call (pushed as
+     `push cs; push 0x04FF` at seg078.c:880-883) — my diag read the
+     innermost return, not the pass caller; the seg word was cpu->cs, not
+     a module selector. The chain's next hop up: seg078_04CE runs INSIDE
+     the 8-channel poll (seg077_1608/1612, far-dispatch-only 0x4D:1608/
+     1612 — the ring shows seg077_1876 immediately before seg078_04CE).
+     **Next: what dispatches the 8-channel poll and its loop condition** —
+     that is the engine's wait. The 'e'-interpreter fragment (seg061
+     04FF-0694) is unrelated to this frame (offset coincidence with the
+     RTL scanf parser per the advisor; separate thread).
    - **Walk semantics corrected**: `seg065_1514/153A/18C7` are ONE
      ring-walk; `[node+0x31]==0` is the normal not-due path; the service
      path (`1546`) never appears in the ring — nothing ever comes due. The
