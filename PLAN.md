@@ -592,27 +592,40 @@ Dependencies flow downward; each stage has an observable done-criterion.
      where the `fl=1` open came from), and the runtime vtable-slot fill
      for 0x29AB (grep `0x29AB` as an immediate in seg089.c — vtables are
      built by code, so image-byte searches cannot hit).
-   - **SPIN CLOSED (main-thread backtrace, hostboot27):** the watchdog
-     thread's CaptureStackBackTrace captures the wrong thread — the dump
-     must run on the main thread (scratch hook at the pass entry, one
-     dump per 400k passes). The 16-frame main-thread stack, symbolized
-     bottom-up: CRT → `seg061` (main loop/message pump) → `seg095`
-     (**WndProc — the loop is MESSAGE-driven**) → `seg085` (the UI/audio
-     handler with the ShowWindow-hides) → `seg072` → host shim →
-     `_dispatch` → `seg078` (per-channel) → `seg065` (walk) → diag.
-     **The engine is timer/message-ticking forever: WM_TIMER → WndProc →
-     UI+audio tick → poll → walk.** Its activity never advances past the
-     failed logo load, so the handler never transitions — the idle poll
-     is the engine waiting for an activity that cannot start on this
-     data. This confirms the media-blocked closure: everything up to the
-     logo gate is exercised, working lifted code. Remaining options per
-     the Stage2Close verdict: (a) the engine's own skip (unfound — prefs
-     probes exhausted), (b) a marked reversible host deviation
-     (synthesize the logo-node completion so the activity advances),
-     (c) Stage 3 opens on splash-independent features with the logo
-     documented as the media gate. Note for (b): the serviced nodes DO
-     run callbacks (1546 ×397 → seg097_0FD1), so the mechanism exists —
-     the deviation would enqueue/complete the logo node's callback.
+   - **CORRECTION (queue probe, hostboot28):** `now` ADVANCES
+     (FFFF:9CCF → 9EBA → A04D across 200k passes — the earlier "frozen"
+     was a granularity illusion at ~46 µs/pass), and the queue head
+     CHANGES (401DB956 → 401D8E9E) — a live, manipulated queue, not a
+     stuck one. The steady-state head reads pnd=00/due=0/cb=0:0 — the
+     head slot is not node-shaped (sentinel or different struct); the
+     walk's ~198 visits/pass are consistent with a live ~200-node queue.
+     **Downgrade:** eb944766's "SPIN CLOSED / media gate confirmed" is
+     withdrawn — the correct statement is **spin site located (the
+     scheduler pass, driven from `now` reads in the main loop's poll);
+     loop condition unread.** The backtrace shows a PURE lifted chain
+     (seg061 → seg095 → seg085 → seg095 → seg072 → dispatch_far →
+     seg078 → walk — NO host bridge frames), so "message-driven" was
+     also unsupported: it is a guest-side loop. The verified sub-fact
+     stands: every `now` read lazily runs ONE poll pass (seg072_01D4 →
+     dispatch_far → seg078_04B9 → walk) — the mixer conversion
+     processes pending audio work as a side effect. RECOMP_SKIP_LOGO
+     waits: its gate (the logo-wait loop condition) is still unread.
+     Next: name the seg072/seg095/seg085 functions via nm nearest-symbol
+     (done: seg072_01D4, seg095_191B — the GETTICKCOUNT path — seg085_0F77),
+     read seg061_00B7's loop condition (the outer wait), and sample the
+     queue steady-state with node-shape-correct offsets.
+   - **Pump dispatch located (hostboot31, ret-offset after prologue):**
+     the state-machine pump (`seg072_01FC→0200`, ×543k ≈ once per pass)
+     returns to offset **0x3D0F in the walk's own segment** — 12 lifted
+     segments span that offset; `seg065_3CEF` (the walk's own segment,
+     which far-dispatches vtable slots during each pass) is the likely
+     site, narrowing to: during each pass the walk far-dispatches
+     `0x48:01FC` (the pump). The advisor's narrow question stands: who
+     dispatches the request-setters `0x48:027A`/`0x48:0287` (both absent
+     from fnc — never fired; flags all 00, machine parked). Until that
+     is read, no skip/no Stage-3 gate change: the machine is parked
+     because nothing posts requests, and the poster is the missing piece
+     behind the logo gate.
    - **UI state measured (RECOMP_LOG_WINPOS, hostboot24):** 249k
      ShowWindow calls in 15 s, ALL `ShowWindow(guest 3/4, SW_HIDE)` —
      the two COMBOBOX children hidden continuously by the node→[0x119]
