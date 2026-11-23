@@ -640,6 +640,38 @@ Dependencies flow downward; each stage has an observable done-criterion.
      is read, no skip/no Stage-3 gate change: the machine is parked
      because nothing posts requests, and the poster is the missing piece
      behind the logo gate.
+   - **Stage3Open verdict (NEEDS_REVISION — model corrections, all
+     evidence-backed):** the scheduler is an **event-queue/timeline
+     system, not callbacks**: node `[0x20]/[0x22]` holds a far pointer to
+     a RECORD TABLE drained by the jump table at `SEG_65:0x1944`
+     (`seg065_1618`, seg065.c:3925-4171); the `seg097_0FDx` "callbacks"
+     are pure-return trampolines and `seg061_41CB` with ax=0 is a pure
+     far return. The service gate is due AND `[0x1E]>0` (queued records)
+     AND `[0x2E]` enable — `[0x31]` is a rebase-timer flag (`1546`:
+     `[0x3A]:=now; [0x31]:=0`), not a run request: **any nudge design
+     based on "set due+flag" is a no-op.** ANIM nodes register ONLY via
+     seg071's four sites (the `seg071_04B1` four-node sequence binder,
+     seg071.c:502-560) when a sequence successfully binds an owner
+     (owner `+0x3A..+0x48` ← node ptrs, `+0x31=1`) — the Hob_Logo open
+     failed before any binding, so **no logo node exists to identify**;
+     record-table producers `seg065_1A4C/1A9B` have zero external
+     callers (absolute far-dispatch only). **`seg026_03A2` has NO NULL
+     guard**: `ds:[0x4F0C]` is deterministically NULL (only writer =
+     startup BSS zero-fill; the `seg004_00B3→015B` reader is a table
+     scan), and its four unguarded vtable far-calls would fault through
+     a NULL vtable — any "run the movie path with a stubbed object"
+     design is both fabrication AND a guaranteed fault. `seg071_19BA`
+     (the modal-dismissal candidate) is a shipped no-op stub — the
+     tick-forever is the shipped binary's own media-gate behavior.
+     **Revised deviation shape (behind RECOMP_SKIP_LOGO=1, loud
+     banner):** (i) engine-own append of the exact success-path record
+     via `seg065_1A4C` — ONLY with runtime-captured proof of the exact
+     record bytes (capture a producer on any run where a sequence
+     binds); or (ii) the activity-advance edge — set the state the
+     intro script consults, letting engine code execute. Probe first,
+     re-scoped: dump `[0x1E]/[0x1C]` indices, descriptor far-ptr, first
+     record kind per queued node; per-tick watchers on `ds:[0x4F0C]`
+     (expect 0 forever), `ds:[0x5704]`, `ds:[0x1554]`.
    - **UI state measured (RECOMP_LOG_WINPOS, hostboot24):** 249k
      ShowWindow calls in 15 s, ALL `ShowWindow(guest 3/4, SW_HIDE)` —
      the two COMBOBOX children hidden continuously by the node→[0x119]
