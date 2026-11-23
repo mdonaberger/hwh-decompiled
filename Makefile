@@ -84,7 +84,7 @@ HOSTINC = -Iwork/recomp/runtime -I$(PC)/runtime/win16 -I$(PC)/runtime/win16/host
 HB      = work/hostbuild
 HOSTOBJS = $(HB)/obj/main.o $(HB)/obj/win16_impl.o $(HB)/obj/win32_backend.o \
            $(HB)/obj/mmsystem.o $(HB)/obj/ne_resources.o $(HB)/obj/screensaver.o \
-           $(HB)/obj/game.o $(HB)/obj/wave16.o
+           $(HB)/obj/game.o $(HB)/obj/wave16.o $(HB)/obj/kernel16.o
 
 stock-host: $(HB)/hwh16.exe
 
@@ -99,6 +99,9 @@ $(HB)/obj/game.o: recomp/game.c | $(HB)/obj
 	$(MINGW) -c -O2 $(HOSTINC) $< -o $@
 
 $(HB)/obj/wave16.o: recomp/shims/wave16.c | $(HB)/obj
+	$(MINGW) -c -O2 -Wall -Wno-unused-function $(HOSTINC) $< -o $@
+
+$(HB)/obj/kernel16.o: recomp/shims/kernel16.c | $(HB)/obj
 	$(MINGW) -c -O2 -Wall -Wno-unused-function $(HOSTINC) $< -o $@
 
 $(HB)/obj/main.o: $(PC)/runtime/win16/host/main.c | $(HB)/obj

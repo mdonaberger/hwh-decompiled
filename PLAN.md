@@ -655,14 +655,29 @@ Dependencies flow downward; each stage has an observable done-criterion.
      (owner `+0x3A..+0x48` ← node ptrs, `+0x31=1`) — the Hob_Logo open
      failed before any binding, so **no logo node exists to identify**;
      record-table producers `seg065_1A4C/1A9B` have zero external
-     callers (absolute far-dispatch only). **`seg026_03A2` has NO NULL
-     guard**: `ds:[0x4F0C]` is deterministically NULL (only writer =
-     startup BSS zero-fill; the `seg004_00B3→015B` reader is a table
-     scan), and its four unguarded vtable far-calls would fault through
-     a NULL vtable — any "run the movie path with a stubbed object"
-     design is both fabrication AND a guaranteed fault. `seg071_19BA`
-     (the modal-dismissal candidate) is a shipped no-op stub — the
-     tick-forever is the shipped binary's own media-gate behavior.
+     callers (absolute far-dispatch only). **CORRECTIONS (runtime
+     evidence overrides the static reads):** (1) `ds:[0x4F0C]` is NOT
+     deterministically NULL — the runtime diag printed
+     `wmo-load vtbl[0x354]=0054:13D4 obj=400B:0A3A` (hostboot16-18) with
+     the slot resolved and `seg084_13D4` executed; the static
+     "only writer = BSS zero-fill" grep missed the real writer, so the
+     "stubbed object = guaranteed fault" argument is withdrawn and
+     unproven either way. (2) "the tick-forever is the shipped binary's
+     own media-gate behavior" is `[INFERENCE]`, not evidence: an
+     install clearly happened (repo root: `HH16.exe`, `hollywd.hlp`,
+     `DeIsL1.isu` = InstallShield uninstall log, `prefs.ini`) yet no
+     `.wmo` exists anywhere on this machine — consistent with the game
+     RUNNING WITHOUT Hob_Logo.wmo, i.e. the failed open may be the
+     NORMAL path. The file may also not be the movie's only source:
+     HH16.EXE strings name a MOVI loader ("get movi resource", "Error in
+     'MOVI' file", WAVE/BMAP/KEYF bands) and MAIN16.DLL carries 49,560
+     NE resources. **Three cheap host-side facts to collect before any
+     skip design: implement KERNEL.GETTEMPFILENAME (return-0 stub
+     reached at every boot — an InstallShield-style game may extract
+     media to a temp file before opening it); log the engine.ini keys
+     requested (`.\engine.ini` is absent from the staged dir — all
+     defaults so far); log MOVI FindResource lookups; check whether the
+     golden Mac sessions show an opener at all.**
      **Revised deviation shape (behind RECOMP_SKIP_LOGO=1, loud
      banner):** (i) engine-own append of the exact success-path record
      via `seg065_1A4C` — ONLY with runtime-captured proof of the exact
