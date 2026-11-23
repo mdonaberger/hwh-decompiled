@@ -62,6 +62,8 @@ fragment float4 fs(VOut in [[stage_in]],
 int hwh_metal_init(void *ns_view) {
     g_dev = MTLCreateSystemDefaultDevice();
     if (!g_dev) return -1;
+    if (![g_dev supportsFamily:MTLGPUFamilyApple7])
+        fprintf(stderr, "note: GPU is not Apple7-class (M1/A14 or later expected)\n");
     g_q = [g_dev newCommandQueue];
 
     MTLTextureDescriptor *di = [MTLTextureDescriptor

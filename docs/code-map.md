@@ -42,11 +42,19 @@ segment bytes, from `work/ne/*.parse.txt`):
 86.2% = the 56-segment DLL with its DGROUP/data plane — the lift, not the
 codemap, is the authority on what executes.)
 
-### Tree-wide difftest16 — instruction-level lift proof
+### Tree-wide difftest16 — standalone-testable instruction proof
 
 Ran `difftest16.py --ne` over **every code segment** of every module
 (2026-11-23, fork pinned at `7c07a0b` + LP64 CRC patch + LAR/LSL/VERR/VERW
 helpers + CS-read rejection — 3 fork commits `06d7117`, `b0d1121`, `c147c32`):
+
+**Scope caveat:** this proves the *standalone-testable* instruction set only.
+`testable()` excludes: control transfer (`call`/`jcc`/`ret`/`loop`/`int`),
+stack ops (`push`/`pop`/`enter`/`leave`), string ops, segment-register
+writes, `cs:` overrides, CS reads, and any instruction the Unicorn reference
+refuses. Those classes are exactly what the Stage-2 stock-host boot +
+function-level testing must cover — they are not verified at instruction
+level by this table.
 
 | Module | Segs tested | Instructions | Pairs vs Unicorn | Result |
 |---|---|---|---|---|
@@ -69,7 +77,13 @@ Three fork fixes were needed to get here:
    `recomp16/cpu.h` never defined them. Added: in the flat-memory recomp
    model all selectors resolve to the same arena, so all four succeed
    (ZF=1 = usable) with a plausible access-rights byte (0xC09B: present,
-   32-bit, RW).
+   32-bit, RW). **`[VERIFY]`** — the helpers' semantics are compile-fixes,
+   not verified: Unicorn has no GDT/LDT in this harness, so `verr ax` is
+   either refused (pair skipped) or evaluated against empty tables; the
+   helpers' "always valid" answers are never compared to anything. Which
+   selector the RTL tests and what it does with ZF needs a Stage-2 look.
+   `[VERIFY]` whether `lar`/`lsl`/`verr`/`verw` occur anywhere outside
+   seg 1 (if not, the [VERIFY] scope is just the RTL startup path).
 3. **CS-read rejection** (`c147c32`): instructions that READ `cpu->cs`
    (e.g. `mov ds:[si-0x64], cs` — the RTL saving its CS for far jumps)
    cannot be compared: the C side's CS is 0 (flat `SEG_OFF`), the Unicorn

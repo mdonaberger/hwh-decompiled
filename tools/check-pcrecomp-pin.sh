@@ -27,4 +27,4 @@ if ! grep -q 'uint32_t crc = 0' "$PC/tools/lift/difftest16.py"; then
     echo "  fix: git -C $PC am tools/pcrecomp-patches/0001-*.patch" >&2
     exit 1
 fi
-echo "pcrecomp pin OK ($head = pin + LP64 CRC patch)"
+echo "pcrecomp pin OK ($head = pin + 3 patches)"

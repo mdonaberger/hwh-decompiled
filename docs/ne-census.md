@@ -2,7 +2,8 @@
 
 > Generated 2026-11-23 with [pcrecomp](https://github.com/sp00nznet/pcrecomp)
 > `tools/ne/` — vendored at `../pcrecomp`, pinned at upstream `7c07a0b`
-> **plus** the LP64 CRC patch carried at `tools/pcrecomp-patches/0001-*.patch`
+> **plus** the LP64 CRC + selector-helper + CS-read patches carried at
+> `tools/pcrecomp-patches/0001–0003`
 > (`git am` after checkout; guard: `tools/check-pcrecomp-pin.sh`). MIT.
 > Ordinal names resolved from Wine's 16-bit `.spec` files via
 > `wine_spec_to_json.py`; the generated map is committed at
