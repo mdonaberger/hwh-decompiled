@@ -132,10 +132,8 @@ void MMSYSTEM_WAVEOUTRESET(CPU *cpu) {
 }
 /* waveOutGetPosition(hwo@6, lpMmt@2, cbwh@0): guest MMTIME is
  * UINT wType@0; union u@2 (TIME_SAMPLES: DWORD sample@2). The position
- * ADVANCES at a nominal 22.05 kHz since open — a frozen 0 made the
- * mixer's tick-conversion (seg095_1881: delta*3003/50000 accumulating
- * at ds:0x3782/0x378A) stand still, and the scheduler's `now` runs on
- * that timebase. */
+ * ADVANCES at a nominal 22.05 kHz since open — correct device semantics
+ * (a waveOut position never stands still while the device plays). */
 void MMSYSTEM_WAVEOUTGETPOSITION(CPU *cpu) {
     int i = wav_of(cpu, 6);
     uint32_t mmt = a32(cpu, 2);

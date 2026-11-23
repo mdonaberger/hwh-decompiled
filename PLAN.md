@@ -614,17 +614,20 @@ Dependencies flow downward; each stage has an observable done-criterion.
      (done: seg072_01D4, seg095_191B — the GETTICKCOUNT path — seg085_0F77),
      read seg061_00B7's loop condition (the outer wait), and sample the
      queue steady-state with node-shape-correct offsets.
-   - **A/B RESULT (hostboot32): WAVEOUTGETPOSITION advancing → the loop
-     CHANGED.** total calls 310 M/25 s (vs 1.07 G/60 s baseline — rate
-     dropped ~30%), and the ring gained new work: seg100_35CC/35CD/360D/
-     3619 (HH16 seg 40), seg089_0D28, seg077_170C, seg085_0691 (the
-     ShowWindow-hider), seg065_2178/1939/29C1/29C5. The timebase is
-     load-bearing (seg095_1881's delta×3003/50000 accumulate at
-     ds:0x3782/0x378A — verified in the lifted source). The loop
-     persists at the new rate: the next discriminator is a fresh
-     main-thread backtrace at the NEW loop (the scratch dump hook in
-     seg065.c was replaced by the queue probe — re-add), plus reading
-     seg100_35CC/360D (the new ring entrants).
+   - **WAVEOUTGETPOSITION CONTROLLED A/B (hostbootA/B, same exe, only
+     the position line toggled): NO measurable difference** — frozen
+     308,224,475 vs advancing 305,820,696 total calls (0.8%, inside run
+     variance), same 25 s window, both FN_COUNT. The earlier
+     134-functions-fewer diff was an exe-build artifact (scratch diags
+     differed between the compared runs), not the position. The
+     advancing position is kept (correct device semantics, comment
+     states just that). The ds:0x3782 accumulation (seg095_1854→1881,
+     delta×3003/50000) runs on the GetTickCount delta via the UNARMED
+     fallback (seg095_191B) in this state — the wave position only
+     enters through the ARMED branch (seg089_27FC, ds:[0x8834]=1), which
+     has not yet executed. The scheduler's `now` therefore advances and
+     the loop's driver is elsewhere — still unread (seg061_00B7's outer
+     wait and the request-setters remain the open questions).
    - **Pump dispatch located (hostboot31, ret-offset after prologue):**
      the state-machine pump (`seg072_01FC→0200`, ×543k ≈ once per pass)
      returns to offset **0x3D0F in the walk's own segment** — 12 lifted
