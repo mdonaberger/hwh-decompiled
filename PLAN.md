@@ -592,22 +592,23 @@ Dependencies flow downward; each stage has an observable done-criterion.
      where the `fl=1` open came from), and the runtime vtable-slot fill
      for 0x29AB (grep `0x29AB` as an immediate in seg089.c — vtables are
      built by code, so image-byte searches cannot hit).
-   - **Idle-poll caller chain RESOLVED (advisor read + fnc confirmation):
-     the frame I couldn't read was the innermost far-call return.**
-     seg078_04CE/04D2/04F4 (HH16 seg 18) each ran ~543k times — exactly
-     one per pass: 04F4 calls seg089_0CC1 → seg083_0D3D → seg065_1412(si)
-     (the walk) and stores its AL at [bp-3]; with si==0 it also runs
-     seg065_29C1 + seg064_1888. The `04FF` in the walk's frame is the
-     far-call RETURN ADDRESS of that seg065_1412 call (pushed as
-     `push cs; push 0x04FF` at seg078.c:880-883) — my diag read the
-     innermost return, not the pass caller; the seg word was cpu->cs, not
-     a module selector. The chain's next hop up: seg078_04CE runs INSIDE
-     the 8-channel poll (seg077_1608/1612, far-dispatch-only 0x4D:1608/
-     1612 — the ring shows seg077_1876 immediately before seg078_04CE).
-     **Next: what dispatches the 8-channel poll and its loop condition** —
-     that is the engine's wait. The 'e'-interpreter fragment (seg061
-     04FF-0694) is unrelated to this frame (offset coincidence with the
-     RTL scanf parser per the advisor; separate thread).
+   - **Idle-poll chain COMPLETE down to one hop (hostboot23):** the
+     8-channel poll's return offset is 0x2D7 — its caller is
+     **seg081_02C0** (HH16 seg 21; the periodic callback whose prologue
+     runs seg061_41CB + seg077_0FBA before the poll). seg081_02BC/02C0 is
+     far-dispatch-only (0x51:02BC/02C0); static far-call sites into it
+     exist at seg020:611 / seg025:547 (return-addr pushes) and vtable
+     slot `+0x104` dispatches from seg026:658/673 — the enqueue/
+     dispatch site for THIS activation is the remaining hop `[VERIFY]`
+     (a runtime check at 02C0's entry — same ret_off technique — settles
+     it in one run). Chain: `[dispatcher] → seg081_02C0 → seg077_15F2 →
+     poll 1612 (×8 channels) → seg078_04CE/04D2/04F4 → seg089_0CC1 →
+     seg083_0D3D → seg065_1412 → walk`. Note the seg half of every
+     lifted return address is a frozen cpu->cs (0x3D, set at boot and
+     never changed — retf is `sp += 4`); only return OFFSETS identify
+     sites. The seg061 04FF-0694 fragment is RTL scanf/number conversion
+     (offset coincidence), not an interpreter; seg061_04FF is not a
+     caller (fnc: zero).
    - **Walk semantics corrected**: `seg065_1514/153A/18C7` are ONE
      ring-walk; `[node+0x31]==0` is the normal not-due path; the service
      path (`1546`) never appears in the ring — nothing ever comes due. The
