@@ -1,0 +1,42 @@
+From dab4045a62354ed67ccd6948f32e0708fe511d3e Mon Sep 17 00:00:00 2001
+From: Mitch Effendi <windowsxp@gmail.com>
+Date: Mon, 23 Nov 2026 17:43:34 -0500
+Subject: [PATCH 8/8] host: GETWINFLAGS advertises WF_80x87 (0x0429, was
+ 0x0029)
+
+The coprocessor bit was omitted, contradicting the __WINFLAGS OFFSET16
+absolute (win16.py WINFLAGS 0x0403, FPU set) and telling the Borland RTL
+there was no FPU - it took the WIN87EM emulation path a period machine
+with a 486DX never took. Constants per Win16 WINDOWS.H (BCC 4.5x guest
+header): WF_80x87 0x0400, WF_CPU486 0x0008, WF_ENHANCED 0x0020,
+WF_PMODE 0x0001.
+---
+ runtime/win16/host/win16_impl.c | 12 ++++++++++--
+ 1 file changed, 10 insertions(+), 2 deletions(-)
+
+diff --git a/runtime/win16/host/win16_impl.c b/runtime/win16/host/win16_impl.c
+index 52639a3..e2f6960 100644
+--- a/runtime/win16/host/win16_impl.c
++++ b/runtime/win16/host/win16_impl.c
+@@ -1833,8 +1833,16 @@ void KERNEL_INITTASK(CPU *cpu) {
+ 
+ /* ===== KERNEL: module / version / task ===== */
+ 
+-void KERNEL_GETWINFLAGS(CPU *cpu) {         /* DX:AX: WF_PMODE|WF_CPU386|WF_ENHANCED */
+-    cpu->dx = 0; cpu->ax = 0x0029;
++void KERNEL_GETWINFLAGS(CPU *cpu) {         /* DX:AX: WF_PMODE|WF_CPU486|WF_ENHANCED */
++    /* 0x0429 = WF_ENHANCED(0x20) | WF_CPU486(0x08) | WF_PMODE(0x01) |
++     * WF_80x87(0x0400), per Win16 WINDOWS.H (the BCC 4.5x guest's own
++     * header, .vm/win31/Win/BC31/INCLUDE/WINDOWS.H: WF_80x87 0x0400,
++     * WF_CPU486 0x0008, WF_ENHANCED 0x0020). The old 0x0029 omitted the
++     * coprocessor bit, contradicting the __WINFLAGS OFFSET16 absolute
++     * (win16.py WINFLAGS = 0x0403, FPU set) and telling the Borland RTL
++     * there was no FPU, which sent it down the WIN87EM emulation path a
++     * period machine never took. */
++    cpu->dx = 0; cpu->ax = 0x0429;
+     ret(cpu, 0);
+ }
+ 
+-- 
+2.52.0
+
