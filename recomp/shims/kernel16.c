@@ -48,13 +48,16 @@ void KERNEL_GETTEMPFILENAME(CPU *cpu) {
      * engine's later opens map through the host's data-dir tail match. */
     char name[64];
     snprintf(name, sizeof name, "%s%04X.TMP", prefix, n);
-    char host[300];
-    snprintf(host, sizeof host, "game\\%s", name);
-    FILE *f = fopen(host, "wb");                    /* Win16 created it too */
-    if (f) fclose(f);
+    char guest_path[80], host[320];
+    snprintf(guest_path, sizeof guest_path, "C:\\HHW\\%s", name);
+    extern int recomp_map_guest_path(const char *g, char *host, int hostsz); /* win16_impl.c */
+    FILE *f = NULL;
+    if (recomp_map_guest_path(guest_path, host, sizeof host)) {
+        f = fopen(host, "wb");                      /* Win16 created it too */
+    }
     if (buf_s) wr_str(cpu, buf_s, buf_o, name);
-    fprintf(stderr, "[kernel16] GetTempFileName -> %s (created %s)\n", name,
-            f ? "empty file" : "name only");
+    fprintf(stderr, "[kernel16] GetTempFileName -> %s (created %s: %s)\n", name,
+            f ? "empty file" : "name only", f ? host : "map failed");
     cpu->ax = n;
     ret(cpu, 12);
 }
