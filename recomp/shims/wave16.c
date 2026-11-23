@@ -31,7 +31,7 @@ uint32_t recomp_tick_ms(void);                 /* win16_impl.c: the one clock */
 HWND    recomp_real_hwnd(uint16_t guest_hwnd); /* win32_backend.c */
 
 #define MAXW 8
-static struct { uint16_t guest; uint16_t cbwnd; } g_wav[MAXW];
+static struct { uint16_t guest; uint16_t cbwnd; uint32_t open_ms; } g_wav[MAXW];
 static int g_nwav;
 
 static uint16_t a16(CPU *cpu, int off) {
@@ -73,6 +73,7 @@ void MMSYSTEM_WAVEOUTOPEN(CPU *cpu) {
     uint16_t guest = (uint16_t)(0xC001 | (uint16_t)(g_nwav << 5));
     g_wav[g_nwav].guest = guest;
     g_wav[g_nwav].cbwnd = (fl & 0x70000) == 0x10000 ? (uint16_t)cb : 0;
+    g_wav[g_nwav].open_ms = recomp_tick_ms();
     g_nwav++;
     if (lphwo_s) wr32(cpu, lphwo_s, lphwo_o, guest);
     fprintf(stderr, "[wave16] opened %04X fl=%08lX cb=%08lX cbwnd=%04X\n",
@@ -130,13 +131,19 @@ void MMSYSTEM_WAVEOUTRESET(CPU *cpu) {
     ret16(cpu, 0, 2);
 }
 /* waveOutGetPosition(hwo@6, lpMmt@2, cbwh@0): guest MMTIME is
- * UINT wType@0; union u@2 (TIME_SAMPLES: DWORD sample@2). */
+ * UINT wType@0; union u@2 (TIME_SAMPLES: DWORD sample@2). The position
+ * ADVANCES at a nominal 22.05 kHz since open — a frozen 0 made the
+ * mixer's tick-conversion (seg095_1881: delta*3003/50000 accumulating
+ * at ds:0x3782/0x378A) stand still, and the scheduler's `now` runs on
+ * that timebase. */
 void MMSYSTEM_WAVEOUTGETPOSITION(CPU *cpu) {
+    int i = wav_of(cpu, 6);
     uint32_t mmt = a32(cpu, 2);
     uint16_t s = (uint16_t)(mmt >> 16), o = (uint16_t)mmt;
     if (s) {
+        uint32_t elapsed = recomp_tick_ms() - (i >= 0 ? g_wav[i].open_ms : recomp_tick_ms());
         mem_write16(cpu, s, o, 2 /* TIME_SAMPLES */);
-        wr32(cpu, s, (uint16_t)(o + 2), 0);
+        wr32(cpu, s, (uint16_t)(o + 2), elapsed * 22);   /* nominal 22.05 kHz */
     }
     ret16(cpu, 0, 8);
 }
