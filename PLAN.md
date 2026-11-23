@@ -592,19 +592,24 @@ Dependencies flow downward; each stage has an observable done-criterion.
      where the `fl=1` open came from), and the runtime vtable-slot fill
      for 0x29AB (grep `0x29AB` as an immediate in seg089.c — vtables are
      built by code, so image-byte searches cannot hit).
-   - **The idle-poll caller identified (runtime trace, hostboot22):**
-     every pass returns to **`seg061_04FF`** (HH16 seg 1 = the main
-     segment; first read mis-swapped off/seg — the return address is
-     seg=0x3D=61, off=0x4FF). `04FF` is a fragment of the main loop:
-     `mov al,0x65` → `jmp 0594` (event code pushed into the scheduler).
-     The engine's main loop spins on its own wait condition while
-     re-invoking the scheduler — the condition (a flag the scheduler
-     should set, the never-shown window's input, or the unfinished logo
-     activity) is the remaining question. Also unresolved: `now`'s
-     steady-state (the 144C diag read the slot BEFORE the store; rerun
-     printing after `mov [bp-0x14],ax` or at `seg095_18E5`'s return —
-     identical values at passes 1/200001/400001 either mean frozen or
-     that the slot is stale, one rerun decides the [VERIFY]).
+   - **The idle-poll caller — evidence recorded, frame UNRESOLVED
+     (hostboot22):** byte-level stack at the pass entry (`150C`/`144C`
+     frame): bp+1..bp+5 = `FF FF FF 04 3D 3D 00`. Two readings, each with
+     a contradiction: (a) far-return `seg 0x3D=61, off 0x4FF` — a main
+     loop fragment (`mov al,0x65 → jmp 0594`, event-code dispatch,
+     per-'e' iteration budget at `[bp+0xC]` with `+`/`-` handling — a
+     script-interpreter shape) — but NO fragment in 04FF–0694 has any
+     fnc line, so no entry ever RECOMP_ENTERed there, contradicting a
+     live activation; (b) `off 0x3D, seg 0x4FF` — selector 0x4FF is
+     outside the lifted range and maps to RECOMP_GUARD (main.c:446), so
+     no lifted caller lives there either; near-frame reading would make
+     those words arguments, not a return. `[VERIFY]` next session with a
+     byte-dump: print `[bp+2]..[bp+9]` (8 bytes) + `cpu->cs` at the pass
+     entry once, and the same at `0EB7` (the true entry per fnc ×544k),
+     to disambiguate frame shape vs garbage. The 'e'-interpreter
+     fragment (04FF→0594→05A1/05B1: 'E'/'e' events, `+`/`-` cases,
+     budget `[bp+0xC]`) is real code regardless — it is the
+     script/activity runner the scheduler serves.
    - **Walk semantics corrected**: `seg065_1514/153A/18C7` are ONE
      ring-walk; `[node+0x31]==0` is the normal not-due path; the service
      path (`1546`) never appears in the ring — nothing ever comes due. The
