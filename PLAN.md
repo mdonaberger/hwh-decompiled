@@ -523,7 +523,8 @@ Dependencies flow downward; each stage has an observable done-criterion.
    the macOS HAL exists**. `RecompGame` supplies install dir + INI fallbacks +
    palette resource + a `GetProcAddress` hook for DLLs the game loads but
    we don't lift — that hook is the SVTTS/SVTRAN → §6 sidecar seam.
-   **Status 2026-11-23: boot RUNS, splash→menu BLOCKED on a data gap.**
+   **Status 2026-11-23: boot RUNS; post-startup spin cause UNDETERMINED.
+   Candidate: missing Hob_Logo.wmo (a data gap, not proven causal).**
    `make stock-host` cross-compiles the lifted tree + host + `recomp/game.c`
    (mingw-w64, 22 MB PE32+); `make run-host` runs it under CrossOver
    (bottle `squingus`). Verified by running: both DLL LibMains return ax=1;
@@ -536,17 +537,17 @@ Dependencies flow downward; each stage has an observable done-criterion.
    ORIGINAL `[configuration]` file) is read live (`Name=Hollywd`,
    `Main Activity=main`, `Alternate Directory=E:\`). The run then spins at
    ~18 M calls/s in HH16's seg-5 scheduler (`seg065_1514/153A/18C7` ring,
-   ~1.07–1.4 G calls/min) waiting on a ready-flag never set. **Root cause
-   candidates tested and ruled out by A/B:** the synthetic clock
-   (`real_clock=1`: same count), wave ordinal stubs
-   (`recomp/shims/wave16.c`: open succeeds — engine calls it once with
-   `fl=1` (query/no callback), never writes; same count). **Prime suspect
+   ~1.07–1.4 G calls/min) waiting on a ready-flag never set. **Ruled out by
+   A/B:** the synthetic clock (`real_clock=1`: same count) and the wave
+   ordinal stubs (`recomp/shims/wave16.c`: the engine opens once with
+   `fl=1` — query/no callback — never writes; same count). **Candidate
    (evidence, not proven): `Hob_Logo.wmo` — the Hobbes-logo splash movie —
-   open-FAILED right before the spin; the file exists in no copy of the game
+   open-FAILED through a handled −1 path right before the spin; nothing
+   yet ties it to the loop. The file exists in no copy of the game
    data on this machine (iso_extract = the Mac-mastered hybrid CD's 20
    files; `find`+`mdfind` over the repo and machine: nothing). The Windows
-   installer created it. Next: (i) confirm the linkage by tracing the
-   scheduler node created after the failed open; (ii) if a Windows install
+   installer may have created it. Next: (i) tie the loop to a cause — trace
+   the scheduler node and the ready-flag's writer; (ii) if a Windows install
    tree or the CD's Windows session exists elsewhere, source the `.wmo` set
    from it; (iii) else find the engine's skip path (prefs key / alternate
    activity), never fabricate the object.**

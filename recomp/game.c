@@ -104,10 +104,10 @@ const RecompGame recomp_game = {
     .static_colors = 0,
     .start = NULL,
     .selector_step = 1,
-    /* real_clock=1: the host clock is real on the stock host. (The 2026-11-23
-     * scheduler spin was NOT caused by the synthetic clock — refuted by an
-     * A/B at 1.07 G vs 1.4 G calls/60 s — it was the wave/timeGetTime ordinal
-     * stubs, now answered by recomp/shims/wave16.c. Determinism is the
-     * macOS HAL tick law's job, not this layer's.) */
+    /* real_clock=1: the host clock is real on the stock host. The 2026-11-23
+     * scheduler spin was NEITHER the synthetic clock NOR the wave ordinal
+     * stubs — both refuted by A/B (same ~1 G calls/min with each fixed);
+     * cause undetermined, see PLAN §4 Stage 2. Determinism is the macOS HAL
+     * tick law's job, not this layer's. */
     .real_clock = 1,
 };
