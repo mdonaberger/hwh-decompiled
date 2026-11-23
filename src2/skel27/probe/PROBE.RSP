@@ -1,4 +1,0 @@
--ml -WD -c -f -D_WINDOWS -w -w-asm -xc -X
--IC:\BORLAND\INCLUDE
--nD:\PROBE\OBJ
-D:\PROBE\SRC\PROBEFP.C

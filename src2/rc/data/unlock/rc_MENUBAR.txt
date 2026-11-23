@@ -1,7 +1,0 @@
-MENUAREA MENU
-BEGIN
-    POPUP "&File"
-    BEGIN
-        MENUITEM "E&xit\tAlt+F4", 0x326f
-    END
-END
