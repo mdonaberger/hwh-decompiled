@@ -497,6 +497,7 @@ fp-info-cache
 *.cfile
 
 *.patch
+!tools/pcrecomp-patches/*.patch
 *.diff
 *.merge
 *.conflict
