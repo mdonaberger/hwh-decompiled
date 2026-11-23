@@ -115,12 +115,12 @@ $(HB)/hwh16.exe: work/recomp/mem_image.bin $(LIFTOBJS) $(HOSTOBJS) $(HOSTSRC)
 	$(MINGW) -O2 -o $@ $(LIFTOBJS) $(HOSTOBJS) -lgdi32 -luser32 -lkernel32 -lwinmm
 	@echo "built $@ ($$(du -h $@ | cut -f1))"
 
-# Stage the game data dir (RF containers + INIs + plays) next to the exe.
-# prefs.ini is the repo-root ORIGINAL (Name=Hollywd, Main Activity=main under
-# [configuration]) — fabricating one measures the wrong-prefs error path.
-# "Main Activity=main" names an activity the game looks up on the CD; the
-# .hhi plays we have (demo, bioclass) are captures, not the CD's opening one.
-$(HB)/game:
+# Stage the game data dir (RF containers + NE files + INIs) next to the exe.
+# PHONY: a bare directory target is "up to date" forever, so a repo-root
+# prefs.ini edit would silently run against the stale staged copy. Re-staging
+# is a sub-second local copy.
+.PHONY: stage-game
+stage-game:
 	mkdir -p $(HB)/game
 	cp iso_extract/*.RF $(HB)/game/
 	cp iso_extract/HH16.EXE iso_extract/MAIN16.DLL iso_extract/UNMAIN16.DLL $(HB)/game/
@@ -128,7 +128,7 @@ $(HB)/game:
 
 # Run under CrossOver (bottle: squingus). RECOMP_STUB_HITS counts
 # unimplemented-Win16-shim hits; the watchdog dumps the call ring on a hang.
-run-host: $(HB)/hwh16.exe $(HB)/game
+run-host: $(HB)/hwh16.exe stage-game
 	@BOTTLE="$${BOTTLE:-squingus}"; \
 	"$${CX:-/Applications/CrossOver.app/Contents/SharedSupport/CrossOver}/bin/wine" \
 	  --bottle "$$BOTTLE" ./work/hostbuild/hwh16.exe work/recomp/mem_image.bin \
