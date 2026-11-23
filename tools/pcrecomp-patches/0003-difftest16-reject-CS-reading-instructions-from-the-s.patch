@@ -1,7 +1,7 @@
 From c147c3289965ddd8978c44c99156b63b50cea12f Mon Sep 17 00:00:00 2001
 From: Mitch Effendi <windowsxp@gmail.com>
 Date: Mon, 23 Nov 2026 15:44:03 -0500
-Subject: [PATCH 3/3] difftest16: reject CS-reading instructions from the
+Subject: [PATCH 3/7] difftest16: reject CS-reading instructions from the
  standalone harness
 
 An instruction that reads cpu->cs (e.g.  in the Borland
