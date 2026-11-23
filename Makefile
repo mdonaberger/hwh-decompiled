@@ -59,6 +59,7 @@ run-selftest: $(BIN)
 # before any macOS HAL work. Requires: x86_64-w64-mingw32-gcc, CrossOver.
 # The lift itself (one ne_link run + patch_borland_eh) is NOT a Makefile step:
 #   python3 ../pcrecomp/tools/ne/ne_link.py --work work/recomp \
+#     --seeds tools/entry_seeds.json \
 #     --shims ../pcrecomp/runtime/win16/host --shims recomp/shims \
 #     iso_extract/UNMAIN16.DLL iso_extract/MAIN16.DLL iso_extract/HH16.EXE
 #   python3 ../pcrecomp/tools/ne/patch_borland_eh.py --work work/recomp \
@@ -72,7 +73,7 @@ HOSTINC = -Iwork/recomp/runtime -I$(PC)/runtime/win16 -I$(PC)/runtime/win16/host
 HB      = work/hostbuild
 HOSTOBJS = $(HB)/obj/main.o $(HB)/obj/win16_impl.o $(HB)/obj/win32_backend.o \
            $(HB)/obj/mmsystem.o $(HB)/obj/ne_resources.o $(HB)/obj/screensaver.o \
-           $(HB)/obj/game.o
+           $(HB)/obj/game.o $(HB)/obj/wave16.o
 
 stock-host: $(HB)/hwh16.exe
 
@@ -85,6 +86,9 @@ $(HB)/obj/%.o: work/recomp/src/%.c | $(HB)/obj
 
 $(HB)/obj/game.o: recomp/game.c | $(HB)/obj
 	$(MINGW) -c -O2 $(HOSTINC) $< -o $@
+
+$(HB)/obj/wave16.o: recomp/shims/wave16.c | $(HB)/obj
+	$(MINGW) -c -O2 -Wall -Wno-unused-function $(HOSTINC) $< -o $@
 
 $(HB)/obj/main.o: $(PC)/runtime/win16/host/main.c | $(HB)/obj
 	$(MINGW) -c -O2 $(HOSTINC) $< -o $@
@@ -104,13 +108,11 @@ $(HB)/obj/ne_resources.o: $(PC)/runtime/win16/host/ne_resources.c | $(HB)/obj
 $(HB)/obj/screensaver.o: $(PC)/runtime/win16/host/screensaver.c | $(HB)/obj
 	$(MINGW) -c -O2 $(HOSTINC) $< -o $@
 
-$(HB)/hwh16.exe: work/recomp/mem_image.bin $(wildcard work/recomp/src/*.c) $(HOSTOBJS) $(HOSTSRC)
-	@mkdir -p $(HB)/obj
-	@cd work/recomp/src && ls *.c | sed 's/\.c$$//' > $(abspath $(HB)/objlist.txt)
-	@for n in $$(cat $(HB)/objlist.txt); do \
-	   test -f $(HB)/obj/$$n.o || $(MINGW) -c -O2 -Wall -Wno-unused-variable \
-	     -Wno-unused-but-set-variable $(HOSTINC) work/recomp/src/$$n.c -o $(HB)/obj/$$n.o & done; wait
-	$(MINGW) -O2 -o $@ $(HB)/obj/*.o -lgdi32 -luser32 -lkernel32 -lwinmm
+# Object lists derived from the sources: pattern rules above build every one
+# under make -j, failures stop the build, and the exe is a plain link.
+LIFTOBJS = $(patsubst work/recomp/src/%.c,$(HB)/obj/%.o,$(wildcard work/recomp/src/*.c))
+$(HB)/hwh16.exe: work/recomp/mem_image.bin $(LIFTOBJS) $(HOSTOBJS) $(HOSTSRC)
+	$(MINGW) -O2 -o $@ $(LIFTOBJS) $(HOSTOBJS) -lgdi32 -luser32 -lkernel32 -lwinmm
 	@echo "built $@ ($$(du -h $@ | cut -f1))"
 
 # Stage the game data dir (RF containers + INIs + plays) next to the exe.
