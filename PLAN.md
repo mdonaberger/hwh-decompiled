@@ -592,6 +592,27 @@ Dependencies flow downward; each stage has an observable done-criterion.
      where the `fl=1` open came from), and the runtime vtable-slot fill
      for 0x29AB (grep `0x29AB` as an immediate in seg089.c — vtables are
      built by code, so image-byte searches cannot hit).
+   - **SPIN CLOSED (main-thread backtrace, hostboot27):** the watchdog
+     thread's CaptureStackBackTrace captures the wrong thread — the dump
+     must run on the main thread (scratch hook at the pass entry, one
+     dump per 400k passes). The 16-frame main-thread stack, symbolized
+     bottom-up: CRT → `seg061` (main loop/message pump) → `seg095`
+     (**WndProc — the loop is MESSAGE-driven**) → `seg085` (the UI/audio
+     handler with the ShowWindow-hides) → `seg072` → host shim →
+     `_dispatch` → `seg078` (per-channel) → `seg065` (walk) → diag.
+     **The engine is timer/message-ticking forever: WM_TIMER → WndProc →
+     UI+audio tick → poll → walk.** Its activity never advances past the
+     failed logo load, so the handler never transitions — the idle poll
+     is the engine waiting for an activity that cannot start on this
+     data. This confirms the media-blocked closure: everything up to the
+     logo gate is exercised, working lifted code. Remaining options per
+     the Stage2Close verdict: (a) the engine's own skip (unfound — prefs
+     probes exhausted), (b) a marked reversible host deviation
+     (synthesize the logo-node completion so the activity advances),
+     (c) Stage 3 opens on splash-independent features with the logo
+     documented as the media gate. Note for (b): the serviced nodes DO
+     run callbacks (1546 ×397 → seg097_0FD1), so the mechanism exists —
+     the deviation would enqueue/complete the logo node's callback.
    - **UI state measured (RECOMP_LOG_WINPOS, hostboot24):** 249k
      ShowWindow calls in 15 s, ALL `ShowWindow(guest 3/4, SW_HIDE)` —
      the two COMBOBOX children hidden continuously by the node→[0x119]
