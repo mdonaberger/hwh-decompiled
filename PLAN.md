@@ -592,7 +592,19 @@ Dependencies flow downward; each stage has an observable done-criterion.
      where the `fl=1` open came from), and the runtime vtable-slot fill
      for 0x29AB (grep `0x29AB` as an immediate in seg089.c — vtables are
      built by code, so image-byte searches cannot hit).
-   - **Chain corrected AGAIN (final, fnc + lifted sites):** seg081_0330
+   - **UI state measured (RECOMP_LOG_WINPOS, hostboot24):** 249k
+     ShowWindow calls in 15 s, ALL `ShowWindow(guest 3/4, SW_HIDE)` —
+     the two COMBOBOX children hidden continuously by the node→[0x119]
+     path (seg085_0691, ×1.07 M, gated on the audio-enabled flag
+     ds:[0x1554] via seg081_02A4). The main 642×479 frame (guest 1)
+     receives NO ShowWindow ever — it was created without WS_VISIBLE and
+     nothing reveals it. The churn is the engine's UI state machine
+     enforcing hidden-combo state per activity; the missing main-window
+     show is the gate. Also open per advisor: BeginPaint/GETCLIPBOX are
+     return-0 stubs, so a WM_PAINT storm (0x0F) can never be validated —
+     check the message mix at the forward site (win32_backend.c:362)
+     next session before concluding idle-vs-storm.
+   - **Chain (final, fnc + lifted sites):** seg081_0330
      (→0334→0370) calls seg081_02BC/02C0 (×543,883) → seg077_0FBA +
      seg077_15F2 (×543,567; tail `jmp 0x1612`) → poll 1612 (×542,874) →
      1876/187A ×8 (×4,345,704) → seg078_04CE (×543,931) → 04D2 → 04F4
