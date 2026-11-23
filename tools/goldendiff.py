@@ -56,7 +56,18 @@ import tempfile
 
 from PIL import Image, ImageChops
 
-DEFAULT_CROP = "378,103,1018,558"  # 640x455 game plane inside the 1280x768 capture
+# The game plane inside a captured window, per capture geometry. These are
+# MEASURED, not guessed: the 1280x768 window frame lines sit at x=311, x=957
+# and y=543 (verified by column/row near-white scans on jjfood f00009), and
+# the plane (316,84,956,539) scores correlation 0.938 vs the stored recomp
+# render (RGB MAE 10.84 @ tick 315) — while the previously committed crop
+# (378,103,1018,558) scored 0.133 and belongs to the 1308x978-class capture
+# geometry (e.g. original-bioclass), where it plausibly predates the plane
+# measurement. Other capture geometries need an explicit --crop-golden until
+# their plane is measured the same way.
+PLANE_BY_GEOMETRY = {
+    (1280, 768): (316, 84, 956, 539),
+}
 IMG_EXTS = (".png", ".jpg", ".jpeg")
 
 
@@ -71,8 +82,11 @@ def parse_args():
                     help="golden session dir (frames/fNNNNN.jpg + vm_manifest.tsv); "
                          "with --self-test, the session dir to test against itself")
     ap.add_argument("--vm-manifest", help="manifest path (default: <golden>/vm_manifest.tsv)")
-    ap.add_argument("--crop-golden", default=DEFAULT_CROP,
-                    help="X1,Y1,X2,Y2 crop of golden frames (default %s)" % DEFAULT_CROP)
+    ap.add_argument("--crop-golden", default=None,
+                    help="X1,Y1,X2,Y2 crop of golden frames. Default: auto per "
+                         "capture geometry (1280x768 -> %s); other geometries "
+                         "must pass an explicit crop"
+                         % (PLANE_BY_GEOMETRY[(1280, 768)],))
     ap.add_argument("--crop-candidate", default=None,
                     help="X1,Y1,X2,Y2 crop of candidate frames (default: none — "
                          "the capture seam writes the already-cropped 640x455 "
@@ -95,6 +109,13 @@ def parse_args():
     ap.add_argument("--self-test", action="store_true",
                     help="run identity + flipped-pixel + truncation checks against "
                          "SESSION_DIR (arg CANDIDATE is reused as the session)")
+    ap.add_argument("--pin", metavar="PIN_TXT",
+                    help="regression mode: rows come from a frozen perframe pin "
+                         "(e.g. golden/baselines/demo.perframe.txt: 'tick file mae'); "
+                         "candidate = <candidate>/frames/<file>, golden = the golden "
+                         "session's frame for that tick; reports MAE and pin delta. "
+                         "NOTE: frozen pins came from the swept pipeline — not "
+                         "comparable to a native render until re-frozen (AMENDMENT)")
     return ap.parse_args()
 
 
@@ -110,7 +131,14 @@ def read_manifest(path):
             if len(parts) < 2:
                 print("SKIP malformed manifest line %d: %r" % (ln, line), file=sys.stderr)
                 continue
-            rows.append((parts[0], int(parts[1])))
+            try:
+                tick = int(parts[1])
+            except ValueError:
+                # header row (e.g. demo-vm-capture's "tick" column) or junk
+                print("SKIP non-integer tick on manifest line %d: %r" % (ln, parts[1]),
+                      file=sys.stderr)
+                continue
+            rows.append((parts[0], tick))
     if not rows:
         sys.exit("FATAL: no usable rows in manifest %s" % path)
     return rows
@@ -227,6 +255,56 @@ def emit(pairs, skipped, first_divergence, args, extra=None):
     return report
 
 
+def run_pin_mode(args, crop, ccrop, crop_size, manifest):
+    """Frozen-pin regression: per-tick MAE vs the pin's own recorded MAE."""
+    tick2golden = {}
+    for rel, tick in read_manifest(manifest):
+        tick2golden.setdefault(tick, os.path.join(args.golden, rel))
+    rows = []
+    with open(args.pin, "r", encoding="utf-8") as f:
+        for ln, line in enumerate(f, 1):
+            parts = line.split()
+            if len(parts) != 3 or not parts[0].isdigit():
+                continue  # header lines (pairs/mean/skipped)
+            tick, file_col, pin_mae = int(parts[0]), parts[1], float(parts[2])
+            rows.append((tick, file_col, pin_mae))
+    if args.limit:
+        rows = rows[: args.limit]
+    out, skipped, deltas = [], [], []
+    first_divergence = None
+    for tick, file_col, pin_mae in rows:
+        gpath = tick2golden.get(tick)
+        cpath = os.path.join(args.candidate, "frames", file_col)
+        if gpath is None or not os.path.exists(cpath):
+            skipped.append({"tick": tick, "file": file_col,
+                            "reason": "missing golden" if gpath is None
+                                      else "missing candidate"})
+            continue
+        g = load_rgb(gpath, crop=crop)
+        c = load_rgb(cpath, crop=ccrop, expect_size=crop_size)
+        m = mae_of(g, c)
+        out.append({"tick": tick, "file": file_col,
+                    "mae": round(m, 4), "pin": pin_mae,
+                    "delta": round(m - pin_mae, 4)})
+        deltas.append(m - pin_mae)
+        if first_divergence is None:
+            first_divergence = {"tick": tick, "mae": round(m, 4), "pin": pin_mae}
+    mean_delta = round(sum(deltas) / len(deltas), 4) if deltas else None
+    print("pin pairs=%d skipped=%d mean pin-delta=%s (mine - pin; "
+          "pins are from the swept pipeline — not a native-render gate)"
+          % (len(out), len(skipped), mean_delta))
+    for r in out[:8]:
+        print("  tick=%d %s mae=%s pin=%s delta=%+s"
+              % (r["tick"], r["file"], r["mae"], r["pin"], r["delta"]))
+    if len(out) > 8:
+        print("  … %d more" % (len(out) - 8))
+    if args.json_out:
+        with open(args.json_out, "w") as f:
+            json.dump({"mode": "pin", "pairs": len(out), "skipped": len(skipped),
+                       "mean_pin_delta": mean_delta, "frames": out}, f, indent=1)
+        print("report: %s" % args.json_out)
+
+
 def main():
     args = parse_args()
     if args.self_test:
@@ -243,28 +321,44 @@ def main():
     manifest = args.vm_manifest or os.path.join(args.golden, "vm_manifest.tsv")
     if not os.path.exists(manifest):
         sys.exit("FATAL: manifest not found: %s" % manifest)
-    crop = tuple(int(v) for v in args.crop_golden.split(","))
-    if len(crop) != 4:
-        sys.exit("FATAL: --crop-golden wants X1,Y1,X2,Y2")
-    ccrop = (tuple(int(v) for v in args.crop_candidate.split(","))
-             if args.crop_candidate else None)
-    if ccrop is not None and len(ccrop) != 4:
-        sys.exit("FATAL: --crop-candidate wants X1,Y1,X2,Y2")
     rows = read_manifest(manifest)
     if args.limit:
         rows = rows[: args.limit]
-    crop_size = (crop[2] - crop[0], crop[3] - crop[1])
-
-    # Geometry assertion on the FIRST golden frame: the crop must fit, and we
-    # record the geometry so a 1308x978-class session fails loudly instead of
-    # silently scoring a mis-cropped plane.
+    # Geometry: auto plane per capture geometry, explicit --crop-golden wins,
+    # unknown geometry fails loudly (never guess a plane).
     first_g = os.path.join(args.golden, rows[0][0])
     im0 = Image.open(first_g)
+    if args.crop_golden:
+        crop = tuple(int(v) for v in args.crop_golden.split(","))
+        if len(crop) != 4:
+            sys.exit("FATAL: --crop-golden wants X1,Y1,X2,Y2")
+    elif im0.size in PLANE_BY_GEOMETRY:
+        crop = PLANE_BY_GEOMETRY[im0.size]
+        print("plane for %s (measured): %s" % (im0.size, crop))
+    else:
+        sys.exit("FATAL: no measured game plane for capture geometry %s — pass "
+                 "--crop-golden X1,Y1,X2,Y2 (measured planes: %s)"
+                 % (im0.size, PLANE_BY_GEOMETRY))
     if crop[2] > im0.size[0] or crop[3] > im0.size[1]:
-        sys.exit("FATAL: golden geometry %s does not contain crop %s — pass "
-                 "--crop-golden for this session (ticket-030 lesson: capture "
-                 "geometries differ)" % (im0.size, crop))
+        sys.exit("FATAL: golden geometry %s does not contain crop %s"
+                 % (im0.size, crop))
     del im0
+    crop_size = (crop[2] - crop[0], crop[3] - crop[1])
+
+    # Candidate crop: mirror-identity self-tests compare the golden session
+    # against itself, so the candidate side gets the same plane. A real
+    # candidate (tick-indexed seam) is already the 640x455 plane: no crop.
+    if args.self_test and args.candidate == args.golden and args.crop_candidate is None:
+        ccrop = crop
+    else:
+        ccrop = (tuple(int(v) for v in args.crop_candidate.split(","))
+                 if args.crop_candidate else None)
+        if ccrop is not None and len(ccrop) != 4:
+            sys.exit("FATAL: --crop-candidate wants X1,Y1,X2,Y2")
+
+    if args.pin:
+        run_pin_mode(args, crop, ccrop, crop_size, manifest)
+        sys.exit(0)
 
     if args.self_test:
         failures = []
