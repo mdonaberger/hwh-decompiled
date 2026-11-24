@@ -668,6 +668,35 @@ Dependencies flow downward; each stage has an observable done-criterion.
      exactly ONE per boot (dst=0003 src=0000 rop=01E0 — a fill), so the
      engine draws no scene content pre-activity, as on a real machine.
      Guard tracks the amended head 30e330f (9 patches).
+   - **QUEUE PROBE CORRECTED (hostboot44) — earlier "all zeros / 1 dummy
+     node" readings were a segment bug**: the probe read nodes via
+     `cpu->ds + (node & 0xFFFF)` but node pointers are FAR
+     (`401D:B956` — the nodes live in guest-heap selector 0x401D, from
+     GlobalAlloc). Reading via the node's OWN selector: steady state is
+     **8 timeline nodes** (401D8E9E..401D8BAA, 0x6C stride — matching
+     the 8-channel poll `si<8`), each with a RECORD-TABLE pointer
+     (desc 4009:0610..0648, 8-byte stride), due=FFFFD579 (identical,
+     set once), `[0x1E]=0` records, `[0x2E]=0` disabled, `[0x31]=0`.
+     `now` advances (FFFF:D524→D736). Interpretation: the engine
+     registered 8 channel timelines correctly, but the activity never
+     STARTED them — no records appended, enable off. The channels are
+     initialized-but-empty, which the mixer poll ticks forever. The
+     records would come from the loaded logo movie; appending synthetic
+     ones would be fabrication (refused per verdict).
+   - **New lead from the corrected model:** the .wmo may not be shipped
+     media at all. GetTempFileName fires at startup (right before
+     RegisterClass) — consistent with a run-time CACHE file the engine
+     CREATES; HH16.EXE strings name a MOVI loader ("get movi resource",
+     "Error in 'MOVI' file", WAVE/BMAP/KEYF bands); the engine opens
+     Hollywd.rf + engine.rf at boot; MAIN16 carries 49,560 NE resources.
+     If the logo movie is derivable from the RF resources (MOVI
+     resource → extracted to the .wmo cache), the gate is a host-side
+     cache-serving gap, not missing media. Next: trace the MOVI
+     resource loader in the lifted tree (the "get movi resource" string
+     in HH16 seg 43's neighborhood) and check whether the Hob_Logo
+     content lives in HOLLYWD.RF/ENGINE.RF (the extractor's source),
+     or whether the open failing means the engine should have CREATED
+     the cache from the MOVI resource and a host shim broke that path.
    - **Pump dispatch located (hostboot31, ret-offset after prologue):**
      the state-machine pump (`seg072_01FC→0200`, ×543k ≈ once per pass)
      returns to offset **0x3D0F in the walk's own segment** — 12 lifted
