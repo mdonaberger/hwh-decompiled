@@ -2075,3 +2075,30 @@ bt 12 — frames #1/#2 are the engine's error reporter; its caller is the
 failing NewGlobal site. Read the requested size and the pool free-list
 head there, then compare the same bt against the stock CrossOver boot
 (work/hostbuild/hwh16.exe runs the same lifted code).
+
+### SESSION 10: the failing request measured — a 64K NewGlobal in the small pool
+
+lldb at the failing 415E: the request is **0xFFBA = 65466 bytes** (the
+engine's NewGlobal for its main arena), pool chain ds:[0x8E2C]=seg61:3E52
+✓ registered, [0x8E2E]=0x3D, [0x8E30]=1, [0x8E36]=0x4008, [0x8E38]=1.
+[0x8E36:34] = sel 0x4008 = the **4096-byte** block as the pool's arena
+pointer; the request cannot fit. The 65528-byte GlobalAlloc (sel 4009)
+fires LATER inside the pool-grow callback chain (3E52 → seg100_06D1 →
+seg100_18C9 — the grow worker), but the retry still fails → 41A8 → 0:0 →
+NewGlobal -108 → the seven "System Error -108" boxes → the wave query →
+the sound message → exit(1).
+
+The engine's arena grow path is fully lifted and running; the divergence
+is a VALUE inside it (the new arena's descriptor/free-list state, or the
+[0x45] arena handle the retry keys on — measured 0 at the first 4615).
+NEXT (fresh session, one probe each):
+a. break seg061_3E52 (the grow callback): read its args ([bp+6]/[bp+8]) —
+   the size the grow worker requests.
+b. break seg100_06D1: read the arena-descriptor args it receives and
+   stores (ss:[bp-6] → the new arena's handle pair).
+c. break 415E on the request AFTER the grow: read [0x8E30/32/34/36/38]
+   — did the descriptor update to sel 4009?
+d. Compare each against the stock CrossOver boot (work/hostbuild/
+   hwh16.exe runs the same lifted code — the same lldb layout).
+The PLAN history above each entry is evidence-backed; the removed
+si/41CB/ss entries are superseded (do not redo them).
