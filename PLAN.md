@@ -3145,3 +3145,30 @@ for seg65 (vtable +0x60 = seg65:0A11 per seg076:638's fill).
 Also landed: profile values are TRIMMED like Windows ("M P 4 " →
 "M P 4"; law: GetPrivateProfileString semantics; the stock log agrees).
 The trim didn't clear the abort (kept — correct regardless).
+
+### ROOT CAUSE UPGRADE: seg4:0x37EA is MIS-LIFTED (a lifter boundary-shift)
+
+The factory trace: 1A82 is called with tags "Flag"/"STR "/"WIND"/"cult" —
+NEVER "ANIM". The RF-manager creation doesn't go through 1A82 at all.
+The failing CVPP step (init-table cb seg4:0x37EA) returns 0xFFFF because
+THE LIFTED BODY AT 37EA IS THE WRONG FUNCTION:
+- The ORIGINAL (ne_disasm HH16 seg19 @0x37ea): a 12-byte trampoline —
+  `push [bp-4]; push [bp+8]; push [bp+6]; call 0x35C2; add sp,6` with a
+  preceding GlobalAlloc(2,...)/GlobalLock prologue (0x37d8/0x37e2, two
+  lcall 0:0xffff KERNEL thunks).
+- The LIFTED seg004_37EA/37EB: a subsystem sequence calling
+  seg058_3CDD/seg059_00E8/seg058_03DE/seg059_0304/seg058_3D4E — a real
+  function's body, but from a different original address (the lifter's
+  boundary accounting shifted in this region; seg004_37C4 next door is
+  literal "UNHANDLED" data-as-code garbage).
+So the CVPP step runs the WRONG CODE, gets 0xFFFF from unrelated
+subsystems, and aborts MAIN16. The original trampoline calls worker
+seg4:0x35C2 with (handle, [bp+6], [bp+8]).
+FIX OPTIONS (next session): (a) re-lift the seg19 0x37C0-0x3840 region
+with correct boundaries via the lift tooling (ne_lift.py — the KERNEL
+0:0xffff resolution exists there, proven by dozens of correct KERNEL_*
+shim bindings elsewhere); or (b) hand-write the trampoline + worker
+after resolving the two KERNEL imports for 0x37db/0x37e2. Option (a) is
+the honest fix — hand-reconstruction without the import map is guessing.
+After the fix, re-run: the walk-cb trace should show 37EA → 0 and MAIN16
+LibMain proceeds past the CVPP step.
