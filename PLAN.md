@@ -2326,3 +2326,22 @@ OpenFile OFSTRUCT (szPathName = "C:\HHW\Hollywd.rf" — dirname = "C:\HHW\").
 NEXT: break the 07DB CALLER (the code that built the record — find via the
 07DB bt's frame #1 at the registration call), read the record bytes it
 packed and the dir value it used, then walk the dirname extraction.
+
+### SESSION 16: the module table is STATIC — the dir pointer needs the sound
+### init's own registration path
+
+The record bytes {3, 0, 0...} at ds:[0x61E0] come from a LITERAL
+`mov word ds:[0x61E0], 3` inside seg077_0D32 — the sound-init's own
+static initialization (0D32: 41CB(0), write 3 to 0x61E0, call seg085_097F,
+call seg077_0CAC). This is the RF-module table's ENTRY 0 pre-initialized
+by the sound init itself: hfile=3 hardcoded (the sound driver's handle?),
+dir ptr = 0 (to be filled later).
+The table walk (07DB) then reads entry si=0 with dir ptr 0 → the empty
+path. The dir ptr fill: some later step writes the dir pointer into
+ds:[0x61E2] — that step hasn't run or wrote 0. The RF loader's open
+(096_0100) uses entry si=0's dir pointer to build paths.
+NEXT: find the writer of ds:[0x61E2] (the dir pointer of entry 0) — grep
+the lifted code for writes near 0x61E2 (or reads/writes computed via the
+0x6168 base + 2); break that writer and read what it stores.
+Also note: seg077_0D2E/0D32 is a DIFFERENT 0D2E than seg085_0D2E (both
+exist; the RF loader's path-builder is seg085_0D2E per the earlier bt).
