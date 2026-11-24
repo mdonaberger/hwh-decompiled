@@ -5484,23 +5484,25 @@ field value) instead, or resolve why g_main_hwnd read 0, and vary the
 coordinates/sequence (the editor UI may need a click at a specific
 widget). The env var and tracer stay as a reusable input tool.
 
-### The idle click landed: delivered at hwnd=1, no task wake, but the idle spin MOVED
+### The idle click: the cycles are IDENTICAL; the only effect = the final erase-present stops
 
-Idle-gated click (fires only after the 7-D950 burst drains + 3s, at
-hwnd=1 — line 1800, deep in the run): delivered and consumed; qwave
-pops stayed 7 (no tasks enqueued), paint trajectory unchanged
-(0→65280→0), blit5/GlobalAlloc counts unchanged. BUT the idle spin's
-function CHANGED: the [trace] tail now reads `last f seg78:1675`
-(previously seg78:04CE for the whole idle period). The engine's mouse
-handler consumed the click and moved its wait to a different loop.
+CORRECTED after cycle comparison: the late-tick fn-rings (tick 20, both
+runs) are byte-identical — click and no-click runs show the SAME idle
+cycle (seg096_0F0A → seg081 (011F/00E9/0078) → seg079 (0000/0011/0024)
+→ seg080 (0F54/0F74/1015) → seg080_1ECA/1ECE, repeating). The earlier
+"the spin moved from seg78:04CE to seg78:1675" reading was the
+[trace]'s 100K-boundary sampling artifact (seg078_1675 = a one-line
+virtual predicate returning FALSE, not a wait loop; small loop periods
+divide 100000 evenly so the sample shows the same fn even when nothing
+changed).
 
-Next: read seg78:1675 — what it waits on (a counter? a queue-empty
-flag? a UI state field?) names the state the click advanced and what
-the engine needs next. Also vary the click point/sequence (the editor
-UI's widgets sit at specific coordinates; 160,120 may hit nothing).
-
-The mouse path is now a working input tool: RECOMP_SYNTH_CLICK delivers
-real clicks into the engine's own peeks at the real frame hwnd.
+The click's ONLY reproducible effect: the final erase-present (the
+640×460 DC3→DC5 blit5 that prints [paint] 0) NEVER RUNS after a click
+— the no-click run issues it at ~line 1752, the click run stops at the
+65280 present. Where to look: the present path (what schedules the
+erase-copier after the last composite), not the loop composition. The
+GetMessageTime/Pos fixes stand; the sweep's identical results across
+three click points remain the measured record.
 
 ### Full-MSG writes: the click handler now runs with valid time/pt
 

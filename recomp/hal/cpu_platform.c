@@ -222,6 +222,8 @@ void recomp_tick(CPU *cpu) {
             shown, cpu->cs, cpu->ip, cpu->ax, cpu->bx, cpu->cx, cpu->dx,
             cpu->si, cpu->di, cpu->es, cpu->ds);
     if (shown == 3) dump_fn_ring(32);   /* the cycling functions */
+    if (shown == 20) dump_fn_ring(48);  /* [VERIFY] a LATE cycle sample —
+     * the boot-time ring lands ~1.5M entries in; this one is idle-age */
 }
 
 /* RECOMP_TRACE=1 gates a per-call trace (bring-up only). */
