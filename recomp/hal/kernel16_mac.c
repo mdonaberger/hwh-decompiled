@@ -58,8 +58,8 @@ uint32_t hal_timegettime_ms(void)  { return g_ticks * 33; }
  * GlobalAlloc'd blocks get their own selectors (matching Win16 semantics),
  * with the data area at the selector's base. */
 #define MAXHEAP 512
-static struct { uint32_t base, size; uint16_t sel; int locked; } g_heap[MAXHEAP];
-static int g_nheap;
+struct { uint32_t base, size; uint16_t sel; } g_heap[MAXHEAP];
+int g_nheap;
 static uint16_t g_next_sel;
 
 /* GlobalAlloc — law: pcrecomp runtime/win16/host/win16_impl.c:120-176.
@@ -191,6 +191,35 @@ static const struct { const char *name; KernelExport fn; } KERNEL_EXPORTS[] = {
 };
 #define KERNEL_NEXPORTS 5
 
+/* MMSYSTEM exports (dispatch ordinals 0x100+): the sound surface the
+ * engine resolves by name from its LoadLibrary("MMSYSTEM.DLL") handle. */
+void MMSYSTEM_WAVEOUTGETNUMDEVS(CPU *cpu);
+void MMSYSTEM_WAVEOUTGETDEVCAPS(CPU *cpu);
+void MMSYSTEM_WAVEOUTOPEN(CPU *cpu);
+void MMSYSTEM_WAVEOUTCLOSE(CPU *cpu);
+void MMSYSTEM_WAVEOUTPREPAREHEADER(CPU *cpu);
+void MMSYSTEM_WAVEOUTUNPREPAREHEADER(CPU *cpu);
+void MMSYSTEM_WAVEOUTWRITE(CPU *cpu);
+void MMSYSTEM_WAVEOUTRESET(CPU *cpu);
+void MMSYSTEM_WAVEOUTGETPOSITION(CPU *cpu);
+void MMSYSTEM_TIMEGETTIME(CPU *cpu);
+static const struct { const char *name; KernelExport fn; } MMSYSTEM_EXPORTS[] = {
+    { "waveOutGetNumDevs",        MMSYSTEM_WAVEOUTGETNUMDEVS },
+    { "waveOutGetDevCaps",        MMSYSTEM_WAVEOUTGETDEVCAPS },
+    { "waveOutOpen",              MMSYSTEM_WAVEOUTOPEN },
+    { "waveOutClose",             MMSYSTEM_WAVEOUTCLOSE },
+    { "waveOutPrepareHeader",     MMSYSTEM_WAVEOUTPREPAREHEADER },
+    { "waveOutUnprepareHeader",   MMSYSTEM_WAVEOUTUNPREPAREHEADER },
+    { "waveOutWrite",             MMSYSTEM_WAVEOUTWRITE },
+    { "waveOutReset",             MMSYSTEM_WAVEOUTRESET },
+    { "waveOutGetPosition",       MMSYSTEM_WAVEOUTGETPOSITION },
+    { "waveOutMessage",           MMSYSTEM_WAVEOUTRESET },
+    { "timeGetTime",              MMSYSTEM_TIMEGETTIME },
+    { "sndPlaySound",             MMSYSTEM_WAVEOUTRESET },   /* silent success */
+};
+#define MMSYSTEM_NEXPORTS 12
+#define MMSYSTEM_ORD_BASE 0x100
+
 int recomp_dispatch_lookup(CPU *cpu, uint16_t seg, uint16_t off);  /* _dispatch.c */
 
 /* The dispatch fallback for the KERNEL pseudo-segment: FFF0:NN runs the
@@ -198,6 +227,10 @@ int recomp_dispatch_lookup(CPU *cpu, uint16_t seg, uint16_t off);  /* _dispatch.
  * pops the far retaddr + purge, matching the caller's push). */
 int dispatch_kernel_export(CPU *cpu, uint16_t off) {
     if (off < KERNEL_NEXPORTS) { KERNEL_EXPORTS[off].fn(cpu); return 1; }
+    if (off >= MMSYSTEM_ORD_BASE && off - MMSYSTEM_ORD_BASE < MMSYSTEM_NEXPORTS) {
+        MMSYSTEM_EXPORTS[off - MMSYSTEM_ORD_BASE].fn(cpu);
+        return 1;
+    }
     return 0;
 }
 
@@ -315,9 +348,21 @@ void KERNEL_GETPROCADDRESS(CPU *cpu) {       /* (hModule@4, lpProcName@0/2) */
             a16(cpu, 4), name);
     ret16(cpu, 0, 6);
 }
-void KERNEL_LOADLIBRARY(CPU *cpu) {          /* (lpLibFileName@0/2) → hInst */
-    /* Return 0 = failure; the engine takes its no-DLL path. */
-    ret16(cpu, 0, 4);
+/* LoadLibrary(lpLibFileName@0/2): MMSYSTEM gets a live handle (the engine's
+ * sound init fails without it — "requires 16 bit sound"); any other name
+ * gets the benign 0x0040 handle (the stock's DLLs-without-resources path).
+ * law: pcrecomp runtime/win16/host/win16_impl.c:222-242. */
+void KERNEL_LOADLIBRARY(CPU *cpu) {
+    uint16_t noff = a16(cpu, 0), nseg = a16(cpu, 2);
+    char name[128];
+    read_asciiz(cpu, nseg, noff, name, sizeof name);
+    fprintf(stderr, "[kernel16] LoadLibrary(\"%s\")\n", name);
+    char base[64]; int k = 0;
+    for (const char *p = name; *p && *p != '.' && k < 63; p++)
+        base[k++] = (char)toupper((unsigned char)*p);
+    base[k] = 0;
+    if (!strcmp(base, "MMSYSTEM")) { ret16(cpu, 0x0050, 4); return; }
+    ret16(cpu, 0x0040, 4);
 }
 void KERNEL_FREELIBRARY(CPU *cpu) {          /* (hLibModule@0) */
     ret16(cpu, 1, 2);
@@ -357,11 +402,11 @@ int map_guest_path(const char *g, char *host, int hostsz) {
     seg[nseg++] = g;
     for (const char *q = g; *q && nseg < 16; q++)
         if ((*q == '\\' || *q == '/') && q[1]) seg[nseg++] = q + 1;
-    static const char *roots[2] = { HWH_DATA_DIR, HWH_CD_DIR };
-    for (int root = 0; root < 2; root++) {
+    static const char *roots[3] = { HWH_DATA_DIR, HWH_CD_DIR, "" };
+    for (int root = 0; root < 3; root++) {
         for (int k = 0; k < nseg; k++) {
             char cand[256], *w = cand;
-            w += snprintf(cand, sizeof cand, "%s/", roots[root]);
+            if (roots[root][0]) w += snprintf(cand, sizeof cand, "%s/", roots[root]);
             for (const char *r = seg[k]; *r && w < cand + sizeof cand - 1; r++)
                 *w++ = (*r == '\\') ? '/' : *r;
             *w = 0;
@@ -397,35 +442,55 @@ static int16_t file_open(const char *path, const char *mode) {
     return -1;
 }
 
-void KERNEL_OPENFILE(CPU *cpu) {             /* (lpFile@6/8, lpReOpen@0/2, wStyle@4) */
-    uint16_t style = a16(cpu, 4);
-    fprintf(stderr, "[kernel16] OpenFile(style=%04X)\n", style);
-    uint16_t noff = a16(cpu, 6), nseg = a16(cpu, 8);
-    char name[256];
+/* OpenFile(lpFileName, lpReOpenBuff, wStyle): style@0, OFSTRUCT@2/4,
+ * name@6/8. OF_EXIST (0x4000) probes without keeping the handle;
+ * OF_CREATE (0x1000) truncates. OFSTRUCT: cBytes@0, fFixedDisk@1,
+ * nErrCode@2, reserved@4, szPathName@8.
+ * law: pcrecomp runtime/win16/host/win16_impl.c:2821-2847. */
+void KERNEL_OPENFILE(CPU *cpu) {
+    uint16_t style = a16(cpu, 0);
+    uint16_t boff  = a16(cpu, 2), bseg = a16(cpu, 4);
+    uint16_t noff  = a16(cpu, 6), nseg = a16(cpu, 8);
+    char name[192];
     read_asciiz(cpu, nseg, noff, name, sizeof name);
-    const char *mode = (style & 0x1000) ? "w+b" : "rb";
-    int16_t h = file_open(name, mode);
-    /* OFSTRUCT: cBytes, fFixedDisk, nErrCode, reserved, szPathName */
-    uint16_t roff = a16(cpu, 0), rseg = a16(cpu, 2);
-    if (rseg) {
-        mem_write8(cpu, rseg, roff, (uint8_t)sizeof(name));
-        mem_write16(cpu, rseg, (uint16_t)(roff + 2), (uint16_t)(h < 0 ? 2 : 0));
-        int k = 0;
-        for (; name[k] && k < 127; k++) mem_write8(cpu, rseg, (uint16_t)(roff + 8 + k), (uint8_t)name[k]);
-        mem_write8(cpu, rseg, (uint16_t)(roff + 8 + k), 0);
+    fprintf(stderr, "[kernel16] OpenFile(style=%04X, \"%s\")\n", style, name);
+
+    char host[512];
+    int mapped = map_guest_path(name, host, sizeof host);
+    fprintf(stderr, "[kernel16]   -> host=\"%s\" mapped=%d\n", mapped ? host : "-", mapped);
+    if (style & 0x4000) {                    /* OF_EXIST: report, don't keep open */
+        FILE *f = mapped ? fopen(host, "rb") : NULL;
+        if (f) fclose(f);
+        cpu->ax = f ? 1 : 0xFFFF;
+        fprintf(stderr, "[kernel16]   -> OF_EXIST ax=%04X\n", cpu->ax);
+    } else {
+        const char *mode = (style & 0x1000) ? "w+b" : (style & 3) ? "r+b" : "rb";
+        cpu->ax = (uint16_t)file_open(host, mode);
+        if ((int16_t)cpu->ax < 0) cpu->ax = 0xFFFF;
     }
-    ret16(cpu, (uint16_t)h, 10);
+    if (bseg) {
+        mem_write8(cpu, bseg, boff, (uint8_t)sizeof(name));
+        mem_write8(cpu, bseg, (uint16_t)(boff + 1), 0);    /* fFixedDisk: not fixed */
+        mem_write16(cpu, bseg, (uint16_t)(boff + 2), (uint16_t)(cpu->ax == 0xFFFF ? 2 : 0));
+        int i = 0;
+        for (; name[i] && i < 127; i++)
+            mem_write8(cpu, bseg, (uint16_t)(boff + 8 + i), (uint8_t)name[i]);
+        mem_write8(cpu, bseg, (uint16_t)(boff + 8 + i), 0);
+    }
+    ret(cpu, 10);
 }
-void KERNEL__LOPEN(CPU *cpu) {               /* (lpPath@0/2, rw@4) */
-    uint16_t noff = a16(cpu, 0), nseg = a16(cpu, 2);
+
+void KERNEL__LOPEN(CPU *cpu) {               /* _lopen(lpPathName@2/4, iReadWrite@0) */
+    uint16_t rw   = a16(cpu, 0);
+    uint16_t noff = a16(cpu, 2), nseg = a16(cpu, 4);
     char name[256];
     read_asciiz(cpu, nseg, noff, name, sizeof name);
-    fprintf(stderr, "[kernel16] _lopen(\"%s\") ptr=%04X:%04X\n", name, nseg, noff);
-    int16_t h = file_open(name, "rb");
+    fprintf(stderr, "[kernel16] _lopen(\"%s\", rw=%04X)\n", name, rw);
+    int16_t h = file_open(name, (rw & 0x02) ? "r+b" : "rb");
     ret16(cpu, (uint16_t)h, 6);
 }
-void KERNEL__LCREAT(CPU *cpu) {              /* (lpPath@0/2, attr@4) */
-    uint16_t noff = a16(cpu, 0), nseg = a16(cpu, 2);
+void KERNEL__LCREAT(CPU *cpu) {              /* _lcreat(lpPathName@2/4, attr@0) */
+    uint16_t noff = a16(cpu, 2), nseg = a16(cpu, 4);
     char name[256];
     read_asciiz(cpu, nseg, noff, name, sizeof name);
     int16_t h = file_open(name, "w+b");
@@ -490,6 +555,27 @@ void KERNEL__LLSEEK(CPU *cpu) {
     cpu->ax = (uint16_t)(pos < 0 ? 0xFFFFu : (uint32_t)pos & 0xFFFFu);
     cpu->dx = (uint16_t)(pos < 0 ? 0xFFFFu : ((uint32_t)pos >> 16) & 0xFFFFu);
     ret(cpu, 8);
+}
+
+/* _hread(hFile@8, lpBuffer@4/6, cbBytes@0/2) → bytes as LONG DX:AX.
+ * law: pcrecomp runtime/win16/host/win16_impl.c:2890-2904. */
+void KERNEL__HREAD(CPU *cpu) {
+    uint32_t n    = (uint32_t)a16(cpu, 0) | ((uint32_t)a16(cpu, 2) << 16);
+    uint16_t boff = a16(cpu, 4), bseg = a16(cpu, 6);
+    uint16_t h    = a16(cpu, 8);
+    FILE *f = file_get(h);
+    CPU *c = hal_cpu();
+    uint32_t base = (bseg <= RECOMP_NUM_SEG) ? c->sel_base[bseg] : 0xFFFFFFFFu;
+    base += boff;
+    uint32_t got = 0;
+    if (f && base < c->mem_size) {
+        if (n > c->mem_size - base) n = c->mem_size - base;
+        got = (uint32_t)fread(c->mem + base, 1, n, f);
+        cpu->ax = (uint16_t)got; cpu->dx = (uint16_t)(got >> 16);
+    } else {
+        cpu->ax = 0xFFFF; cpu->dx = 0xFFFF;  /* HFILE_ERROR as a LONG */
+    }
+    ret(cpu, 10);
 }
 
 /* ── Profile reads (prefs.ini / engine.ini) ── */
@@ -664,13 +750,13 @@ void KERNEL_LOADRESOURCE(CPU *cpu) { ret16(cpu, 1, 4); }
 void KERNEL_LOCKRESOURCE(CPU *cpu) { ret16(cpu, 1, 2); }
 
 void KERNEL_GETTEMPFILENAME(CPU *cpu) { ret16(cpu, 0, 12); }
-void KERNEL_LSTRCPY(CPU *cpu) { ret16(cpu, 0, 4); }
+void KERNEL_LSTRCPY(CPU *cpu) { ret16(cpu, 0, 8); }
 void KERNEL_MAKEPROCINSTANCE(CPU *cpu) { ret16(cpu, 0, 6); }
 
-void KERNEL_SIZEOFRESOURCE(CPU *cpu) { ret16(cpu, 0, 6); }
+void KERNEL_SIZEOFRESOURCE(CPU *cpu) { ret16(cpu, 0, 4); }
 void KERNEL_UNLOCKSEGMENT(CPU *cpu) { ret16(cpu, 0, 2); }
 
-void KERNEL_WAITEVENT(CPU *cpu) { ret16(cpu, 0, 4); }
+void KERNEL_WAITEVENT(CPU *cpu) { ret16(cpu, 0, 2); }
 void KERNEL_WINEXEC(CPU *cpu) { ret16(cpu, 0, 6); }
 
 void KERNEL_GLOBALHANDLE(CPU *cpu) { cpu->ax = a16(cpu, 0); ret(cpu, 2); }

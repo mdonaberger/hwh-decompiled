@@ -8,6 +8,7 @@
 #include <time.h>
 #include <dirent.h>
 #include <ctype.h>
+#include <unistd.h>
 
 void read_asciiz(CPU *cpu, uint16_t seg, uint16_t off, char *out, int max);
 int map_guest_path(const char *g, char *host, int hostsz);
@@ -235,7 +236,30 @@ void dos_int21(CPU *cpu) {
         cpu->flags &= ~FLAG_CF;
         break;
     }
+    case 0x3B: {                            /* chdir: DS:DX path (the engine sets
+             its install/CD directory before opening the containers) */
+        char g[256];
+        char host2[512] = ".";
+        read_asciiz(cpu, cpu->ds, cpu->dx, g, sizeof g);
+        if (map_guest_path(g, host2, sizeof host2)) {
+            /* strip the leaf file if the tail matched one; chdir wants a dir */
+            char *slash = strrchr(host2, '/');
+            if (slash && slash != host2) {
+                FILE *d = fopen(host2, "rb");
+                if (d) fclose(d);
+                else *slash = 0;
+            }
+        }
+        if (chdir(host2) == 0) cpu->flags &= ~FLAG_CF;
+        else { cpu->ax = 3; cpu->flags |= FLAG_CF; }
+        break;
+    }
     default:                                /* unhandled: registers untouched */
+        static unsigned char told[256];
+        if (!told[cpu->ah]) {
+            told[cpu->ah] = 1;
+            fprintf(stderr, "[int21] unhandled AH=%02X AX=%04X\n", cpu->ah, cpu->ax);
+        }
         break;
     }
 }
@@ -265,8 +289,7 @@ void KERNEL_THROW(CPU *cpu)
     { fprintf(stderr, "[shim] KERNEL_THROW\n"); ret16(cpu, 0, 6); }
 void KERNEL_WRITEPRIVATEPROFILESTRING(CPU *cpu)
     { fprintf(stderr, "[shim] KERNEL_WRITEPRIVATEPROFILESTRING\n"); ret16(cpu, 0, 16); }
-void KERNEL__HREAD(CPU *cpu)
-    { fprintf(stderr, "[shim] KERNEL__HREAD\n"); ret16(cpu, 0, 10); }
+
 void KERNEL__HWRITE(CPU *cpu)
     { fprintf(stderr, "[shim] KERNEL__HWRITE\n"); ret16(cpu, 0, 10); }
 void KERNEL___AHSHIFT(CPU *cpu)

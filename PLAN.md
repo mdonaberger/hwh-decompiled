@@ -1959,3 +1959,33 @@ whose shim/config value should have filled a part. Also: the "Main
 Activity" ini read (stock does it after CreateWindow) may be the part
 source — the engine's RF subdirectory name may come from it or from a
 REGISTERMODULE-style call that hasn't run.
+
+### SESSION 8: RF access FIXED; new visible failure = the engine's arena exhaustion
+
+The RF containers now open and read: the boot runs 4× longer (31K lines),
+gets through the RF access, and the failure moved INSIDE the engine:
+MessageBox "" | "System Error -108" (×7) — the engine's OWN formatter
+(image offset 0xcf6fa: "NewGlobal\x00\x00System Error " — MAIN16's memory
+manager). NewGlobal fails with -108 when the 19-byte pool alloc (415E)
+returns 0:0 — the SAME pool exhaustion traced earlier, now surfaced
+through the engine's own message instead of a silent exit.
+
+Sequence: RF reads ✓ (real _hread now — KERNEL__HREAD was a 0-return
+stub, the sound-config read got nothing) → the engine's arena init →
+NewGlobal → the arena chain (0x22=34 records) exhausted → -108 ×7 →
+waveOutOpen → "requires 16 bit sound" → exit.
+
+Also landed this round: _lopen/_lcreat arg layouts (rw/attr@0, path@2/4 —
+the one-word shift was corrupting guest memory via OpenFile's OFSTRUCT
+writes), OpenFile arg order (style@0, OFSTRUCT@2/4, name@6/8) with
+OF_EXIST/OF_CREATE branches, LoadLibrary MMSYSTEM→0x0050/benign 0x0040,
+GetProcAddress MMSYSTEM export table (FFF0:0x100+, dispatch wired),
+waveOutGetNumDevs=1 + waveOutGetDevCaps (all 8/16-bit formats),
+waveOutOpen writes the device handle 0x00F1, dos chdir (AH=3B), unhandled
+int21 logging.
+
+NEXT SESSION: trace the arena record lifecycle — alloc 465B / free 456D /
+the retry chain 4134+3E52 — count records at boot start vs the NewGlobal
+failure; find who leaks (likely the config-string records: each ini read
+allocates and the engine frees via a path our shim returns wrong for).
+Compare record counts against the stock host's boot (same lifted code).

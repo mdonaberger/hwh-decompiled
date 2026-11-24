@@ -335,4 +335,51 @@ void GDI_GETCLIPBOX(CPU *cpu) {
 void GDI_STRETCHBLT(CPU *cpu) { ret16(cpu, 1, 24); }
 
 /* KERNEL.16 GlobalRealloc — same handle (bump allocator never moves blocks) */
-void KERNEL_GLOBALREALLOC(CPU *cpu) { ret16(cpu, a16(cpu, 4), 8); }
+extern struct { uint32_t base, size; uint16_t sel; } g_heap[512];
+extern int g_nheap;
+#define MAXHEAP 512
+extern CPU *hal_cpu(void);
+
+/* GlobalRealloc(hMem@4?? — stock reads hMem@a16(6), bytes@a32(2); flags@0).
+ * Fits -> keep handle; grow -> new block, copy, free old; CF on failure.
+ * law: pcrecomp runtime/win16/host/win16_impl.c:142-160. */
+void KERNEL_GLOBALREALLOC(CPU *cpu) {
+    uint16_t hmem = a16(cpu, 6);
+    uint32_t bytes = a32(cpu, 2);
+    if (bytes == 0) bytes = 1;
+    CPU *c = hal_cpu();
+    uint32_t old = 0;
+    for (int i = 0; i < g_nheap; i++)
+        if (g_heap[i].sel == hmem) { old = g_heap[i].size; break; }
+    if (bytes <= old && hmem) {
+        cpu->ax = hmem;
+    } else {
+        uint16_t nsel = 0;
+        uint32_t base = (c->heap_next + 0xFu) & ~0xFu;
+        if (base + bytes <= c->heap_end && c->next_sel != 0) {
+            c->heap_next = base + bytes;
+            nsel = c->next_sel++;
+            c->sel_base[nsel] = base;
+            for (uint32_t off = 0x10000u; off < bytes; off += 0x10000u) {
+                uint16_t tile = (uint16_t)(nsel + (off >> 16));
+                if (tile == 0) break;
+                c->sel_base[tile] = base + off;
+            }
+            if (c->next_sel <= nsel + (bytes >> 16)) c->next_sel = nsel + 1 + (uint16_t)(bytes >> 16);
+            if (hmem) memmove(c->mem + base, c->mem + c->sel_base[hmem],
+                              old < bytes ? old : bytes);
+            for (int i = 0; i < g_nheap; i++)
+                if (g_heap[i].sel == hmem) { g_heap[i] = g_heap[g_nheap - 1]; g_nheap--; break; }
+            if (g_nheap < MAXHEAP) {
+                g_heap[g_nheap].base = base;
+                g_heap[g_nheap].size = bytes;
+                g_heap[g_nheap].sel = nsel;
+                g_nheap++;
+            }
+            if (a16(cpu, 0) & 0x0040) memset(c->mem + base, 0, bytes);  /* GMEM_ZEROINIT */
+        }
+        cpu->ax = nsel;
+    }
+    if (cpu->ax) cpu->flags &= ~FLAG_CF; else cpu->flags |= FLAG_CF;
+    ret(cpu, 8);
+}

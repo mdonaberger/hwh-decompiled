@@ -37,9 +37,14 @@ void MMSYSTEM_TIMEGETTIME(CPU *cpu) {
     ret(cpu, 0);
 }
 
-/* MMSYSTEM.404 waveOutOpen — the engine opens the wave device */
+/* MMSYSTEM.404 waveOutOpen(lphWaveOut@0/2, uDeviceID@4, lpFormat@6/8,
+ * dwCallback@10/12, dwInstance@14/16, wFlags@18) → 0. The engine reads the
+ * handle it passed a pointer for: without a nonzero store it reports
+ * "requires 16 bit sound". The device is silent but alive. */
 void MMSYSTEM_WAVEOUTOPEN(CPU *cpu) {
     fprintf(stderr, "[mmac] waveOutOpen (silent device)\n");
+    uint16_t hoff = a16(cpu, 0), hseg = a16(cpu, 2);
+    if (hseg) mem_write16(cpu, hseg, hoff, 0x00F1);   /* the device handle */
     ret16(cpu, 0, 22);  /* MMSYSERR_NOERROR */
 }
 
@@ -48,6 +53,32 @@ void MMSYSTEM_WAVEOUTPREPAREHEADER(CPU *cpu) { ret16(cpu, 0, 8); }
 void MMSYSTEM_WAVEOUTUNPREPAREHEADER(CPU *cpu) { ret16(cpu, 0, 8); }
 void MMSYSTEM_WAVEOUTWRITE(CPU *cpu) { ret16(cpu, 0, 8); }
 void MMSYSTEM_WAVEOUTRESET(CPU *cpu) { ret16(cpu, 0, 2); }
+
+/* waveOutGetNumDevs → 1 (a device exists; 0 = the engine's
+ * "requires 16 bit sound" exit path). Win16 purge 2. */
+void MMSYSTEM_WAVEOUTGETNUMDEVS(CPU *cpu) { ret16(cpu, 1, 2); }
+
+/* waveOutGetDevCaps(uDeviceID@6, lpCaps@0/2, wSize@...): Win16 WAVEOUTCAPS
+ * wMid@0 wPid@2 vDriverVersion@4 szPname@6[32] dwFormats@38 wChannels@42
+ * dwSupport@46. Report every format (8- and 16-bit, all rates) so the
+ * engine's 16-bit-sound check passes. */
+void MMSYSTEM_WAVEOUTGETDEVCAPS(CPU *cpu) {
+    uint16_t coff = a16(cpu, 2), cseg = a16(cpu, 4);
+    if (cseg) {
+        mem_write16(cpu, cseg, (uint16_t)(coff + 0), 0x00FF);        /* wMid */
+        mem_write16(cpu, cseg, (uint16_t)(coff + 2), 0x0001);        /* wPid: WAVE_MAPPER-ish */
+        mem_write16(cpu, cseg, (uint16_t)(coff + 4), 0x0100);        /* version 1.0 */
+        const char *nm = "HWH Silent Wave";
+        int i = 0;
+        for (; nm[i] && i < 31; i++)
+            mem_write8(cpu, cseg, (uint16_t)(coff + 6 + i), (uint8_t)nm[i]);
+        mem_write8(cpu, cseg, (uint16_t)(coff + 6 + i), 0);
+        mem_write32(cpu, cseg, (uint16_t)(coff + 38), 0x00000FFFu);  /* all formats, 8+16 bit */
+        mem_write16(cpu, cseg, (uint16_t)(coff + 42), 2);            /* stereo */
+        mem_write32(cpu, cseg, (uint16_t)(coff + 44), 4u);           /* WAVECAPS_PLAYBACK */
+    }
+    ret16(cpu, 0, 10);
+}
 
 void MMSYSTEM_WAVEOUTGETPOSITION(CPU *cpu) {
     /* Return the current position (advancing, matching the tick clock) */
