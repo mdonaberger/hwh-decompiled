@@ -3648,3 +3648,27 @@ callback's args — the query key vs each object's key) and find the
 key construction for the failing query (seg059_0116's chain builds the
 key before 1506). The -43 = the walk's not-found → the caller (seg059's
 error path) → the termination dispatch.
+
+### The Classlib registry: the walk keyed by the object id; the raise = post-shutdown
+
+seg004_1589 = the Classlib list walk: the nodes keyed by a WORD id at
+[bx+0], the value at [bx+2/4], the "FEED" magic validation at
+[bx+0x16], the found object → ds:[0x3F7A/3F7C]. The query key = [bp+6]
+(the first measured: 0x67 = id 103). ds:[0x3F5A/3F5C] = the registry
+ptr (the lazy init via 11D7 on the first query).
+At the raise (4CEE): ds:[0x3F5A] = **0** — the registry already
+DESTROYED: the terminate (seg6:0x49, the first throw's catch) ran the
+Classlib shutdown before the final raise(SIGABRT). The registry state =
+irrelevant to the abort — the terminate already decided.
+The causal floor: the FIRST throw = seg009_097D's config query failing
+(si=0xFFD5 — the RF open of the record's name failed; the record's name
+= the stale text from the LibMain-time handler run). The RF open's
+name = built by seg057/seg096 from the CVPP block — the CVPP block =
+the LibMain-time state (the -43 chain). The stock's same chain
+succeeded — the divergence = inside the seg058/seg059 config-query walk
+(1518→…→0176), whose subsystem-slot pass returned fatal for us and
+non-fatal for the stock.
+The next session's opening probe: log the seg058 walk's per-subsystem
+returns (1518's chain visits each slot; the divergence slot = the one
+returning fatal-vs-nonfatal) — or diff the walk inputs (the context
+block) between ours and the stock's run if a stock-side dump exists.
