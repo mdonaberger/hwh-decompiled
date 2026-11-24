@@ -3277,3 +3277,27 @@ THE PLAN REORDERED: the sprite/DIB decode (SetDIBits/StretchDIBits real
 implementation + the WMO logo/scene loader) is the blocking work — it
 feeds both the visible framebuffer AND the config-state the scene init
 needs. After that lands, re-check: this abort, the render, then goldens.
+
+### skip-logo + GetTempFileName ported; the registry cascade measured
+
+- serve_skip_logo + KERNEL_GETTEMPFILENAME ported to the arm64 HAL from
+  recomp/shims/kernel16.c (they built only into the CrossOver host).
+  Verified: "[skip-logo] SERVED minimal Hob_Logo.wmo (54 bytes)" and
+  GetTempFileName -> thx007B.TMP. The old RECOMP_SKIP_LOGO env var was
+  a no-op in this build (no getenv consumer).
+- MAXOBJ capped at 255 (the typed ranges 0x0100+idx collide with the
+  next range at idx >= 256 — the advisory's 8-bit-range point).
+- The registry cascade measured via [disp]: 106 × seg86:141C
+  registrations (ax=6C00 = the registry object, later 0001). NO
+  dispatch_far(0006:0049) appears in the far trace — the termination
+  dispatch travels a different path (near dispatch or a lifted direct
+  call) than the bt's dispatch_far(6,73) frame suggested; the recent
+  fixes changed the chain.
+- The final fn-ring (last 32 before death): seg069_1704/05E9/05ED/
+  161F/1623/16E2 looping via far 0045:161F/05E9 — a hot config-worker
+  loop in seg069 immediately before the box.
+NEXT: the seg069 loop + the seg058→seg6:49 hand-off. The skip-logo
+fix didn't move the abort, so the config-key emptiness comes from the
+seg057/seg058 init chain, not the logo data. Probe: log the seg057_0D63
+buffer fills (the 0x106-byte 47C9 clear + the appends at 0D92+) and the
+seg069 loop's exit condition.

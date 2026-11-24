@@ -856,7 +856,63 @@ void KERNEL_LOCALINIT(CPU *cpu) {           /* -> TRUE; the DLL runs its local h
 void KERNEL_LOADRESOURCE(CPU *cpu) { ret16(cpu, 1, 4); }
 void KERNEL_LOCKRESOURCE(CPU *cpu) { ret16(cpu, 1, 2); }
 
-void KERNEL_GETTEMPFILENAME(CPU *cpu) { ret16(cpu, 0, 12); }
+/* RECOMP_SKIP_LOGO=1: serve a minimal valid Hob_Logo.wmo so the opening
+ * activity can start (the installer-shipped file the CD extract lacks; the
+ * Mac original opened straight to the editor without it). Bytes cited to
+ * seg084.c (the MoviFormat reconstruction) — law: recomp/shims/kernel16.c
+ * serve_skip_logo, which builds only into the CrossOver host. */
+static int skip_logo_served;
+static void serve_skip_logo(void) {
+    if (skip_logo_served) return;
+    skip_logo_served = 1;
+    if (!getenv("RECOMP_SKIP_LOGO")) return;
+    static const unsigned char minimal_movi[] = {
+        'H','E','A','D', 0,0,0,38,                              /* HEAD, size 38 BE */
+        'V','e','r','1',                                        /* +0x00 Ver1 */
+        0,0,0,0,                                                /* +0x04 dword 0 */
+        0,0,0,0,0,0,0,0,0,0,0,0,0,0,                            /* +0x08..+0x15 */
+        0,0,                                                    /* +0x16 word BE */
+        0,0,0,0,                                                /* +0x18 dword BE */
+        0,1,                                                    /* +0x1C count=1 BE */
+        0,30,0,0, 0,60, 0,0,                                    /* entry: 30 ticks; BE 60 */
+        'S','T','O','P', 0,0,0,0,                               /* STOP, size 0 */
+    };
+    unsigned n = sizeof minimal_movi;
+    char host[320];
+    if (!map_guest_path("C:\\HHW\\Hob_Logo.wmo", host, sizeof host)) return;
+    FILE *f = fopen(host, "wb");
+    if (!f) { fprintf(stderr, "[skip-logo] cannot write %s\n", host); return; }
+    fwrite(minimal_movi, 1, n, f);
+    fclose(f);
+    fprintf(stderr, "[skip-logo] SERVED minimal Hob_Logo.wmo (%u bytes) at %s "
+            "-- DEVIATION ACTIVE (unset RECOMP_SKIP_LOGO to revert)\n", n, host);
+}
+
+void KERNEL_GETTEMPFILENAME(CPU *cpu) {   /* (lpBuf@0/2, prefix@6, unique@4, ...) */
+    serve_skip_logo();   /* the engine asks for the temp name right before the logo open */
+    uint16_t buf_s = a16(cpu, 2), buf_o = a16(cpu, 0);
+    uint16_t unique = a16(cpu, 4);
+    char prefix[8] = "TMP";
+    { uint32_t pp = a32(cpu, 6); uint16_t ps = (uint16_t)(pp >> 16), po = (uint16_t)pp;
+      if (ps) { int k = 0;
+        for (; k < 3; k++) { char c = (char)mem_read8(cpu, ps, (uint16_t)(po + k)); if (!c) break; prefix[k] = c; }
+        prefix[k] = 0; } }
+    uint16_t n = unique ? unique : (uint16_t)(hal_timegettime_ms() & 0x7FFF);
+    char name[64];
+    snprintf(name, sizeof name, "%s%04X.TMP", prefix, n);
+    char guest_path[80], host[320];
+    snprintf(guest_path, sizeof guest_path, "C:\\HHW\\%s", name);
+    FILE *f = NULL;
+    if (map_guest_path(guest_path, host, sizeof host))
+        f = fopen(host, "wb");                      /* Win16 created it too */
+    if (buf_s) {
+        int k = 0;
+        for (; name[k]; k++) mem_write8(cpu, buf_s, (uint16_t)(buf_o + k), (uint8_t)name[k]);
+        mem_write8(cpu, buf_s, (uint16_t)(buf_o + k), 0);
+    }
+    fprintf(stderr, "[kernel16] GetTempFileName -> %s\n", name);
+    ret16(cpu, n, 12);
+}
 void KERNEL_LSTRCPY(CPU *cpu) { ret16(cpu, 0, 8); }
 void KERNEL_MAKEPROCINSTANCE(CPU *cpu) { ret16(cpu, 0, 6); }
 

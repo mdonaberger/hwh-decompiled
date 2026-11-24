@@ -42,8 +42,8 @@ static void wr16(CPU *cpu, uint16_t s, uint16_t o, uint16_t v) { mem_write16(cpu
  * Each DC tracks the current drawing state. DC 5 = the screen (the
  * framebuffer); other DCs = offscreen buffers (malloc'd bitmaps). */
 #define MAXDC 64    /* the engine leaks DCs (16 exhausted during boot) */
-#define MAXOBJ 512  /* brushes/pens/bitmaps share the count; DELETEOBJECT
-                     * frees by typed range, so slots recycle */
+#define MAXOBJ 255  /* capped inside the 8-bit typed ranges (0x0100+idx etc.:
+                     * idx ≥ 256 would collide with the next range) */
 static struct {
     int used;
     int is_screen;         /* 1 = draws into g_idx, 0 = offscreen buffer */
@@ -374,25 +374,102 @@ void GDI_TEXTOUT(CPU *cpu) {
  * (hdc@30, dstX@28, dstY@26, dstW@24, dstH@22, srcX@20, srcY@18, srcW@16,
  *  srcH@14, lpBits@8/10, lpBI@4/6, usage@2, rop@0) — purge 32, Borland
  * order (first arg highest; law: the stock's SetDIBitsToDevice ghdc@26/28).
- * We skip the actual DIB decode (the palette conversion is complex) and
- * fill the rect with a flat color — the first non-black frame. */
+ * Decodes the DIB into the DC's indexed surface: 8-bpp copies the palette
+ * indices, 1-bpp expands the mask bits, 24-bpp maps BGR through the
+ * captured palette. Bottom-up DIBs (biHeight > 0) flip. Rows pad to 4. */
+static int g_last_bi_w, g_last_bi_h, g_last_bi_bpp;   /* diagnostics */
 void GDI_STRETCHDIBITS(CPU *cpu) {
     uint16_t hdc = a16(cpu, 30);
     int16_t dx = (int16_t)a16(cpu, 28), dy = (int16_t)a16(cpu, 26);
     uint16_t dw = a16(cpu, 24), dh = a16(cpu, 22);
+    int16_t sx = (int16_t)a16(cpu, 20), sy = (int16_t)a16(cpu, 18);
+    uint16_t bfoff = a16(cpu, 8), bfseg = a16(cpu, 10);
+    uint16_t bioff = a16(cpu, 4), biseg = a16(cpu, 6);
+    uint16_t usage = a16(cpu, 2);
+
     struct gsurf D = dc_surface(hdc);
-    if (D.px) {
-        /* Fill with a mid-gray so the paint is visibly non-black (the real
-         * DIB decode is the content-gap work) */
-        uint8_t fill = 0x80;
-        int x0 = dx, y0 = dy, w0 = dw, h0 = dh;
-        if (x0 < 0) { w0 += x0; x0 = 0; }
-        if (y0 < 0) { h0 += y0; y0 = 0; }
-        if (x0 + w0 > D.w) w0 = D.w - x0;
-        if (y0 + h0 > D.h) h0 = D.h - y0;
-        for (int r = 0; r < h0; r++)
-            memset(D.px + (size_t)(y0 + r) * D.w + x0, fill, (size_t)w0);
+    cpu->ax = 0; cpu->dx = 0;
+    if (!biseg || !D.px) { ret(cpu, 32); return; }
+
+    /* BITMAPINFOHEADER (little-endian in guest memory): biSize@0 biWidth@4
+     * biHeight@8 biPlanes@12 biBitCount@14 ... biClrUsed@32 */
+    uint32_t bi_w = mem_read16(cpu, biseg, (uint16_t)(bioff + 4))
+                  | ((uint32_t)mem_read16(cpu, biseg, (uint16_t)(bioff + 6)) << 16);
+    uint32_t bi_h = mem_read16(cpu, biseg, (uint16_t)(bioff + 8))
+                  | ((uint32_t)mem_read16(cpu, biseg, (uint16_t)(bioff + 10)) << 16);
+    uint16_t bi_bpp = mem_read16(cpu, biseg, (uint16_t)(bioff + 14));
+    uint32_t bi_clrused = mem_read16(cpu, biseg, (uint16_t)(bioff + 32))
+                  | ((uint32_t)mem_read16(cpu, biseg, (uint16_t)(bioff + 34)) << 16);
+    int bottom_up = ((int32_t)bi_h > 0);
+    int src_h = bottom_up ? (int)bi_h : (int)(-(int32_t)bi_h);
+    if (bi_w == 0 || src_h == 0 || bi_bpp == 0) { ret(cpu, 32); return; }
+    g_last_bi_w = (int)bi_w; g_last_bi_h = src_h; g_last_bi_bpp = bi_bpp;
+    { static int n; if (n++ < 6)
+        fprintf(stderr, "[gdi16] StretchDIBits %ux%u bpp=%u -> dst %04X @%d,%d %ux%u (usage=%u)\n",
+                (unsigned)bi_w, (unsigned)src_h, bi_bpp, hdc, dx, dy, dw, dh, usage); }
+
+    /* the source palette: DIB_RGB_COLORS = RGBQUADs after the header;
+     * DIB_PAL_COLORS = 16-bit indices into the DC's realized palette */
+    uint32_t ncol = bi_clrused ? bi_clrused : (bi_bpp <= 8 ? (1u << bi_bpp) : 0);
+    uint16_t paloff = (uint16_t)(bioff + 40);
+    uint8_t pal[256 * 3];   /* R,G,B per entry */
+    if (bi_bpp == 8 || bi_bpp == 4) {
+        unsigned cnt = ncol > 256 ? 256 : ncol;
+        for (unsigned i = 0; i < cnt; i++) {
+            if (usage == 0) {   /* RGBQUAD: B,G,R,0 */
+                pal[i*3+0] = mem_read8(cpu, biseg, (uint16_t)(paloff + i*4 + 2));
+                pal[i*3+1] = mem_read8(cpu, biseg, (uint16_t)(paloff + i*4 + 1));
+                pal[i*3+2] = mem_read8(cpu, biseg, (uint16_t)(paloff + i*4 + 0));
+            } else {            /* DIB_PAL_COLORS: index into g_pal */
+                uint16_t pi = mem_read16(cpu, biseg, (uint16_t)(paloff + i*2));
+                pal[i*3+0] = g_pal[pi*4+2]; pal[i*3+1] = g_pal[pi*4+1]; pal[i*3+2] = g_pal[pi*4+0];
+            }
+        }
     }
+
+    int rows = src_h;
+    int dst_x0 = dx, dst_y0 = dy;
+    /* the caller's srcX/srcY subset: map row r of [sy, sy+rows) */
+    for (int r = 0; r < (int)dh && (dy + r) < D.h; r++) {
+        int srow = sy + r;
+        if (srow < 0 || srow >= rows) continue;
+        int drow = dy + r;
+        if (drow < 0) continue;
+        int dyr = bottom_up ? (rows - 1 - srow) : srow;
+        uint32_t row_off = (uint32_t)((bottom_up ? (rows - 1 - srow) : srow)
+                           * ((bi_w * bi_bpp + 31u) / 32u * 4u));
+        for (int c = 0; c < (int)dw && (dx + c) < D.w; c++) {
+            int scol = sx + c;
+            if (scol < 0 || scol >= (int)bi_w) continue;
+            int dcol = dx + c;
+            if (dcol < 0) continue;
+            uint8_t out;
+            if (bi_bpp == 8) {
+                out = mem_read8(cpu, bfseg, (uint16_t)(row_off + scol));
+                (void)pal;   /* identity mapping: the indices flow through */
+            } else if (bi_bpp == 1) {
+                uint8_t byte = mem_read8(cpu, bfseg, (uint16_t)(row_off + scol / 8));
+                out = (byte >> (7 - (scol & 7))) & 1;
+            } else if (bi_bpp == 24) {
+                uint32_t o = row_off + (uint32_t)scol * 3u;
+                uint8_t B = mem_read8(cpu, bfseg, (uint16_t)o);
+                uint8_t G = mem_read8(cpu, bfseg, (uint16_t)(o + 1));
+                uint8_t R = mem_read8(cpu, bfseg, (uint16_t)(o + 2));
+                out = 0; unsigned best = 0xFFFFFFFFu;
+                for (unsigned i = 0; i < 256 && ncol; i++) {
+                    unsigned dr = (unsigned)((int)pal[i*3+0] - (int)R);
+                    unsigned dg = (unsigned)((int)pal[i*3+1] - (int)G);
+                    unsigned db = (unsigned)((int)pal[i*3+2] - (int)B);
+                    unsigned d = dr*dr + dg*dg + db*db;
+                    if (d < best) { best = d; out = (uint8_t)i; }
+                }
+            } else {
+                out = 0;
+            }
+            D.px[(size_t)dyr * D.w + dcol] = out;
+        }
+    }
+    (void)dst_x0; (void)dst_y0; (void)paloff;
     ret(cpu, 32);  /* returns the drawn height (in DX:AX via ret32 convention) */
     cpu->ax = (uint16_t)dh; cpu->dx = 0;
 }
