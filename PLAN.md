@@ -5597,3 +5597,31 @@ NEXT (named, in order):
    (erase belongs to the old loop; a click at age N kills it).
 3. The histogram is now the loop fingerprint tool; compare it after
    any input change (window = tick-20 ring, 4096 entries).
+
+### The 65280 paint IS CONTENT: the opening splash, not a toolbar strip
+
+RECOMP_DUMP_IDX=path.ppm (main_arm64.c, count-change hook) dumps the
+presented g_idx through g_pal as PPM. First dump (click run, 45s):
+work/frame_click.png shows the **Hollywood High cartoon cast art**
+(yellow/green toon faces) filling the TOP 102 rows (65280 = 640×102 —
+the count is exactly this), over a palette-index-0 dark green field.
+
+That reframes the whole paint trajectory:
+- 0 = black (index 0 = dark green at CLUT 0)
+- 65280 = the splash/cast cartoon drawn in the top 102 rows
+- final 0 (plain run) = the splash ERASED — and the editor UI (the
+  golden ctest.png: black viewport + teal bar + silver toolbar with
+  red star) then never draws in the plain run either.
+The click run KEEPS the splash visible (matches the 1996 opening
+cartoon); the plain run erases it to black.
+
+GOLDEN TARGET (golden/macos9/sessions/ctest.png, viewed): the editor
+window — top ~60% black movie viewport, thin teal progress bar, brushed
+silver toolbar, red star in the middle cell. That is shot00 of the
+demo playfile, the state the engine must reach after the splash.
+
+NEXT: the splash→editor transition. The erase-present is the first
+half of it (plain run does erase, stops); the editor's own draw is the
+missing second half. Compare against golden/macos9/sessions/
+recomp-bioclass/frames/ (per-frame golden captures from the prior
+macOS9 session) to see what draws between splash and shot00.

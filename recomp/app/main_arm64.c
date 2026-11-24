@@ -64,6 +64,23 @@ void hwh_host_frame_pump(void) {
             fprintf(stderr, "[paint] %u / %lu non-zero\n",
                     nonzero, sizeof g_idx);
             last_nonzero = nonzero;
+            /* [VERIFY] throwaway: dump the presented frame as PPM on every
+             * count change (RECOMP_DUMP_IDX=path.ppm) for golden compare */
+            const char *dump = getenv("RECOMP_DUMP_IDX");
+            static int dump_n;
+            if (dump && dump_n < 4) {
+                FILE *fp = fopen(dump, "wb");
+                if (fp) {
+                    fprintf(fp, "P6\n%u %u\n255\n",
+                            (unsigned)(sizeof g_idx / 455), 455u);
+                    for (unsigned i = 0; i < sizeof g_idx; i++) {
+                        const uint8_t *c = g_pal + g_idx[i] * 4;  /* BGRA */
+                        fputc(c[2], fp); fputc(c[1], fp); fputc(c[0], fp);
+                    }
+                    fclose(fp);
+                    dump_n++;
+                }
+            }
         }
     }
     hwh_app_pump(0.0008);   /* keep the NSWindow responsive */
