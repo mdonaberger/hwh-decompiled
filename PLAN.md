@@ -4351,3 +4351,25 @@ resolves to the RTL error string because the item was never set (the
 multi-instance check consumed the setup, or the setup never ran — the
 0x1313=0 flag says which branch, and its setter is the next marker to
 instrument).
+
+### The dispatched method is a stub; the name buffer belongs to the RTL raise
+
+seg078_0448 (the vt[+0x20] method dispatched by seg072_0243) = a no-op:
+ds = ss, ax = 0, call 41CB, restore, retf. It never touches ds:[0x8B4E].
+Therefore the error text in ds:[0x8B4E] is written upstream — by the
+seg58/59 raise machinery's message formatting (the seg004_0D88/0D89
+builder visible in the abort ring), which is the RTL's runtime-error
+message buffer.
+
+The design (now coherent): seg095_0A75 = "if an error is pending
+(ds:[0x3420] != 0), report the message (ds:[0x8B4E])" — the RTL's
+error-report path, driven by whatever raise happened earlier. ds:0x341F
+holds the method's return (0 = the stub), ds:0x3420 the pending flag
+(measured 0x0101 = set).
+
+The remaining unknowns, in order: (1) which raise wrote ds:[0x8B4E]
+(candidates: the walk-time multi-instance raise's formatting, or a later
+one), (2) whether seg095_0A75's report path is itself the fatal path
+(i.e. the {6:49} dispatch) or a recoverable report, and (3) what the
+ORIGINAL runtime does at the same point — the stock's log shows no such
+box, but its instrumentation differs, so this is unproven either way.
