@@ -1,0 +1,45 @@
+From 30e330f88d280d2bae6f872a499356389a74a366 Mon Sep 17 00:00:00 2001
+From: Mitch Effendi <windowsxp@gmail.com>
+Date: Mon, 23 Nov 2026 19:51:10 -0500
+Subject: [PATCH 9/9] =?UTF-8?q?host:=20GDI=5FCREATERECTRGNINDIRECT=20(GDI.?=
+ =?UTF-8?q?65)=20=E2=80=94=20regions=20from=20RECT=20structs?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Hollywood High builds its clip regions from RECT structs; without the
+shim the handle was 0 and SelectClipRgn clipped everything away (the
+boot's window painted black even with BeginPaint/GetClipBox live).
+Implemented against the existing put_hgdi region table.
+---
+ runtime/win16/host/win32_backend.c | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+
+diff --git a/runtime/win16/host/win32_backend.c b/runtime/win16/host/win32_backend.c
+index 393585d..cbe52a5 100644
+--- a/runtime/win16/host/win32_backend.c
++++ b/runtime/win16/host/win32_backend.c
+@@ -2990,6 +2990,20 @@ void GDI_CREATERECTRGN(CPU *cpu) {             /* (l@6, t@4, r@2, b@0) */
+                                      (int16_t)b_a16(cpu, 2), (int16_t)b_a16(cpu, 0)));
+     b_ret(cpu, 8);
+ }
++/* GDI.65 CreateRectRgnIndirect(const RECT FAR* lprc@0) — purge 4. Hollywood
++ * High builds its clip regions from RECT structs; without it the handle is
++ * 0 and SelectClipRgn clips everything away (the boot's screen stayed black
++ * even with BeginPaint/GetClipBox live). */
++void GDI_CREATERECTRGNINDIRECT(CPU *cpu) {     /* (lprc@0) */
++    uint32_t p = b_a32(cpu, 0);
++    uint16_t s = (uint16_t)(p >> 16), o = (uint16_t)p;
++    int16_t l = (int16_t)b_a16(cpu, 0), t = (int16_t)b_a16(cpu, 2);
++    int16_t r = (int16_t)b_a16(cpu, 4), b = (int16_t)b_a16(cpu, 6);
++    if (s) { l = (int16_t)mem_read16(cpu, s, o);         t = (int16_t)mem_read16(cpu, s, (uint16_t)(o + 2));
++             r = (int16_t)mem_read16(cpu, s, (uint16_t)(o + 4)); b = (int16_t)mem_read16(cpu, s, (uint16_t)(o + 6)); }
++    cpu->ax = put_hgdi(CreateRectRgn(l, t, r, b));
++    b_ret(cpu, 4);
++}
+ void GDI_SELECTCLIPRGN(CPU *cpu) {             /* (hdc@2, hrgn@0) */
+     HDC dc = get_hdc(b_a16(cpu, 2));
+     cpu->ax = (uint16_t)(dc ? SelectClipRgn(dc, (HRGN)get_hgdi(b_a16(cpu, 0))) : 0);
+-- 
+2.52.0
+

@@ -5,15 +5,15 @@ set -e
 PC="${PCRECOMP_DIR:-$(cd "$(dirname "$0")/../.." && pwd)/pcrecomp}"
 PIN="7c07a0b42059b6dc4313d9b4ebded6f7a72db8f3"  # upstream base
 
-# The working state is the pin + ALL 8 patches at tools/pcrecomp-patches/
+# The working state is the pin + ALL 9 patches at tools/pcrecomp-patches/
 # (HEAD 7a5781b). A fresh clone follows the fix hint below; intermediate
 # states are stale and refuse, so a partial `git am` cannot pass as OK.
 head="$(git -C "$PC" rev-parse HEAD)"
-PATCHED="2378a6efd33a722b73f118198f8bfeba3e772335"
+PATCHED="30e330f88d280d2bae6f872a499356389a74a366"
 case "$head" in
     "$PATCHED") ;;
     "$PIN")
-        echo "FATAL: pcrecomp is at the bare pin - the 8 local patches are missing" >&2
+        echo "FATAL: pcrecomp is at the bare pin - the 9 local patches are missing" >&2
         echo "  fix: git -C $PC am tools/pcrecomp-patches/*.patch" >&2
         exit 1 ;;
     *)

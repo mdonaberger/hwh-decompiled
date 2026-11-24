@@ -656,6 +656,18 @@ Dependencies flow downward; each stage has an observable done-criterion.
      (BITBLT/STRETCHDIBITS/PATBLT + WinG) for the WM_PAINT dc and check
      whether they map to a real screen DC — the engine may draw into its
      own offscreen buffer whose blit path is a different shim.
+   - **REGION SHIM LANDED (fork patch 0009, hostboot43):** GDI.65
+     CreateRectRgnIndirect implemented against the host's put_hgdi
+     region table (the engine builds clip regions from RECT structs;
+     without it the handle was 0 and SelectClipRgn clipped everything).
+     The window still paints solid black — and that is expected
+     pre-activity behavior: the paint path now validates and blits
+     faithfully from the engine's offscreen buffer, which is empty
+     because the activity (logo → editor content) has not started. The
+     remaining gate is unchanged: the logo-node wait. Bitblt counted:
+     exactly ONE per boot (dst=0003 src=0000 rop=01E0 — a fill), so the
+     engine draws no scene content pre-activity, as on a real machine.
+     Guard tracks the amended head 30e330f (9 patches).
    - **Pump dispatch located (hostboot31, ret-offset after prologue):**
      the state-machine pump (`seg072_01FC→0200`, ×543k ≈ once per pass)
      returns to offset **0x3D0F in the walk's own segment** — 12 lifted
