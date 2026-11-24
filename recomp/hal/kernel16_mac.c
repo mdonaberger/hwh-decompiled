@@ -64,7 +64,11 @@ static uint16_t g_next_sel;
 
 /* GlobalAlloc — law: pcrecomp runtime/win16/host/win16_impl.c:120-176.
  * Bump-allocate from the flat heap, bind a fresh selector (handle == sel),
- * zero on GMEM_ZEROINIT, clear CF on success / set CF on failure. */
+ * zero on GMEM_ZEROINIT, clear CF on success / set CF on failure. Blocks
+ * over 64 KB get their 64 KB tiles mapped (sel + k) — guest huge-pointer
+ * code walks past 0xFFFF by adding to the selector (__AHINCR model), and
+ * without the tiles every access past the first 64 KB lands in the guard.
+ * law: pcrecomp runtime/win16/cpu.h:845 cpu_tile_selectors. */
 void KERNEL_GLOBALALLOC(CPU *cpu) {
     uint16_t wflags = a16(cpu, 4);
     uint32_t bytes = a32(cpu, 0);
@@ -80,9 +84,23 @@ void KERNEL_GLOBALALLOC(CPU *cpu) {
             g_heap[g_nheap].base = base;
             g_heap[g_nheap].size = bytes;
             g_heap[g_nheap].sel = sel;
+            if (bytes > 0x10000)
+                fprintf(stderr, "[kernel16] GlobalAlloc %u bytes -> sel %04X (tiled to %04X)\n",
+                        bytes, sel, c->next_sel - 1);
             g_nheap++;
         }
         if (wflags & 0x0040 /* GMEM_ZEROINIT, win16_impl.c:114 */) memset(c->mem + base, 0, bytes);
+        /* huge-block tiles: tile k is sel + k; selectors between tiles alias
+         * the tile below them, as the stock's cpu_tile_selectors does */
+        uint16_t next = (uint16_t)(sel + 1);
+        for (uint32_t off = 0x10000u; off < bytes; off += 0x10000u) {
+            uint16_t tile = (uint16_t)(sel + (off >> 16));
+            if (tile == 0) break;
+            for (uint16_t t = next; t < tile; t++) c->sel_base[t] = base + off - 0x10000u;
+            c->sel_base[tile] = base + off;
+            next = (uint16_t)(tile + 1);
+        }
+        if (c->next_sel < next) c->next_sel = next;
     }
     cpu->ax = sel;
     if (sel) cpu->flags &= ~FLAG_CF; else cpu->flags |= FLAG_CF;
@@ -94,12 +112,18 @@ void KERNEL_GLOBALLOCK(CPU *cpu) {          /* -> far ptr DX:AX = handle:0000 */
     cpu->dx = h; cpu->ax = 0;
     ret(cpu, 2);
 }
-void KERNEL_GLOBALSIZE(CPU *cpu) {           /* (hMem@0) */
+void KERNEL_GLOBALSIZE(CPU *cpu) {           /* (hMem@0) → DWORD size in DX:AX */
     uint16_t h = a16(cpu, 0);
     for (int i = 0; i < g_nheap; i++) {
-        if (g_heap[i].sel == h) { ret16(cpu, (uint16_t)g_heap[i].size, 2); return; }
+        if (g_heap[i].sel == h) {
+            cpu->ax = (uint16_t)g_heap[i].size;
+            cpu->dx = (uint16_t)(g_heap[i].size >> 16);
+            ret(cpu, 2);
+            return;
+        }
     }
-    ret16(cpu, 0, 2);
+    cpu->ax = 0; cpu->dx = 0;
+    ret(cpu, 2);
 }
 
 /* ── Task init ──
@@ -118,13 +142,38 @@ void KERNEL_INITTASK(CPU *cpu) {
     ret(cpu, 0);
 }
 
-/* ── Module lookups ── */
-void KERNEL_GETMODULEHANDLE(CPU *cpu) {      /* (lpName@0/2) → hModule */
-    /* Return the auto data segment as the "module handle" — our modules
-     * are pre-loaded and identified by their DGROUP selectors. */
-    cpu->ax = RECOMP_AUTO_DATA_SEG;
+/* GetModuleHandle(lpModuleName@0/2): a lifted module answers with its handle
+ * (the dgroup selector — GetProcAddress keys on it); the system modules get
+ * stand-ins (KERNEL -> 0x13B, matching the stock's 0x00F0+'K') so callers
+ * that only check nonzero carry on. An arg already a handle: identity.
+ * law: pcrecomp runtime/win16/host/win16_impl.c:2995-3012. */
+void KERNEL_GETMODULEHANDLE(CPU *cpu) {
+    uint16_t o = a16(cpu, 0), s = a16(cpu, 2);
+    char name[64] = "";
+    if (s) read_asciiz(cpu, s, o, name, sizeof name);
+    else { cpu->ax = o; ret(cpu, 4); return; }   /* already a handle: identity */
+    char base[64]; int k = 0;
+    for (const char *p = name; *p && *p != '.' && k < 63; p++)
+        base[k++] = (char)toupper((unsigned char)*p);
+    base[k] = 0;
+    cpu->ax = 0;
+    for (int i = 0; i < RECOMP_NUM_MODULES; i++) {
+        const RecompModule *m = &RECOMP_MODULES[i];
+        char fb[32]; int j = 0;
+        for (const char *p = m->file; *p && *p != '.' && j < 31; p++)
+            fb[j++] = (char)toupper((unsigned char)*p);
+        fb[j] = 0;
+        if (!strcmp(base, fb) || !strcasecmp(base, m->name)) {
+            cpu->ax = m->dgroup;
+            break;
+        }
+    }
+    if (!cpu->ax && (!strcmp(base, "KERNEL") || !strcmp(base, "USER") || !strcmp(base, "GDI")))
+        cpu->ax = (uint16_t)(0x00F0 + base[0]);  /* nonzero, never a lifted DGROUP */
     ret(cpu, 4);
 }
+
+void dump_walk_table(CPU *cpu);   /* cpu_platform.c: bring-up */
 
 /* ── KERNEL exports: the stock host answers GetProcAddress(KERNEL, name)
  *    with FFF0:0000..NN (pseudo-segment + export ordinal); its dispatch
@@ -232,6 +281,7 @@ void KERNEL_GETPROCADDRESS(CPU *cpu) {       /* (hModule@4, lpProcName@0/2) */
     read_asciiz(cpu, nseg, noff, name, sizeof name);
     for (int i = 0; i < KERNEL_NEXPORTS; i++) {
         if (strcmp(name, KERNEL_EXPORTS[i].name) == 0) {
+            if (i == 0) dump_walk_table(cpu);   /* bring-up: table pre-registration */
             cpu->ax = (uint16_t)i;           /* off: export ordinal */
             cpu->dx = 0xFFF0;                /* seg: KERNEL pseudo-segment */
             fprintf(stderr, "[kernel16] GetProcAddress(KERNEL, %s) -> FFF0:%04X\n",
@@ -279,7 +329,40 @@ void KERNEL_FREELIBRARY(CPU *cpu) {          /* (hLibModule@0) */
 static FILE *g_files[NFILES];
 static int g_nfiles;
 
+/* ── Guest path mapping ──
+ * The engine opens everything by absolute guest paths ("C:\HHW\...",
+ * "E:\HOLLYWD\...", the alternate directory from prefs.ini). Map them into
+ * the data root by longest matching path tail, like the stock host.
+ * law: pcrecomp runtime/win16/host/win16_impl.c:2158 map_guest_path. */
+#define HWH_DATA_DIR "extracted"
+
+static int map_guest_path(const char *g, char *host, int hostsz) {
+    if (!g[0]) return 0;
+    const char *seg[16];
+    int nseg = 0;
+    seg[nseg++] = g;
+    for (const char *q = g; *q && nseg < 16; q++)
+        if ((*q == '\\' || *q == '/') && q[1]) seg[nseg++] = q + 1;
+    for (int k = 0; k < nseg; k++) {
+        char cand[256], *w = cand;
+        w += snprintf(cand, sizeof cand, "%s/", HWH_DATA_DIR);
+        for (const char *r = seg[k]; *r && w < cand + sizeof cand - 1; r++)
+            *w++ = (*r == '\\') ? '/' : *r;
+        *w = 0;
+        FILE *probe = fopen(cand, "rb");
+        if (probe) { fclose(probe); snprintf(host, hostsz, "%s", cand); return 1; }
+    }
+    /* report the leaf, as before */
+    const char *leaf = seg[nseg - 1];
+    if (!*leaf) return 0;
+    snprintf(host, hostsz, "%s/%s", HWH_DATA_DIR, leaf);
+    return 1;
+}
+
 static int16_t file_open(const char *path, const char *mode) {
+    char mapped[512];
+    if (map_guest_path(path, mapped, sizeof mapped))
+        path = mapped;
     FILE *f = fopen(path, mode);
     if (!f) return -1;
     for (int i = 0; i < NFILES; i++) {
@@ -344,6 +427,10 @@ static void load_ini(const char *path) {
     g_ini_loaded = 1;
 }
 
+/* ini_find returns a line-bounded copy in a static buffer: the raw file
+ * pointer ran past the line's newline, so every value the engine received
+ * trailed into the next line ("Hollywd", "E:\" + blank lines). */
+static char g_ini_val[256];
 static const char *ini_find(const char *section, const char *key) {
     if (!g_ini_loaded) return NULL;
     char hdr[80];
@@ -358,7 +445,13 @@ static const char *ini_find(const char *section, const char *key) {
                 const char *eol = strchr(p, '\n');
                 if (!eol) eol = p + strlen(p);
                 if (key && strncasecmp(p, key, strlen(key)) == 0 && p[strlen(key)] == '=') {
-                    return p + strlen(key) + 1;
+                    const char *v = p + strlen(key) + 1;
+                    size_t n = 0;
+                    for (; v + n < eol && n < sizeof g_ini_val - 1; n++)
+                        if (v[n] == '\r') break;
+                    memcpy(g_ini_val, v, n);
+                    g_ini_val[n] = 0;
+                    return g_ini_val;
                 }
                 p = *eol ? eol + 1 : eol;
             }
@@ -446,7 +539,12 @@ void KERNEL_GETDOSENVIRONMENT(CPU *cpu) {
     cpu->dx = env; cpu->ax = 0;
     ret(cpu, 0);
 }
-void KERNEL_GETFREESPACE(CPU *cpu) { cpu->ax = 0xFFFE; cpu->dx = 0xFF; ret(cpu, 2); }
+void dump_fn_ring(int n);
+void KERNEL_GETFREESPACE(CPU *cpu) {
+    fprintf(stderr, "[kernel16] GetFreeSpace -> 0x0FF_FFFE\n");
+    dump_fn_ring(1702);   /* bring-up: the whole run */
+    cpu->ax = 0xFFFE; cpu->dx = 0xFF; ret(cpu, 2);
+}
 void KERNEL_DEBUGBREAK(CPU *cpu) { ret(cpu, 0); }
 void KERNEL_FATALAPPEXIT(CPU *cpu) {
     char msg[256] = "";

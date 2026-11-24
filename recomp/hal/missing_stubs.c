@@ -133,7 +133,8 @@ void USER_SETMENU(CPU *cpu) { ret16(cpu, 0, 4); }
 /* SetMessageQueue(cMsgQSize): create/resize the task message queue; returns
  * the queue handle. 0 = failure -> the engine exits "Unable to allocate
  * message queue!". law: pcrecomp runtime/win16/host/win16_impl.c:2032. */
-void USER_SETMESSAGEQUEUE(CPU *cpu) { ret16(cpu, 1, 2); }
+void dump_walk_table(CPU *cpu);   /* cpu_platform.c: bring-up */
+void USER_SETMESSAGEQUEUE(CPU *cpu) { dump_walk_table(cpu); ret16(cpu, 1, 2); }
 void USER_SETRECT(CPU *cpu) { ret16(cpu, 0, 12); }
 void USER_SETSCROLLPOS(CPU *cpu) { ret16(cpu, 0, 8); }
 void USER_SETSCROLLRANGE(CPU *cpu) { ret16(cpu, 0, 10); }

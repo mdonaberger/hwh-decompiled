@@ -157,6 +157,23 @@ static void trace_call(CPU *cpu, char kind, uint16_t seg, uint16_t off) {
 
 int dispatch_kernel_export(CPU *cpu, uint16_t off);  /* kernel16_mac.c: FFF0:NN */
 
+/* bring-up: dump MAIN16's discard table (ds:0x4EB2..0x4EE8) on the walk's
+ * first entry — 9 entries of marker/size/offset/segment. */
+void dump_walk_table(CPU *cpu) {
+    static int shown;
+    if (shown++) return;
+    fprintf(stderr, "[walk] seg4:0x117 table dump (ds=%04X):\n", cpu->ds);
+    for (int e = 0; e < 9; e++) {
+        uint16_t base = (uint16_t)(0x4EB2 + e * 6);
+        fprintf(stderr, "  [%d] @%04X: marker=%02X size=%02X cb=%04X:%04X\n",
+                e, base,
+                mem_read8(cpu, cpu->ds, base),
+                mem_read8(cpu, cpu->ds, (uint16_t)(base + 1)),
+                mem_read16(cpu, cpu->ds, (uint16_t)(base + 2)),
+                mem_read16(cpu, cpu->ds, (uint16_t)(base + 4)));
+    }
+}
+
 void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
     trace_call(cpu, 'f', seg, off);
     uint16_t sp0 = cpu->sp;
