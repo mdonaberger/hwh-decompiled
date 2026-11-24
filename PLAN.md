@@ -2121,3 +2121,21 @@ continuing to CreateWindow (the stock's next logged step).
 NEXT: break seg089_0930 — read ds:[0x2016] and the flag checked right
 after 08FF returns al=1; walk the caller (08D2/08B2/08AE chain) to the
 branch that chooses ExitToShell. Compare each against the stock boot.
+
+### SESSION 13: the RF payload read exposes the resource-loader milestone
+
+The reads from h=1 (Hollywd.rf): 16 (header), 1506 (dir table — matches
+RF word7 = 0x05E2), 2628 (dir entries), then **9014236** (the payload).
+HOLLYWD.RF is 21096 bytes — the payload read is 500× the file. The
+extracted/HOLLYWD/{images,pict,sounds,text} tree holds the assets that
+were extracted FROM this RF: the container on this ISO is a directory stub
+whose payload the stock host serves from extracted files (the stock host's
+RF loader maps resource reads into the extracted tree), or the stock
+tolerates the short read.
+The boot: all reads succeed per-request (short), the engine then runs its
+normal-exit proc (ExitToShell) and exits — no crash, no error box.
+NEXT MILESTONE (bigger than a shim): the RF resource loader must serve
+payload reads from the extracted/HOLLYWD/* files (the host-glue the stock
+has in its RF layer), or the boot needs the ORIGINAL full RF container
+from the ISO image (check iso_extract for the raw ISO and whether the RF
+inside it is larger than the extracted copy).
