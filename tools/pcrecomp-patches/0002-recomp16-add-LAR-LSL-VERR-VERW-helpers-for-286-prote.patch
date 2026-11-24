@@ -1,7 +1,7 @@
 From b0d11216ec8b19940fee39ec3933b88e0b7c45f6 Mon Sep 17 00:00:00 2001
 From: Mitch Effendi <windowsxp@gmail.com>
 Date: Mon, 23 Nov 2026 15:42:36 -0500
-Subject: [PATCH 2/8] recomp16: add LAR/LSL/VERR/VERW helpers for 286
+Subject: [PATCH 2/9] recomp16: add LAR/LSL/VERR/VERW helpers for 286
  protected-mode selector instructions
 
 lift16.py emits cpu_lar/cpu_lsl for lar/lsl and cpu_verr/cpu_verw for
