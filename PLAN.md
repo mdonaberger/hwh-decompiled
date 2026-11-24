@@ -644,6 +644,18 @@ Dependencies flow downward; each stage has an observable done-criterion.
      returns a real DC; GetClipBox returns the update-region rect) — the
      engine's WM_PAINT path then validates and its first lifted blit
      reaches the screen. Re-check with the same window capture.
+   - **PAINT PATH VALIDATES (kernel16.c GDI_GETCLIPBOX shim, hostboot
+     live4):** the engine's WM_PAINT handler now runs BeginPaint →
+     GetClipBox (dc=0005, type 2 COMPLEXREGION, rect [0 0 640 480] — 12+
+     calls logged) instead of skipping on NULLREGION. Windows create
+     cleanly (guest 1-4, err=0; the earlier err=1400 run was wine-bottle
+     contention from relaunching mid-shutdown — rerun clean). **The
+     windows still paint solid black** (CGWindow 76766/76762 captured,
+     both black): the handler validates but its blit into the DC does
+     not reach the screen. Next: instrument the GDI blit calls
+     (BITBLT/STRETCHDIBITS/PATBLT + WinG) for the WM_PAINT dc and check
+     whether they map to a real screen DC — the engine may draw into its
+     own offscreen buffer whose blit path is a different shim.
    - **Pump dispatch located (hostboot31, ret-offset after prologue):**
      the state-machine pump (`seg072_01FC→0200`, ×543k ≈ once per pass)
      returns to offset **0x3D0F in the walk's own segment** — 12 lifted

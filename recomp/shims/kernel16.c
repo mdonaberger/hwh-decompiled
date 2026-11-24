@@ -61,3 +61,40 @@ void KERNEL_GETTEMPFILENAME(CPU *cpu) {
     cpu->ax = n;
     ret(cpu, 12);
 }
+
+/* GDI.77 GetClipBox(hdc@4, lpRect@0) — purge 6. The generated stub
+ * returned 0 = NULLREGION, which tells the engine's WM_PAINT handler
+ * "nothing to draw" — the screen stayed black with a live window
+ * (boot37 capture). Real GetClipBox on the mapped host DC returns the
+ * actual update rect; without a DC answer the client rect as
+ * SIMPLEREGION so the paint path proceeds. */
+void GDI_GETCLIPBOX(CPU *cpu) {
+    uint16_t gdc = a16(cpu, 4);
+    uint32_t rp = a32(cpu, 0);
+    uint16_t rs = (uint16_t)(rp >> 16), ro = (uint16_t)rp;
+    int16_t L = 0, T = 0, R = 0, B = 0, type = 1 /* SIMPLEREGION */;
+    extern HDC recomp_real_hdc(uint16_t guest_hdc);   /* win32_backend.c */
+    HDC hdc = recomp_real_hdc(gdc);
+    RECT r;
+    if (hdc) {
+        type = GetClipBox(hdc, &r);
+        L = (int16_t)r.left; T = (int16_t)r.top;
+        R = (int16_t)r.right; B = (int16_t)r.bottom;
+    }
+    if (type <= 0) {
+        /* no real clip region (e.g. no DC): give the engine the screen
+         * rect so its paint path proceeds — matches the win16 host's
+         * one-window model (RECOMP_SCREEN_W/H). */
+        L = 0; T = 0; R = 640; B = 480; type = 1;
+    }
+    if (rs) {
+        mem_write16(cpu, rs, ro, (uint16_t)(uint16_t)L);
+        mem_write16(cpu, rs, (uint16_t)(ro + 2), (uint16_t)(uint16_t)T);
+        mem_write16(cpu, rs, (uint16_t)(ro + 4), (uint16_t)(uint16_t)R);
+        mem_write16(cpu, rs, (uint16_t)(ro + 6), (uint16_t)(uint16_t)B);
+    }
+    fprintf(stderr, "[gdi16] GetClipBox(dc=%04X) -> %d [%d %d %d %d]\n",
+            gdc, type, L, T, R, B);
+    cpu->ax = (uint16_t)type;
+    ret(cpu, 6);
+}
