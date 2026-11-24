@@ -367,11 +367,19 @@ void USER_DISPATCHMESSAGE(CPU *cpu) {
     uint16_t wp = mem_read16(cpu, mseg, (uint16_t)(moff + 4));
     uint16_t lp_lo = mem_read16(cpu, mseg, (uint16_t)(moff + 6));
     uint16_t lp_hi = mem_read16(cpu, mseg, (uint16_t)(moff + 8));
+    /* The stock's wndproc frame (win32_backend.c:212-216): a[5] =
+     * { hwnd, msg, wp, lp>>16, lp } pushed in order, so hwnd lands at
+     * [bp+0xE] and msg at [bp+0xC] — seg095_0C1D reads si=[bp+0xE] as
+     * hwnd and di=[bp+0xC] as msg, and 0C63 switches on di. The MIRROR
+     * order (lp_hi first) made the wndproc read hwnd=lParam.hi and
+     * msg=lParam.lo on EVERY message: WM_PAINT arrived as msg 0, the
+     * qwave id never matched 1311's cmp, WM_SETFONT/0x403/0x413 were
+     * garbage. The wndproc still cleans 10 bytes. */
+    push16(cpu, hwnd);
+    push16(cpu, msg);
+    push16(cpu, wp);
     push16(cpu, lp_hi);
     push16(cpu, lp_lo);
-    push16(cpu, wp);
-    push16(cpu, msg);
-    push16(cpu, hwnd);
     push16(cpu, cpu->cs);          /* the far ret the lifted callee pops */
     push16(cpu, 0x0000);
     dispatch_far(cpu, g_wndproc_seg, g_wndproc_off);
@@ -438,7 +446,13 @@ void USER_SETTIMER(CPU *cpu) {   /* (lpTimerFunc@0/2, elapse@4, id@6, hwnd@8) */
 void USER_POSTQUITMESSAGE(CPU *cpu) { ret16(cpu, 0, 2); }
 
 /* ── Misc (safe defaults) ── */
-void USER_DEFWINDOWPROC(CPU *cpu) { cpu->ax = 0; ret(cpu, 10); }
+void USER_DEFWINDOWPROC(CPU *cpu) {
+    /* DefWindowProc(WM_NCCREATE) must return TRUE — Windows fails the
+     * creation otherwise. Most other messages legitimately return 0. */
+    int16_t msg = (int16_t)a16(cpu, 4);
+    cpu->ax = (msg == 0x0081) ? 1 : 0;
+    ret(cpu, 10);
+}
 void USER_LOADCURSOR(CPU *cpu) { ret16(cpu, 1, 6); }
 void USER_LOADICON(CPU *cpu) { ret16(cpu, 1, 6); }
 void USER_SETWINDOWTEXT(CPU *cpu) { ret16(cpu, 1, 6); }

@@ -5294,3 +5294,30 @@ msg=1 (WM_CREATE) for the frame window (di=C11A is the first link for
 the early messages; break there and single-step the msg=1 case), or
 check whether OWL's store for the frame comes from the TScroller/
 TDialog construction instead of WM_CREATE.
+
+### di is NOT the message: the routing is OWL's virtual dispatch (measured)
+
+seg068_00D0's return value (di at the switch) was FDFC/C11A/4008… —
+never the dequeued msg id (WM_PAINT=0xF dequeued for hwnd 216 per
+[msg], but di≠0xF ⇒ the switch's `ja 0CA5` never fires; 0CA5/0CBF/0ECC
+= 0 entries, confirmed). So 0C63's switch is a FALLBACK for unhandled
+messages; the real routing happens INSIDE seg068_00D0 = OWL's virtual
+TMessage dispatch — which calls the object's EvXxx handlers THROUGH the
+TWindow*. GetWindowLong(216,0)=0 ⇒ the virtual dispatch silently
+finds no handler ⇒ EvPaint/BeginPaint never run.
+
+Gap (a) restated, final: the missing TWindow* blocks OWL's virtual
+dispatch, not a filter read. The store (seg098_09DA → 0F1D →
+SetWindowLong) belongs to a handler that runs only when the dispatch
+works — the same chicken-and-egg. The clean unblock: after CreateWindow,
+have the HAL register the (hwnd → lpParam TWindow*) pair so seg068_00D0's
+object lookup resolves (the OWL class-thunk role, done in HAL data, not
+by writing guest objects): teach USER_GETWINDOWLONG(hwnd,0) to return the
+recorded lpParam when the guest never stored one, or maintain a
+hwnd→lpParam side table consulted by nothing but our shims. [VERIFY]
+which form seg068_00D0's lookup actually reads (GetWindowLong vs the
+thunk's direct extra bytes) before implementing.
+
+Also fixed: USER_DEFWINDOWPROC now returns TRUE for WM_NCCREATE (the
+creation-failure contract). WM_CREATE's case → 117A confirmed in the
+lift; WM_PAINT's → 0CA5 unconfirmed-reachable for the same di reason.
