@@ -329,14 +329,59 @@ void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
         uint16_t roff = mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4));
         uint16_t rseg = mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 6));
         uint16_t cmd = mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 8));
+        unsigned len = mem_read16(cpu, rseg, roff);
+        unsigned idw = mem_read16(cpu, rseg, (uint16_t)(roff + 2));
         char nm[49]; int nn = 0;
         for (int i = 0; i < 48; i++) {
-            char c = (char)mem_read8(cpu, rseg, (uint16_t)(roff + 0xF + i));
+            char c = (char)mem_read8(cpu, rseg, (uint16_t)(roff + 6 + i));
             if (!c) break; nm[nn++] = c;
         }
         nm[nn] = 0;
-        fprintf(stderr, "[rfopen-fail] cmd=%04X rec=%04X:%04X name=\"%s\"\n",
-                cmd, rseg, roff, nm);
+        fprintf(stderr, "[rfopen-fail] cmd=%04X rec=%04X:%04X len=%u id=%04X name6=\"%s\"\n",
+                cmd, rseg, roff, len, idw, nm);
+        /* the request descriptor the record was filled from (seg026_066D
+         * copies it into 003C:4F5D via seg023_12C9) */
+        {
+            uint16_t pseg = mem_read16(cpu, 60, 0x1BB8);
+            uint16_t poff = mem_read16(cpu, 60, 0x1BB6);
+            fprintf(stderr, "[rfopen-fail] desc ds:[0x1BB6]={%04X:%04X} bytes=",
+                    pseg, poff);
+            for (int i = 0; i < 12; i++)
+                fprintf(stderr, " %02X", mem_read8(cpu, pseg, (uint16_t)(poff + i)));
+            fprintf(stderr, "\n");
+        }
+    }
+    /* classlib EH probes. seg058_0000 (the try install) links the frame
+     * at ss:[0x14]; seg058_2839 (the raise) walks that chain. The frame
+     * layout (seg058_0026): +0 = next, +2/+4 = handler {58,2839},
+     * +6/+8 = the catch descriptor {seg,off}, +0xE = the saved ds. */
+    if (seg == 0x3A && off == 0x0000) {
+        uint16_t dseg = cpu->es, doff = cpu->bx;
+        fprintf(stderr, "[eh] install desc=%04X:%04X frame_off=%04X head(pre)=%04X\n",
+                dseg, doff,
+                mem_read16(cpu, dseg, (uint16_t)(doff + 4)),
+                mem_read16(cpu, cpu->ss, 0x14));
+    }
+    if (seg == 0x3A && off == 0x2839) {
+        uint16_t sseg = cpu->ss;
+        uint16_t head = mem_read16(cpu, sseg, 0x14);
+        fprintf(stderr, "[eh] raise ss=%04X sp=%04X head=%04X args=%04X %04X %04X %04X\n",
+                sseg, cpu->sp, head,
+                mem_read16(cpu, sseg, (uint16_t)(cpu->sp + 4)),
+                mem_read16(cpu, sseg, (uint16_t)(cpu->sp + 6)),
+                mem_read16(cpu, sseg, (uint16_t)(cpu->sp + 8)),
+                mem_read16(cpu, sseg, (uint16_t)(cpu->sp + 10)));
+        for (int i = 0; i < 8 && head; i++) {
+            uint16_t hoff = mem_read16(cpu, sseg, (uint16_t)(head + 2));
+            uint16_t hseg = mem_read16(cpu, sseg, (uint16_t)(head + 4));
+            uint16_t cseg = mem_read16(cpu, sseg, (uint16_t)(head + 6));
+            uint16_t coff = mem_read16(cpu, sseg, (uint16_t)(head + 8));
+            fprintf(stderr, "[eh]   frame%d @%04X handler=%04X:%04X catch=%04X:%04X\n",
+                    i, head, hseg, hoff, cseg, coff);
+            uint16_t next = mem_read16(cpu, sseg, head);
+            if (next == head) { fprintf(stderr, "[eh]   (self-loop)\n"); break; }
+            head = next;
+        }
     }
     int hit = (seg == 0xFFF0)
         ? dispatch_kernel_export(cpu, off)

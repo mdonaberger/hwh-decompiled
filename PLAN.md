@@ -4279,3 +4279,49 @@ throw does not walk the ss:[0x14] chain, or the handler-match condition
 fails. Next round: instrument seg58_0000 (the install: print bx, the
 head ss:[0x14] before/after), the throw entry, and seg58_2839 (print the
 walked frames and the match decision) — in the failing scene-load boot.
+
+### Correction: three claims in f5dbda8a/28c36542 were unmeasured — retracted
+
+1. "103:0x8B4E = the shared raise-message buffer written by the walk-time
+   raise handler" — UNMEASURED. The runtime content at 103:0x8B4E was
+   never dumped and no writer was shown; the only read was the static
+   image (zeros). What IS established from the lift: every reference to
+   0x8B4E is in seg095.c — lines 472, 1229, 1957, 2085 pass &0x8B4E as
+   an OUT-PARAM to a filler fn, and 1954/2082 test it for empty. The
+   filler fn is the next read; its content decision is where the error
+   text enters.
+2. "the record 60:0x4F5D is all zeros when the open runs" — contradicted
+   by the failing 01FD dispatch itself: [rfopen-fail] reads rec+0xF =
+   "e run with multiple processes" and _lopen receives the full text —
+   the 0x106-byte copy LANDED. The zeros were measured at seg096_0100's
+   FIRST hit, an earlier call whose OpenFile precedes the 0872 fill
+   (boot_disp5: the open at 2968, the fill at 2975). Multiple 0100
+   calls exist; the failing one is post-fill.
+3. "the classlib try-block never catches" — no try frame was shown
+   active at the raise; retracted (this re-raises a claim already
+   withdrawn twice). The EH probes remain in the HAL as read-only
+   prints, but no catch-failure claim may be made without
+   instrumenting seg058_0000/2839 and the throw in the same boot.
+   Also closed from the older threads: the "type-0x16 registration",
+   "registry emptiness", and "two tables" theories are MOOT — 4BE6 is
+   the RTL error-class scan over the static 6-entry table at
+   ds:[0x4ADE] (always succeeds; measured arg 0x16 → index 5), 48A6/
+   4D8A is the RTL raise path, and the first 48A6 hit in the baseline
+   is the {6:49} abort handler raising error class 0x16 at boot's end.
+4. "%c = an unformatted format string" — unverified; the OpenFile path
+   contains no "%c", so the builder consumes the record differently
+   than assumed. Do not assert.
+
+Facts that stand (measured):
+- The fill source buffer at 103:FE86 contains "%cannot be run with
+  multiple processes" (mem_read32 at seg026_0876, before the copy).
+- The failing 01FD dispatch carries record 003C:4F5D with rec+0xF =
+  "e run with multiple processes"; _lopen receives the full text.
+- The first visible divergence vs the stock = the stale-name OF_EXIST
+  at boot_gate.log:639 (guest 003D:013C), just before cmd=0002.
+
+Next session: read the four seg095.c sites passing &0x8B4E (472, 1229,
+1957, 2085) and the emptiness tests (1954, 2082) to identify the filler
+and what it writes. At seg095_00DB entry, dump the runtime bytes at
+103:0x8B4E (mem_read32 ×8) before the strcpy. Only if a raise is shown
+to occur before that, bt 30 at seg058_2839.
