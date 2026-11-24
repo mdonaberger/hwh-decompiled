@@ -396,8 +396,11 @@ void USER_VALIDATERECT(CPU *cpu) {
 void USER_GETWINDOWLONG(CPU *cpu) {
     uint16_t hwnd = a16(cpu, 2); int idx = (int16_t)a16(cpu, 0);
     uint32_t v = 0;
+    int wi = (hwnd >= 1 && hwnd <= g_nwin) ? hwnd - 1 : -1;
     if (idx == -4) {                     /* GWL_WNDPROC */
         v = ((uint32_t)g_hwnd_proc_seg[hwnd] << 16) | g_hwnd_proc_off[hwnd];
+    } else if (idx == -16 && wi >= 0) { /* GWL_STYLE */
+        v = g_wins[wi].style;
     } else if (idx >= 0 && idx + 4 <= WEXTRA) {
         memcpy(&v, &g_wextra[hwnd][idx], 4);
     }

@@ -4970,3 +4970,31 @@ The remaining work for the next session:
 2. Implement the classlib's task-scheduler dispatch (the seg097 walk)
    in the frame pump, so the state machine advances.
 3. Remove the [ww] diagnostic logging once the issue is fixed.
+
+### The wndproc probe: WM_PAINT never reaches 0ECC; the flash was real
+
+lldb at the wndproc chain (seg095_0C1D → 0C63 → 0ECC → 0BCB):
+- 0C1D fires (the wndproc receives messages) — the msg id = 0x0000
+- 0C63 fires (the filter passes)
+- 0ECC NEVER fires — no WM_PAINT reaches the paint handler
+- 0BCB NEVER fires — GetWindowLong(hwnd,0) is never checked
+
+The paint fixes are correct infrastructure (UpdateWindow pushes WM_PAINT,
+BeginPaint/ValidateRect remove it) but the dispatched WM_PAINT is not
+reaching the wndproc's paint handler — the messages that arrive have
+msg id 0x0000 (system/null).
+
+However, the user physically saw the intro screen flash in an earlier
+run (boot_wwdiag.log), and the paint monitor captured 38400/291200
+non-zero pixels = a 640×60 strip. The game CAN render. The rendering is
+intermittent — the frames appear and disappear.
+
+The 38400 pixels = the palette gradient or the intro screen's chrome,
+drawn by the guest's GDI pipeline into g_idx. Metal presented it. The
+user saw it. Then the game cleared/overwrote the buffer and entered the
+idle loop.
+
+Next session: run the game for a longer period and watch [paint] on
+every present. Use RECOMP_LOG_DISPATCH=1 to trace the dispatch sequence
+around the screen-blit. The game renders — the issue is sustaining the
+render, not enabling it.
