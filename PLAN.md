@@ -727,6 +727,21 @@ Dependencies flow downward; each stage has an observable done-criterion.
      content lives in HOLLYWD.RF/ENGINE.RF (the extractor's source),
      or whether the open failing means the engine should have CREATED
      the cache from the MOVI resource and a host shim broke that path.
+   - **POST-SKIP STATE VERIFIED (hostboot49/51, winpos + counts):** the
+     play-surface child window (guest 216) IS SHOWN — `SetWindowPos(
+     guest 216 child screen, 0,0 640x499)` + `ShowWindow(guest 216, 4)`
+     — and the mixer tick continues. The remaining churn is
+     `ShowWindow(guest 3/4, SW_HIDE)` (~6.2k/s) — the engine enforcing
+     hidden-combo state. The captured window paints black = the
+     engine's offscreen buffer is empty, which is CORRECT pre-content
+     state: BitBlt count is 1 fill per boot, no editor drawing has been
+     observed (no TextOut/FillRect evidence either way — GDI draw-call
+     counts not yet instrumented). The precise remaining questions:
+     (a) does the editor chrome draw (GDI draw-call counts during a
+     run), (b) why the main chrome frame (guest 1, 642x479) never
+     receives ShowWindow, (c) what the activity script's next step
+     after movie-complete is. All are traceable with the winpos/GDI
+     instrumentation now in place.
    - **Pump dispatch located (hostboot31, ret-offset after prologue):**
      the state-machine pump (`seg072_01FC→0200`, ×543k ≈ once per pass)
      returns to offset **0x3D0F in the walk's own segment** — 12 lifted
