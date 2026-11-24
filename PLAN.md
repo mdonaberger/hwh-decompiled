@@ -3479,3 +3479,31 @@ NEXT: trace the query id 0x14F through the chain (1518 → 167D → 180C →
 and why its slot didn't. The registered slots: 0x504 (seg009), 0x554
 (seg032), 0x558 (seg058) measured; the full slot map (the g_app vt
 0x4F0C object) vs the id → the missing registration.
+
+### The vtable map + the type-state check chain (the abort's exact branch)
+
+The g_app vtable (seg076's fill, measured): +0x504 = seg96:01FD, +0x554
+= seg81:14B1, +0x558 = seg71:1AC5.
+seg096_0201 (the vt[+0x504] target) = the RF-open-by-record: builds the
+path in [bp-0x102] via seg096_009E from the RECORD (the arg [bp+6/8] =
+MAIN16 dgroup:0x4F5D — a STATIC request struct, zero-initialized in the
+image), reads the OPEN MODE from ds:[mode*2 + 0x37B2] (the mode byte =
+the record's signed byte at [bp+0xA]), _lopen(path, mode) → 0xFFFF →
+ax=0xFFD5 (the failure).
+The record 0x4F5D's name field (+5: len 0x25 + "cannot be run with
+multiple processes") = filled at runtime by the RTL error formatting
+(the static image = zeros ✓ verified). The RTL's error formatter
+(seg058_1C44) ran during the FIRST throw (the C0's multi-instance check
+failing: the type-0x16 state at ds:[0x4AC6+idx*4] ≠ 0 = "the module's
+context is active"), formatted the message into the shared dgroup
+buffer — WHICH IS the record's name field (the buffer aliasing).
+The exact abort branch: 4D8A → 4DA6 with [bp-4]=0 (the scan result) and
+[bp+6]=0x16: `cmp 8; jne 4DBD` → 4CEE(0x16 = raise(SIGABRT)) — the path
+SKIPPED 4DC7 (which would have CLEARED the state and continued). The
+stock took a different branch ([bp+6]==8 or [bp-4]≠0 → 4DC7).
+OPEN QUESTION ([VERIFY]): why the C0's multi-instance check sees type
+0x16's state as active — either the state was never cleared (a missed
+clear call) or the scan (4BE6, restored loop) matched the wrong entry.
+The type table ds:[0x4ADE+idx] = {02,04,08,0B,0F,+1 more} — 0x16's index
+= the match idx. Probe: log 4BE6's returned idx and 4C33's setter calls
+(idx, value) — the state's writer and its clearing call.
