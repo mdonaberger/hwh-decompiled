@@ -2248,3 +2248,12 @@ NEXT: read seg085_0AFC's body (the file reader) — find its open/read
 calls (OpenFile style=0? _lopen? int21 3D?) and why they don't fire after
 the OF_EXIST probe; port the missing shim behavior (the stock's 0AFC
 equivalent uses GetPrivateProfileString semantics on the buffer).
+
+### The Pascal dir string: GetModuleFileName now supplies "C:\HHW\HH16.EXE";
+### the 00AB/00B9 scan truncates at the last backslash → the dir = "C:\HHW"
+### (no trailing slash). The loader builds "<dir><file>" — verify whether the
+### loader appends the backslash; if not, the built path is "C:\HHWMAIN.RF"
+### (non-empty!) — but _lopen showed EMPTY, so the fill may run AFTER the
+### loader's call, or the ':' check failed. Measure the Pascal string bytes at
+### the _lopen moment (break 096_0100, read [bp-0x104]'s length byte + content)
+### and the ds:[0x15CD] buffer at the same stop.
