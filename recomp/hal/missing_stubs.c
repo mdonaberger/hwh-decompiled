@@ -78,6 +78,7 @@ void dos_int21(CPU *cpu) {
     case 0x3D: {                            /* open file: DS:DX name, AL mode */
         char g[256], host[512];
         read_asciiz(cpu, cpu->ds, cpu->dx, g, sizeof g);
+        fprintf(stderr, "[int21] 3D open \"%s\" mode=%02X\n", g, cpu->al);
         const char *mode = (cpu->al & 0x02) ? "r+b" : "rb";
         if (!map_guest_path(g, host, sizeof host)) { cpu->ax = 2; cpu->flags |= FLAG_CF; break; }
         FILE *f = fopen(host, mode);
@@ -259,6 +260,12 @@ void dos_int21(CPU *cpu) {
         cpu->flags &= ~FLAG_CF;
         break;
     }
+    case 0x19:                              /* get current disk: AL = drive (0=A) */
+        cpu->ah = 0; cpu->al = 2;           /* drive C */
+        break;
+    case 0x0E:                              /* select disk: AL = drive */
+        cpu->ah = 0; cpu->al = 1;           /* the number of drives */
+        break;
     default:                                /* unhandled: registers untouched */
         static unsigned char told[256];
         if (!told[cpu->ah]) {

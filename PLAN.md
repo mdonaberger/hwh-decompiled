@@ -2195,3 +2195,23 @@ lists, and any directory structures). Compare the stock host's RF handling
 first: the stock read C:\HHW\Hollywd.rf too — check whether the stock's
 installer-era glue converts or whether the stock's RF files were pre-
 converted in its data dir.
+
+### The RF loader needs MAIN.RF; its directory buffer is empty
+
+The 9014236-byte read at pos=7697700 is NOT from the RF map (the map is
+a clean Mac application fork: ALRT/DITL/WIND/ICN#/BNDL/MENU, max resource
+end 19330 ≤ data_len 19334 ✓ — no cross-file entries, no truncation).
+The read sequence (16 → 1506 map → 2628 data (which contains the strings
+"Main", "Hollywood High ª Preferences") → 9014236 at pos 7697700) = the
+loader: read the app fork → read "Main" (the main-data RF name) → build
+"<dir>MAIN.RF" → seek/read. The build's directory buffer (ss:0x20) is
+EMPTY → _lopen("") fails → the loader falls back to reading 9014236 from
+h=1 → past EOF → 0 bytes → the engine exits via its normal-exit proc.
+NEXT: the dir variable for the loader — the engine's "current RF directory"
+— filled from the config (Alternate Directory = "E:\" or the app dir
+"C:\HHW\"). The copy into the loader's buffer failed because the source
+variable was empty AT THAT MOMENT (the buffer is on the stack, rebuilt per
+call). Break _lopen, read the buffer pointer (ss:0x20), then break on
+writes to it earlier (the writer = the path-build code — read its inputs).
+The dir value the loader wants: "C:\HHW\" (the app dir where Hollywd.rf
+was found) or the alternate "E:\".
