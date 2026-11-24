@@ -115,20 +115,7 @@ int main(int argc, char *argv[]) {
 
     /* 4) The engine is now in its message loop. Present via Metal. */
 
-    fprintf(stderr, "  message loop entered — Metal presentation pending\n");
-    /* Trigger the first WM_PAINT: the wndproc is registered and the main
-     * window is created. Without a paint trigger the engine sits in the
-     * idle loop without rendering. law: the Win16 CreateWindow+ShowWindow
-     * pattern (the ShowWindow generates WM_PAINT). */
-    {
-        extern uint16_t hal_main_hwnd(void);
-        uint16_t mh = hal_main_hwnd();
-        if (mh) {
-            hal_msg_push(mh, 0x000F /* WM_PAINT */, 0, 0);
-            fprintf(stderr, "[boot] WM_PAINT pushed for hwnd=%u\n", mh);
-        }
-    }
-
+    fprintf(stderr, "  message loop entered\n");
 
     hal_cleanup();
     return 0;

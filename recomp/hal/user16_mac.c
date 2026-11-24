@@ -51,11 +51,10 @@ static void read_asciiz(CPU *cpu, uint16_t seg, uint16_t off, char *out, int max
  * tracked but their rendering is the engine's job. */
 #define MAXWIN 512
 #define WEXTRA 64
-static struct { int created; int visible; char title[64]; } g_wins[MAXWIN];
+static struct { int created; int visible; char title[64]; uint16_t style, ctrlid; } g_wins[MAXWIN];
 static int g_nwin;
 /* per-window extra bytes, indexed by the guest's hwnd (up to 64K values)
  * (the ObjectWindows TWindow* lives at offset 0) */
-#define WEXTRA 64
 static uint8_t g_wextra[65536][WEXTRA]; /* 4 MB — sparse in effect */
 static uint16_t g_hwnd_proc_seg[65536], g_hwnd_proc_off[65536];
 static uint16_t g_main_hwnd;   /* the first frame window */
@@ -139,11 +138,15 @@ void USER_CREATEWINDOW(CPU *cpu) {
     char cls[64] = "", title[64] = "";
     uint16_t cseg = a16(cpu, 24), coff = a16(cpu, 22);
     uint16_t tseg = a16(cpu, 20), toff = a16(cpu, 18);
+    uint16_t style = a16(cpu, 14);
+    uint16_t hmenu = a16(cpu, 2);
     if (cseg) read_asciiz(cpu, cseg, coff, cls, sizeof cls);
     if (tseg) read_asciiz(cpu, tseg, toff, title, sizeof title);
 
     if (g_nwin < MAXWIN) {
         g_wins[g_nwin].created = 1;
+        g_wins[g_nwin].style = style;
+        g_wins[g_nwin].ctrlid = hmenu;
         g_wins[g_nwin].visible = 0;
         strncpy(g_wins[g_nwin].title, title, sizeof g_wins[g_nwin].title - 1);
         uint16_t hwnd = (uint16_t)(g_nwin + 1);
@@ -160,7 +163,7 @@ void USER_CREATEWINDOW(CPU *cpu) {
 void USER_SHOWWINDOW(CPU *cpu) {
     uint16_t hwnd = a16(cpu, 2);
     uint16_t cmd = a16(cpu, 0);
-    fprintf(stderr, "[ww] ShowWindow(hwnd=%u, cmd=%d) nwin=%u\n", hwnd, cmd, g_nwin);
+    if (getenv("RECOMP_LOG_WW")) fprintf(stderr, "[ww] ShowWindow(hwnd=%u, cmd=%d) nwin=%u\n", hwnd, cmd, g_nwin);
     if (hwnd >= 1 && hwnd <= (uint16_t)g_nwin) {
         g_wins[hwnd - 1].visible = (cmd != 0);
         if (hwnd == g_main_hwnd && cmd != 0) {
@@ -398,7 +401,7 @@ void USER_GETWINDOWLONG(CPU *cpu) {
     } else if (idx >= 0 && idx + 4 <= WEXTRA) {
         memcpy(&v, &g_wextra[hwnd][idx], 4);
     }
-    fprintf(stderr, "[ww] GetWindowLong(hwnd=%u, idx=%d) -> %08X\n",
+    if (getenv("RECOMP_LOG_WW")) fprintf(stderr, "[ww] GetWindowLong(hwnd=%u, idx=%d) -> %08X\n",
             hwnd, idx, v);
     cpu->ax = (uint16_t)v; cpu->dx = (uint16_t)(v >> 16);
     ret(cpu, 4);
@@ -420,9 +423,12 @@ void USER_SETWINDOWLONG(CPU *cpu) {
 void USER_GETWINDOWWORD(CPU *cpu) {
     uint16_t hwnd = a16(cpu, 2); int idx = (int16_t)a16(cpu, 0);
     uint16_t v = 0;
+    int wi = (hwnd >= 1 && hwnd <= g_nwin) ? hwnd - 1 : -1;
     if (idx == -6) v = RECOMP_AUTO_DATA_SEG;       /* GWW_HINSTANCE */
+    else if (idx == -12 && wi >= 0) v = g_wins[wi].ctrlid;  /* GWW_ID */
+    else if (idx == -16 && wi >= 0) v = g_wins[wi].style;   /* GWL_STYLE */
     else if (idx >= 0 && idx + 2 <= WEXTRA) memcpy(&v, &g_wextra[hwnd][idx], 2);
-    fprintf(stderr, "[ww] GetWindowWord(hwnd=%u, idx=%d) -> %04X\n", hwnd, idx, v);
+    if (getenv("RECOMP_LOG_WW")) fprintf(stderr, "[ww] GetWindowWord(hwnd=%u, idx=%d) -> %04X\n", hwnd, idx, v);
     cpu->ax = v;
     ret(cpu, 4);
 }
@@ -433,7 +439,7 @@ void USER_SETWINDOWWORD(CPU *cpu) {
         memcpy(&old, &g_wextra[hwnd][idx], 2);
         memcpy(&g_wextra[hwnd][idx], &nv, 2);
     }
-    fprintf(stderr, "[ww] SetWindowWord(hwnd=%u, idx=%d, val=%04X)\n", hwnd, idx, nv);
+    if (getenv("RECOMP_LOG_WW")) fprintf(stderr, "[ww] SetWindowWord(hwnd=%u, idx=%d, val=%04X)\n", hwnd, idx, nv);
     cpu->ax = old;
     ret(cpu, 6);
 }
