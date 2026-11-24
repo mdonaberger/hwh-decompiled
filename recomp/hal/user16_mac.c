@@ -206,6 +206,10 @@ void USER_RELEASEDC(CPU *cpu) { ret16(cpu, 1, 4); }
 void USER_BEGINPAINT(CPU *cpu) {
     uint16_t hwnd = a16(cpu, 4);
     uint16_t pseg = a16(cpu, 2), poff = a16(cpu, 0);
+    { /* [VERIFY] measurement: which windows paint (the child paint
+       * handlers are the candidate path for the main-screen content) */
+      static int bn; if (bn++ < 16)
+        fprintf(stderr, "[paintbegin] hwnd=%u\n", hwnd); }
     if (pseg) {
         wr16(cpu, pseg, poff, 5);  /* hdc = our fixed DC */
         wr16(cpu, pseg, (uint16_t)(poff + 2), 1);  /* fErase = TRUE */

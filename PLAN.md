@@ -5121,7 +5121,7 @@ Notes:
   order — but the masks are NOT filled: the calling chain never runs
   (see the mask-path note below).
 
-### Next session: the DC3 timeline — present timing vs the menu erase
+### Next session: the TWindow* store (gap a) and logo movie pacing (gap b)
 
 Corrections to the previous handoff (all measured this session):
 
@@ -5150,30 +5150,36 @@ THE REAL GAP — the DC3 timeline (measured with RECOMP_LOG_BLIT3=1):
    font for this now — the stock delegates to the host's TextOutA
    (win32_backend.c:1053-1067), so a from-memory VGA table would be an
    invented asset. Defer, marked as such.
-2. The logo pipeline is HEALTHY end-to-end: [blit3] #3-14 composite the
-   4 seeded 640×102 frame bands (y=0/102/204/306/408, SRCPAINT+SRCAND
-   pairs, srcnz=65280/30080 — the masks DO have content via the
-   CreateBitmap-seeded 640-wide sprites) → the 65280-px present.
-3. The MENU IS COMPOSITED into DC3: [blit3] #15-34 = 428×102 sprites
-   (srcnz=12431/45696) + 428×33 bars, two rounds at (47,71)/(47,173)
-   then (45,67)/(45,169) — real content, correctly placed.
-4. THEN DC3 IS ERASED — and the precise model is now known: the guest
-   presents ITSELF via DC3→DC5 SRCCOPYs (only 3 [blit5] in the whole
-   run: two early + one late). Sequence by log line: logo composite
-   ends at 598 → DC3→DC5 present → [paint] 65280 (line 600) → menu
-   composites #15-34 (lines 624-666) → NO DC3→DC5 present-blit fires →
-   the erase #35 (line 843) → still no present-blit → second erase #36
-   (1693) → the late DC3→DC5 blit copies the CLEARED DC3 → [paint] 0
-   (1753). The pump/paint monitor was re-presenting the stale logo the
-   whole time (g_idx unchanged → the change-only monitor stayed quiet).
-   NEXT QUESTION (sharpened): what gates the guest's own DC3→DC5
-   present-blit after a composite, and why did it not fire after the
-   menu composite (#34) but did after the logo (#14)? Candidates: a
-   flip/swap flag in the frame state, a tick boundary, or the menu
-   path leaving the frame state marked "not ready".
-5. Open: the UI-mask builder chain (far 0x0050:306D) still never runs;
-   the UI sprites' SRCAND stage reads the CreateBitmap-seeded sources.
+2. Logo pipeline: frame 0 only. [blit3] #3-6 composite band 0 with real
+   sprite AND mask content (srcnz=65280) → the 65280-px present.
+   Bands 1-4 (#7-14) have ZERO SRCPAINT sources (#7/#9/#11/#13
+   srcnz=0) — the frame-1+ sprite DCs were never seeded, which is why
+   the present shows exactly one 640×102 band. The (47,71)→(45,67)
+   blits (#15-34) are logo MOVIE frames (dirty-rect animation), not
+   the menu: they sit at lines 624-666, long before
+   CreateWindow(hwnd=2/3/4) at 1375-1386. The main screen is never
+   composited with sprites at all: after the movie-end clear (#35,
+   line 843), DC3 receives only clears (#36-38) and the no-op TextOuts
+   (lines 1694-1744). The 56×48/92×44 UI bitmaps never appear as a blit
+   source anywhere. (4 DC5 blits total: lines 544/577/599/1752.)
 
-Useful probes that stay: [blit5] per-DC5-blit (srcnz), [blit3]
-(RECOMP_LOG_BLIT3) the DC3 timeline, [msg] (RECOMP_LOG_MSG), RECOMP_LOG_WW
-window-words, [paint] change monitor, [setdibits] first-8 fill check.
+3. Gap (a), measured end-to-end: the MAIN-SCREEN CONTENT NEVER DRAWS
+   because the frame's ObjectWindows TWindow* is still never stored.
+   Chain: WM_PAINT dispatches to hwnd=216 → wndproc →
+   GetWindowLong(216,0) = 00000000 (0 stores of any kind for hwnd 216
+   in RECOMP_LOG_WW) → EvPaint skipped → BeginPaint NEVER CALLED (0
+   calls in the run) → the child windows (hwnd 2/3/4) never paint.
+   Next session's primary target: the ObjectWindows SetupWindow /
+   window-words store path — why the TWindow* never lands at
+   hwnd 216 offset 0 even with the scheduler alive (the qwave fix).
+   Probe set: log DispatchMessage (hwnd,msg) pairs alongside
+   GetWindowLong(216,0) results and SetWindowWord/Long calls.
+4. Gap (b): logo movie frames 1+ composite back-to-back (#15-34) with
+   no DC3→DC5 present between — movie PACING, not a flip flag: the
+   skip-logo stub's entry says "30 ticks" and the guest likely races
+   through all frames on one tick budget. Check tick delivery against
+   the stub's frame table before touching the present path.
+
+TextOut = exactly 4 calls ("Character"/"Narrator" ×2): a two-label
+problem, NOT the content gap; deferred (a from-memory VGA font would
+be an invented asset — the stock delegates to host TextOutA).
