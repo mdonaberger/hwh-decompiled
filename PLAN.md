@@ -841,6 +841,23 @@ Dependencies flow downward; each stage has an observable done-criterion.
      reads succeed with our host's file shims (the RFs open fine — the
      records within may fail to parse if the engine's RF band reader
      hits an unimplemented GDI/file primitive mid-parse).
+   - **RF READS VERIFIED WORKING (palette proof):** the engine loaded
+     the master palette (clut 999) from MAIN.RF at boot — the RF file
+     reads and the engine's RF resource parser work correctly with our
+     host file shims. The activity script's channel records not being
+     appended is therefore NOT a file-read gap: the records would come
+     from an activity-definition parse that hasn't been triggered —
+     the completion signal from the movie (which played as a 0-frame
+     instant-complete) to the activity script is the remaining
+     mechanism to trace. Next session: instrument the seg072_0200 pump's
+     [0x1313] check — after MOVIStart succeeds and the movie plays, the
+     script should receive the completion and set a request flag, which
+     would flow to the 8 channel timelines via 027A/0287. If [0x1313]
+     stays 0, the completion signal path (MOVIStart success → script
+     event) is broken at a different layer — possibly the scheduler
+     service callback (seg097_0FD1 → the record table walker) needs the
+     timeline nodes' record tables to be non-NULL before the completion
+     can fire, and our minimal movie has an empty record table.
    - **Pump dispatch located (hostboot31, ret-offset after prologue):**
      the state-machine pump (`seg072_01FC→0200`, ×543k ≈ once per pass)
      returns to offset **0x3D0F in the walk's own segment** — 12 lifted
