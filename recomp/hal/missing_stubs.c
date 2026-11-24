@@ -326,8 +326,13 @@ void USER_GETSUBMENU(CPU *cpu)
     { fprintf(stderr, "[shim] USER_GETSUBMENU\n"); ret16(cpu, 0, 4); }
 void USER_GETSYSTEMMETRICS(CPU *cpu)
     { fprintf(stderr, "[shim] USER_GETSYSTEMMETRICS\n"); ret16(cpu, 0, 2); }
+extern uint32_t hal_timegettime_ms(void);
+/* GetTickCount → a real monotonic ms clock. A 0-forever answer is the
+ * documented scheduler-spin failure (wave16.c note: "timeGetTime answered
+ * 0 forever, so the queue-drain never completed — 1.07G calls/60 s");
+ * the seg78 audio scheduler busy-polls it until its next queue event. */
 void USER_GETTICKCOUNT(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_GETTICKCOUNT\n"); ret16(cpu, 0, 0); }
+    { ret16(cpu, (uint16_t)hal_timegettime_ms(), 0); }
 void USER_GETWINDOW(CPU *cpu)
     { fprintf(stderr, "[shim] USER_GETWINDOW\n"); ret16(cpu, 0, 4); }
 void USER_GETWINDOWLONG(CPU *cpu)

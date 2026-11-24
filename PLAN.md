@@ -2948,3 +2948,18 @@ LEDGER CORRECTIONS (external review, verified):
   RTL heap root) → the probe's alloc now MEASURED returning 0x400A:0x386.
 NEXT: the 4.3M-line live loop — identify the hot shim, check whether the
 window renders the opening activity, compare against the macos9 goldens.
+
+### The tick clock: the scheduler spin resolved
+
+USER_GETTICKCOUNT returned 0 forever — the exact documented spin failure
+(wave16.c: "timeGetTime answered 0 forever, so the queue-drain never
+completed — 1.07G calls/60 s"). Now returns the real monotonic ms clock
+(hal_timegettime_ms, the same source MMSYSTEM_TIMEGETTIME uses).
+Result: no more 4.3M-line spam; the boot runs 75 s+ with NO dialog, NO
+FatalAppExit — the seg78 audio scheduler drains at ~19K dispatches/s
+([trace] counter), GDI realizes palettes (SELECTPALETTE/REALIZEPALETTE
+pairs), the waveOut format query passes. The game loop is LIVE and past
+every previous gate.
+NEXT: verify the actual window surface against the macos9 goldens
+(goldendiff), pace-check the seg78 drain (19K/s may be a stuck single
+event vs a legitimate queue), and reconcile the Hob_Logo skip deviation.
