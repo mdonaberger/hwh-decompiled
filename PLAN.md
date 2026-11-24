@@ -5276,3 +5276,21 @@ the delivered WM_CREATE and seg098_09DA is measurable — log (hwnd,msg)
 at seg095_0C63's switch from the TMessage at [bp-0x7E] (not ax) and
 follow which case the frame's WM_CREATE takes; that names the missing
 hop to the store.
+
+### The app switch walks the handler chain (RECOMP_SEND_CREATE=1)
+
+Probed seg095_0C63's switch at seg068_00D0's return: di = the handler
+link, and the chain DESCENDS — first the registered qwave message
+(4008), then a long walk (C11A → 001E → 0016 → 0052 → 0046 → 03E2 →
+… → 073A) processing the child's 0x413 chain. The dispatch is LIVE:
+ObjectWindows' handler machinery executes messages end to end. The
+TMessage probe offsets ([bp-0x7E] as hwnd/msg) read garbage — the
+struct layout differs; di is the reliable signal.
+
+Still open: seg098_09DA (the hwnd→object + SetWindowLong store) = 0
+hits even with the chain walking. The WM_CREATE hop into the store is
+the one remaining unknown — next: find which handler link handles
+msg=1 (WM_CREATE) for the frame window (di=C11A is the first link for
+the early messages; break there and single-step the msg=1 case), or
+check whether OWL's store for the frame comes from the TScroller/
+TDialog construction instead of WM_CREATE.
