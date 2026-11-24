@@ -4148,3 +4148,41 @@ seg58 frame/raise machinery: why the walk's 3CDD-built frame catches
 but a pump-dispatched task's 3CDD-built frame (3701's own prolog) does
 not. Next round: trace seg058's frame walk (3CB6/3CC9 link fields, the
 handler-match condition in 2839) against a live 3701-built frame.
+
+### The failing site decoded: the classlib try-block around the scene-load config open
+
+The scene-load query path (seg026_066D) fills the request record 003C:4F5D
+via seg023_12C9 → seg023_12CD, which:
+1. allocates 0x32 stack bytes (seg004_4106, the C0 stack-alloc),
+2. INSTALLS A CLASSLIB TRY-BLOCK: seg058_0000 with the handler descriptor
+   seg23:0x12AF,
+3. opens the config (ds:0x15BF path → seg037_0E42 → ... → seg096_0100).
+
+seg096_0100 (the RF-open, the fn holding the OpenFile shim's return addr
+003D:013C): builds the path into its OWN frame local ss:[bp-0x104] via
+the builder seg096_009E (copies [record] (the len) chars from rec+6 —
+the len=0/garbage case leaves the buffer uninitialized), then
+OpenFile(buf, ofstruct@[bp-0x18C], OF_EXIST); failure returns the magic
+0xFFD5. The stale text = uninitialized stack bytes (the buffer is the
+frame local, not the record's name field — the 67:FB5E reads of earlier
+rounds were this same recycled stack region).
+
+In the original, the raise from that open is CAUGHT by the seg23:12AF
+handler. In our boot it is not — the raise reaches {6:49} (the abort
+handler, the (6,0x49) dispatch) → 0049→004C→004D→48A6 → "Program
+Aborted" → exit(3). This is the CLASSLIB exception throw/catch
+(seg58_0000 install + the seg58/seg59 throw), which is a different
+mechanism from the C0 frame chain (3CDD/3CB6/3CC9 — the walk's recovery,
+which WORKS). The classlib try-block throw/catch is the mislifted piece.
+
+Corrections landed this round: "executor-region origin" softened (0x13C
+is the walk-executor's dispatch resume point — the open happens inside a
+walk callback); "fed from record 4F5D via 023E" withdrawn (023E is only
+the terminator stamp; the stale content is the uninitialized local
+buffer per the len=0/garbage case); the seg061 45F8→46E0 chain = the
+fatal-handler dispose (a free, no allocation) — not a heap exhaustion;
+and ds103:[0x45]=0 is moot on this path (it is the free's saved handle).
+Next round: trace seg58_0000's install format and the throw path (the
+seg58/59 throw fn) against the seg23:12AF handler to find why the classlib
+catch does not match. Also still open: the record's len/garbage stamping
+(seg096_00D6/00DA callers at the LibMain-time check).
