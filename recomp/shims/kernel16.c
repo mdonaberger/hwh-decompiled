@@ -45,8 +45,24 @@ static void serve_skip_logo(void) {
     if (skip_logo_served) return;
     skip_logo_served = 1;
     if (!getenv("RECOMP_SKIP_LOGO")) return;
-    /* [PENDING: byte layout from the MOVIStart parser reconstruction] */
-    static const unsigned char minimal_movi[] = { 0 };
+    /* Minimal valid MOVI stream — every field cited to seg084.c (MoviFormat
+     * reconstruction): band record = tag(4 ASCII) + size(4 BE); first band
+     * must be HEAD (:3675); HEAD payload = MOVIHdr: 'Ver1' (:4181), +4
+     * dword == 0 (:4196), +0x1C BE entry count >= 1 (idiv :2552-2559),
+     * entries 8 bytes at +0x1E (+4 word BE = ticks); STOP band size 0
+     * (handler reads no payload :4069-4081). File is a pure band stream
+     * from offset 0 (no pre-header on the file path, seg084.c:3647-3651). */
+    static const unsigned char minimal_movi[] = {
+        'H','E','A','D', 0,0,0,38,                              /* HEAD, size 38 BE */
+        'V','e','r','1',                                        /* +0x00 Ver1 :4181 */
+        0,0,0,0,                                                /* +0x04 dword 0 :4196 */
+        0,0,0,0,0,0,0,0,0,0,0,0,0,0,                            /* +0x08..+0x15 unused */
+        0,0,                                                    /* +0x16 word BE */
+        0,0,0,0,                                                /* +0x18 dword BE */
+        0,1,                                                    /* +0x1C count=1 BE :2502 */
+        0,0,0,0, 0,60, 0,0,                                     /* entry: +4 BE 60 ticks :2556 */
+        'S','T','O','P', 0,0,0,0,                               /* STOP, size 0 :4069 */
+    };
     unsigned n = sizeof minimal_movi;
     char host[320];
     if (!recomp_map_guest_path("C:\\HHW\\Hob_Logo.wmo", host, sizeof host)) return;

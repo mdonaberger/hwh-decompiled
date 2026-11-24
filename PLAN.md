@@ -739,6 +739,22 @@ Dependencies flow downward; each stage has an observable done-criterion.
      is read, no skip/no Stage-3 gate change: the machine is parked
      because nothing posts requests, and the poster is the missing piece
      behind the logo gate.
+   - **SKIP SERVED AND OPENED — reveal gate advanced but not cleared
+     (hostboot48/49):** with RECOMP_SKIP_LOGO=1 the 54-byte minimal MOVI
+     is served at the mapped path and the engine **opens it** (`[file]
+     open C:\HHW\Hob_Logo.wmo -> handle 19` — previously FAILED). No
+     MOVIStart error strings appeared. The run still ends in the
+     scheduler idle and `ShowWindow(guest 1)` never fires — the
+     activity accepted the movie file but the post-load advance
+     (seg084_0DE4 runner → activity start → editor reveal) needs
+     tracing: the empty movie's playback "fetches BMAP item 0, gets
+     NULL, returns gracefully" (MoviFormat) — whether the engine
+     interprets that graceful return as movie-complete or movie-failed
+     is the open discriminator. Next: instrument seg084_0DE4's return
+     and the caller's branch at seg084.c:2778-2786; if the empty movie
+     is the problem, a 1-frame BMAP in the HEAD band (a 640x480 solid
+     rect bitmap built at serve time — still no fabricated game art,
+     just a blank frame) may be the minimal playable logo.
    - **Stage3Open verdict (NEEDS_REVISION — model corrections, all
      evidence-backed):** the scheduler is an **event-queue/timeline
      system, not callbacks**: node `[0x20]/[0x22]` holds a far pointer to
