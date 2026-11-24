@@ -668,6 +668,25 @@ Dependencies flow downward; each stage has an observable done-criterion.
      exactly ONE per boot (dst=0003 src=0000 rop=01E0 — a fill), so the
      engine draws no scene content pre-activity, as on a real machine.
      Guard tracks the amended head 30e330f (9 patches).
+   - **LOGO OPEN RESOLVED (hostboot47, mode logging):** the engine opens
+     `C:\HHW\Hob_Logo.wmo` with **mode rb — pure READ** (twice: C:\HHW
+     then the Alternate Directory E:\). It never creates the file. So
+     the .wmo was INSTALLER-SHIPPED content (DeIsL1.isu proves an
+     InstallShield install; our Mac-hybrid CD extract lacks it), and the
+     engine on an un-installed disc parks waiting for a file that never
+     existed — its own shipped behavior on a broken install. The MOVI
+     format itself is documented by the engine's own error strings
+     (HEAD/WAVE/KEYF/BMAP/STOP bands, version checks — seg43 strings).
+     **Also decisive: the MAC original (theater-idle meta.txt) opened
+     STRAIGHT TO THE EDITOR after the 256-color notice — no logo
+     movie.** The Hob_Logo intro is Windows-activity-specific; the
+     editor path itself is functional. Stage-3 shape now concrete: a
+     minimal valid MOVI container (HEAD band + STOP band — the format
+     the engine's own parser defines, no fabricated content) served for
+     the logo read behind RECOMP_SKIP_LOGO=1 lets the activity start
+     and the editor reveal, matching the Mac's shipped behavior. The
+     alternative (skip file, wait forever) reproduces only a
+     broken-install state no real user would have seen.
    - **QUEUE PROBE CORRECTED (hostboot44) — earlier "all zeros / 1 dummy
      node" readings were a segment bug**: the probe read nodes via
      `cpu->ds + (node & 0xFFFF)` but node pointers are FAR
