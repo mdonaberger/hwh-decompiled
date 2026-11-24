@@ -61,32 +61,37 @@ static struct { uint32_t base, size; uint16_t sel; int locked; } g_heap[MAXHEAP]
 static int g_nheap;
 static uint16_t g_next_sel;
 
-void KERNEL_GLOBALALLOC(CPU *cpu) {          /* (wFlags@4, dwBytes@0) → handle */
+void KERNEL_GLOBALALLOC(CPU *cpu) {          /* (wFlags@4, dwBytes@0) → selector */
     uint32_t nbytes = a32(cpu, 0);
-    if (g_nheap >= MAXHEAP || hal_cpu()->heap_next + nbytes > hal_cpu()->heap_end) {
+    CPU *c = hal_cpu();
+    if (g_nheap >= MAXHEAP || c->heap_next + nbytes > c->heap_end) {
         ret16(cpu, 0, 6); return;
     }
-    uint16_t handle = g_nheap + 1;
-    g_heap[g_nheap].base = hal_cpu()->heap_next;
+    /* Assign a REAL selector (from the next_sel pool) pointing to guest
+     * heap memory. The engine can then use this selector for far calls
+     * into the block — matching Win16 semantics. */
+    uint16_t sel = c->next_sel++;
+    c->sel_base[sel] = c->heap_next;
+    g_heap[g_nheap].base = c->heap_next;
     g_heap[g_nheap].size = nbytes;
-    hal_cpu()->heap_next += (nbytes + 15) & ~15;
+    g_heap[g_nheap].sel = sel;
+    c->heap_next += (nbytes + 15) & ~15;
     g_nheap++;
-    ret16(cpu, handle, 6);
+    ret16(cpu, sel, 6);
 }
 void KERNEL_GLOBALFREE(CPU *cpu) { ret16(cpu, 0, 2); }
 void KERNEL_GLOBALLOCK(CPU *cpu) {
     uint16_t h = a16(cpu, 0);
     if (h >= 1 && h <= (uint16_t)g_nheap) {
         g_heap[h - 1].locked++;
-        cpu->dx = RECOMP_AUTO_DATA_SEG;
-        cpu->ax = (uint16_t)(g_heap[h - 1].base & 0xFFFF);
+        cpu->dx = g_heap[h - 1].sel;
+        cpu->ax = 0;
         ret(cpu, 2); return;
     }
     cpu->ax = cpu->dx = 0;
     ret(cpu, 2);
 }
-void KERNEL_GLOBALUNLOCK(CPU *cpu) { ret16(cpu, 0, 2); }
-\nvoid KERNEL_GLOBALSIZE(CPU *cpu) {           /* (hMem@0) */
+void KERNEL_GLOBALSIZE(CPU *cpu) {           /* (hMem@0) */
     uint16_t h = a16(cpu, 0);
     for (int i = 0; i < g_nheap; i++) {
         if (g_heap[i].sel == h) { ret16(cpu, (uint16_t)g_heap[i].size, 2); return; }
@@ -307,3 +312,6 @@ void KERNEL_UNLOCKSEGMENT(CPU *cpu) { ret16(cpu, 0, 2); }
 
 void KERNEL_WAITEVENT(CPU *cpu) { ret16(cpu, 0, 4); }
 void KERNEL_WINEXEC(CPU *cpu) { ret16(cpu, 0, 6); }
+
+void KERNEL_GLOBALHANDLE(CPU *cpu) { cpu->ax = a16(cpu, 0); ret(cpu, 2); }
+void KERNEL_GLOBALUNLOCK(CPU *cpu) { ret16(cpu, 0, 2); }

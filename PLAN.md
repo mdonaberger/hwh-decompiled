@@ -1592,3 +1592,15 @@ partial edit and needs to match the stock host's model exactly:
 GlobalAlloc returns a HANDLE, GlobalLock returns a FAR POINTER into the
 flat arena using the DGROUP selector. Next session: fix kernel16_mac.c,
 rebuild, and test the native boot.
+
+### NATIVE ARM64 BOOT STATUS (the session reached its limit)
+
+The arm64 native binary (work/arm64build/hwh16) BOOTS: UNMAIN16 init
+returns ax=0001 — the lifted code runs natively on arm64 macOS. But
+then hits dispatch far MISS seg=14300: the engine calls GlobalAlloc,
+gets a SELECTOR back from our shim, and uses that selector for a far
+call. The Win16 memory model expects GlobalAlloc to return a HANDLE
+and GlobalLock to return a far pointer into the flat arena (using the
+DGROUP selector). The kernel16_mac.c has a partial-edit syntax error.
+Next session: fix kernel16_mac.c (remove the \n literal, implement the
+HANDLE model properly matching the stock host), rebuild, and test.
