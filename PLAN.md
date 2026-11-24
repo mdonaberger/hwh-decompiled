@@ -5551,3 +5551,49 @@ mouse-input path; [blit3]/[blit5]+ring/[msg]/[pop]/[paintbegin]/
 creation-message dispatch. Standing gaps: the TWindow* virtual dispatch
 (gap a), the enqueue driver (the former gap b, now "what enqueues at
 run time"), experiment B unrun.
+
+### Settled: the 4096-sample NAME histogram — the click swaps the loop, not its phase
+
+The tick-20 rings were phase samples (one 32-entry window each); the
+[hist] block (cpu_platform.c, tick 20) histograms the FULL last 4096
+TRACE_FN entries by name — a real fingerprint. Verbatim top-14s
+(boot_hist_plain.log / boot_hist_click.log, same build, 60s runs):
+
+| PLAIN idle (4096) | CLICK idle (4096) |
+|---|---|
+| 974 seg065_18C7 | 883 seg061_41CB |
+| 974 seg065_153A | 160 seg072_0027 |
+| 973 seg065_1514 | 160 seg072_0004 |
+| 260 seg061_41CB | 160 seg072_0000 |
+| 15 x8 seg095_* (octet) | 81 x4 seg095_1850/191B/18E9/18E5 |
+| 10 seg089_0BAA/0B7F | 81 seg068_0103/00D4/00D0 |
+|  | 81 seg100_3619/360D/35CD |
+
+Real composition change, not a phase shift:
+- seg065's triple poll (18C7/1514/153A, 71% of the plain idle) is
+  ABSENT from the click run's top set.
+- seg072 (0000/0004/0027, 160 iters), seg068_00D0-0103 (81) and
+  seg100_35CD-3619 (81) are ABSENT from the plain run's top set.
+- The seg095 octet visits BOTH loops: 15 times in the plain window,
+  81 in the click window — the periodic visitor (per-tick work) runs
+  5.4x hotter because the click-run loop body is lighter per visit.
+- seg061_41CB (the near-call trampoline) 260 → 883: the click loop
+  far-calls through it ~3.4x per iteration.
+
+INTERPRETATION [INFERENCE]: the plain idle = the pre-click present/poll
+loop (seg065's triple, one iteration every ~4.2 entries); the click
+advances the engine into a DIFFERENT loop — seg072's task-check cycle
+with seg068/seg100 work — i.e. the input was ACCEPTED and the engine
+moved on. The missing final erase-present is then the loop transition,
+not a broken present: the erase-copier belongs to the seg065 loop.
+
+NEXT (named, in order):
+1. Read seg072_0000/0027/0052→0231→0243, seg068_00D0-0103,
+   seg100_35CD-3619 — naming the post-click cycle tells what the
+   engine is doing between ticks (task pump? UI idle pump?).
+2. The erase-present test the rings can't answer: timestamp the
+   final plain-run present and fire the click at several idle ages —
+   inactivity timer (erase shifts by the click time) vs scripted step
+   (erase belongs to the old loop; a click at age N kills it).
+3. The histogram is now the loop fingerprint tool; compare it after
+   any input change (window = tick-20 ring, 4096 entries).

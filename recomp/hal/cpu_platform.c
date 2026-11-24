@@ -222,8 +222,30 @@ void recomp_tick(CPU *cpu) {
             shown, cpu->cs, cpu->ip, cpu->ax, cpu->bx, cpu->cx, cpu->dx,
             cpu->si, cpu->di, cpu->es, cpu->ds);
     if (shown == 3) dump_fn_ring(32);   /* the cycling functions */
-    if (shown == 20) dump_fn_ring(48);  /* [VERIFY] a LATE cycle sample —
-     * the boot-time ring lands ~1.5M entries in; this one is idle-age */
+    if (shown == 20) {
+        /* Histogram the last 4096 fn entries BY NAME — a real
+         * 4096-sample window, no address mapping needed. */
+        struct { const char *name; unsigned n; } h[64] = {{0}};
+        int hn = 0;
+        unsigned total = g_fn_ring_pos < 4096u ? g_fn_ring_pos : 4096u;
+        for (unsigned i = 0; i < total; i++) {
+            const char *nm = g_fn_ring[(g_fn_ring_pos - 1 - i) & 4095];
+            int hit = -1;
+            for (int k = 0; k < hn; k++)
+                if (h[k].name == nm) { hit = k; break; }
+            if (hit < 0 && hn < 64) { h[hn].name = nm; hit = hn++; }
+            if (hit >= 0) h[hit].n++;
+        }
+        fprintf(stderr, "[hist] %u entries, top by name:\n", total);
+        for (int r = 0; r < 14; r++) {
+            int best = -1;
+            for (int k = 0; k < hn; k++)
+                if (h[k].n && (best < 0 || h[k].n > h[best].n)) best = k;
+            if (best < 0 || !h[best].n) break;
+            fprintf(stderr, "  %5u x %s\n", h[best].n, h[best].name);
+            h[best].n = 0;
+        }
+    }
 }
 
 /* RECOMP_TRACE=1 gates a per-call trace (bring-up only). */
