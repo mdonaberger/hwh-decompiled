@@ -196,6 +196,8 @@ void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
     uint16_t sp0 = cpu->sp;
     static int log_disp = -1;
     if (log_disp < 0) log_disp = getenv("RECOMP_LOG_DISPATCH") ? 1 : 0;
+    if (log_disp)
+        fprintf(stderr, "[disp] far %04X:%04X (entry)\n", seg, off);
     int hit = (seg == 0xFFF0)
         ? dispatch_kernel_export(cpu, off)
         : recomp_dispatch_lookup(cpu, seg, off);
@@ -228,6 +230,8 @@ void dispatch_near(CPU *cpu, uint16_t seg, uint16_t off) {
     uint16_t sp0 = cpu->sp;
     static int log_disp = -1;
     if (log_disp < 0) log_disp = getenv("RECOMP_LOG_DISPATCH") ? 1 : 0;
+    if (log_disp)
+        fprintf(stderr, "[disp] near %04X:%04X (entry)\n", seg, off);
     int hit = recomp_dispatch_lookup(cpu, seg, off);
     if (log_disp)
         fprintf(stderr, "[disp] near %04X:%04X -> ax=%04X%s\n",
