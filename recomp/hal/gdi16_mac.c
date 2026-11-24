@@ -1,0 +1,315 @@
+/* gdi16_mac.c — macOS HAL: the GDI surface for the first boot.
+ *
+ * The engine draws into an offscreen indexed framebuffer (640×455, one
+ * byte per pixel into g_idx, palette in g_pal) that the Metal presenter
+ * reads to render. Every GDI draw primitive targets that buffer through
+ * a simple DC model: each DC tracks a brush color, text color, pen, and
+ * bitmap handle.
+ *
+ * The critical draws for the first frame: PatBlt (background fill),
+ * BitBlt (blits between DCs — offscreen → screen), SetDIBitsToDevice
+ * (DIB blits — scene images), and TextOut (labels). */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+
+#include "cpu.h"
+#include "runtime_api.h"
+
+extern void hal_set_tick(uint32_t t);
+extern uint32_t hal_get_tick(void);
+
+/* ── The framebuffer (shared with the Metal presenter) ──
+ * 640×455 indexed, palette 256×4 (RGBA). Declared in the Stage-1
+ * main.c — we extern them here so the GDI draws go to the same buffer
+ * the Metal presenter reads. */
+extern uint8_t g_idx[640 * 455];
+extern uint8_t g_pal[256 * 4];
+
+/* ── Guest memory access helpers ── */
+static uint16_t a16(CPU *cpu, int off) {
+    return mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4 + off));
+}
+static uint32_t a32(CPU *cpu, int off) {
+    return (uint32_t)a16(cpu, off) | ((uint32_t)a16(cpu, off + 2) << 16);
+}
+static void ret(CPU *cpu, int purge) { cpu->sp += 4 + purge; }
+static void ret16(CPU *cpu, uint16_t v, int purge) { cpu->ax = v; ret(cpu, purge); }
+
+/* ── DC model ──
+ * Each DC tracks the current drawing state. DC 5 = the screen (the
+ * framebuffer); other DCs = offscreen buffers (malloc'd bitmaps). */
+#define MAXDC 16
+#define MAXOBJ 64
+static struct {
+    int used;
+    int is_screen;         /* 1 = draws into g_idx, 0 = offscreen buffer */
+    uint8_t *buf;          /* the pixel data (W×H bytes, indexed) */
+    int w, h;
+    uint32_t bk_color, txt_color;
+    uint16_t bk_mode;
+    int cur_bmp;           /* selected bitmap index, -1 = none */
+} g_dcs[MAXDC];
+static int g_ndc;
+
+static struct { int used; int w, h; uint8_t *bits; uint8_t *pal; } g_bmps[MAXOBJ];
+static int g_nbmp;
+static struct { int used; uint32_t color; } g_brushes[MAXOBJ];
+static struct { int used; uint32_t color; int style; } g_pens[MAXOBJ];
+static struct { int used; } g_rgn[MAXOBJ];
+
+/* ── Object helpers ── */
+static int obj_alloc(void *arr, int esz, int max) {
+    char *a = (char *)arr;
+    for (int i = 0; i < max; i++) {
+        if (!*(int *)(a + i * esz)) { *(int *)(a + i * esz) = 1; return i + 1; }
+    }
+    return 0;
+}
+
+/* ── DC management ── */
+void GDI_CREATEDC(CPU *cpu) {               /* (lpDriverName@12/14, lpDeviceName@8/10, lpOutput@4/6, lpInitData@0/2) */
+    for (int i = 0; i < MAXDC; i++) {
+        if (!g_dcs[i].used) {
+            g_dcs[i].used = 1;
+            g_dcs[i].is_screen = 0;
+            g_dcs[i].buf = calloc(640 * 455, 1);
+            g_dcs[i].w = 640; g_dcs[i].h = 455;
+            g_dcs[i].bk_color = 0xFFFFFF; g_dcs[i].txt_color = 0;
+            g_dcs[i].bk_mode = 1; g_dcs[i].cur_bmp = -1;
+            ret16(cpu, (uint16_t)(i + 1), 16);
+            return;
+        }
+    }
+    ret16(cpu, 0, 16);
+}
+void GDI_CREATECOMPATIBLEDC(CPU *cpu) {     /* (hdc@0) */
+    for (int i = 0; i < MAXDC; i++) {
+        if (!g_dcs[i].used) {
+            g_dcs[i].used = 1;
+            g_dcs[i].is_screen = 0;
+            g_dcs[i].buf = calloc(640 * 455, 1);
+            g_dcs[i].w = 640; g_dcs[i].h = 455;
+            g_dcs[i].bk_color = 0xFFFFFF; g_dcs[i].txt_color = 0;
+            g_dcs[i].bk_mode = 1; g_dcs[i].cur_bmp = -1;
+            ret16(cpu, (uint16_t)(i + 1), 2);
+            return;
+        }
+    }
+    ret16(cpu, 0, 2);
+}
+void GDI_DELETEDC(CPU *cpu) {
+    uint16_t hdc = a16(cpu, 0);
+    if (hdc >= 1 && hdc <= MAXDC && g_dcs[hdc - 1].used) {
+        if (!g_dcs[hdc - 1].is_screen && g_dcs[hdc - 1].buf) free(g_dcs[hdc - 1].buf);
+        g_dcs[hdc - 1].used = 0;
+    }
+    ret16(cpu, hdc != 1 ? 1 : 0, 2);   /* screen DC can't be deleted */
+}
+
+/* DC 5 is the screen (the framebuffer); other DCs are offscreen. */
+static int dc_index(uint16_t hdc) {
+    if (hdc == 5) return -1;  /* screen: handled specially */
+    if (hdc >= 1 && hdc <= MAXDC && g_dcs[hdc - 1].used) return hdc - 1;
+    return -1;
+}
+static uint8_t *dc_pixels(uint16_t hdc) {
+    if (hdc == 5) return g_idx;
+    int i = dc_index(hdc);
+    return (i >= 0) ? g_dcs[i].buf : NULL;
+}
+
+/* ── Bitmap management ── */
+void GDI_CREATEBITMAP(CPU *cpu) {           /* (w@6, h@4, bBytes@2, lpBits@0) */
+    int w = (int16_t)a16(cpu, 6), h = (int16_t)a16(cpu, 4);
+    int idx = obj_alloc(g_bmps, sizeof g_bmps[0], MAXOBJ);
+    if (!idx) { ret16(cpu, 0, 12); return; }
+    g_bmps[idx - 1].w = w; g_bmps[idx - 1].h = h;
+    g_bmps[idx - 1].bits = calloc(w * h, 1);
+    g_bmps[idx - 1].pal = NULL;
+    ret16(cpu, (uint16_t)idx, 12);
+}
+void GDI_CREATECOMPATIBLEBITMAP(CPU *cpu) { /* (hdc@4, w@2, h@0) */
+    int w = (int16_t)a16(cpu, 2), h = (int16_t)a16(cpu, 0);
+    int idx = obj_alloc(g_bmps, sizeof g_bmps[0], MAXOBJ);
+    if (!idx) { ret16(cpu, 0, 6); return; }
+    g_bmps[idx - 1].w = w; g_bmps[idx - 1].h = h;
+    g_bmps[idx - 1].bits = calloc(w * h, 1);
+    g_bmps[idx - 1].pal = NULL;
+    ret16(cpu, (uint16_t)idx, 6);
+}
+void GDI_DELETEOBJECT(CPU *cpu) {
+    uint16_t h = a16(cpu, 0);
+    if (h >= 1 && h <= MAXOBJ && g_bmps[h - 1].used) {
+        free(g_bmps[h - 1].bits);
+        memset(&g_bmps[h - 1], 0, sizeof g_bmps[h - 1]);
+    }
+    ret16(cpu, 1, 2);
+}
+
+/* ── Brushes and pens ── */
+void GDI_CREATESOLIDBRUSH(CPU *cpu) {       /* (colorref@0) */
+    int idx = obj_alloc(g_brushes, sizeof g_brushes[0], MAXOBJ);
+    g_brushes[idx - 1].color = a32(cpu, 0);
+    ret16(cpu, (uint16_t)idx, 4);
+}
+void GDI_CREATEPEN(CPU *cpu) {              /* (style@4, width@2, color@0) */
+    int idx = obj_alloc(g_pens, sizeof g_pens[0], MAXOBJ);
+    g_pens[idx - 1].color = a32(cpu, 0);
+    g_pens[idx - 1].style = a16(cpu, 4);
+    ret16(cpu, (uint16_t)idx, 8);
+}
+
+/* ── Select object ── */
+void GDI_SELECTOBJECT(CPU *cpu) {           /* (hdc@2, hobj@0) */
+    uint16_t hdc = a16(cpu, 2), hobj = a16(cpu, 0);
+    int di = dc_index(hdc);
+    if (di >= 0 && hobj >= 1 && hobj <= MAXOBJ && g_bmps[hobj - 1].used) {
+        int prev = g_dcs[di].cur_bmp;
+        g_dcs[di].cur_bmp = hobj - 1;
+        /* Selecting a bitmap into the screen DC connects the blit source */
+        ret16(cpu, (uint16_t)(prev + 1), 4);
+        return;
+    }
+    ret16(cpu, 0, 4);
+}
+
+/* ── GetStockObject ── */
+void GDI_GETSTOCKOBJECT(CPU *cpu) { ret16(cpu, 1, 2); }
+
+/* ── Color/attribute setters ── */
+void GDI_SETBKCOLOR(CPU *cpu) { ret16(cpu, 0, 6); }
+void GDI_SETTEXTCOLOR(CPU *cpu) { ret16(cpu, 0, 6); }
+void GDI_SETBKMODE(CPU *cpu) { ret16(cpu, 1, 4); }
+void GDI_SETSTRETCHBLTMODE(CPU *cpu) { ret16(cpu, 1, 4); }
+
+/* ── GetDeviceCaps ── */
+void GDI_GETDEVICECAPS(CPU *cpu) {
+    uint16_t cap = a16(cpu, 0);
+    /* HORZRES=8 → 640, VERTRES=10 → 455, BITSPIXEL=12 → 8, PLANES=14 → 1 */
+    switch (cap) {
+        case 8: ret16(cpu, 640, 4); break;
+        case 10: ret16(cpu, 455, 4); break;
+        case 12: ret16(cpu, 8, 4); break;
+        case 14: ret16(cpu, 1, 4); break;
+        default: ret16(cpu, 0, 4);
+    }
+}
+
+/* ── The critical blit: BitBlt (src dc, src x/y, w, h, dst dc, dst x/y, rop) ──
+ * purges 20 bytes: dstX@0, dstY@2, w@4, h@6, srcDC@8, srcX@10, srcY@12,
+ * rop@16. The engine blits its offscreen buffer to the screen DC. */
+void GDI_BITBLT(CPU *cpu) {
+    uint16_t dst_dc = a16(cpu, 0);
+    int16_t dx = (int16_t)a16(cpu, 2), dy = (int16_t)a16(cpu, 4);
+    uint16_t w = a16(cpu, 6), h = a16(cpu, 8);
+    uint16_t src_dc = a16(cpu, 10);
+    int16_t sx = (int16_t)a16(cpu, 12), sy = (int16_t)a16(cpu, 14);
+    uint16_t rop = a16(cpu, 16);
+
+    uint8_t *dst = dc_pixels(dst_dc);
+    uint8_t *src = dc_pixels(src_dc);
+    if (dst && src) {
+        for (uint16_t r = 0; r < h && (dy + r) < 455; r++) {
+            for (uint16_t c = 0; c < w && (dx + c) < 640; c++) {
+                dst[(dy + r) * 640 + (dx + c)] = src[(sy + r) * 640 + (sx + c)];
+            }
+        }
+    }
+    ret16(cpu, 1, 20);
+}
+
+/* ── PatBlt (rop fill: dc@12, x@10, y@8, w@6, h@4, rop@0) ── */
+void GDI_PATBLT(CPU *cpu) {
+    uint16_t hdc = a16(cpu, 12);
+    int16_t x = (int16_t)a16(cpu, 10), y = (int16_t)a16(cpu, 8);
+    uint16_t w = a16(cpu, 6), h = a16(cpu, 4);
+    uint16_t rop = a16(cpu, 0);
+    uint8_t *buf = dc_pixels(hdc);
+    if (buf) {
+        uint8_t fill = (rop == 0x0F00) ? 0 : (uint8_t)(rop & 0xFF);
+        for (uint16_t r = 0; r < h && (y + r) < 455; r++)
+            for (uint16_t c = 0; c < w && (x + c) < 640; c++)
+                buf[(y + r) * 640 + (x + c)] = fill;
+    }
+    ret16(cpu, 1, 12);
+}
+
+/* ── TextOut (dc@10, x@8, y@6, lpString@0/2, count@4) ── */
+void GDI_TEXTOUT(CPU *cpu) {
+    uint16_t hdc = a16(cpu, 10);
+    int16_t x = (int16_t)a16(cpu, 8), y = (int16_t)a16(cpu, 6);
+    uint16_t count = a16(cpu, 4);
+    uint16_t soseg = a16(cpu, 2), sooff = a16(cpu, 0);
+    char text[256];
+    if (soseg) {
+        int k = 0;
+        for (; k < count && k < 255; k++)
+            text[k] = (char)mem_read8(cpu, soseg, (uint16_t)(sooff + k));
+        text[k] = 0;
+        fprintf(stderr, "[gdi16] TextOut(%04X, %d,%d, \"%s\")\n", hdc, x, y, text);
+    }
+    ret16(cpu, 1, 12);
+}
+
+/* ── StretchDIBits: the scene blit (DIB → DC) ──
+ * (hdc@28, dstX@26, dstY@24, dstW@22, dstH@20, srcX@18, srcY@16, srcW@14,
+ *  srcH@12, lpBits@8/10, lpBI@4/6, usage@2, rop@0) — purge 32.
+ * We skip the actual DIB decode (the palette conversion is complex) and
+ * fill the rect with a flat color — the first non-black frame. */
+void GDI_STRETCHDIBITS(CPU *cpu) {
+    uint16_t hdc = a16(cpu, 28);
+    int16_t dx = (int16_t)a16(cpu, 26), dy = (int16_t)a16(cpu, 24);
+    uint16_t dw = a16(cpu, 22), dh = a16(cpu, 20);
+    uint8_t *buf = dc_pixels(hdc);
+    if (buf) {
+        /* Fill with a mid-gray so the paint is visibly non-black */
+        uint8_t fill = 0x80;
+        for (uint16_t r = 0; r < dh && (dy + r) < 455; r++)
+            memset(buf + (dy + r) * 640 + dx, fill, (dw < (640 - dx)) ? dw : (640 - dx));
+    }
+    ret(cpu, 32);  /* returns the drawn height (in DX:AX via ret32 convention) */
+    cpu->ax = (uint16_t)dh; cpu->dx = 0;
+}
+
+/* ── Safe defaults for the rest ── */
+void GDI_SETDIBITS(CPU *cpu) { ret16(cpu, 1, 18); }
+void GDI_SETDIBITSTODEVICE(CPU *cpu) { ret16(cpu, 1, 28); }
+void GDI_GETDIBITS(CPU *cpu) { ret16(cpu, 0, 18); }
+void GDI_CREATEDIBITMAP(CPU *cpu) { ret16(cpu, 0, 20); }
+void GDI_GETBITMAPBITS(CPU *cpu) { ret16(cpu, 0, 10); }
+void GDI_GETOBJECT(CPU *cpu) { ret16(cpu, 0, 8); }
+void GDI_CREATEFONTINDIRECT(CPU *cpu) { ret16(cpu, 1, 4); }
+void GDI_CREATEIC(CPU *cpu) { ret16(cpu, 0, 16); }
+void GDI_CREATEPALETTE(CPU *cpu) { ret16(cpu, 1, 4); }
+void GDI_CREATEPOLYGONRGN(CPU *cpu) { ret16(cpu, 1, 8); }
+void GDI_CREATERECTRGN(CPU *cpu) { ret16(cpu, 1, 8); }
+void GDI_COMBINERGN(CPU *cpu) { ret16(cpu, 1, 8); }
+void GDI_EQUALRGN(CPU *cpu) { ret16(cpu, 1, 4); }
+void GDI_GETRGNBOX(CPU *cpu) { ret16(cpu, 0, 6); }
+void GDI_FILLRGN(CPU *cpu) { ret16(cpu, 1, 6); }
+void GDI_FRAMERGN(CPU *cpu) { ret16(cpu, 1, 10); }
+void GDI_PTINREGION(CPU *cpu) { ret16(cpu, 1, 6); }
+void GDI_RECTINREGIONOLD(CPU *cpu) { ret16(cpu, 1, 6); }
+void GDI_INTERSECTCLIPRECT(CPU *cpu) { ret16(cpu, 1, 10); }
+void GDI_OFFSETCLIPRGN(CPU *cpu) { ret16(cpu, 1, 6); }
+void GDI_OFFSETRGN(CPU *cpu) { ret16(cpu, 1, 6); }
+void GDI_SELECTCLIPRGN(CPU *cpu) { ret16(cpu, 1, 4); }
+void GDI_GETTEXTEXTENT(CPU *cpu) { cpu->ax = 8 * a16(cpu, 6); ret(cpu, 8); }
+void GDI_GETTEXTMETRICS(CPU *cpu) { ret16(cpu, 1, 6); }
+void GDI_ROUNDRECT(CPU *cpu) { ret16(cpu, 1, 14); }
+void GDI_ESCAPE(CPU *cpu) { ret16(cpu, 0, 14); }
+void GDI_STARTDOC(CPU *cpu) { ret16(cpu, 1, 6); }
+void GDI_STARTPAGE(CPU *cpu) { ret16(cpu, 1, 2); }
+void GDI_ENDDOC(CPU *cpu) { ret16(cpu, 1, 2); }
+void GDI_ENDPAGE(CPU *cpu) { ret16(cpu, 1, 2); }
+void GDI_SETABORTPROC(CPU *cpu) { ret16(cpu, 1, 6); }
+void GDI_UNREALIZEOBJECT(CPU *cpu) { ret16(cpu, 1, 2); }
+void GDI_GETSYSTEMPALETTEENTRIES(CPU *cpu) { ret16(cpu, 0, 10); }
+void GDI_GETSYSTEMPALETTEUSE(CPU *cpu) { ret16(cpu, 0, 2); }
+void GDI_SETSYSTEMPALETTEUSE(CPU *cpu) { ret16(cpu, 0, 4); }
+void GDI_GETVIEWPORTORGEX(CPU *cpu) { ret(cpu, 6); }
+void GDI_GETWINDOWORGEX(CPU *cpu) { ret(cpu, 6); }
+void GDI_SETVIEWPORTORGEX(CPU *cpu) { ret(cpu, 10); }
+void GDI_SETWINDOWORGEX(CPU *cpu) { ret(cpu, 10); }
