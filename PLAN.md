@@ -5174,21 +5174,19 @@ THE REAL GAP — the DC3 timeline (measured with RECOMP_LOG_BLIT3=1):
    hwnd 216 offset 0 even with the scheduler alive (the qwave fix).
    Probe set: log DispatchMessage (hwnd,msg) pairs alongside
    GetWindowLong(216,0) results and SetWindowWord/Long calls.
-4. Gap (b): logo movie frames 1+ composite back-to-back (#15-34) with
-   no DC3→DC5 present between — movie PACING, not a flip flag: the
-   skip-logo stub's entry says "30 ticks" and the guest likely races
-   through all frames on one tick budget. Check tick delivery against
-   the stub's frame table before touching the present path.
-   MEASURED (fn-ring at each [blit5]): ALL FOUR presents share one
-   IDENTICAL chain — seg096_0F0A ← seg081 (011F/00E9/0078) ← seg079
-   (0000/0011/0024) ← seg080 (0F54/0F74/1015) ← seg080_1ECA/1ECE (the
-   generic rect-blit wrapper; the old caller=003D:1F5D probe was
-   meaningless — cpu->cs is stale, never maintained, and every rect
-   blit funnels through this one wrapper). There is no present
-   GATING: one fixed "update the screen" service copies DC3 whenever
-   the guest asks, and the guest only asks once after the movie-end
-   clear — hence zeros. The fix lives in movie pacing (when the guest
-   requests updates across frames), not in the present path.
+4. Gap (b) WITHDRAWN per user ("no logo movies play"): the logo phase
+   is a stub artifact — the host's serve_skip_logo() 54-byte WMO is the
+   only "movie" (1 real band + unseeded frames 1-4), and the real
+   Hob_Logo.wmo is not on the disc (the stock ran on the same stub).
+   There is nothing to pace. The measured facts stand: all four
+   presents share one identical chain (seg096_0F0A ← seg081 ← seg079 ←
+   seg080_0F54/0F74/1015 ← seg080_1ECA/1ECE — one fixed "update the
+   screen" service that blindly copies DC3; the caller=003D:1F5D probe
+   was meaningless — cpu->cs is stale and every rect blit funnels
+   through the seg080_1ECE wrapper), the whole run makes zero
+   SetTimer/GetTickCount calls, and the player region is
+   seg061_395C → seg080_3BA3..3E9C. These matter only if a real movie
+   source ever appears; do not spend more time on logo pacing.
 
 TextOut = exactly 4 calls ("Character"/"Narrator" ×2): a two-label
 problem, NOT the content gap; deferred (a from-memory VGA font would
