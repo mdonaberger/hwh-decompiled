@@ -116,3 +116,8 @@ void dispatch_near(CPU *cpu, uint16_t seg, uint16_t off) {
 
 /* ── Public accessors ── */
 CPU *hal_cpu(void) { return &g_cpu; }
+
+void hal_cleanup(void) {
+    free(g_cpu.sel_base);
+    free(g_cpu.mem);
+}

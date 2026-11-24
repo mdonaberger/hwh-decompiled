@@ -1,10 +1,17 @@
-/* main_arm64.c — Stage-3 native arm64 entry: boots the lifted engine on macOS.
+/* main_arm64.c — Stage-3: the macOS-native boot for the lifted engine.
  *
- * Links the 103 lifted code objects (compiled with Apple clang) with the
- * Metal presenter and AppKit shell from Stage 1. The Win16 API surface is
- * provided by the HAL (recomp/hal/) — the macOS-native equivalent of the
- * stock Win32 host. This file replaces the CrossOver host's main.c for
- * the native arm64 target. */
+ * Replicates the stock host's boot sequence (pcrecomp
+ * runtime/win16/host/main.c:440-510) natively on arm64:
+ * 1. Allocate CPU + flat arena, load mem_image.bin
+ * 2. Map selectors from SEG_SEGMENT_BASE
+ * 3. Dispatch each DLL's LibMain (DS=dgroup, DI=dgroup, CX=heap)
+ * 4. Dispatch the EXE's C0 startup (InitTask → WinMain)
+ * 5. WinMain: InitApp/RegisterClass → CreateWindow → ShowWindow → loop
+ * 6. The message loop calls our USER_GETMESSAGE/DISPATCH shims
+ * 7. On WM_PAINT: BeginPaint → engine draws → present via Metal
+ *
+ * The Win16 API surface is provided by recomp/hal/ (the macOS HAL).
+ * The stock host (runtime/win16/host/) is the reference implementation. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,19 +21,55 @@
 #include "../present/metal_present.h"
 #include "app_shell.h"
 
-/* The lifted engine's entry: the host dispatches into RECOMP_MODULES'
- * last entry (the EXE's startup code). For now, declare the extern —
- * the linker resolves it against the segNNN.o objects. */
-extern void seg095_078D(void *);
+/* The pcrecomp runtime — portable C, compiled natively for arm64. */
+#include "../hal/cpu_platform.h"
+
+#define W 640
+#define H 455
+
+/* The guest's indexed framebuffer and palette — the Metal presenter
+ * reads these to render. The engine's GDI calls write into them via
+ * the HAL's GDI shim. */
+static uint8_t g_idx[W * H];
+static uint8_t g_pal[256 * 4];
 
 int main(int argc, char *argv[]) {
-    fprintf(stderr, "Hollywood High arm64 native — Stage 3\n");
-    fprintf(stderr, "  %d lifted objects linked\n", 103);
+    const char *img_path = (argc > 1) ? argv[1] : "work/recomp/mem_image.bin";
 
-    /* TODO: the actual boot sequence — CPU state init, memory image load,
-     * module entry dispatch, message loop with Metal presentation. The
-     * Win16 API surface (recomp/hal/win16.c) needs to grow from 13 lines
-     * to the 249-import surface first. */
-    fprintf(stderr, "  HAL: not yet implemented — see recomp/hal/win16.h\n");
+    /* 1) Allocate CPU + flat arena, load the image */
+    if (hal_load_image(img_path) != 0) {
+        fprintf(stderr, "cannot load image: %s\n", img_path);
+        return 1;
+    }
+    CPU *cpu = hal_cpu();
+
+    printf("Hollywood High arm64 native — Stage 3\n");
+    printf("  image: %s (%.2f MB), %d modules\n", img_path,
+           RECOMP_IMAGE_SIZE / 1048576.0, RECOMP_NUM_MODULES);
+
+    /* 2) Boot each DLL's LibMain in load order */
+    if (hal_boot_modules() != 0) return 1;
+
+    /* 3) Boot the EXE's startup (the last module, is_dll=0) */
+    const RecompModule *host = &RECOMP_MODULES[RECOMP_NUM_MODULES - 1];
+    cpu->ds = cpu->es = host->dgroup;
+    cpu->ss = RECOMP_STACK_SEG;
+    cpu->sp = RECOMP_STACK_SP ? RECOMP_STACK_SP : 0xFFFE;
+    cpu->cs = host->cs;
+    if (!recomp_dispatch_lookup(cpu, host->cs, host->ip)) {
+        fprintf(stderr, "%s: entry seg%u:%04X was never lifted\n",
+                host->name, host->cs, host->ip);
+        return 1;
+    }
+    printf("%s returned (ax=%04X)\n", host->name, cpu->ax);
+
+    /* 4) The engine is now in its message loop. Present via Metal. */
+    /* TODO: the Metal presenter + AppKit shell integration.
+     * The Stage-1 presenter is verified (pixel-exact, 120 frames).
+     * It needs to read from the guest's framebuffer (cpu->mem at the
+     * screen offset) instead of the Stage-1 test-pattern buffer. */
+    fprintf(stderr, "  message loop entered — Metal presentation pending\n");
+
+    hal_cleanup();
     return 0;
 }
