@@ -49,9 +49,15 @@ static void read_asciiz(CPU *cpu, uint16_t seg, uint16_t off, char *out, int max
  * One window: the guest creates a frame, we hand back a handle. The
  * Metal presenter draws into it. Child windows (scrollbar, combos) are
  * tracked but their rendering is the engine's job. */
-#define MAXWIN 16
+#define MAXWIN 512
+#define WEXTRA 64
 static struct { int created; int visible; char title[64]; } g_wins[MAXWIN];
 static int g_nwin;
+/* per-window extra bytes, indexed by the guest's hwnd (up to 64K values)
+ * (the ObjectWindows TWindow* lives at offset 0) */
+#define WEXTRA 64
+static uint8_t g_wextra[65536][WEXTRA]; /* 4 MB — sparse in effect */
+static uint16_t g_hwnd_proc_seg[65536], g_hwnd_proc_off[65536];
 static uint16_t g_main_hwnd;   /* the first frame window */
 
 /* ── Message queue ──
@@ -154,6 +160,7 @@ void USER_CREATEWINDOW(CPU *cpu) {
 void USER_SHOWWINDOW(CPU *cpu) {
     uint16_t hwnd = a16(cpu, 2);
     uint16_t cmd = a16(cpu, 0);
+    fprintf(stderr, "[ww] ShowWindow(hwnd=%u, cmd=%d) nwin=%u\n", hwnd, cmd, g_nwin);
     if (hwnd >= 1 && hwnd <= (uint16_t)g_nwin) {
         g_wins[hwnd - 1].visible = (cmd != 0);
         if (hwnd == g_main_hwnd && cmd != 0) {
@@ -377,3 +384,57 @@ void USER_VALIDATERECT(CPU *cpu) {
     msg_remove_paint(hwnd);  /* ValidateRect validates the update region */
     ret16(cpu, 0, 6);
 }
+
+/* ── Window words: Get/SetWindowLong/Word for ObjectWindows ──
+ * ObjectWindows stores its TWindow* in the window's extra bytes and
+ * reads it back on every message. Without this, the wndproc runs with
+ * a null object and EvPaint/EvLButtonDown do nothing.
+ * law: pcrecomp win32_backend.c:2250-2300. */
+void USER_GETWINDOWLONG(CPU *cpu) {
+    uint16_t hwnd = a16(cpu, 2); int idx = (int16_t)a16(cpu, 0);
+    uint32_t v = 0;
+    if (idx == -4) {                     /* GWL_WNDPROC */
+        v = ((uint32_t)g_hwnd_proc_seg[hwnd] << 16) | g_hwnd_proc_off[hwnd];
+    } else if (idx >= 0 && idx + 4 <= WEXTRA) {
+        memcpy(&v, &g_wextra[hwnd][idx], 4);
+    }
+    fprintf(stderr, "[ww] GetWindowLong(hwnd=%u, idx=%d) -> %08X\n",
+            hwnd, idx, v);
+    cpu->ax = (uint16_t)v; cpu->dx = (uint16_t)(v >> 16);
+    ret(cpu, 4);
+}
+void USER_SETWINDOWLONG(CPU *cpu) {
+    uint16_t hwnd = a16(cpu, 6); int idx = (int16_t)a16(cpu, 4);
+    uint32_t nv = a32(cpu, 0), old = 0;
+    if (idx == -4) {
+        old = ((uint32_t)g_hwnd_proc_seg[hwnd] << 16) | g_hwnd_proc_off[hwnd];
+        g_hwnd_proc_seg[hwnd] = (uint16_t)(nv >> 16);
+        g_hwnd_proc_off[hwnd] = (uint16_t)nv;
+    } else if (idx >= 0 && idx + 4 <= WEXTRA) {
+        memcpy(&old, &g_wextra[hwnd][idx], 4);
+        memcpy(&g_wextra[hwnd][idx], &nv, 4);
+    }
+    cpu->ax = (uint16_t)old; cpu->dx = (uint16_t)(old >> 16);
+    ret(cpu, 8);
+}
+void USER_GETWINDOWWORD(CPU *cpu) {
+    uint16_t hwnd = a16(cpu, 2); int idx = (int16_t)a16(cpu, 0);
+    uint16_t v = 0;
+    if (idx == -6) v = RECOMP_AUTO_DATA_SEG;       /* GWW_HINSTANCE */
+    else if (idx >= 0 && idx + 2 <= WEXTRA) memcpy(&v, &g_wextra[hwnd][idx], 2);
+    fprintf(stderr, "[ww] GetWindowWord(hwnd=%u, idx=%d) -> %04X\n", hwnd, idx, v);
+    cpu->ax = v;
+    ret(cpu, 4);
+}
+void USER_SETWINDOWWORD(CPU *cpu) {
+    uint16_t hwnd = a16(cpu, 4); int idx = (int16_t)a16(cpu, 2);
+    uint16_t nv = a16(cpu, 0), old = 0;
+    if (idx >= 0 && idx + 2 <= WEXTRA) {
+        memcpy(&old, &g_wextra[hwnd][idx], 2);
+        memcpy(&g_wextra[hwnd][idx], &nv, 2);
+    }
+    fprintf(stderr, "[ww] SetWindowWord(hwnd=%u, idx=%d, val=%04X)\n", hwnd, idx, nv);
+    cpu->ax = old;
+    ret(cpu, 6);
+}
+uint16_t hal_main_hwnd(void) { return g_main_hwnd; }

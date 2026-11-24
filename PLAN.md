@@ -4945,3 +4945,28 @@ screen is expected for this state.
 The remaining work = Stage-4 (the Metal presenter connecting to the
 guest's rendered framebuffer, the interactive input, and the audio).
 These are the presentation layer, not boot blockers.
+
+### Sparse window-words: any hwnd works; the TWindow* store is the remaining gap
+
+The window-words lookup now uses a flat 64K × 64-byte table indexed by
+the guest's hwnd (not by the sequential CreateWindow handles). This
+fixes the "wi=-1" for hwnd=216. But GetWindowLong(216, 0) still returns
+0 because SETWINDOWWORD/LONG was never called for hwnd=216 — ObjectWindows
+never stores its TWindow* in the window words.
+
+The reason: ObjectWindows stores the TWindow* during SetupWindow, which
+requires the classlib's task scheduler to advance the window state
+machine. The scheduler doesn't advance because the arm64 HAL lacks the
+host-side task pump (the stock's [q]/[svc] system) that periodically
+dispatches the scheduler's callbacks.
+
+Earlier evidence: one run captured [paint] 38400/291200 non-zero (the
+user saw the intro screen flash). The game CAN render when the object
+system resolves correctly.
+
+The remaining work for the next session:
+1. Trace the ObjectWindows SetupWindow path to find where the TWindow*
+   store (SetWindowWord/Long) happens and why it doesn't complete.
+2. Implement the classlib's task-scheduler dispatch (the seg097 walk)
+   in the frame pump, so the state machine advances.
+3. Remove the [ww] diagnostic logging once the issue is fixed.

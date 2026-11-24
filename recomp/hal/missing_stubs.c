@@ -341,14 +341,10 @@ void USER_GETTICKCOUNT(CPU *cpu) {
 }
 void USER_GETWINDOW(CPU *cpu)
     { fprintf(stderr, "[shim] USER_GETWINDOW\n"); ret16(cpu, 0, 4); }
-void USER_GETWINDOWLONG(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_GETWINDOWLONG\n"); ret16(cpu, 0, 4); }
 void USER_GETWINDOWRECT(CPU *cpu)
     { fprintf(stderr, "[shim] USER_GETWINDOWRECT\n"); ret16(cpu, 0, 6); }
 void USER_GETWINDOWTEXT(CPU *cpu)
     { fprintf(stderr, "[shim] USER_GETWINDOWTEXT\n"); ret16(cpu, 0, 8); }
-void USER_GETWINDOWWORD(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_GETWINDOWWORD\n"); ret16(cpu, 0, 4); }
 void USER_GLOBALADDATOM(CPU *cpu)
     { fprintf(stderr, "[shim] USER_GLOBALADDATOM\n"); ret16(cpu, 0, 4); }
 void USER_GLOBALDELETEATOM(CPU *cpu)
@@ -495,8 +491,6 @@ void USER_SETSCROLLPOS(CPU *cpu)
     { fprintf(stderr, "[shim] USER_SETSCROLLPOS\n"); ret16(cpu, 0, 8); }
 void USER_SETSCROLLRANGE(CPU *cpu)
     { fprintf(stderr, "[shim] USER_SETSCROLLRANGE\n"); ret16(cpu, 0, 10); }
-void USER_SETWINDOWLONG(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_SETWINDOWLONG\n"); ret16(cpu, 0, 8); }
 void USER_SETWINDOWPLACEMENT(CPU *cpu)
     { fprintf(stderr, "[shim] USER_SETWINDOWPLACEMENT\n"); ret16(cpu, 0, 6); }
 void USER_SETWINDOWPOS(CPU *cpu)
