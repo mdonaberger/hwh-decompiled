@@ -4186,3 +4186,38 @@ Next round: trace seg58_0000's install format and the throw path (the
 seg58/59 throw fn) against the seg23:12AF handler to find why the classlib
 catch does not match. Also still open: the record's len/garbage stamping
 (seg096_00D6/00DA callers at the LibMain-time check).
+
+### Round: the failing open pinned to an EMPTY request record; the creator hunt open
+
+Measured (lldb, boot with the pump removed):
+- seg096_0100 = the RF-open: builds the path in its own frame local
+  ss:[bp-0x104] via seg096_009E, which copies [record] (the len word)
+  chars from rec+6 — then OpenFile(buf, ofstruct@[bp-0x18C], OF_EXIST);
+  failure returns 0xFFD5.
+- The request record ds60:[0x4F5D..0x4F69] is ALL ZEROS at the open →
+  len=0 → the builder copies nothing → the OpenFile name is uninitialized
+  stack bytes → the stale-text name comes from whatever previously lived
+  in that frame region. This is the direct cause of 0xFFD5 and everything
+  downstream (the raise → {6:49} → "Program Aborted").
+- seg004_4BE6/4BEE (the "type-0x16 lookup") is the RTL error-class scan
+  over the STATIC table ds:[0x4ADE..] = 02 04 08 0B 0F 16 00 15 8C 0B
+  followed by "Floating Point: Square Root" — it always succeeds
+  (measured: arg 0x16 → index 5) and is NOT the failure. The earlier
+  "37EA returns FFFF" is the multi-instance mutex OpenFile PASSING
+  (no second instance), not a failure.
+- seg037_0E46 (the config opener): arg==0 → creates the 0x10-byte record
+  (the creator call after the size-clamp helper seg004_402A/402B is
+  still to be pinned — 402B is a "clamp size to ≥1" helper) → then the
+  op at 0E70. The creator and whoever should stamp {len, id, name} into
+  the fresh record (seg096_00D6/00DA callers: seg076:431, seg077:1898,
+  seg085:1453/1532) are the remaining question: our boot reaches the
+  open with the record still zeroed, so either the creator ran without
+  stamping, or the stamping step never ran.
+
+Working theory for the next session: the record is created but its
+{len,id,name} stamp (seg096_00D6/00DA) is either skipped or aimed at the
+wrong segment, exactly like the 60-vs-103 identity split measured in the
++0x5A8 result pair. First probe: break seg096_00DA and seg004_402A in the
+same boot; log the record pointer each writes and the ds it writes
+through. Second probe: dump [ds:0x4F5D] at the LAST seg096_0100 hit
+before the raise, not the first.
