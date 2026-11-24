@@ -5121,7 +5121,7 @@ Notes:
   order — but the masks are NOT filled: the calling chain never runs
   (see the mask-path note below).
 
-### Next session: TEXT RASTERIZATION (the actual content gap)
+### Next session: the DC3 timeline — present timing vs the menu erase
 
 Corrections to the previous handoff (all measured this session):
 
@@ -5143,22 +5143,30 @@ Corrections to the previous handoff (all measured this session):
   object never created" reading stays [INFERENCE]/unverified; it is no
   longer load-bearing.
 
-THE REAL GAP — pixels, not state:
-1. GDI_TEXTOUT only logs; it never rasterizes. The stock delegated text
-   to the host OS GDI (win32_backend.c:1051 calls TextOutA under
-   CrossOver) — our arm64 HAL has no OS GDI, so the "Character"/
-   "Narrator" labels (and all menu text) never land in DC3, and DC3 is
-   all zeros at the final 640x460 present. Needed: a real TextOut
-   rasterizer into the DC's indexed surface with SetTextColor/GetText-
-   Extent support. Font source decision = next session's first question
-   (candidate: the guest's own embedded font resources in the RFs —
-   the ~2.3KB reads during boot; see port/docs/FONT-LAW for the port's
-   font rules).
-2. The sprite-mask builder chain (far 0x0050:306D → 3071 → 2FFF → 3003
-   → GDI_SETDIBITS) is never entered — nothing dispatches 0x0050:306D —
-   so the 448x102 mono masks stay zero and SRCAND composites over
-   zeros. Find the intended invoker. The [setdibits] first-8 log in
-   gdi16_mac.c will confirm the fill once the chain runs.
+THE REAL GAP — the DC3 timeline (measured with RECOMP_LOG_BLIT3=1):
+1. TextOut is a TWO-LABEL problem, not the content gap: the whole run
+   makes exactly 4 TextOut calls ("Character"/"Narrator" ×2). Every-
+   thing else on the main screen = engine sprites. Do NOT hand-roll a
+   font for this now — the stock delegates to the host's TextOutA
+   (win32_backend.c:1053-1067), so a from-memory VGA table would be an
+   invented asset. Defer, marked as such.
+2. The logo pipeline is HEALTHY end-to-end: [blit3] #3-14 composite the
+   4 seeded 640×102 frame bands (y=0/102/204/306/408, SRCPAINT+SRCAND
+   pairs, srcnz=65280/30080 — the masks DO have content via the
+   CreateBitmap-seeded 640-wide sprites) → the 65280-px present.
+3. The MENU IS COMPOSITED into DC3: [blit3] #15-34 = 428×102 sprites
+   (srcnz=12431/45696) + 428×33 bars, two rounds at (47,71)/(47,173)
+   then (45,67)/(45,169) — real content, correctly placed.
+4. THEN DC3 IS ERASED: #35-36 = full-screen 640×460 SRCCOPY from DC4
+   (zeros), and the NEXT present catches the cleared DC3 → [paint] 0.
+   The menu content lives in DC3 between two presents and never reaches
+   one. Next question: present timing vs the erase — does the guest
+   block/pace the pump between the menu composite and its clear (so no
+   30 Hz present lands while the menu is up), or is the clear spurious?
+   Log DispatchMessage/present interleaving around #34-#36.
+5. Open: the UI-mask builder chain (far 0x0050:306D) still never runs;
+   the UI sprites' SRCAND stage reads the CreateBitmap-seeded sources.
 
-Useful probes that stay: [blit5] per-DC5-blit (srcnz counts), [msg]
-(RECOMP_LOG_MSG), RECOMP_LOG_WW window-words, [paint] change monitor.
+Useful probes that stay: [blit5] per-DC5-blit (srcnz), [blit3]
+(RECOMP_LOG_BLIT3) the DC3 timeline, [msg] (RECOMP_LOG_MSG), RECOMP_LOG_WW
+window-words, [paint] change monitor, [setdibits] first-8 fill check.

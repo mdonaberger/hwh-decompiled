@@ -393,6 +393,20 @@ void GDI_BITBLT(CPU *cpu) {
           fprintf(stderr, "[blit5] rop=%06X dst=5 src=%04X d=(%d,%d) %dx%d s=(%d,%d) srcnz=%u/%d\n",
                   rop & 0xFFFFFF, src_dc, dx, dy, w, h, sx, sy,
                   nz, S.px ? S.w * S.h : -1); }
+      /* [VERIFY] measurement: the DC3 timeline (env-gated — DC3 takes the
+       * engine's compositing volume). Shows whether the UI sprites are
+       * composited into DC3 after the logo present and then erased, or
+       * never composited. */
+      if (dst_dc == 3 && getenv("RECOMP_LOG_BLIT3")) {
+          static int b3n;
+          unsigned nz = 0;
+          if (S.px)
+              for (int i = 0; i < S.w * S.h; i++) if (S.px[i]) nz++;
+          if (b3n < 200)
+              fprintf(stderr, "[blit3] #%d rop=%06X src=%04X d=(%d,%d) %dx%d s=(%d,%d) srcnz=%u/%d\n",
+                      ++b3n, rop & 0xFFFFFF, src_dc, dx, dy, w, h, sx, sy,
+                      nz, S.px ? S.w * S.h : -1);
+      }
     }
     if (D.px && S.px) {
         /* clip the source rect to the source surface, then map the visible
