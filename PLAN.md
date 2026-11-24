@@ -3017,3 +3017,22 @@ Hob_Logo skip reconciliation are the draw pipeline work). Also port the
 dispatch path (REGISTERCLASS must save lpfnWndProc@2(4); DISPATCHMESSAGE
 must dispatch_far into it; SETTIMER posts WM_TIMER) — today the guest
 WndProc (seg95:0C19) has never run, so WM_PAINT etc. are dropped.
+
+### GDI audit round (external review + the lifted call sites)
+
+- PatBlt is DWORD-rop: hdc@12 x@10 y@8 w@6 h@4 rop=a32@0, purge 14
+  (law: win32_backend.c:1299 b_ret(cpu,14)). The old 12-word/word-rop
+  read was one word off. BLACKNESS/WHITENESS handled, else the low byte.
+- GetTextExtent → DX:AX (hdc@6, lpStr@2/4, count@0; law:
+  win32_backend.c:878 returns the real extent pair).
+- dc_pixels now returns the SELECTED BITMAP's surface (Win32 semantics:
+  SelectObject(bitmap) makes the bitmap the DC's surface) with a
+  fallback to the DC's own buffer — blits through DC handles reach the
+  bitmap fills.
+- Verified in the boot: BitBlt chains decode cleanly
+  (dst=3→4→3→5, rop=CC0020 SRCCOPY, @496,1) — no DEAD-HANDLE after the
+  fallback; no dialogs; the frame renders (palette-0 green background).
+The content gap stands: the sprite pixels still need the real
+WMO/DIB decode (StretchDIBits paints flat; SetDIBits is a stub). The
+dispatch path (WndProc) is also still pending — both are next-session
+work, ordered before any golden-master comparison.

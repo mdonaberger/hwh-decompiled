@@ -109,7 +109,10 @@ void GDI_DELETEDC(CPU *cpu) {
     ret16(cpu, hdc != 1 ? 1 : 0, 2);   /* screen DC can't be deleted */
 }
 
-/* DC 5 is the screen (the framebuffer); other DCs are offscreen. */
+/* DC 5 is the screen (the framebuffer); other DCs are offscreen. When a
+ * bitmap is SELECTED into a DC (SelectObject), that bitmap IS the DC's
+ * surface (Win32 semantics) — the engine fills bitmaps via SetDIBits and
+ * blits through the DC handle. */
 static int dc_index(uint16_t hdc) {
     if (hdc == 5) return -1;  /* screen: handled specially */
     if (hdc >= 1 && hdc <= MAXDC && g_dcs[hdc - 1].used) return hdc - 1;
@@ -118,7 +121,10 @@ static int dc_index(uint16_t hdc) {
 static uint8_t *dc_pixels(uint16_t hdc) {
     if (hdc == 5) return g_idx;
     int i = dc_index(hdc);
-    return (i >= 0) ? g_dcs[i].buf : NULL;
+    if (i < 0) return NULL;
+    int b = g_dcs[i].cur_bmp;
+    if (b >= 0 && g_bmps[b].used) return g_bmps[b].bits;
+    return g_dcs[i].buf;   /* no live selection: the DC's own surface */
 }
 
 /* ── Bitmap management ── */
@@ -230,20 +236,24 @@ void GDI_BITBLT(CPU *cpu) {
     ret16(cpu, 1, 20);
 }
 
-/* ── PatBlt (rop fill; Borland order: hdc@10 x@8 y@6 w@4 h@2 rop@0) ── */
+/* ── PatBlt (Borland order, DWORD rop: hdc@12 x@10 y@8 w@6 h@4 rop@2:0 —
+ * purge 14; law: the stock's win32_backend.c:1299 b_ret(cpu,14)) ── */
 void GDI_PATBLT(CPU *cpu) {
-    uint16_t hdc = a16(cpu, 10);
-    int16_t x = (int16_t)a16(cpu, 8), y = (int16_t)a16(cpu, 6);
-    uint16_t w = a16(cpu, 4), h = a16(cpu, 2);
-    uint16_t rop = a16(cpu, 0);
+    uint16_t hdc = a16(cpu, 12);
+    int16_t x = (int16_t)a16(cpu, 10), y = (int16_t)a16(cpu, 8);
+    uint16_t w = a16(cpu, 6), h = a16(cpu, 4);
+    uint32_t rop = a32(cpu, 0);
     uint8_t *buf = dc_pixels(hdc);
     if (buf) {
-        uint8_t fill = (rop == 0x0F00) ? 0 : (uint8_t)(rop & 0xFF);
+        /* rop==BLACKNESS(0x00000042) fills 0; WHITENESS 0xFF; else the low
+         * byte as the fill index (bring-up approximation). */
+        uint8_t fill = (rop == 0x00000042u) ? 0 : (rop == 0x000000FFu) ? 0xFF
+                       : (uint8_t)(rop & 0xFF);
         for (uint16_t r = 0; r < h && (y + r) < 455; r++)
             for (uint16_t c = 0; c < w && (x + c) < 640; c++)
                 buf[(y + r) * 640 + (x + c)] = fill;
     }
-    ret16(cpu, 1, 12);
+    ret16(cpu, 1, 14);
 }
 
 /* ── TextOut (hdc@10 x@8 y@6 lpStr@4/2 count@0) ── */
@@ -329,7 +339,17 @@ void GDI_INTERSECTCLIPRECT(CPU *cpu) { ret16(cpu, 1, 10); }
 void GDI_OFFSETCLIPRGN(CPU *cpu) { ret16(cpu, 1, 6); }
 void GDI_OFFSETRGN(CPU *cpu) { ret16(cpu, 1, 6); }
 void GDI_SELECTCLIPRGN(CPU *cpu) { ret16(cpu, 1, 4); }
-void GDI_GETTEXTEXTENT(CPU *cpu) { cpu->ax = 8 * a16(cpu, 6); ret(cpu, 8); }
+void GDI_GETTEXTEXTENT(CPU *cpu) { /* (hdc@6, lpStr@2/4, count@0) → DX:AX extent */
+    uint16_t hdc = a16(cpu, 6);
+    uint16_t so = a16(cpu, 2), ss = a16(cpu, 4);
+    uint16_t count = a16(cpu, 0);
+    (void)hdc;
+    /* bring-up width: ~4 px per glyph, height 8 (law: the stock returns the
+     * real GetTextExtentPoint32 cx/cy) */
+    cpu->ax = (uint16_t)(4 * count);
+    cpu->dx = 8;
+    ret(cpu, 8);
+}
 void GDI_GETTEXTMETRICS(CPU *cpu) { ret16(cpu, 1, 6); }
 void GDI_ROUNDRECT(CPU *cpu) { ret16(cpu, 1, 14); }
 void GDI_ESCAPE(CPU *cpu) { ret16(cpu, 0, 14); }
