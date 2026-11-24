@@ -1836,3 +1836,18 @@ Landed this session: dos_int21 full DOS surface (4C/30/2A/2C/3D/3E/3F/
 40/42/43/44/1A/2F/4E/4F) with the guest-path mapper and DTA/FindFirst —
 the file layer HH16's RTL needs next. No int21 file call fires before the
 exit yet (the bail precedes it).
+
+### Bail-probe result (one more run done): 41FE/41F4 is a STATIC pool, not GlobalAlloc
+
+Break 41FE fired first (from 4264+580) with DX:AX = 0:0x204 (516 bytes).
+But seg061_41F4 does NOT call GlobalAlloc — it returns the far pointer
+ds:0x8E34 (a fixed dgroup buffer): "allocation" = hand back the static
+scratch block. So 4264's alloc wrapper serves from a static arena and the
+null-check passes. The failing return-1 therefore happens in 4264's
+continuation (seg061_429C) or the caller chain (4263 ← 462B ← 4615) after
+the pool ops 44A6/44BF/44C3. NEXT PROBES (one run each):
+a. break seg061_429C, read ds:[0x45], [bp-2], and single-step the branch;
+b. break seg061_44A6, read es/di (the pool header being split);
+c. diff the ring segment tail against a stock-host run with
+   RECOMP_TRACE_FN (the stock binary would need a rebuild — the pcrecomp
+   host builds with -DRECOMP_TRACE_FN for the per-call FN lines).
