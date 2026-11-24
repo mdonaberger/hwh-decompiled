@@ -702,6 +702,17 @@ Dependencies flow downward; each stage has an observable done-criterion.
      initialized-but-empty, which the mixer poll ticks forever. The
      records would come from the loaded logo movie; appending synthetic
      ones would be fabrication (refused per verdict).
+   - **Record format decoded (seg065_1618 + image jump table):** records
+     are 13 bytes (`imul bx, 0xD`); byte[0] = kind; node `[0x20/0x22]`
+     → descriptor { records base far ptr at +0/+2 }, node `[0x1C]` =
+     current record index. Dispatch: `kind-1 × 2` into the jump table at
+     seg65:0x1944 (located in mem_image at 0x7F5F4, 11/11 offsets match
+     lifted functions): kinds 1-8 + 10-11 → handlers seg065_1654/166B/
+     1709/16B3/1773/168F/1791/177F/17AD/1801; kind 9 → seg065_1813
+     (shared error/unknown). Payload layout readable in each handler
+     (166B reads dword at record+1, `sar 0x10` → field split). This
+     plus MoviFormat's header reconstruction completes the timeline
+     format on both layers (file bands → per-channel record queues).
    - **New lead from the corrected model:** the .wmo may not be shipped
      media at all. GetTempFileName fires at startup (right before
      RegisterClass) — consistent with a run-time CACHE file the engine

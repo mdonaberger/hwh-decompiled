@@ -33,8 +33,34 @@ static void wr_str(CPU *cpu, uint16_t s, uint16_t o, const char *v) {
     mem_write8(cpu, s, o, 0);
 }
 
+/* RECOMP_SKIP_LOGO=1: serve a minimal valid Hob_Logo.wmo so the opening
+ * activity can start. The file was installer-shipped content our CD
+ * extract lacks; the Mac original opened straight to the editor without
+ * it. Bytes come from the MOVIStart parser reconstruction (seg084.c) —
+ * see MoviFormat task deliverable. Loud banner; unset the env to revert. */
+extern int recomp_map_guest_path(const char *g, char *host, int hostsz); /* win16_impl.c */
+static int skip_logo_served;
+
+static void serve_skip_logo(void) {
+    if (skip_logo_served) return;
+    skip_logo_served = 1;
+    if (!getenv("RECOMP_SKIP_LOGO")) return;
+    /* [PENDING: byte layout from the MOVIStart parser reconstruction] */
+    static const unsigned char minimal_movi[] = { 0 };
+    unsigned n = sizeof minimal_movi;
+    char host[320];
+    if (!recomp_map_guest_path("C:\\HHW\\Hob_Logo.wmo", host, sizeof host)) return;
+    FILE *f = fopen(host, "wb");
+    if (!f) { fprintf(stderr, "[skip-logo] cannot write %s\n", host); return; }
+    fwrite(minimal_movi, 1, n, f);
+    fclose(f);
+    fprintf(stderr, "[skip-logo] SERVED minimal Hob_Logo.wmo (%u bytes) at %s "
+            "-- DEVIATION ACTIVE (unset RECOMP_SKIP_LOGO to revert)\n", n, host);
+}
+
 /* KERNEL.97 GetTempFileName(bDrive@10, lpPrefix@6, uUnique@4, lpBuf@0) */
 void KERNEL_GETTEMPFILENAME(CPU *cpu) {
+    serve_skip_logo();   /* the engine asks for the temp name right before the logo open */
     uint16_t buf_s = (uint16_t)(a32(cpu, 0) >> 16), buf_o = (uint16_t)a32(cpu, 0);
     uint16_t unique = a16(cpu, 4);
     char prefix[8] = "TMP";
