@@ -5,15 +5,55 @@
 #include "cpu.h"
 #include "runtime_api.h"
 
+#include <time.h>
+
 static uint16_t a16(CPU *cpu, int off) {
     return mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4 + off));
 }
 static void ret(CPU *cpu, int purge) { cpu->sp += 4 + purge; }
 static void ret16(CPU *cpu, uint16_t v, int purge) { cpu->ax = v; ret(cpu, purge); }
 
-void dos_int21(CPU *cpu) { ret16(cpu, 0, 0); }
-void bios_int10(CPU *cpu) { ret16(cpu, 0, 0); }
-void bios_int16(CPU *cpu) { ret16(cpu, 0, 0); }
+/* int 21h — bare INT-instruction call: the lifted site pushes no retaddr and
+ * passes no stack args, so this must NOT touch cpu->sp (the stock host's
+ * dos_int21 emulates in registers only). The +4-per-call here drained the
+ * guest stack upward through UNMAIN16's C0 (two calls in its init chain)
+ * and corrupted the discard-walk bounds. law: pcrecomp runtime/win16/host/
+ * win16_impl.c:2370 (0x4C exit, 0x30 version, 0x2A/0x2C date-time). */
+void dos_int21(CPU *cpu) {
+    switch (cpu->ah) {
+    case 0x4C:                              /* terminate process */
+        fprintf(stderr, "[INT21/4C] program exit, code=%u\n", cpu->al);
+        fflush(stderr);
+        exit(cpu->al);
+    case 0x30:                              /* DOS version -> 5.00 */
+        cpu->al = 5; cpu->ah = 0;
+        cpu->flags &= ~FLAG_CF;
+        break;
+    case 0x2A: {                            /* get date — the real date (the
+             engine dates the pet from it in the save file) */
+        time_t t = time(NULL);
+        struct tm *st = localtime(&t);
+        cpu->cx = (uint16_t)(st->tm_year + 1900);
+        cpu->dh = (uint8_t)(st->tm_mon + 1);
+        cpu->dl = (uint8_t)st->tm_mday;
+        cpu->al = (uint8_t)st->tm_wday;
+        cpu->flags &= ~FLAG_CF;
+        break;
+    }
+    case 0x2C: {                            /* get time */
+        time_t t = time(NULL);
+        struct tm *st = localtime(&t);
+        cpu->ch = (uint8_t)st->tm_hour;
+        cpu->cl = (uint8_t)st->tm_min;
+        cpu->dh = (uint8_t)st->tm_sec;
+        cpu->dl = 0;
+        cpu->flags &= ~FLAG_CF;
+        break;
+    }
+    default:                                /* unhandled: registers untouched */
+        break;
+    }
+}
 void COMMDLG_COMMDLGEXTENDEDERROR(CPU *cpu) { ret16(cpu, 0, 0); }
 void COMMDLG_GETOPENFILENAME(CPU *cpu) { ret16(cpu, 0, 4); }
 void COMMDLG_GETSAVEFILENAME(CPU *cpu) { ret16(cpu, 0, 4); }

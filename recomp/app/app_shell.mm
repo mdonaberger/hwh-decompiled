@@ -38,7 +38,7 @@ int hwh_app_open_window(int w, int h, const char *title) {
     return 0;
 }
 
-void *hwh_app_view(void) { return g_view; }
+void *hwh_app_view(void) { return (__bridge void *)g_view; }
 
 void hwh_app_pump(double seconds) {
     NSDate *d = [NSDate dateWithTimeIntervalSinceNow:seconds];

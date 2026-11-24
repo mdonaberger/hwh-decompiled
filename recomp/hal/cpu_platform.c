@@ -130,12 +130,13 @@ int g_recomp_tick_budget = 1 << 20;   /* ~1M function entries per tick */
 void recomp_tick(CPU *cpu) {
     g_recomp_tick_budget = 1 << 20;
     static int shown;
-    if (shown++ < 8)
+    if (shown++ < 40)
         fprintf(stderr,
             "[tick %d] cs=%u ip=%04X ax=%04X bx=%04X cx=%04X dx=%04X "
             "si=%04X di=%04X es=%04X ds=%04X\n",
             shown, cpu->cs, cpu->ip, cpu->ax, cpu->bx, cpu->cx, cpu->dx,
             cpu->si, cpu->di, cpu->es, cpu->ds);
+    if (shown == 3) dump_fn_ring(32);   /* the cycling functions */
 }
 
 /* RECOMP_TRACE=1 gates a per-call trace (bring-up only). */
@@ -156,7 +157,14 @@ static void trace_call(CPU *cpu, char kind, uint16_t seg, uint16_t off) {
 
 void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
     trace_call(cpu, 'f', seg, off);
-    if (!recomp_dispatch_lookup(cpu, seg, off)) {
+    uint16_t sp0 = cpu->sp;
+    int hit = recomp_dispatch_lookup(cpu, seg, off);
+    uint16_t delta = (uint16_t)(sp0 - cpu->sp);
+    static int far_dbg;
+    if (far_dbg++ < 24)
+        fprintf(stderr, "[sp] far %04X:%04X sp %04X->%04X delta %d%s\n",
+                seg, off, sp0, cpu->sp, (int)delta, hit ? "" : " MISS");
+    if (!hit) {
         fprintf(stderr, "[dispatch] far MISS seg=%u off=%04X (caller ret %p)\n",
                 seg, off, __builtin_return_address(0));
         cpu->sp = (uint16_t)(cpu->sp + 4);  /* pop the far retaddr */
@@ -165,7 +173,14 @@ void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
 
 void dispatch_near(CPU *cpu, uint16_t seg, uint16_t off) {
     trace_call(cpu, 'n', seg, off);
-    if (!recomp_dispatch_lookup(cpu, seg, off)) {
+    uint16_t sp0 = cpu->sp;
+    int hit = recomp_dispatch_lookup(cpu, seg, off);
+    uint16_t delta = (uint16_t)(sp0 - cpu->sp);
+    static int near_dbg;
+    if (near_dbg++ < 24)
+        fprintf(stderr, "[sp] near %04X:%04X sp %04X->%04X delta %d%s\n",
+                seg, off, sp0, cpu->sp, (int)delta, hit ? "" : " MISS");
+    if (!hit) {
         fprintf(stderr, "[dispatch] near MISS seg=%u off=%04X\n", seg, off);
         cpu->sp = (uint16_t)(cpu->sp + 2);  /* pop the near retaddr */
     }
@@ -185,7 +200,13 @@ unsigned g_fn_ring_pos = 0;
 int g_fncount = 0;
 int g_watch_ds = 0;
 uint16_t g_wsel = 0;
-void dump_fn_ring(int n) { (void)n; }
+void dump_fn_ring(int n) {
+    unsigned total = g_fn_ring_pos;
+    unsigned start = total > (unsigned)n ? total - (unsigned)n : 0;
+    fprintf(stderr, "[fn-ring] %u entries, last %u:\n", total, total - start);
+    for (unsigned i = start; i < total; i++)
+        fprintf(stderr, "  %s\n", g_fn_ring[i & 4095]);
+}
 void recomp_sp_check(const char *nm) { (void)nm; }
 void recomp_unreachable(const char *seg, unsigned off) {
     fprintf(stderr, "[UNLIFTED] branch into seg%s:%04X\n", seg, off);

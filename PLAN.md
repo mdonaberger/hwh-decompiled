@@ -1636,3 +1636,28 @@ the stock host vs ours.
 Trace tooling: RECOMP_TRACE=1 now dumps full registers per dispatch.
 RECOMP_IRQ + recomp_tick: tripwire only (no mmtimer — HH16 imports no
 timeSetEvent; queue stripped from mmsystem_mac.c).
+
+### BREAKTHROUGH: UNMAIN16 init SUCCEEDS (session 4, cont.)
+
+Root cause of the spin: our dos_int21 stub did `ret16(cpu,0,0)` → the shim
+`ret` helper adds 4+purge to guest sp — but int21 is a bare INT-instruction
+call (no retaddr, no stack args). Two int21 calls in UNMAIN16's C0 chain
+(03C4→03EB→05xx) drained the guest stack upward +8, corrupting the discard-
+walk bounds (si/di/es) → exit unreachable (parity). The stock host's
+dos_int21 emulates in registers only (win16_impl.c:2370). Ported verbatim:
+AH=30h→DOS 5.00, 4C→exit, 2A/2C→real date/time, unknown→untouched.
+(The ModRM false alarm — 0x57 is FF /2 near, 0x5F is FF /3 far; both walk-
+tail forms decode correctly; no lifter bug.)
+
+Tooling landed this session: [sp] delta probe in dispatch_far/near (first
+24 calls), fn-ring dump at tick 3, RECOMP_TRACE full register dump.
+
+NEW STATE: UNMAIN16 init ax=0001 ✓. MAIN16 init runs (clean -2/-4 sp
+deltas, ~60 dispatches) then spins in seg004's discard walk: si=0157
+dx=0157 bx=0493 di=4EE8 es=4EB2 ds=37E0. es=heap selector; bounds
+0x157..0x4EE8 (odd difference → same parity-unreachable exit). Callback
+cycle 1DAA→1DAE→4106→1DC8→0080→5058→008A→0090→0096→00A3 ran twice then
+froze mid-scan. NEXT: what MAIN16's walk bounds SHOULD be — the callbacks
+(seg005_1DAA..1DC8 = MAIN16's discard chain) allocate blocks; check which
+shim result diverges on cycle 3, and whether seg004_005E's table globals
+(ds:[0xF76]/[0xF94] analogues) are where di=4EE8 leaks from.
