@@ -2078,3 +2078,25 @@ in 0020's `mov ds:[0x38], es` and the C0's mov es,ax / stosb — our ss
 must equal 103 through the C0, and the pool writes at ss:[0xA] suggest
 the stack segment itself is the pool area — VERIFY ss at 41CB: if ss !=
 103 the stack-move arithmetic ran on the wrong segment).
+
+### 41CB math verified: the stack allocator is CORRECT
+
+Third-hit measurement: ss:[0xA]=0 (image default), ax=0x100 (the requested
+new sp from 2383), sp=0xFFD6. 41CB: borrow → ax=0xFED6 (the move amount);
+floor 0+0x440=0x440 < 0xFED6 ✓ → sp=0xFED6 — normal stack growth, no bug.
+The pushed-si slot (2383's push at the OLD sp) sits ABOVE the new sp — in
+the area the pool records then occupy. The writer of 0x10 into that slot:
+the pool bookkeeping of 4598 (the 0x10 record). On the stock the same
+overlay would occur UNLESS its record sizes/positions differ (its pool
+record layout is identical lifted code) — so the overlay is probably
+ORIGINAL behavior and the si=16 read is what the ORIGINAL also saw!?
+Check: the ORIGINAL's [bx+0xC]=si/8 with si=16 → 2 — and 2445's check
+`cmp [bp+0xC],0; je 2463` — 2 ≠ 0 → skip the real open → al=1 → the C0
+would exit(1) on the stock TOO — unless the caller of 2392 treats al=1 as
+SUCCESS and continues (it does! 2445 returns al=1 = "sound init ok") —
+and the "requires 16 bit sound" comes from LATER (the device handle 0
+read by a different consumer). The stock passes the SAME point with the
+same al=1 — the message must come from a DIFFERENT check we haven't hit.
+Re-examine the actual MessageBox source: break 095_05BE's failure path
+(0766) and bt — frame #1 names the failing step; that is the precise
+opening move for the next session.
