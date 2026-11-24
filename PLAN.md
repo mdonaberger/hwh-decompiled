@@ -4562,3 +4562,38 @@ a MISSING prefs.ini (the first-boot case!) — cross-check: does the
 original create prefs.ini on first run? The stage-game rule copies
 prefs.ini into the game dir — check whether the failing open's path
 resolves to a file that exists in our staging.
+
+### seg085_0D32 decode: the record's rec+6 = a length-prefixed string (confirmed)
+
+seg085_0D32(dst, src) = reads src[0] (the length byte), computes len+1,
+and calls seg097_103C(dst, src, len+1) — the length-prefix-inclusive
+string copy. The record's rec+6 content "%cannot be run…" = a
+length-prefixed string with the prefix byte 0x25 = 37 = strlen("cannot
+be run with multiple processes") — the record is well-formed for the
+content it carries. The problem remains the CONTENT (the error text
+instead of a real name), not the record format.
+
+The request record API is now fully decoded:
+- seg096_00D6/00DA(rec-ptr, content-ptr, word, word) = stamps rec[0] =
+  the word, rec[2..5] = the content far-ptr; the content = a
+  length-prefixed string elsewhere.
+- seg085_0D2E(dst, src) = the length-prefixed string assign (reads
+  src[0] = the length, copies len+1 bytes via seg097_103C).
+- seg096_009E/0000 = the path builder (copies from the record into the
+  OpenFile's buffer, via seg096_0000's copy loop).
+- seg096_0100 = the RF-open wrapper (the path → OpenFile(OF_EXIST);
+  failure = 0xFFD5).
+
+The question for the next session is now purely semantic: the caller
+seg095_0115 passes the args (dst=[bp-0x108], type=1, content-ptr=0) to
+seg096_00D6 — the content-ptr = 0 means "no name data attached", so
+rec[2..5] = 0 and rec+6 = the stale residue. The real name should have
+been provided as a length-prefixed string somewhere — find what the
+original passes as the content-ptr for the scene-load request (the
+seg095_0115 call at the HH16 s35 raw shows: push dword 0; push 1 — so
+the original ALSO passes 0 = the same!). If the original passes 0 too,
+the name comes from the dst buffer (already zeroed or pre-filled), and
+the 0xFFD5 = correct behavior for a request with no name — the
+divergence would then be WHY the dst buffer contains the error text
+(which the advice traced to the raise-handler's message buffer at
+ds103:[0x8B4E], seg095_00DB strcpy's it, and 00D6 stamps it).
