@@ -28,6 +28,7 @@ CPU *g_cpu_ptr = &g_cpu;
 /* ── The memory image ── */
 static int image_loaded = 0;
 
+static void zero_bss_gaps(void);
 int hal_load_image(const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f) { fprintf(stderr, "cannot open image: %s\n", path); return -1; }
@@ -65,7 +66,77 @@ int hal_load_image(const char *path) {
     g_cpu.sel_step = 1;
 
     image_loaded = 1;
+    zero_bss_gaps();
     return 0;
+}
+
+/* Zero the inter-segment gaps in the flat image. The loader tool laid the
+ * segments out CONCATENATED, but Windows zeroes each segment's BSS (the
+ * min-alloc region beyond the raw data) — MAIN16's DGROUP BSS variable at
+ * dgroup:0xFEC9 (read by the C0's type scan) sat in the gap and returned
+ * HH16 seg61's code bytes; writes there corrupted the neighbour. Parse each
+ * module's NE header, zero [base+raw, next_base) per segment. */
+static void zero_bss_gaps(void) {
+    CPU *c = &g_cpu;
+    for (int mi = 0; mi < RECOMP_NUM_MODULES; mi++) {
+        const RecompModule *m = &RECOMP_MODULES[mi];
+        char npath[320];
+        FILE *f = fopen(m->file, "rb");
+        if (!f) {
+            snprintf(npath, sizeof npath, "iso_extract/%s", m->file);
+            f = fopen(npath, "rb");
+        }
+        if (!f) { fprintf(stderr, "[bss] cannot open %s\n", m->file); continue; }
+        unsigned char hdr[64];
+        if (fread(hdr, 1, sizeof hdr, f) != sizeof hdr) { fclose(f); continue; }
+        unsigned mz = hdr[0] | (hdr[1] << 8);
+        if (mz != 0x5A4D) { fclose(f); continue; }
+        uint32_t ne_off = 0;
+        { unsigned char b4[4]; fseek(f, 0x3C, SEEK_SET);
+          if (fread(b4, 1, 4, f) != 4) { fclose(f); continue; }
+          ne_off = b4[0] | (b4[1] << 8) | (b4[2] << 16) | (b4[3] << 24); }
+        unsigned char neh[64];
+        fseek(f, (long)ne_off, SEEK_SET);
+        if (fread(neh, 1, sizeof neh, f) != sizeof neh) { fclose(f); continue; }
+        if (neh[0] != 'N' || neh[1] != 'E') { fclose(f); continue; }
+        unsigned segcnt = neh[0x1c] | (neh[0x1d] << 8);
+        unsigned segtab = neh[0x22] | (neh[0x23] << 8);
+        unsigned align = neh[0x32] ? neh[0x32] : 9;
+        int prev_lifted = -1;
+        uint32_t prev_raw_end = 0;
+        for (unsigned n = 0; n < segcnt; n++) {
+            unsigned char se[8];
+            fseek(f, (long)(ne_off + segtab + n * 8), SEEK_SET);
+            if (fread(se, 1, 8, f) != 8) break;
+            /* the length field is in BYTES; only the offset is in
+             * alignment units (verified: MAIN16 NE57 len 0x5196 = the
+             * dgroup's raw size, and the C0's BSS refs reach 0xFFCF) */
+            uint32_t raw = (unsigned)se[2] | ((unsigned)se[3] << 8);
+            uint32_t minz = ((unsigned)se[6] | ((unsigned)se[7] << 8));
+            int lifted = m->first_seg + (int)n;   /* NE seg 1 → first_seg */
+            if (lifted > RECOMP_NUM_SEG) break;
+            uint32_t base = SEG_SEGMENT_BASE[lifted];
+            uint32_t next = (lifted + 1 <= RECOMP_NUM_SEG)
+                ? SEG_SEGMENT_BASE[lifted + 1] : base + raw;
+            /* the whole [base+raw, next) region is the segment's BSS —
+             * Windows zeroes it; our flat image has the NEXT segment's
+             * data there (dgroup:0xFEC9 read HH16 code bytes) */
+            uint32_t gap_end = next;
+            uint32_t zero_from = base + raw;
+            (void)minz;
+            if (zero_from < gap_end && gap_end <= c->mem_size) {
+                memset(c->mem + zero_from, 0, gap_end - zero_from);
+                fprintf(stderr, "[bss] seg%d (%s NE%u) zero [%#x..%#x)\n",
+                        lifted, m->name, n + 1, zero_from, gap_end);
+            } else {
+                fprintf(stderr, "[bss] seg%d (%s NE%u) no gap (raw %#x min %#x next %#x)\n",
+                        lifted, m->name, n + 1, raw, minz, next);
+            }
+            prev_lifted = lifted;
+            prev_raw_end = next;
+        }
+        fclose(f);
+    }
 }
 
 /* ── Module boot (law: pcrecomp runtime/win16/host/main.c:471-510) ──
