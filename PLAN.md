@@ -4873,3 +4873,31 @@ buffer was the Stage-1 harness's). And the duplicate g_idx definition
 Stage-4 next: a longer run (the game needs time to reach the screen
 blit), or a user-input event to trigger the first scene, or a trace of
 the code path that should blit to DC 5.
+
+### Stage-4: the game runs but doesn't blit to the screen; the scheduler advance is missing
+
+90-second run (bg_173, no RECOMP_SKIP_LOGO, no pump): 1849 lines, zero
+aborts, zero BitBlts to DC 5, paint monitor = 0/291200 non-zero.
+The game composites offscreen (4 BitBlts between DCs 3/4/6/7) but never
+blits to DC 5 (the screen).
+
+Root: zero SetTimer calls — the game never arms a Win16 timer. The
+classlib drives its state machine through the cooperative task
+scheduler (seg097's queue + seg061's walk), not through WM_TIMER. The
+stock's [q]/[svc] pump (34 passes) dispatched the scheduler's callbacks
+from the host side; the arm64 HAL has no equivalent pump. The classlib's
+scheduler dispatch mechanism inside the guest has not been identified.
+
+The game IS processing messages and doing work (200K+ calls, the wndproc
+dispatches, the scene-load completes). But the visual state machine
+doesn't advance to the screen-blit step.
+
+Next session: find the classlib's coop-scheduler dispatch function
+(likely in seg097 or seg061 — the fn that walks the task queue and calls
+the callbacks) and wire it into the frame pump (hwh_host_frame_pump →
+hal_pump_timers → the scheduler tick). This should drive the game past
+the idle state into the screen-blit path.
+
+Alternatively: check if the game is waiting for a specific message (a
+WM_ACTIVATE, a WM_PAINT ack, or a menu selection) that never arrives
+because the HAL's message queue doesn't produce it.
