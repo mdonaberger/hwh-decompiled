@@ -60,7 +60,7 @@ static void serve_skip_logo(void) {
         0,0,                                                    /* +0x16 word BE */
         0,0,0,0,                                                /* +0x18 dword BE */
         0,1,                                                    /* +0x1C count=1 BE :2502 */
-        0,0,0,0, 0,60, 0,0,                                     /* entry: +4 BE 60 ticks :2556 */
+        0,30,0,0, 0,60, 0,0,                                    /* entry: byte[+1]=30 ticks; +4 BE 60 :2556 */
         'S','T','O','P', 0,0,0,0,                               /* STOP, size 0 :4069 */
     };
     unsigned n = sizeof minimal_movi;

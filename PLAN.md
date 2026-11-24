@@ -879,6 +879,21 @@ Dependencies flow downward; each stage has an observable done-criterion.
      should expire), or inject a mouse-click event via the host's
      win16_sim_input (the RECOMP_INPUT subsystem in win32_backend.c),
      and watch for the reveal.
+   - **FRAME VISIBILITY FIX RESULT (hostboot61):** the `ShowWindow(root,
+     SW_SHOWNA)` hook fires correctly when the engine shows a child
+     (guest 216) with a hidden root — the frame is exposed via
+     `GetAncestor(GA_ROOT)`. The captured window (CGWindow 77030, alpha
+     1, 500×500) is **still black**: the paint path validates (GetClipBox
+     live) but the editor chrome isn't drawn because the engine hasn't
+     issued any draw commands — the 0-frame movie provides no content.
+     The entry tick fix (byte[+1]=30) also didn't help. **The remaining
+     gate requires a BMAP band** (the bitmap-frame band) with at least
+     one 640×480 frame: the engine's MOVIStart player fetches BMAP 0,
+     gets NULL from the 0-band movie, and skips drawing. Building a BMAP
+     band requires decoding the engine's BMAP band format (bitmap header,
+     palette, pixel data — seg084.c's BMAP handler at :4161-4210), which
+     is next session's primary task. The MOVI record format (HEAD+STOP
+     bands, 13-byte records with kind byte 1-11) is already decoded.
    - **Pump dispatch located (hostboot31, ret-offset after prologue):**
      the state-machine pump (`seg072_01FC→0200`, ×543k ≈ once per pass)
      returns to offset **0x3D0F in the walk's own segment** — 12 lifted
