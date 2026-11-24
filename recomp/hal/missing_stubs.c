@@ -239,99 +239,188 @@ void dos_int21(CPU *cpu) {
         break;
     }
 }
-void COMMDLG_COMMDLGEXTENDEDERROR(CPU *cpu) { ret16(cpu, 0, 0); }
-void COMMDLG_GETOPENFILENAME(CPU *cpu) { ret16(cpu, 0, 4); }
-void COMMDLG_GETSAVEFILENAME(CPU *cpu) { ret16(cpu, 0, 4); }
-void COMMDLG_PRINTDLG(CPU *cpu) { ret16(cpu, 0, 4); }
-void DDEML_DDECREATESTRINGHANDLE(CPU *cpu) { ret16(cpu, 0, 10); }
-void DDEML_DDEFREESTRINGHANDLE(CPU *cpu) { ret16(cpu, 0, 8); }
-void DDEML_DDEGETDATA(CPU *cpu) { ret16(cpu, 0, 16); }
-void DDEML_DDEINITIALIZE(CPU *cpu) { ret16(cpu, 0, 16); }
-void DDEML_DDENAMESERVICE(CPU *cpu) { ret16(cpu, 0, 14); }
-void DDEML_DDEUNINITIALIZE(CPU *cpu) { ret16(cpu, 0, 4); }
-void KERNEL_SETHANDLECOUNT(CPU *cpu) { ret16(cpu, 0, 2); }
-void KERNEL_THROW(CPU *cpu) { ret16(cpu, 0, 6); }
-void KERNEL_WRITEPRIVATEPROFILESTRING(CPU *cpu) { ret16(cpu, 0, 16); }
-void KERNEL__HREAD(CPU *cpu) { ret16(cpu, 0, 10); }
-void KERNEL__HWRITE(CPU *cpu) { ret16(cpu, 0, 10); }
-void KERNEL__LLSEEK(CPU *cpu) { ret16(cpu, 0, 8); }
-void KERNEL__LREAD(CPU *cpu) { ret16(cpu, 0, 8); }
-void KERNEL__LWRITE(CPU *cpu) { ret16(cpu, 0, 8); }
-void KERNEL___AHSHIFT(CPU *cpu) { ret16(cpu, 0, 0); }
-void USER_CREATEWINDOWEX(CPU *cpu) { ret16(cpu, 0, 34); }
-void USER_DIALOGBOX(CPU *cpu) { ret16(cpu, 0, 12); }
-void USER_ENDDIALOG(CPU *cpu) { ret16(cpu, 0, 4); }
-void USER_GETMESSAGEPOS(CPU *cpu) { ret16(cpu, 0, 0); }
-void USER_GETMESSAGETIME(CPU *cpu) { ret16(cpu, 0, 0); }
-void USER_GETPARENT(CPU *cpu) { ret16(cpu, 0, 2); }
-void USER_GETSCROLLPOS(CPU *cpu) { ret16(cpu, 0, 4); }
-void USER_GETSCROLLRANGE(CPU *cpu) { ret16(cpu, 0, 12); }
-void USER_GETSUBMENU(CPU *cpu) { ret16(cpu, 0, 4); }
-void USER_GETSYSTEMMETRICS(CPU *cpu) { ret16(cpu, 0, 2); }
-void USER_GETTICKCOUNT(CPU *cpu) { ret16(cpu, 0, 0); }
-void USER_GETWINDOW(CPU *cpu) { ret16(cpu, 0, 4); }
-void USER_GETWINDOWLONG(CPU *cpu) { ret16(cpu, 0, 4); }
-void USER_GETWINDOWRECT(CPU *cpu) { ret16(cpu, 0, 6); }
-void USER_GETWINDOWTEXT(CPU *cpu) { ret16(cpu, 0, 8); }
-void USER_GETWINDOWWORD(CPU *cpu) { ret16(cpu, 0, 4); }
-void USER_GLOBALADDATOM(CPU *cpu) { ret16(cpu, 0, 4); }
-void USER_GLOBALDELETEATOM(CPU *cpu) { ret16(cpu, 0, 2); }
-void USER_GLOBALGETATOMNAME(CPU *cpu) { ret16(cpu, 0, 8); }
+void COMMDLG_COMMDLGEXTENDEDERROR(CPU *cpu)
+    { fprintf(stderr, "[shim] COMMDLG_COMMDLGEXTENDEDERROR\n"); ret16(cpu, 0, 0); }
+void COMMDLG_GETOPENFILENAME(CPU *cpu)
+    { fprintf(stderr, "[shim] COMMDLG_GETOPENFILENAME\n"); ret16(cpu, 0, 4); }
+void COMMDLG_GETSAVEFILENAME(CPU *cpu)
+    { fprintf(stderr, "[shim] COMMDLG_GETSAVEFILENAME\n"); ret16(cpu, 0, 4); }
+void COMMDLG_PRINTDLG(CPU *cpu)
+    { fprintf(stderr, "[shim] COMMDLG_PRINTDLG\n"); ret16(cpu, 0, 4); }
+void DDEML_DDECREATESTRINGHANDLE(CPU *cpu)
+    { fprintf(stderr, "[shim] DDEML_DDECREATESTRINGHANDLE\n"); ret16(cpu, 0, 10); }
+void DDEML_DDEFREESTRINGHANDLE(CPU *cpu)
+    { fprintf(stderr, "[shim] DDEML_DDEFREESTRINGHANDLE\n"); ret16(cpu, 0, 8); }
+void DDEML_DDEGETDATA(CPU *cpu)
+    { fprintf(stderr, "[shim] DDEML_DDEGETDATA\n"); ret16(cpu, 0, 16); }
+void DDEML_DDEINITIALIZE(CPU *cpu)
+    { fprintf(stderr, "[shim] DDEML_DDEINITIALIZE\n"); ret16(cpu, 0, 16); }
+void DDEML_DDENAMESERVICE(CPU *cpu)
+    { fprintf(stderr, "[shim] DDEML_DDENAMESERVICE\n"); ret16(cpu, 0, 14); }
+void DDEML_DDEUNINITIALIZE(CPU *cpu)
+    { fprintf(stderr, "[shim] DDEML_DDEUNINITIALIZE\n"); ret16(cpu, 0, 4); }
+void KERNEL_SETHANDLECOUNT(CPU *cpu)
+    { fprintf(stderr, "[shim] KERNEL_SETHANDLECOUNT\n"); ret16(cpu, 0, 2); }
+void KERNEL_THROW(CPU *cpu)
+    { fprintf(stderr, "[shim] KERNEL_THROW\n"); ret16(cpu, 0, 6); }
+void KERNEL_WRITEPRIVATEPROFILESTRING(CPU *cpu)
+    { fprintf(stderr, "[shim] KERNEL_WRITEPRIVATEPROFILESTRING\n"); ret16(cpu, 0, 16); }
+void KERNEL__HREAD(CPU *cpu)
+    { fprintf(stderr, "[shim] KERNEL__HREAD\n"); ret16(cpu, 0, 10); }
+void KERNEL__HWRITE(CPU *cpu)
+    { fprintf(stderr, "[shim] KERNEL__HWRITE\n"); ret16(cpu, 0, 10); }
+void KERNEL___AHSHIFT(CPU *cpu)
+    { fprintf(stderr, "[shim] KERNEL___AHSHIFT\n"); ret16(cpu, 0, 0); }
+void USER_CREATEWINDOWEX(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_CREATEWINDOWEX\n"); ret16(cpu, 0, 34); }
+void USER_DIALOGBOX(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_DIALOGBOX\n"); ret16(cpu, 0, 12); }
+void USER_ENDDIALOG(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_ENDDIALOG\n"); ret16(cpu, 0, 4); }
+void USER_GETMESSAGEPOS(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_GETMESSAGEPOS\n"); ret16(cpu, 0, 0); }
+void USER_GETMESSAGETIME(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_GETMESSAGETIME\n"); ret16(cpu, 0, 0); }
+void USER_GETPARENT(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_GETPARENT\n"); ret16(cpu, 0, 2); }
+void USER_GETSCROLLPOS(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_GETSCROLLPOS\n"); ret16(cpu, 0, 4); }
+void USER_GETSCROLLRANGE(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_GETSCROLLRANGE\n"); ret16(cpu, 0, 12); }
+void USER_GETSUBMENU(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_GETSUBMENU\n"); ret16(cpu, 0, 4); }
+void USER_GETSYSTEMMETRICS(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_GETSYSTEMMETRICS\n"); ret16(cpu, 0, 2); }
+void USER_GETTICKCOUNT(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_GETTICKCOUNT\n"); ret16(cpu, 0, 0); }
+void USER_GETWINDOW(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_GETWINDOW\n"); ret16(cpu, 0, 4); }
+void USER_GETWINDOWLONG(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_GETWINDOWLONG\n"); ret16(cpu, 0, 4); }
+void USER_GETWINDOWRECT(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_GETWINDOWRECT\n"); ret16(cpu, 0, 6); }
+void USER_GETWINDOWTEXT(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_GETWINDOWTEXT\n"); ret16(cpu, 0, 8); }
+void USER_GETWINDOWWORD(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_GETWINDOWWORD\n"); ret16(cpu, 0, 4); }
+void USER_GLOBALADDATOM(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_GLOBALADDATOM\n"); ret16(cpu, 0, 4); }
+void USER_GLOBALDELETEATOM(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_GLOBALDELETEATOM\n"); ret16(cpu, 0, 2); }
+void USER_GLOBALGETATOMNAME(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_GLOBALGETATOMNAME\n"); ret16(cpu, 0, 8); }
 /* InitApp(hInstance): create the app message queue. Return nonzero on success.
  * Do NOT write ds:[0xB8]: HH16's C0 treats a nonzero instance-data word at
  * [0xB8] as an init failure (seg061_0027 shows the "Message" box and exits
  * 255); the je([0xB8]==0) branch is the success path into WinMain.
  * law: pcrecomp runtime/win16/host/win16_impl.c:1987. */
 void USER_INITAPP(CPU *cpu) { cpu->ax = 1; ret(cpu, 2); }
-void USER_INSERTMENU(CPU *cpu) { ret16(cpu, 0, 12); }
-void USER_INTERSECTRECT(CPU *cpu) { ret16(cpu, 0, 12); }
-void USER_INVERTRECT(CPU *cpu) { ret16(cpu, 0, 6); }
-void USER_ISCLIPBOARDFORMATAVAILABLE(CPU *cpu) { ret16(cpu, 0, 2); }
-void USER_ISDIALOGMESSAGE(CPU *cpu) { ret16(cpu, 0, 6); }
-void USER_ISRECTEMPTY(CPU *cpu) { ret16(cpu, 0, 4); }
-void USER_ISWINDOW(CPU *cpu) { ret16(cpu, 0, 2); }
-void USER_ISWINDOWENABLED(CPU *cpu) { ret16(cpu, 0, 2); }
-void USER_KILLTIMER(CPU *cpu) { ret16(cpu, 0, 4); }
-void USER_LOADACCELERATORS(CPU *cpu) { ret16(cpu, 0, 6); }
-void USER_LOADMENU(CPU *cpu) { ret16(cpu, 0, 6); }
-void USER_MESSAGEBEEP(CPU *cpu) { ret16(cpu, 0, 2); }
-void USER_MESSAGEBOX(CPU *cpu) { ret16(cpu, 0, 12); }
-void USER_MOVEWINDOW(CPU *cpu) { ret16(cpu, 0, 12); }
-void USER_OPENCLIPBOARD(CPU *cpu) { ret16(cpu, 0, 2); }
-void USER_POSTAPPMESSAGE(CPU *cpu) { ret16(cpu, 0, 10); }
-void USER_POSTMESSAGE(CPU *cpu) { ret16(cpu, 0, 10); }
-void USER_REALIZEPALETTE(CPU *cpu) { ret16(cpu, 0, 2); }
-void USER_REGISTERWINDOWMESSAGE(CPU *cpu) { ret16(cpu, 0, 4); }
-void USER_RELEASECAPTURE(CPU *cpu) { ret16(cpu, 0, 0); }
-void USER_SCREENTOCLIENT(CPU *cpu) { ret16(cpu, 0, 6); }
-void USER_SCROLLDC(CPU *cpu) { ret16(cpu, 0, 20); }
-void USER_SELECTPALETTE(CPU *cpu) { ret16(cpu, 0, 6); }
-void USER_SENDMESSAGE(CPU *cpu) { ret16(cpu, 0, 10); }
-void USER_SETACTIVEWINDOW(CPU *cpu) { ret16(cpu, 0, 2); }
-void USER_SETCAPTURE(CPU *cpu) { ret16(cpu, 0, 2); }
-void USER_SETCLIPBOARDDATA(CPU *cpu) { ret16(cpu, 0, 4); }
-void USER_SETCURSOR(CPU *cpu) { ret16(cpu, 0, 2); }
-void USER_SETDLGITEMTEXT(CPU *cpu) { ret16(cpu, 0, 8); }
-void USER_SETFOCUS(CPU *cpu) { ret16(cpu, 0, 2); }
-void USER_SETMENU(CPU *cpu) { ret16(cpu, 0, 4); }
+void USER_INSERTMENU(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_INSERTMENU\n"); ret16(cpu, 0, 12); }
+void USER_INTERSECTRECT(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_INTERSECTRECT\n"); ret16(cpu, 0, 12); }
+void USER_INVERTRECT(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_INVERTRECT\n"); ret16(cpu, 0, 6); }
+void USER_ISCLIPBOARDFORMATAVAILABLE(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_ISCLIPBOARDFORMATAVAILABLE\n"); ret16(cpu, 0, 2); }
+void USER_ISDIALOGMESSAGE(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_ISDIALOGMESSAGE\n"); ret16(cpu, 0, 6); }
+void USER_ISRECTEMPTY(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_ISRECTEMPTY\n"); ret16(cpu, 0, 4); }
+void USER_ISWINDOW(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_ISWINDOW\n"); ret16(cpu, 0, 2); }
+void USER_ISWINDOWENABLED(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_ISWINDOWENABLED\n"); ret16(cpu, 0, 2); }
+void USER_KILLTIMER(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_KILLTIMER\n"); ret16(cpu, 0, 4); }
+void USER_LOADACCELERATORS(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_LOADACCELERATORS\n"); ret16(cpu, 0, 6); }
+void USER_LOADMENU(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_LOADMENU\n"); ret16(cpu, 0, 6); }
+void USER_MESSAGEBEEP(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_MESSAGEBEEP\n"); ret16(cpu, 0, 2); }
+/* MessageBox(hWnd@10, lpText@6/8, lpCaption@2/4, uType@0): the engine reports
+ * its own fatal conditions through this box, so the text is the only notice
+ * of a failed init step. law: pcrecomp runtime/win16/host/win16_impl.c:1882. */
+void USER_MESSAGEBOX(CPU *cpu) {
+    uint16_t toff = a16(cpu, 6),  tseg = a16(cpu, 8);    /* lpText */
+    uint16_t coff = a16(cpu, 2),  cseg = a16(cpu, 4);    /* lpCaption */
+    char text[256] = "", cap[128] = "";
+    if (tseg) read_asciiz(cpu, tseg, toff, text, sizeof text);
+    if (cseg) read_asciiz(cpu, cseg, coff, cap, sizeof cap);
+    fprintf(stderr, "[MessageBox] \"%s\" | \"%s\"\n", cap, text);
+    ret16(cpu, 0, 12);
+}
+void USER_MOVEWINDOW(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_MOVEWINDOW\n"); ret16(cpu, 0, 12); }
+void USER_OPENCLIPBOARD(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_OPENCLIPBOARD\n"); ret16(cpu, 0, 2); }
+void USER_POSTAPPMESSAGE(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_POSTAPPMESSAGE\n"); ret16(cpu, 0, 10); }
+void USER_POSTMESSAGE(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_POSTMESSAGE\n"); ret16(cpu, 0, 10); }
+void USER_REALIZEPALETTE(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_REALIZEPALETTE\n"); ret16(cpu, 0, 2); }
+void USER_REGISTERWINDOWMESSAGE(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_REGISTERWINDOWMESSAGE\n"); ret16(cpu, 0, 4); }
+void USER_RELEASECAPTURE(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_RELEASECAPTURE\n"); ret16(cpu, 0, 0); }
+void USER_SCREENTOCLIENT(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_SCREENTOCLIENT\n"); ret16(cpu, 0, 6); }
+void USER_SCROLLDC(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_SCROLLDC\n"); ret16(cpu, 0, 20); }
+void USER_SELECTPALETTE(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_SELECTPALETTE\n"); ret16(cpu, 0, 6); }
+void USER_SENDMESSAGE(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_SENDMESSAGE\n"); ret16(cpu, 0, 10); }
+void USER_SETACTIVEWINDOW(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_SETACTIVEWINDOW\n"); ret16(cpu, 0, 2); }
+void USER_SETCAPTURE(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_SETCAPTURE\n"); ret16(cpu, 0, 2); }
+void USER_SETCLIPBOARDDATA(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_SETCLIPBOARDDATA\n"); ret16(cpu, 0, 4); }
+void USER_SETCURSOR(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_SETCURSOR\n"); ret16(cpu, 0, 2); }
+void USER_SETDLGITEMTEXT(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_SETDLGITEMTEXT\n"); ret16(cpu, 0, 8); }
+void USER_SETFOCUS(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_SETFOCUS\n"); ret16(cpu, 0, 2); }
+void USER_SETMENU(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_SETMENU\n"); ret16(cpu, 0, 4); }
 /* SetMessageQueue(cMsgQSize): create/resize the task message queue; returns
  * the queue handle. 0 = failure -> the engine exits "Unable to allocate
  * message queue!". law: pcrecomp runtime/win16/host/win16_impl.c:2032. */
 void dump_walk_table(CPU *cpu);   /* cpu_platform.c: bring-up */
 void USER_SETMESSAGEQUEUE(CPU *cpu) { dump_walk_table(cpu); ret16(cpu, 1, 2); }
-void USER_SETRECT(CPU *cpu) { ret16(cpu, 0, 12); }
-void USER_SETSCROLLPOS(CPU *cpu) { ret16(cpu, 0, 8); }
-void USER_SETSCROLLRANGE(CPU *cpu) { ret16(cpu, 0, 10); }
-void USER_SETWINDOWLONG(CPU *cpu) { ret16(cpu, 0, 8); }
-void USER_SETWINDOWPLACEMENT(CPU *cpu) { ret16(cpu, 0, 6); }
-void USER_SETWINDOWPOS(CPU *cpu) { ret16(cpu, 0, 14); }
-void USER_SHOWCURSOR(CPU *cpu) { ret16(cpu, 0, 2); }
-void USER_SWAPMOUSEBUTTON(CPU *cpu) { ret16(cpu, 0, 2); }
-void USER_TRANSLATEACCELERATOR(CPU *cpu) { ret16(cpu, 0, 8); }
-void USER_UNREGISTERCLASS(CPU *cpu) { ret16(cpu, 0, 6); }
-void USER_UPDATEWINDOW(CPU *cpu) { ret16(cpu, 0, 2); }
-void USER_VALIDATERECT(CPU *cpu) { ret16(cpu, 0, 6); }
-void USER_WAITMESSAGE(CPU *cpu) { ret16(cpu, 0, 0); }
-void USER_WINHELP(CPU *cpu) { ret16(cpu, 0, 12); }
-void USER__WSPRINTF(CPU *cpu) { ret16(cpu, 0, 0); }
-void WIN87EM___FPMATH(CPU *cpu) { ret16(cpu, 0, 0); }
+void USER_SETRECT(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_SETRECT\n"); ret16(cpu, 0, 12); }
+void USER_SETSCROLLPOS(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_SETSCROLLPOS\n"); ret16(cpu, 0, 8); }
+void USER_SETSCROLLRANGE(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_SETSCROLLRANGE\n"); ret16(cpu, 0, 10); }
+void USER_SETWINDOWLONG(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_SETWINDOWLONG\n"); ret16(cpu, 0, 8); }
+void USER_SETWINDOWPLACEMENT(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_SETWINDOWPLACEMENT\n"); ret16(cpu, 0, 6); }
+void USER_SETWINDOWPOS(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_SETWINDOWPOS\n"); ret16(cpu, 0, 14); }
+void USER_SHOWCURSOR(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_SHOWCURSOR\n"); ret16(cpu, 0, 2); }
+void USER_SWAPMOUSEBUTTON(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_SWAPMOUSEBUTTON\n"); ret16(cpu, 0, 2); }
+void USER_TRANSLATEACCELERATOR(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_TRANSLATEACCELERATOR\n"); ret16(cpu, 0, 8); }
+void USER_UNREGISTERCLASS(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_UNREGISTERCLASS\n"); ret16(cpu, 0, 6); }
+void USER_UPDATEWINDOW(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_UPDATEWINDOW\n"); ret16(cpu, 0, 2); }
+void USER_VALIDATERECT(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_VALIDATERECT\n"); ret16(cpu, 0, 6); }
+void USER_WAITMESSAGE(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_WAITMESSAGE\n"); ret16(cpu, 0, 0); }
+void USER_WINHELP(CPU *cpu)
+    { fprintf(stderr, "[shim] USER_WINHELP\n"); ret16(cpu, 0, 12); }
+void USER__WSPRINTF(CPU *cpu)
+    { fprintf(stderr, "[shim] USER__WSPRINTF\n"); ret16(cpu, 0, 0); }
+void WIN87EM___FPMATH(CPU *cpu)
+    { fprintf(stderr, "[shim] WIN87EM___FPMATH\n"); ret16(cpu, 0, 0); }

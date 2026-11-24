@@ -1922,3 +1922,25 @@ state. NEXT (one run): break 415E, continue once (the 0x13 call), disable
 bp, then break 4598 + 41A8 and step: read 4598's AX (size seen internally)
 and its first result; then read the pool free-list head (the state 4598
 walks — its base is derived from ds:0x8E34's pool area set by 41CB).
+
+### SESSION 7: RF containers mapped; the remaining bail is an EMPTY path buffer
+
+The engine's own error message now surfaces via the ported MessageBox:
+"Sorry, Hollywd is unable to access the file Hollywd.rf..." — the CD
+access check. The file layer now WORKS: OpenFile("Hollywd.rf") and
+OpenFile("E:\Hollywd.rf") both map (dual-root extracted/+iso_extract/,
+case-insensitive probe) and open. The engine then calls _lopen("") —
+an EMPTY path buffer — twice, and gives up.
+The empty buffer: the engine builds the alternate-directory path from a
+variable that a shim should have filled (or that WinMain's later stages
+fill before CreateWindow, which the stock reaches and we don't).
+NEXT: break _lopen, read the guest path POINTER address (the buffer's
+location), then watch writes to it — the owner names the shim/init step
+that should have filled it. Also candidates: the "Main Activity" ini
+read (stock does it AFTER CreateWindow) and GetWindowsDirectory-style
+shims (stock win16_impl.c:2033 returns "C:\WINDOWS").
+
+Probe inventory kept in the HAL (trim once the boot passes them):
+[shim] one-liner logs (85), [file] guest->mapped, _lopen/_lopen("")
+logs, _lread log, LOCALINIT/GlobalAlloc/SetMessageQueue table dumps,
+GetFreeSpace log + full fn-ring dump, MessageBox text logging.

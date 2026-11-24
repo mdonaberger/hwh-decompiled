@@ -334,6 +334,21 @@ static int g_nfiles;
  * the data root by longest matching path tail, like the stock host.
  * law: pcrecomp runtime/win16/host/win16_impl.c:2158 map_guest_path. */
 #define HWH_DATA_DIR "extracted"
+#define HWH_CD_DIR "iso_extract"
+
+static int probe_file(const char *cand) {
+    FILE *probe = fopen(cand, "rb");
+    if (probe) { fclose(probe); return 1; }
+    /* case-insensitive retry: the CD names are upper-case, the guest uses
+     * mixed case ("Hollywd.rf" vs HOLLYWD.RF) */
+    char low[256]; unsigned i = 0;
+    for (; cand[i] && i < sizeof low - 1; i++)
+        low[i] = (cand[i] >= 'A' && cand[i] <= 'Z') ? (char)(cand[i] + 32) : cand[i];
+    low[i] = 0;
+    probe = fopen(low, "rb");
+    if (probe) { fclose(probe); return 1; }
+    return 0;
+}
 
 int map_guest_path(const char *g, char *host, int hostsz) {
     if (!g[0]) return 0;
@@ -342,27 +357,38 @@ int map_guest_path(const char *g, char *host, int hostsz) {
     seg[nseg++] = g;
     for (const char *q = g; *q && nseg < 16; q++)
         if ((*q == '\\' || *q == '/') && q[1]) seg[nseg++] = q + 1;
-    for (int k = 0; k < nseg; k++) {
-        char cand[256], *w = cand;
-        w += snprintf(cand, sizeof cand, "%s/", HWH_DATA_DIR);
-        for (const char *r = seg[k]; *r && w < cand + sizeof cand - 1; r++)
-            *w++ = (*r == '\\') ? '/' : *r;
-        *w = 0;
-        FILE *probe = fopen(cand, "rb");
-        if (probe) { fclose(probe); snprintf(host, hostsz, "%s", cand); return 1; }
+    static const char *roots[2] = { HWH_DATA_DIR, HWH_CD_DIR };
+    for (int root = 0; root < 2; root++) {
+        for (int k = 0; k < nseg; k++) {
+            char cand[256], *w = cand;
+            w += snprintf(cand, sizeof cand, "%s/", roots[root]);
+            for (const char *r = seg[k]; *r && w < cand + sizeof cand - 1; r++)
+                *w++ = (*r == '\\') ? '/' : *r;
+            *w = 0;
+            if (probe_file(cand)) { snprintf(host, hostsz, "%s", cand); return 1; }
+        }
     }
-    /* report the leaf, as before */
+    /* report the leaf under the data root, as before */
     const char *leaf = seg[nseg - 1];
     if (!*leaf) return 0;
     snprintf(host, hostsz, "%s/%s", HWH_DATA_DIR, leaf);
     return 1;
 }
 
+static FILE *file_get(uint16_t h) {
+    return (h >= 1 && h <= NFILES) ? g_files[h - 1] : NULL;
+}
+static void file_release(uint16_t h) {
+    if (h >= 1 && h <= NFILES) g_files[h - 1] = NULL;
+}
+
 static int16_t file_open(const char *path, const char *mode) {
     char mapped[512];
-    if (map_guest_path(path, mapped, sizeof mapped))
-        path = mapped;
-    FILE *f = fopen(path, mode);
+    int ok = map_guest_path(path, mapped, sizeof mapped);
+    const char *final = ok ? mapped : path;
+    fprintf(stderr, "[file] open guest=\"%s\" -> \"%s\" (%s)\n",
+            path, final, ok ? "mapped" : "direct");
+    FILE *f = fopen(final, mode);
     if (!f) return -1;
     for (int i = 0; i < NFILES; i++) {
         if (!g_files[i]) { g_files[i] = f; return (int16_t)(i + 1); }
@@ -373,6 +399,7 @@ static int16_t file_open(const char *path, const char *mode) {
 
 void KERNEL_OPENFILE(CPU *cpu) {             /* (lpFile@6/8, lpReOpen@0/2, wStyle@4) */
     uint16_t style = a16(cpu, 4);
+    fprintf(stderr, "[kernel16] OpenFile(style=%04X)\n", style);
     uint16_t noff = a16(cpu, 6), nseg = a16(cpu, 8);
     char name[256];
     read_asciiz(cpu, nseg, noff, name, sizeof name);
@@ -393,6 +420,7 @@ void KERNEL__LOPEN(CPU *cpu) {               /* (lpPath@0/2, rw@4) */
     uint16_t noff = a16(cpu, 0), nseg = a16(cpu, 2);
     char name[256];
     read_asciiz(cpu, nseg, noff, name, sizeof name);
+    fprintf(stderr, "[kernel16] _lopen(\"%s\")\n", name);
     int16_t h = file_open(name, "rb");
     ret16(cpu, (uint16_t)h, 6);
 }
@@ -403,10 +431,65 @@ void KERNEL__LCREAT(CPU *cpu) {              /* (lpPath@0/2, attr@4) */
     int16_t h = file_open(name, "w+b");
     ret16(cpu, (uint16_t)h, 6);
 }
+/* KERNEL.82 _lclose(hFile@0) — through the shared file table */
 void KERNEL__LCLOSE(CPU *cpu) {              /* (hFile@0) */
-    int16_t h = (int16_t)a16(cpu, 0);
-    if (h >= 1 && h <= NFILES && g_files[h - 1]) { fclose(g_files[h - 1]); g_files[h - 1] = NULL; }
-    ret16(cpu, 0, 2);
+    uint16_t noff = a16(cpu, 0);
+    (void)noff;
+    uint16_t h = a16(cpu, 0);
+    FILE *f = file_get(h);
+    if (f) { fclose(f); file_release(h); cpu->ax = 0; }
+    else cpu->ax = 0xFFFF;
+    ret(cpu, 2);
+}
+
+/* _lread(hFile@6, lpBuffer@2/4, wBytes@0) → bytes read.
+ * law: pcrecomp runtime/win16/host/win16_impl.c:2864. */
+void KERNEL__LREAD(CPU *cpu) {
+    uint16_t n    = a16(cpu, 0);
+    uint16_t boff = a16(cpu, 2), bseg = a16(cpu, 4);
+    uint16_t h    = a16(cpu, 6);
+    FILE *f = file_get(h);
+    fprintf(stderr, "[kernel16] _lread(h=%u n=%u)\n", h, n);
+    uint16_t got = 0;
+    if (f) {
+        for (; got < n; got++) {
+            int cch = fgetc(f);
+            if (cch < 0) break;
+            mem_write8(cpu, bseg, (uint16_t)(boff + got), (uint8_t)cch);
+        }
+        cpu->ax = got;
+        if (got < n) cpu->dx = 0;
+    } else { cpu->ax = 0xFFFF; cpu->dx = 0xFFFF; }
+    ret(cpu, 8);
+}
+
+/* _lwrite(hFile@6, lpBuffer@2/4, wBytes@0) → bytes written.
+ * law: pcrecomp runtime/win16/host/win16_impl.c:2906. */
+void KERNEL__LWRITE(CPU *cpu) {
+    uint16_t n = a16(cpu, 0), boff = a16(cpu, 2), bseg = a16(cpu, 4);
+    FILE *f = file_get(a16(cpu, 6));
+    uint16_t i = 0;
+    if (f) {
+        for (; i < n; i++)
+            if (fputc(mem_read8(cpu, bseg, (uint16_t)(boff + i)), f) < 0) break;
+    }
+    cpu->ax = i;
+    ret(cpu, 8);
+}
+
+/* _llseek(hFile@6, lOffset@2/4, nOrigin@0) → DWORD new offset DX:AX.
+ * law: pcrecomp runtime/win16/host/win16_impl.c:2924. */
+void KERNEL__LLSEEK(CPU *cpu) {
+    uint16_t origin = a16(cpu, 0);
+    int32_t  off    = (int32_t)a32(cpu, 2);
+    uint16_t h      = a16(cpu, 6);
+    FILE *f = file_get(h);
+    long pos = -1;
+    if (f && fseek(f, off, origin == 1 ? SEEK_CUR : origin == 2 ? SEEK_END : SEEK_SET) == 0)
+        pos = ftell(f);
+    cpu->ax = (uint16_t)(pos < 0 ? 0xFFFFu : (uint32_t)pos & 0xFFFFu);
+    cpu->dx = (uint16_t)(pos < 0 ? 0xFFFFu : ((uint32_t)pos >> 16) & 0xFFFFu);
+    ret(cpu, 8);
 }
 
 /* ── Profile reads (prefs.ini / engine.ini) ── */
