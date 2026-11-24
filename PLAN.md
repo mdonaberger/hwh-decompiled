@@ -5465,3 +5465,21 @@ are initialized-but-empty and hold nothing to enqueue with the logo
 stubbed — do not build a task queue on them. There is no stock pump to
 mirror either: PLAN.md:3849 records that the current pcrecomp runtime
 has no pump (the [q]/[svc] logs came from the pre-attempt2 runtime).
+
+### Experiment A ran: the clicks are consumed by MOUSE-FOCUSED engine peeks
+
+RECOMP_SYNTH_CLICK=1 posts move/down/up at (160,120) 3s in. Measured:
+the guest has TARGETED peeks for the mouse ids — [pop] shows
+min=0201 max=0201 (WM_LBUTTONDOWN asked for BY ID), likewise 0202, and
+0200 via the generic peek. So engine code sits in mouse-specific peek
+loops waiting for exactly these messages — the input path works
+end-to-end (posted → queued → popped → MSG written). No paint/state
+change followed (paintbegin=0, qwave pops stayed 7, no new blits).
+
+Two knowns to correct next time: (1) the click posted to hwnd=0
+(g_main_hwnd read 0 at fire time — check why; hwnd=0 makes them thread
+messages, which DispatchMessage ignores — the engine's own post-peek
+code consumed them); (2) target: post at hwnd=216 (the engine's HWindow
+field value) instead, or resolve why g_main_hwnd read 0, and vary the
+coordinates/sequence (the editor UI may need a click at a specific
+widget). The env var and tracer stay as a reusable input tool.

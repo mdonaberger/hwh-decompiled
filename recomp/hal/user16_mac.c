@@ -435,10 +435,23 @@ void USER_INVALIDATERECT(CPU *cpu) {
 static struct { uint16_t hwnd, id, period_ms, live; uint32_t last; } g_timers[MAXTIMER];
 static int g_ntimer;
 static uint32_t g_last_tick_ms;
+static int g_synth_click_done;
 extern uint32_t hal_timegettime_ms(void);
 
 void hal_pump_timers(void) {
     uint32_t now = hal_timegettime_ms();
+    /* [VERIFY] Experiment A: the synthetic click. The Mac original opens
+     * straight into the editor — the engine may simply be waiting for
+     * the user. Post one click sequence (move/down/up at 160,120) a few
+     * seconds in, aimed at the frame window. */
+    if (getenv("RECOMP_SYNTH_CLICK") && !g_synth_click_done && now > 3000) {
+        g_synth_click_done = 1;
+        uint16_t hw = g_main_hwnd;
+        msg_push(hw, 0x0200 /* WM_MOUSEMOVE */, 0, ((uint32_t)120 << 16) | 160);
+        msg_push(hw, 0x0201 /* WM_LBUTTONDOWN */, 1 /* MK_LBUTTON */, ((uint32_t)120 << 16) | 160);
+        msg_push(hw, 0x0202 /* WM_LBUTTONUP */, 0, ((uint32_t)120 << 16) | 160);
+        fprintf(stderr, "[click] synthetic click posted to hwnd=%u at 160,120\n", hw);
+    }
     if (now == g_last_tick_ms) return;   /* 1 ms resolution gate */
     g_last_tick_ms = now;
     for (int i = 0; i < g_ntimer; i++) {
