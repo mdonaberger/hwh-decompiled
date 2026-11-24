@@ -3531,3 +3531,22 @@ fire), and (b) the PRIMARY failure = the config query id 0x14F failing
 NEXT: the config query id 0x14F inside seg058_18C9→1518→…→0176 — the
 query content (dump the context block's fields at 1518: the 55-nonzero
 bytes = the key/params), and which subsystem slot should own id 0x14F.
+
+### The RF vtable = seg96's own file layer; the codec-default dead end
+
+The g_app vt = seg96's file layer (ALL slots = seg96 fns: 00D6/009E/
+01FD/0201/0256...). The query 0x14F → the vt[+0x504] = seg96:01FD =
+"open by record" — the record 0x4F5D's name = the "cannot be run with
+multiple processes" default text = a codec/config lookup returning the
+DEFAULT (the scene's codec entry missing from theatrix.ini — the
+[CVPP] section has only ID950/ID951; the minimal stub MOVI provides no
+codec config either).
+The stock handled the same stub non-fatally (its log continued past the
+skip-logo); ours turns the missing-codec default into the fatal via the
+seg009_097D throw (si≠0) → the EH search → the seg6:0x49 terminate.
+NEXT (two probes): (1) bp seg009_090E and dump si + the record name —
+confirm the codec-name path; (2) compare seg058's chain returns (the
+1518 walk) between a stock-host run (hostboot logs) and ours — the
+divergence = the slot that returns fatal-vs-nonfatal. The seg057 key
+builder + the seg082 FA01 = also in the chain (the key pass = FA01 →
+the RF open attempt).
