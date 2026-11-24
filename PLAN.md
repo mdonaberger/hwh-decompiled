@@ -2612,3 +2612,19 @@ sound init's own calls — but our boot never reaches seg081 entries
 (verified: no seg081 in the fn-ring). The sound init's earlier steps
 (the config reads) must produce the values that route to seg081 vs
 ExitToShell.
+
+### ds:[0x49] writer not found in seg095 — the write goes through a register
+### or the stack segment. The ds = ss = 103 in WinMain means ds:[0x49] and
+### ss:[0x49] are the same. The lifted code in 0666/082_0080's tree uses
+### `mem_write16(cpu, cpu->ss, [bp-X])` patterns — the [0x49] could be
+### written via `mem_write16(cpu, cpu->ss, 0x49)` — but the grep finds none.
+### The write may go through `es` (0666's body sets es = ds at one point)
+### or through a les bx + es:[bx] pattern where bx happens to be 0x49-2.
+### The 0x49 = 73 = a small offset — probably written as part of a struct
+### store (e.g., `mov word es:[bx+0x49], ax` or similar).
+### This is the session boundary. The next session should: search seg082.c
+### (the memory init tree that 0666 calls — the deepest lifted code before
+### the exit) for any write that lands at DGROUP offset 0x49, considering
+### all base+offset combinations (ds, ss, es with bx/di/si offsets).
+### Alternatively: use lldb's watchpoint on the ABSOLUTE address (sel_base[103]
+### + 0x49) armed from the boot start to catch the first write.
