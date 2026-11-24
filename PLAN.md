@@ -5729,3 +5729,31 @@ descent; a Win16 TList paint is a loop per child, so the shim's
 repaint fan-out (BeginPaint/EndPaint semantics in gdi16_mac.c) [INFERENCE]
 is where the nesting multiplies — check that each WM_PAINT pop paints
 ONE window (validates its rect), not the whole parent chain.
+
+### Cascade anatomy at 60 calls: flat strip repaints + one descending entry
+
+[w7DD] with flag/count words: the walk is NOT a deep tree — passes 2
+(mode si=0003, calls #39-#51) and 3 (si=000E, #52+) are FLAT sweeps of
+the same 10-member list: 71C2@4051, 208A@4051, 018E@4053, 012E@4053,
+002A@4060, 0522@4051, 04C2@4051, 0366@401D, 00EA@401B, 0306@401D,
+0332@4069, 02D2@4069, 0376@406B. All bases are 4E:xxxx = **DGROUP
+offsets** (the strip bitmap data lives in the global heap: GlobalLock
+is handle:0 so sel:0 IS the pointer — stable); di = a heap SELECTOR
+(4051..406B, the GlobalAllocs logged around _hread). flag=byte+0xC:
+leaf entries carry 0 (#40 208A, #44 0522); non-zero entries DESCEND:
+the walk far-calls the farptr stored at entry+0x10 — for a bitmap
+entry that's a raw pixel dword (71C2+0x10 = 5003:E0C1) = a garbage
+paint target whose own walk descends again = the 853-entry/level
+descent chain (09E4→0FAA→0D02 rect-offset per hop) that overflows.
+
+MODEL [INFERENCE]: each strip repaint = loop over cast members (flat,
+correct); a cast member with a non-zero descends-into-children flag
+picks its CHILDREN farptr from a field that, for bitmap-backed
+entries, aliases pixel data. The stock flag for these entries is 0 —
+so a field offset in the shim's object layout is shifted by the
+bitmap header (12-byte entries, target at +0x10, flag at +0xC).
+NEXT: find the creation store of the +0xC flag and +0x10 pointer
+(the tool/table builder in seg096/seg097 near the _hread of the
+4352-byte cast images) and check which base the stock builder uses
+for bitmap entries — sel:0 (header) vs sel:12 (data). A one-line
+offset fix in the builder converges the cascade.
