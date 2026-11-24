@@ -3636,3 +3636,15 @@ args, the walked chain, and the found object's method pointers. The
 registry = ds:[0x6C64] (the head, 0xAE4:4008 measured) — the objects =
 {next@0, root@4, magic@8 ("ANIM"), ...vtable+0x60}. The lookup compares
 the query key vs the objects' keys — dump both at 14DB's match point.
+
+### The registry = the Borland Classlib; the lookup chain mapped
+
+seg004_14DC = the lazy registry INIT (ds:[0x3F5A/3F5C] = the registry
+ptr; 11D7 = the creator); seg004_1506 → 1589 = the walk. The system =
+Borland Classlib (the sorted container + the comparison callbacks).
+The lookup = a walk with a compare fn — the mismatch = the compare or
+the key construction. NEXT: instrument 1589's walk (the compare
+callback's args — the query key vs each object's key) and find the
+key construction for the failing query (seg059_0116's chain builds the
+key before 1506). The -43 = the walk's not-found → the caller (seg059's
+error path) → the termination dispatch.
