@@ -3218,3 +3218,18 @@ should be there. The earlier "mis-lifted 37EA" claim is retracted
 (verified: MAIN16 seg1:0x37EA = `inc bp`, matching the lift; the
 HH16-seg19 disassembly was the wrong module — lifted seg4 = MAIN16 NE
 seg 1).
+
+### Probe results (the error-string OpenFile)
+
+OpenFile("cannot be run…") fires from guest 003D:013C = seg061_013C (the
+RTL's file wrapper). The caption path pointer ds:[0x4A9C/0x4A9E] =
+0x4002:0xBA2 — a GlobalAlloc heap block; the STATIC image at dgroup:0xBA2
+holds unrelated scene data, so the runtime path lives in the heap block —
+and the abort message text lands in (or aliases) the same block: the
+RTL's abort-message formatting and the module-path buffer collide in our
+heap. Both OpenFile-with-string and the caption are the same symptom —
+buffer aliasing inside the abort path, not the abort's cause.
+The abort CAUSE stands (ledgered): seg058's init dispatches through the
+class-registry object and lands on MAIN16's termination entry
+(seg6:0x49) → the C0 per-type shutdown → the error box.
+Keep the probe (small, bounded); it will show when the aliasing clears.
