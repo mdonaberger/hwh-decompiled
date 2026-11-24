@@ -5157,13 +5157,20 @@ THE REAL GAP — the DC3 timeline (measured with RECOMP_LOG_BLIT3=1):
 3. The MENU IS COMPOSITED into DC3: [blit3] #15-34 = 428×102 sprites
    (srcnz=12431/45696) + 428×33 bars, two rounds at (47,71)/(47,173)
    then (45,67)/(45,169) — real content, correctly placed.
-4. THEN DC3 IS ERASED: #35-36 = full-screen 640×460 SRCCOPY from DC4
-   (zeros), and the NEXT present catches the cleared DC3 → [paint] 0.
-   The menu content lives in DC3 between two presents and never reaches
-   one. Next question: present timing vs the erase — does the guest
-   block/pace the pump between the menu composite and its clear (so no
-   30 Hz present lands while the menu is up), or is the clear spurious?
-   Log DispatchMessage/present interleaving around #34-#36.
+4. THEN DC3 IS ERASED — and the precise model is now known: the guest
+   presents ITSELF via DC3→DC5 SRCCOPYs (only 3 [blit5] in the whole
+   run: two early + one late). Sequence by log line: logo composite
+   ends at 598 → DC3→DC5 present → [paint] 65280 (line 600) → menu
+   composites #15-34 (lines 624-666) → NO DC3→DC5 present-blit fires →
+   the erase #35 (line 843) → still no present-blit → second erase #36
+   (1693) → the late DC3→DC5 blit copies the CLEARED DC3 → [paint] 0
+   (1753). The pump/paint monitor was re-presenting the stale logo the
+   whole time (g_idx unchanged → the change-only monitor stayed quiet).
+   NEXT QUESTION (sharpened): what gates the guest's own DC3→DC5
+   present-blit after a composite, and why did it not fire after the
+   menu composite (#34) but did after the logo (#14)? Candidates: a
+   flip/swap flag in the frame state, a tick boundary, or the menu
+   path leaving the frame state marked "not ready".
 5. Open: the UI-mask builder chain (far 0x0050:306D) still never runs;
    the UI sprites' SRCAND stage reads the CreateBitmap-seeded sources.
 
