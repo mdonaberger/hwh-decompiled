@@ -2773,3 +2773,24 @@ STATIC buffer for the return value instead of allocating from the pool.
 The current shim writes the result to the CALLER's buffer (rsseg:rsoff)
 — that's correct and doesn't use pool records. The pool records are
 allocated by the engine's internal NewGlobal calls for config parsing.
+
+### The object system: seg081_1A82 is the COM-like factory
+
+The arena creation (seg098_0D24→0D28) calls seg081_1A82 with ("WIND", args).
+1A82 → 1A86: pool init, calls seg089_0CC1 (a sound subsystem), then reads
+the object table at ds:[0x6C64/0x6C66] — a linked list of factory objects.
+It walks the list (les bx, es:[bx]) and dispatches via the object's vtable
+at es:[bx+0x60] — `dispatch_far(es:[bx+0x62], es:[bx+0x60])`.
+
+The object table at ds:[0x6C64/0x6C66] is the engine's CLASS REGISTRY —
+a linked list of factory objects, each with a vtable. The dispatch goes
+to the object's "create by magic tag" method. If the registry is empty
+or the object's vtable isn't set, the dispatch goes to guard → the
+factory fails → 0:0 → the arena creation fails → the pool alloc fails →
+the exit.
+
+The CLASS REGISTRY at ds:[0x6C64] must be initialized by the engine's
+object-system init — which runs during the sound init's earlier steps.
+NEXT: check ds:[0x6C64/0x6C66] values at the 1A82 call time — if they're
+0, the class registry init never ran. Find the registry init writer
+(grep for writes to 0x6C64/0x6C66) and trace why it doesn't fire.
