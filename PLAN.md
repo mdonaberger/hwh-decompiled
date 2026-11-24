@@ -3887,3 +3887,44 @@ hook comment). The stock never opened a stale name: its path build
 succeeded. Next probe: why the later open's path build leaves the stale
 text (the record's len field / the 00DA len source), then fix the build
 to overwrite the buffer.
+
+### Correction: the pump did NOT run the init to palette+paint (retraction)
+
+boot_pump3's palette/BitBlt/_hread lines (593-644) PRECEDE [cmd26] cmd=0002
+(645) and occur in the baseline too — they are the pre-scene init, not a
+result of the pump. The ring counters bracket the entire pump→OOM→abort at
+~470 entries (89674 at the first stale OpenFile, 90146 at the abort).
+Measured outcome: {6:0} dispatched, "Out of memory." within a few hundred
+entries, the same terminal chain. The earlier claim is retracted.
+
+The pump is now DEFAULT OFF (RECOMP_PUMP_SLOT=1) so baseline boots are
+unaffected; a later variant armed at the far 0040:1800 return and fired at
+the next dispatch_far entry (before the pre-scene init consumes MAIN16's
+4 KB local heap) produces the same terminal result, so timing is not the
+differential.
+
+Diagnostic state of the {6:0} path (boot_pump7, RECOMP_LOG_DISPATCH=1):
+- [pump] pair=[0x4F16]=4009 [0x4F14]=02E8 id[0x3BF0]=0000 [0x3BF2]=0000
+- far 0040:1842 FIRES (the +0x5B0 registration method — the earlier "0
+  hits" was a far-only-trace artifact of a different boot phase) and
+  returns ax=0000.
+- seg064_1846 → seg097_0DDD (the register) → seg097_070F (the validator)
+  → seg097_0713: the gate seg097_06BA passes unconditionally (al=1), then
+  the IDENTITY compare: the arg's sel word ([0x4F16]=4009) must equal
+  ds:[0x3BF2] — measured 0000 → mismatch → al=0 → the register returns 0
+  → seg006_0004's seg004_48A6 check still fails → the raise → the
+  handler → "Out of memory." → abort.
+- The identity global ds:[0x3BF0/2] is set lazily by seg097_0012 (the
+  GlobalAlloc(2)+GlobalLock; note [0x4F16]=4009 IS that first alloc's
+  handle — the instance object at 4009:0x2E8 lives inside the instance
+  table block) via seg097_0133/01B7/01CC, reached through the (97,0x100)
+  object-table accessor. Nothing in our boot ran that lazy-set before the
+  validator's compare.
+- RECOMP_STACK_SEG is already 103 = HH16's DGROUP (the earlier "ss is
+  wrong" reading was incorrect and has been retracted in-code).
+
+Next step: follow seg097_0D03 → seg097_0C7A (the table-node insert invoked
+by the +0x5A8 creator seg082_03DD→seg097_0D03) and determine why the
+lazy identity-init (0133→0012) did not run there in our boot — i.e.
+whether the creator's path reaches the accessor that performs it, and
+which guard in that path short-circuits.

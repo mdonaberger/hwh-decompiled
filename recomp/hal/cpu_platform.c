@@ -281,24 +281,34 @@ void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
     if (seg == 4 && off == 0x4BE6)
         fprintf(stderr, "[type-scan] want=%04X (entry)\n",
                 mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4)));
-    if (seg == 0x1A && off == 0x301) {
+    if (seg == 0x1A && off == 0x301)
         fprintf(stderr, "[cmd26] cmd=%04X (entry)\n",
                 mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4)));
-        /* First scene-manager command: service MAIN16's pending-init slot
-         * ds:[0x50B8/BA] before the scene load runs. seg006_01BE queued
-         * {seg6:0x0000} — the classlib kernel init (0000→0003→0004→0073
-         * →0077→008A→0096 = the type-0x16 registration) — into the slot
-         * during the pre-scene init (the +0x5A8 vt dispatch), and nothing
-         * in this boot ever dispatches it: no dispatch_far(6,0) anywhere,
-         * while the stock's runtime serviced its queues mid-init ([svc]#1).
-         * One-shot, slot cleared first so a re-queue through seg006_3FBE
-         * advances instead of looping; guarded at 4 iterations.
-         * [INFERENCE: the original service point is the classlib task
-         * pump the stock runtime had; placed here because it is after the
-         * 01BE queue (boot log line 881) and before the scene load.] */
-        static int slot_done = 0;
-        if (!slot_done) {
-            slot_done = 1;
+    /* MAIN16 pending-slot pump. seg006_01BE queues {seg6:0x0000} (the
+     * classlib kernel init) into ds:[0x50B8/BA] as the tail of seg006_01AC,
+     * right after the +0x5A8 vt dispatch (far 0040:1800) returns. The init
+     * must run before MAIN16's 4 KB local heap is consumed by the rest of
+     * the pre-scene init: fired late (at cmd=0002), seg097_0DDD's node
+     * alloc fails and the guest puts up "Out of memory." (measured,
+     * boot_pump5: far 0040:1842 fires, returns 0, the box follows with no
+     * intervening dispatch). Here: arm at the 1800 dispatch entry (its
+     * subtree contains no further far dispatches — entry and return are
+     * adjacent in every trace), fire at the NEXT dispatch_far entry, by
+     * which point 01BE's queue has landed.
+     * DEFAULT OFF (RECOMP_PUMP_SLOT=1). One-shot; CPU state saved and
+     * restored around the transparent side-dispatch. [INFERENCE: the
+     * original service point is the classlib task pump the stock
+     * runtime had.] */
+    {
+        static int pump_state = -1;   /* -1 uninit, 0 off, 1 armed, 2 done */
+        static int armed = 0;
+        if (pump_state < 0)
+            pump_state = getenv("RECOMP_PUMP_SLOT") ? 1 : 0;
+        if (pump_state == 1 && !armed && seg == 0x40 && off == 0x1800)
+            armed = 1;
+        if (pump_state == 1 && armed && !(seg == 0x40 && off == 0x1800)) {
+            armed = 0;
+            pump_state = 2;
             for (int guard = 0; guard < 4; guard++) {
                 uint16_t po = mem_read16(cpu, s_main16_ds, 0x50B8);
                 uint16_t ps = mem_read16(cpu, s_main16_ds, 0x50BA);
@@ -307,9 +317,16 @@ void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
                 mem_write16(cpu, s_main16_ds, 0x50BA, 0);
                 fprintf(stderr, "[pump] MAIN16 pending slot: dispatch seg%u:%04X\n", ps, po);
                 fflush(stderr);
+                fprintf(stderr, "[pump] pair=[0x4F16]=%04X [0x4F14]=%04X id[0x3BF0]=%04X [0x3BF2]=%04X\n",
+                        mem_read16(cpu, s_main16_ds, 0x4F16),
+                        mem_read16(cpu, s_main16_ds, 0x4F14),
+                        mem_read16(cpu, s_main16_ds, 0x3BF0),
+                        mem_read16(cpu, s_main16_ds, 0x3BF2));
                 /* transparent side-call: the init trashes the guest register
-                 * file (foreign-DS dances); the in-flight seg26 dispatch
-                 * needs its caller state intact */
+                 * file (foreign-DS dances); the in-flight dispatch needs its
+                 * caller state intact. (RECOMP_STACK_SEG is already 103 =
+                 * HH16's DGROUP, so the classlib's `mov ax,ss / mov ds,ax`
+                 * prologs resolve correctly; no ss switch needed here.) */
                 CPU save = *cpu;
                 int hit = recomp_dispatch_lookup(cpu, ps, po);
                 *cpu = save;

@@ -517,6 +517,16 @@ void KERNEL_OPENFILE(CPU *cpu) {
         uint16_t rseg = mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 2));
         fprintf(stderr, "[probe] OpenFile(error-string) from guest %04X:%04X\n",
                 rseg, roff);
+        /* the config record (003C:4F5D in MAIN16's DGROUP) and its name
+         * buffer: who filled the name ptr, what the buffer holds, and the
+         * record's len/id words — the stale-path-buffer diagnosis */
+        fprintf(stderr, "[probe] rec ds60:[4F5D..4F66] =");
+        for (int i = 0; i < 10; i++)
+            fprintf(stderr, " %04X", mem_read16(cpu, 60, (uint16_t)(0x4F5D + i * 2)));
+        fprintf(stderr, "\n[probe] namebuf[67:FB50..FB90] =");
+        for (int i = 0; i < 32; i++)
+            fprintf(stderr, " %02X", mem_read8(cpu, 0x67, (uint16_t)(0xFB50 + i)));
+        fprintf(stderr, "\n");
         { extern void dump_fn_ring(int n); dump_fn_ring(16); }
     }
     fprintf(stderr, "[kernel16] OpenFile(style=%04X, \"%s\")\n", style, name);
