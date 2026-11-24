@@ -1564,3 +1564,18 @@ The HAL files to implement (in order):
 3. kernel16_mac.c — the KERNEL surface (heap, files, profiles, task)
 4. user16_mac.c — the USER surface (windows, messages, paint)
 5. gdi16_mac.c — the GDI surface (DCs, blits to the Metal frame)
+
+### ARM64 LINK STATUS
+
+The 103 lifted code objects compile natively on arm64 macOS, but the
+link has unresolved symbols. The cause: the lifted code's runtime
+functions (mem_read8/16/32, mem_write8/16/32, push16, pop16,
+dispatch_far/near, flags_*) are defined as `static inline` in cpu.h —
+at -O2 they're inlined within each TU, but cross-TU calls (seg001
+calling seg065_41CB) become undefined because the inline definitions
+don't escape their TU. The stock host solves this because ALL lifted
+code + runtime are compiled together in one make invocation with the
+same include paths. The arm64 native build needs the same: one make
+target that compiles and links everything with consistent flags.
+The existing Makefile's `stock-host` target already does this for the
+CrossOver build; an equivalent `arm64-native` target needs to be added.

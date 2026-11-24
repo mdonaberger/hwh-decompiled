@@ -298,3 +298,36 @@ void KERNEL_FINDRESOURCE(CPU *cpu) { ret16(cpu, 0, 10); }
 void KERNEL_FREERESOURCE(CPU *cpu) { ret16(cpu, 0, 2); }
 void KERNEL_FREEPROCINSTANCE(CPU *cpu) { ret16(cpu, 0, 4); }
 void KERNEL_CATCH(CPU *cpu) { ret16(cpu, 0, 4); }
+
+void KERNEL_SETERRORMODE(CPU *cpu) { ret16(cpu, 0, 2); }
+
+/* ── The GDI shims that the arm64 native link needs (from the CrossOver
+ *    host's gdi16_mac.c + kernel16.c, which include windows.h and can't
+ *    compile natively on macOS). These go here until gdi16_mac.c grows
+ *    them natively. ── */
+
+/* GDI.65 CreateRectRgnIndirect(const RECT FAR* lprc) — purge 4 */
+void GDI_CREATERECTRGNINDIRECT(CPU *cpu) { ret16(cpu, 1, 4); }
+
+/* GDI.77 GetClipBox(hdc@4, lpRect@0/2) — purge 6 */
+void GDI_GETCLIPBOX(CPU *cpu) {
+    uint32_t rp = a32(cpu, 0);
+    uint16_t rs = (uint16_t)(rp >> 16), ro = (uint16_t)rp;
+    if (rs) {
+        wr16(cpu, rs, ro, 0);
+        wr16(cpu, rs, (uint16_t)(ro + 2), 0);
+        wr16(cpu, rs, (uint16_t)(ro + 4), 640);
+        wr16(cpu, rs, (uint16_t)(ro + 6), 455);
+    }
+    ret16(cpu, 1, 6);  /* SIMPLEREGION */
+}
+
+/* GDI.35 StretchBlt — silent blit (the offscreen buffer is empty pre-activity) */
+void GDI_STRETCHBLT(CPU *cpu) { ret16(cpu, 1, 24); }
+
+/* KERNEL.16 GlobalRealloc(hMem@4, dwBytes@0) — purge 8 */
+void KERNEL_GLOBALREALLOC(CPU *cpu) {
+    /* In our bump-allocator model, realloc = the same block (never moves).
+     * The guest just needs the size updated. */
+    ret16(cpu, a16(cpu, 4), 8);  /* return the same handle */
+}
