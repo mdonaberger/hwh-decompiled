@@ -1486,3 +1486,27 @@ work/recomp/src/seg*.c (arm64 native, clang)
   + recomp/app/app_shell.mm (AppKit shell — verified)
   = hwh16 (arm64 macOS binary, the goal)
 ```
+
+### Stage-3 next step: the macOS HAL
+
+The 255-import Win16 API surface needs a macOS-native implementation.
+The CrossOver host (pcrecomp runtime/win16/host/, ~8000 lines) is the
+reference — every Win32 call maps to a macOS equivalent:
+  windows.h HWND → NSWindow*/NSView* (via the Metal presenter's CAMetalLayer)
+  windows.h HDC → CGContextRef / the Metal frame buffer
+  GDI calls → CoreGraphics (CGContext*) / direct buffer writes
+  USER calls → NSApplication/NSWindow/NSView
+  KERNEL file ops → POSIX (already portable)
+  KERNEL memory → malloc (the guest heap is already a flat arena)
+  MMSYSTEM waveOut → Core Audio (AudioQueue — the Stage-1 audio HAL)
+  KERNEL GetTempFileName → NSTemporaryDirectory()
+  KERNEL GetProfileString → the guest's own INI files (POSIX read)
+The core subset for the first visible frame:
+  1. GLOBALALLOC/FREE/LOCK/UNLOCK — the guest heap
+  2. INITTASK — sets up the task
+  3. REGISTERCLASS/CREATEWINDOW — the main window
+  4. SHOWWINDOW/GETCLIENTRECT/BEGINPAINT/ENDPAINT — the paint path
+  5. GETMESSAGE/DISPATCHMESSAGE/PEEKMESSAGE — the message pump
+  6. GETTICKCOUNT/TIMEGETTIME — the clock
+  7. GETPRIVATEPROFILESTRING — prefs.ini
+  8. OPENFILE/_LOPEN/_LREAD — the RF files
