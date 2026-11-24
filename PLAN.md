@@ -4040,3 +4040,39 @@ seg004_11D7/11D8, capacity 30×6-byte entries), while the instance the
 +0x5A8 creator built lives under HH16's ds=103 identity/tables. Next
 probe: break seg004_11D8 at the walk-time scan — does the lazy registry
 create run, does its allocation succeed, and what does 4BE6 then walk?
+
+### The lldb probe result: the registry is never initialized before the walk-time scan
+
+Breakpoints seg004_37EA (the scan cb) + seg004_11D8 (the lazy create):
+37EA hits first with ds=60:[0x3F5A]=0, [0x3F5C]=0, [0x3F76]=0x1E (the
+capacity, from the image — 30×6-byte entries), [0x3F78]=0. 11D8 is never
+hit before it: the query path does NOT lazily create the registry. The
+scan walks an empty, never-initialized registry; "not found" is the
+registry's emptiness, not a missing object.
+
+Registry management is MAIN16-local (seg004.c:5234-5247 = the
+insert/grow path; UNMAIN16's three segments contain ZERO references to
+0x3F5A/0x3F76 — UNMAIN is not the bootstrap for this registry). The
+inserts come from MAIN16's own subsystem objects, i.e. the {4:3700}
+slot task's creations at ds=60. In the original, that task is serviced
+after the walk queues it, so the walk-time scan still raises-and-
+recovers (the walker's longjmp frame), the {4:3700} service then
+populates the registry, and every later check passes.
+
+Our boot breaks this in two places:
+1. Without a pump, {4:3700} is never serviced → the registry stays
+   empty → every later check (the scene-load query) fails on emptiness.
+2. With the continuous pump, {4:3700} IS serviced during the walk (the
+   correct order!), but its own subtree's 48A6 check raises on a
+   DIFFERENT not-yet-created object and — the pump being a bare
+   dispatch — there is no catch frame, so it SIGABRTs.
+
+Both converge on the same missing piece: the C0's per-task exception
+frames (seg004_3CDD builds {seg58:2839} frames; the lift builds them
+correctly) are never matched by the raise path — seg058's frame walk
+never claims the exception (2839 returns not-mine), so any EH-protected
+step outside the walk's own recovery frame aborts. The next round is
+the seg58 raise/frame-walk trace: the raise's walk order, the
+handler-match condition, and the frame-chain link fields (3CB6/3CC9)
+against a live 3CDD-built frame. That machinery catching correctly is
+the upstream fix; task servicing order is downstream of it.
