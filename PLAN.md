@@ -4597,3 +4597,52 @@ the 0xFFD5 = correct behavior for a request with no name — the
 divergence would then be WHY the dst buffer contains the error text
 (which the advice traced to the raise-handler's message buffer at
 ds103:[0x8B4E], seg095_00DB strcpy's it, and 00D6 stamps it).
+
+### Session state: the boot failure fully traced; the root narrowed to the name-resolver upstream
+
+The complete measured failure chain (every link verified by lldb or the
+dispatch trace):
+1. The scene-load (cmd=0003) fills the request record 60:0x4F5D by
+   copying 0x106 bytes from the source buffer 103:FE86 (seg026_0872).
+2. The source buffer holds "%cannot be run with multiple processes" —
+   a length-prefixed string (0x25=37=strlen) written by seg095_00DB's
+   strcpy from ds:[0x8B4E].
+3. ds:[0x8B4E] is the global name buffer, string-assigned by
+   seg095_0621 (string_assign via seg061_156C) with the source
+   supplied by its caller seg095_0611 in the wndproc dispatch chain
+   (seg061_009D → seg095_05BE → … → seg095_0611 → seg095_0621).
+4. The RF-open (seg096_0100/01FD) reads the record, builds the path in
+   the frame local, and calls OpenFile(OF_EXIST) — fails → 0xFFD5.
+5. The raise (seg58_2839) walks the EH chain: frame0 catch 0D1E:0017,
+   frame1 catch 12AF:0017 (the seg023_12CD try-block). Returns ax=1
+   (unhandled).
+6. {6:49} (the abort handler) is dispatched → 0049→004C→004D→48A6 →
+   "Program Aborted" → exit(3).
+
+The original passes through steps 1-6 without the abort because at
+step 3, ds:[0x8B4E] holds a REAL name (not the error text). The error
+text enters ds:[0x8B4E] because the multi-instance check's OpenFile
+probe uses a buffer that overlaps with it (or the raise handler's
+formatting target does). In the original the probe's buffer is at a
+different location.
+
+The next session should:
+1. Read seg095_0611 to see what string it passes to seg095_0621 —
+   this is the last unknown: where the error text enters the name-
+   assignment call. If seg095_0611 passes [bp±N] (a stack local), the
+   text is the raise-handler residue; if it passes a DGROUP offset,
+   the text is a clobbered global.
+2. A correct guest-flat watchpoint (g_cpu.mem + 0xD69FE for
+   ds103:[0x8B4E], or via a CPU-side write hook) would catch the
+   writer directly — the earlier attempts used invalid host-absolute
+   addresses.
+3. Alternatively, the seg095.c sites that pass &0x8B4E as an out-param
+   (lines 472, 1229, 1957, 2085) identify the filler functions; the
+   emptiness tests at 1954/2082 show when the buffer is expected to
+   be valid.
+
+All retractions, negative results, and corrections are in the ledger
+above. The baseline boot is intact (the pump removed, RECOMP_PUMP_SLOT
+removed). Committed through 518c2151 and the probes (the [eh],
+[rfopen-fail] upgrade, the [oom] ring) remain in the HAL as harmless
+read-only diagnostics.
