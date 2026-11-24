@@ -149,6 +149,7 @@ void USER_REGISTERCLASS(CPU *cpu) {
  * run of the same fields, lpCreateParams first at @0). */
 extern void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off);
 void USER_CREATEWINDOW(CPU *cpu) {
+    uint16_t sp0 = cpu->sp;              /* entry sp (see the CS block) */
     char cls[64] = "", title[64] = "";
     uint16_t cseg = a16(cpu, 28), coff = a16(cpu, 26);
     uint16_t tseg = a16(cpu, 24), toff = a16(cpu, 22);
@@ -181,7 +182,11 @@ void USER_CREATEWINDOW(CPU *cpu) {
          * push lp (the guest arg block: ss, sp+4), wp=0, msg, hwnd, fake
          * far-ret pair; the wndproc self-cleans; ret(cpu,10)-equivalent
          * for the outer frame is ret16(cpu, hwnd, 30) below. */
-        if (g_wndproc_seg && (lppseg || lppoff)) {
+        /* Default OFF: the WM_CREATE handler chain recurses in pure
+         * guest code (seg086_0152→016B→0172→00D2 ↔ seg080_0F74 — see
+         * boot_csfix.log's abort ring) and overflows the 64K guest
+         * stack. RECOMP_SEND_CREATE=1 enables it for the hunt. */
+        if ((lppseg || lppoff) && g_wndproc_seg && getenv("RECOMP_SEND_CREATE")) {
             /* Only TWindow-bearing creations get the app wndproc:
              * hwnd 2-4 are lpParam=0 system-class children whose
              * WM_NCCREATE/WM_CREATE belong to the control's own
@@ -194,30 +199,25 @@ void USER_CREATEWINDOW(CPU *cpu) {
                 * sp points at the far-ret pair (retIP@sp, retCS@sp+2);
                 * the 15 pushed words start at sp+4, lpParam first —
                 * the CREATESTRUCT-shaped block OWL's WM_NCCREATE reads */
-            /* Build a clean 30-byte CREATESTRUCT on the stack. Win16
-             * field order: lpCreateParams@0, lpszClass@4, lpszName@8,
-             * style@12 (dword), x@16, y@18, cx@20, cy@22, hwndParent@24,
-             * hMenu@26, hInstance@28 — mapped from the caller's arg
-             * block (lpParam@0/2, hInst@4, hMenu@6, parent@8, h@10,
-             * w@12, y@14, x@16, style@18/20, name@22/24, class@26/28).
-             * The earlier copy used the caller's order and the handler
-             * read garbage fields (Stack Overflow in WM_NCCREATE). */
-            uint16_t cs_sp = (uint16_t)(cpu->sp - 30);
+            /* CREATESTRUCT = the caller's arg block read low→high
+             * (lpCreateParams, hInstance, hMenu, hwndParent, cy, cx, y,
+             * x, style, lpszName, lpszClass) plus dwExStyle=0 appended.
+             * A reordered "field-correct" copy was tried and broke the
+             * handler (it read hInstance at cs+4 etc.) — Win16's
+             * CREATESTRUCT really is the CreateWindow stack block. */
+            uint16_t blk[14];
+            for (int w = 0; w < 14; w++)
+                blk[w] = a16(cpu, 4 + w * 2);   /* read BEFORE sp moves */
+            uint16_t cs_sp = (uint16_t)(sp0 - 36);  /* 16 words + headroom;
+             * the +30/+32 writes must NOT reach sp0 (the 32-byte variant
+             * zeroed the caller's far-return offset at cs_sp+32 = sp0). */
             cpu->sp = cs_sp;
-            struct { uint8_t cs, co, src; } map[15] = {
-                {0,0,0},{2,3,0},                       /* lpCreateParams */
-                {4,5,26},{6,7,28},                     /* lpszClass */
-                {8,9,22},{10,11,24},                   /* lpszName */
-                {12,13,18},{14,15,20},                 /* style (dword) */
-                {16,17,16},{18,19,14},                 /* x, y */
-                {20,21,12},{22,23,10},                 /* cx, cy */
-                {24,25,8},{26,27,6},{28,29,4} };       /* parent, menu, hInst */
-            for (int w = 0; w < 15; w++) {
-                uint16_t v = (map[w].cs == 0 && w == 0) ? lppoff
-                           : (w == 1) ? lppseg
-                           : a16(cpu, map[w].src);
-                mem_write16(cpu, cpu->ss, (uint16_t)(cs_sp + map[w].co), v);
-            }
+            mem_write16(cpu, cpu->ss, cs_sp, lppoff);
+            mem_write16(cpu, cpu->ss, (uint16_t)(cs_sp + 2), lppseg);
+            for (int w = 0; w < 14; w++)
+                mem_write16(cpu, cpu->ss, (uint16_t)(cs_sp + 4 + w * 2), blk[w]);
+            mem_write16(cpu, cpu->ss, (uint16_t)(cs_sp + 30), 0); /* dwExStyle */
+            mem_write16(cpu, cpu->ss, (uint16_t)(cs_sp + 32), 0);
             for (int mi = 0; mi < 2; mi++) {
                 push16(cpu, cpu->ss);                    /* lParam seg */
                 push16(cpu, cs_sp);                      /* lParam off */
@@ -230,6 +230,10 @@ void USER_CREATEWINDOW(CPU *cpu) {
                 cpu->ax = 0;                             /* DefWindowProc… don't care */
             }
         }
+        cpu->sp = sp0;                       /* undo the CS allocation —
+             * the dispatch loop is sp-balanced (the wndproc self-cleans),
+             * but leaving sp at cs_sp made ret16 return at entry+2 and
+             * the lifted caller then popped a corrupted frame. */
         ret16(cpu, hwnd, 30);
         return;
     }

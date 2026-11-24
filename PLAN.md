@@ -5242,3 +5242,37 @@ Measurements after engagement:
   predates creation (it was the earlier caller's argument).
 - GetTickCount/timeGetTime "zero calls" earlier = a logging artifact
   (those shims are silent); only SetTimer (which logs) measured 0.
+
+### The "recursion" was the shim's own stack arithmetic (fixed); dispatch now default-off
+
+The WM_CREATE re-entry hunt ended in the shim itself: the CREATESTRUCT
+allocation moved cpu->sp down 32 bytes and never restored it before
+ret16 — the shim returned at entry+2, the lifted caller (seg098.c
+1625-1626) popped a corrupted frame (DS=retCS, BP=0x056E), and every
+wild ring (the seg086/seg080_0F74 loop) and the single garbage blit
+(src=0000, 5734x65432) followed from that. The first 32-byte variant
+also zeroed the caller's far-return offset (cs_sp+32 = entry sp).
+
+Fixed: sp0 saved at entry; the CS block allocated at sp0-36; sp
+restored to sp0 before ret16. The nest tracer confirmed the recursion
+was NOT shim re-entry (one CreateWindow entry, no nested Send/Dispatch)
+and was removed.
+
+Current state:
+- DEFAULT (RECOMP_SEND_CREATE unset): the stable boot — exit=124, no
+  overflow, the 0→65280→0 paint trajectory.
+- RECOMP_SEND_CREATE=1: the WM_NCCREATE/WM_CREATE dispatch runs with a
+  clean CS copy (caller arg block low→high + dwExStyle=0 word) and NO
+  overflow after the sp fix. RECOMP_LOG_WW shows 6 GetWindowLong calls;
+  seg098_09DA (the hwnd→object + SetWindowLong store) = still 0 hits.
+- INITTASK's ss:[0xA]=sp write REVERTED: seg004_4106 tests
+  new_sp <= ss:[0xA]+0x440, so with the word at 0 only ~1 KB is
+  reserved at the bottom; 0xFFFE+0x440 wraps to 0x043E anyway; the
+  stock's INITTASK does not write it.
+- seg099_020E = the classlib lazy-init handle getter (not a store).
+
+Next: with the dispatch live and no overflow, the divergence between
+the delivered WM_CREATE and seg098_09DA is measurable — log (hwnd,msg)
+at seg095_0C63's switch from the TMessage at [bp-0x7E] (not ax) and
+follow which case the frame's WM_CREATE takes; that names the missing
+hop to the store.
