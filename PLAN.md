@@ -1989,3 +1989,23 @@ the retry chain 4134+3E52 — count records at boot start vs the NewGlobal
 failure; find who leaks (likely the config-string records: each ini read
 allocates and the engine frees via a path our shim returns wrong for).
 Compare record counts against the stock host's boot (same lifted code).
+
+### SESSION 9: waveOutOpen QUERY/handle fix landed; the skip-flag [bp+0xC] is the lead
+
+waveOutOpen corrected to the lifted site's layout (seg089.c:7714-7724):
+lphWaveOut@18/20, wDeviceID@16, lpFormat@12/14, dwCallback@8, dwInstance@4,
+dwFlags@0. WAVE_FORMAT_QUERY (flags&1) = validate only, no store. Verified
+in the log: "[mmac] waveOutOpen (silent device, QUERY)".
+
+The boot still reaches "requires 16 bit sound" via: QUERY fires →
+2445: `cmp ss:[bp+0xC], 0; je 2463` → OUR [bp+0xC] != 0 → SKIPS the real
+open (2463) → returns al=1 → the later stage reads the never-stored device
+handle (0) → "requires 16 bit sound". The stock: [bp+0xC]==0 → 2463 opens
+with CALLBACK_WINDOW (seg081_1241's callback) → the handle stored → boot
+continues.
+
+[bp+0xC] is the "use sound" flag in the sound-init frame, sourced from the
+config the engine read (engine.rf via real _hread ✓, or the ini). NEXT:
+break 2445, read [bp+0xC], then break on its WRITER (the frame belongs to
+the sound-init entry — walk up one lifted frame and find the store), and
+compare the config bytes our run parsed vs the stock's.

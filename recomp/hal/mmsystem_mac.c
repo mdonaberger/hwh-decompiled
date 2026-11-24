@@ -41,10 +41,20 @@ void MMSYSTEM_TIMEGETTIME(CPU *cpu) {
  * dwCallback@10/12, dwInstance@14/16, wFlags@18) → 0. The engine reads the
  * handle it passed a pointer for: without a nonzero store it reports
  * "requires 16 bit sound". The device is silent but alive. */
+/* The lifted site (seg089.c:7714-7724) pushes lphWaveOut@18/20,
+ * wDeviceID@16 (WAVE_MAPPER), lpFormat@12/14, dwCallback@8, dwInstance@4,
+ * dwFlags@0. WAVE_FORMAT_QUERY (flags&1) validates only — no allocation,
+ * no handle store (stock wave16.c). The engine reads the stored handle:
+ * without a nonzero store it reports "requires 16 bit sound". The device
+ * is silent but alive. */
 void MMSYSTEM_WAVEOUTOPEN(CPU *cpu) {
-    fprintf(stderr, "[mmac] waveOutOpen (silent device)\n");
-    uint16_t hoff = a16(cpu, 0), hseg = a16(cpu, 2);
-    if (hseg) mem_write16(cpu, hseg, hoff, 0x00F1);   /* the device handle */
+    uint16_t flags_lo = a16(cpu, 0);
+    int query = flags_lo & 1;            /* WAVE_FORMAT_QUERY */
+    fprintf(stderr, "[mmac] waveOutOpen (silent device%s)\n", query ? ", QUERY" : "");
+    if (!query) {
+        uint16_t hoff = a16(cpu, 18), hseg = a16(cpu, 20);
+        if (hseg) mem_write16(cpu, hseg, hoff, 0x00F1);   /* the device handle */
+    }
     ret16(cpu, 0, 22);  /* MMSYSERR_NOERROR */
 }
 
