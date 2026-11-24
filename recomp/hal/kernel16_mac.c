@@ -510,6 +510,14 @@ void KERNEL_OPENFILE(CPU *cpu) {
     uint16_t noff  = a16(cpu, 6), nseg = a16(cpu, 8);
     char name[192];
     read_asciiz(cpu, nseg, noff, name, sizeof name);
+    if (strstr(name, "cannot be run")) {
+        /* probe: which guest code opens the RTL error string as a path?
+         * the guest caller's far ret sits at ss:sp (the lift's cs+ret). */
+        uint16_t roff = mem_read16(cpu, cpu->ss, cpu->sp);
+        uint16_t rseg = mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 2));
+        fprintf(stderr, "[probe] OpenFile(error-string) from guest %04X:%04X\n",
+                rseg, roff);
+    }
     fprintf(stderr, "[kernel16] OpenFile(style=%04X, \"%s\")\n", style, name);
 
     char host[512];
