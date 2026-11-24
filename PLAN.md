@@ -5483,3 +5483,21 @@ code consumed them); (2) target: post at hwnd=216 (the engine's HWindow
 field value) instead, or resolve why g_main_hwnd read 0, and vary the
 coordinates/sequence (the editor UI may need a click at a specific
 widget). The env var and tracer stay as a reusable input tool.
+
+### The idle click landed: delivered at hwnd=1, no task wake, but the idle spin MOVED
+
+Idle-gated click (fires only after the 7-D950 burst drains + 3s, at
+hwnd=1 — line 1800, deep in the run): delivered and consumed; qwave
+pops stayed 7 (no tasks enqueued), paint trajectory unchanged
+(0→65280→0), blit5/GlobalAlloc counts unchanged. BUT the idle spin's
+function CHANGED: the [trace] tail now reads `last f seg78:1675`
+(previously seg78:04CE for the whole idle period). The engine's mouse
+handler consumed the click and moved its wait to a different loop.
+
+Next: read seg78:1675 — what it waits on (a counter? a queue-empty
+flag? a UI state field?) names the state the click advanced and what
+the engine needs next. Also vary the click point/sequence (the editor
+UI's widgets sit at specific coordinates; 160,120 may hit nothing).
+
+The mouse path is now a working input tool: RECOMP_SYNTH_CLICK delivers
+real clicks into the engine's own peeks at the real frame hwnd.

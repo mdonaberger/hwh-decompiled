@@ -99,8 +99,11 @@ static int msg_pop(struct guest_msg *out) {
  * RegisterWindowMessage id at ds:[0x2016] (seg089_0AEC, :2753, :9562).
  * An unfiltered pop eats WM_PAINT while the pump waits for a specific id
  * and starves the scheduler. min=max=0 = no filter (Win16 semantics). */
+static int g_d950_pops;             /* the qwave burst drain counter */
+static uint32_t g_last_d950_ms;
 static int msg_pop_filtered(struct guest_msg *out, uint16_t min, uint16_t max,
                             int remove, uint16_t hwnd_filter) {
+    extern uint32_t hal_timegettime_ms(void);
     int n = g_msg_tail - g_msg_head;
     for (int i = 0; i < n; i++) {
         struct guest_msg *m = &g_msgq[(g_msg_head + i) % MSGQ];
@@ -112,7 +115,8 @@ static int msg_pop_filtered(struct guest_msg *out, uint16_t min, uint16_t max,
         { /* [VERIFY] throwaway: queue handout trace */
           static int pn; if (pn++ < 24)
             fprintf(stderr, "[pop] hwnd=%04X msg=%04X rem=%d min=%04X max=%04X\n",
-                    m->hwnd, m->msg, remove, min, max); }
+                    m->hwnd, m->msg, remove, min, max);
+          if (m->msg == 0xD950) { g_d950_pops++; g_last_d950_ms = hal_timegettime_ms(); } }
         if (remove) {
             for (int j = i; j > 0; j--)
                 g_msgq[(g_msg_head + j) % MSGQ] = g_msgq[(g_msg_head + j - 1) % MSGQ];
@@ -436,6 +440,7 @@ static struct { uint16_t hwnd, id, period_ms, live; uint32_t last; } g_timers[MA
 static int g_ntimer;
 static uint32_t g_last_tick_ms;
 static int g_synth_click_done;
+
 extern uint32_t hal_timegettime_ms(void);
 
 void hal_pump_timers(void) {
@@ -444,7 +449,11 @@ void hal_pump_timers(void) {
      * straight into the editor — the engine may simply be waiting for
      * the user. Post one click sequence (move/down/up at 160,120) a few
      * seconds in, aimed at the frame window. */
-    if (getenv("RECOMP_SYNTH_CLICK") && !g_synth_click_done && now > 3000) {
+    /* Fire only in the IDLE engine: after the qwave burst drained
+     * (>=7 D950 pops) and a few seconds past it. A mid-boot click is
+     * consumed by the boot-time flush peeks and changes nothing. */
+    if (getenv("RECOMP_SYNTH_CLICK") && !g_synth_click_done
+        && g_d950_pops >= 7 && now - g_last_d950_ms > 3000 && g_main_hwnd) {
         g_synth_click_done = 1;
         uint16_t hw = g_main_hwnd;
         msg_push(hw, 0x0200 /* WM_MOUSEMOVE */, 0, ((uint32_t)120 << 16) | 160);
