@@ -1782,3 +1782,27 @@ code), both balanced (-2). No drift. The walk is clean.
 Bring-up probes left in the HAL (trim when the boot passes them):
 LOCALINIT 2nd-call table dump, GetProcAddress(GlobalAlloc) pre-registration
 dump, SetMessageQueue dump, GetFreeSpace log + full ring dump, InitApp log.
+
+### SESSION 5d: the failure is the engine arena registration — precise handoff
+
+Full chain established:
+1. WinMain (seg61:3530, far-called via ds:[0x4C32] — the writer seg061_13671
+   DID run) iterates its object table (20-byte records, count ds:[0x45AA]).
+   ORIGINAL bytes verified: the loop exit retf at 0x3579 is genuine.
+2. OUR ds:[0x45AA] = 0 → WinMain returns immediately → 49DF fall-through →
+   far-calls ds:[0x4C36]/[0x4C3A] (image stubs 0x4986:0x003D — their runtime
+   writer seg061_3750 never ran because WinMain exited early) → 49FD →
+   exit(1). Stock: [0x45AA] nonzero → WinMain does its work → CreateWindow.
+3. ds:[0x45AA] counts objects in the engine's OWN arena — the Min Memory
+   (5662310) block suballocated by seg061_4474 (a Borland-style free-chain
+   allocator over a GlobalAlloc'd block; 44A6 splits blocks; 41FE is its
+   GlobalAlloc helper).
+NEXT SESSION (one probe each, in order):
+a. Log EVERY GlobalAlloc (size, result sel) — drop the >64K filter. Verify
+   the ~5.6MB arena allocation and its tiled selectors exist.
+b. lldb: break seg061_4474 first hit; check es:di (the chain head) and
+   es:[bx+8]/[bx+0xC] (pool size/free) — is the arena's free chain built?
+c. The chain head is built by the arena's init right after the GlobalAlloc —
+   find the writer (grep seg061.c for the pool-init stores near 415E/41CB).
+d. Cross-check the stock hostboot log for its first CreateWindow vs our
+   last ini read — the stock reaches CreateWindow with the SAME config.
