@@ -5422,3 +5422,31 @@ engine needs a wave-completion to continue, the silent waveOut shim
 needs to synthesize MM_WOM_DONE completions (the stock's choice or not
 — check mmsystem.c:15 and what the engine does when the 0x3BB peek
 returns empty, per the loop above).
+
+### CORRECTION: ds:[0x7582] is the mixer's voice-allocator cursor, NOT a tick
+
+The last experiment (mirroring the host clock there) was reverted before
+commit. seg089_0B47 does si = ds:[0x7582]+1 and scans; 0B5D reads a
+per-voice byte table at ds:[si+0x7724] (0x50 = free), indexes 32-byte
+voice records at ds:[(si<<5)+0x7674], tests bit 0 (active); the
+`cmp si, ds:[0x7582]` at :2929 is the scan's wrap-around test.
+Milliseconds there = a wild index into the voice tables. It sits next to
+the 0x7592/0x7594 channel table and the 0x7724 voice table — the audio
+node family (PLAN.md:697), not a task timer. Nothing in the lift or the
+stock maintains a host clock word: the guest calls timeGetTime itself
+(seg089:3004/3194/8590/8944) and our TIMEGETTIME answers with the real
+ms clock. The engine's own timers = the three SetTimer sites
+(seg062.c:2736, seg094.c:1809, :4474) — none reached yet.
+
+### Session close — next session's FIRST experiment
+
+1. The synthetic click: make the silent waveOut complete one buffer
+   (deliver MM_WOM_DONE = 0x3BD into the 0x3BB..0x3BD peek range via
+   msg_push or a host-side queue entry) — one pass' worth — and watch
+   what the completion callback enqueues. The stock had no real waveOut
+   either, so its choice (mmsystem.c) is the reference.
+2. Under the fixed Peek map, count [paintbegin] and 0ECC entries (both
+   probes are in place, first-N gated) — has any WM_PAINT reached the
+   frame handler yet?
+3. The three SetTimer sites: which engine paths arm timers, and does
+   hal_pump_timers' WM_TIMER delivery reach them once armed?
