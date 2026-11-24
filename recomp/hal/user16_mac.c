@@ -177,7 +177,12 @@ void USER_SHOWWINDOW(CPU *cpu) {
 
 /* ── GETCLIENTRECT(hwnd@4, lpRect@0/2) ── */
 void USER_GETCLIENTRECT(CPU *cpu) {
-    uint16_t rseg = (uint16_t)(a32(cpu, 4) >> 16), roff = (uint16_t)a32(cpu, 4);
+    /* GetClientRect(hwnd, lpRect) — pascal left-to-right: lpRect@0/2,
+     * hwnd@4 (frame 6). The old a32(4) read hwnd|caller-word<<16 as the
+     * rect pointer and the guest's RECT was never written — a candidate
+     * for the 428x102 / 3163x60 composite geometry. law: seg063_019F. */
+    uint16_t roff = a16(cpu, 0), rseg = a16(cpu, 2);
+    (void)a16(cpu, 4);   /* hwnd */
     if (rseg) {
         wr16(cpu, rseg, roff, 0);
         wr16(cpu, rseg, (uint16_t)(roff + 2), 0);
@@ -246,6 +251,11 @@ void USER_PEEKMESSAGE(CPU *cpu) {            /* (lpMsg@0/2, hwnd@4, min@6, max@8
     struct guest_msg m;
     if (msg_pop_filtered(&m, fmin, fmax, remove)) {
         uint16_t mseg = a16(cpu, 2), moff = a16(cpu, 0);
+        /* [VERIFY] measurement: every message handed to the guest (the
+         * WM_PAINT dispatch chain per PLAN.md:4919). */
+        if (getenv("RECOMP_LOG_MSG"))
+            fprintf(stderr, "[msg] PeekMessage -> hwnd=%u msg=%04X wp=%04X lp=%04X rem=%d\n",
+                    m.hwnd, m.msg, m.wParam, (uint32_t)m.lParam & 0xFFFF, remove);
         if (mseg) {
             wr16(cpu, mseg, moff, m.hwnd);
             wr16(cpu, mseg, (uint16_t)(moff + 2), m.msg);
@@ -280,23 +290,26 @@ void USER_DISPATCHMESSAGE(CPU *cpu) {
     push16(cpu, cpu->cs);          /* the far ret the lifted callee pops */
     push16(cpu, 0x0000);
     dispatch_far(cpu, g_wndproc_seg, g_wndproc_off);
-    cpu->sp += 10;                 /* the callee's retf popped the ret pair */
+    /* The wndproc's epilogue is `sp += 0xE; retf` (seg095.c:2407): it
+     * cleans its OWN 10 arg bytes plus our fake ret pair (14 = 0xE).
+     * After dispatch_far SP is back at the caller's ret — do NOT pop
+     * anything more here. The old `cpu->sp += 10` ate the caller's
+     * lpMsg arg + ret + 2 extra bytes on EVERY dispatched message,
+     * draining the message loop's frame until its epilogue masked it
+     * no longer. ret(cpu,4) pops DispatchMessage's own far ret + the
+     * caller's 4-byte lpMsg arg — exactly right. */
     cpu->ax = 0;
     ret(cpu, 4);
 }
 
 /* ── Invalidations ── */
 void USER_INVALIDATERECT(CPU *cpu) {
-    /* REVERTED the no-push change: without this push NOTHING ever posts
-     * WM_PAINT (the guest never calls UpdateWindow on this path), the
-     * wndproc never runs BeginPaint, the guest never gets the screen
-     * DC, and the final memory-DC → screen blit never happens (paint=0
-     * for the whole 5-min run). With the push, the user saw the intro
-     * flash (38400 non-zero px). The engine's Invalidate→draw→Validate
-     * cycle completes synchronously inside one guest call chain — the
-     * queued WM_PAINT is dispatched LATER by the message loop.
-     * law: seg080_1064 = the guest-side InvalidateRect. */
-    uint16_t hwnd = a16(cpu, 4);
+    /* InvalidateRect(hwnd, lpRect, bErase) — pascal left-to-right:
+     * bErase@0, lpRect@2/4, hwnd@6 (frame 8). a16(4) read lpRect's
+     * segment (always 0 from seg094_2796/seg080_10B6's push32 NULL) —
+     * the pushed WM_PAINT went to hwnd=0, which the hwnd-filtered
+     * PeekMessage then never matched. law: seg094_2796/seg080_10B6. */
+    uint16_t hwnd = a16(cpu, 6);
     msg_push(hwnd, 0x000F, 0, 0);  /* WM_PAINT */
     ret16(cpu, 1, 8);
 }
@@ -399,8 +412,10 @@ void USER_VALIDATERECT(CPU *cpu) {
      * remove-without-push (the earlier state) = no WM_PAINT ever → the
      * guest never gets the screen DC → paint=0 forever. The engine's
      * cycle (Invalidate→draw→Validate) NEEDS the queue to hold the
-     * paint between the cycle and the next loop iteration. */
-    uint16_t hwnd = a16(cpu, 0);
+     * paint between the cycle and the next loop iteration.
+     * ValidateRect(hwnd, lpRect) — pascal left-to-right: lpRect@0/2,
+     * hwnd@4 (frame 6). a16(0) read lpRect's offset as the hwnd. */
+    uint16_t hwnd = a16(cpu, 4);
     msg_remove_paint(hwnd);
     ret16(cpu, 0, 6);
 }
@@ -474,15 +489,29 @@ void USER_SENDMESSAGE(CPU *cpu) {
     uint16_t lp_lo = a16(cpu, 0), lp_hi = a16(cpu, 2);
     uint16_t wp = a16(cpu, 4), msg = a16(cpu, 6);
     uint16_t hwnd = a16(cpu, 8);
-    (void)lp_lo; (void)lp_hi; (void)wp; (void)msg; (void)hwnd;
-    /* The synchronous wndproc dispatch is DROPPED for now (the wndproc
-     * re-enters SendMessage for WM_SETFONT; revisit once the paint path
-     * is stable). The call itself MUST still emulate `retf 10`: the
-     * lifted callers (seg085/094/095) depend on the callee popping the
-     * return address plus the 10 argument bytes. Missing the ret leaves
-     * retaddr+args on the guest stack → the caller returns into itself
-     * → the guest drains its 64K stack → "Runtime Error: Stack
-     * Overflow" at MAIN16.DLL. law: win16_impl.c SendMessageA. */
-    cpu->ax = 0;
-    ret16(cpu, 0, 10);
+    (void)lp_lo; (void)lp_hi;
+    /* Synchronous wndproc dispatch, same frame shape as DispatchMessage:
+     * push lParam, wParam, msg, hwnd (Borland far-pascal, hwnd lands at
+     * [bp+6]) + a fake far-ret pair; the wndproc's epilogue (seg095.c
+     * `sp += 0xE; retf`) cleans its 10 args + the fake ret, so after
+     * dispatch_far SP is at the caller's ret. ret(cpu,10) then pops
+     * SendMessage's own far ret + the caller's 10 arg bytes.
+     * The engine sends WM_SETFONT (0x30) and control messages (0x401,
+     * 0x413) through this path (seg094_0F2B, seg094_040A/0424); dropping
+     * them left the child controls unstyled. The OLD broken version
+     * pushed, dispatched, then `sp += 10` with NO ret at all — +10 per
+     * call inside seg094's per-child loop = the T1/T2 Stack Overflow. */
+    if (getenv("RECOMP_LOG_MSG"))
+        fprintf(stderr, "[msg] SendMessage(hwnd=%u msg=%04X wp=%04X) -> dispatch\n",
+                hwnd, msg, wp);
+    if (!g_wndproc_seg || !hwnd) { cpu->ax = 0; ret(cpu, 10); return; }
+    push16(cpu, lp_hi);
+    push16(cpu, lp_lo);
+    push16(cpu, wp);
+    push16(cpu, msg);
+    push16(cpu, hwnd);
+    push16(cpu, cpu->cs);
+    push16(cpu, 0x0000);
+    dispatch_far(cpu, g_wndproc_seg, g_wndproc_off);
+    ret(cpu, 10);
 }

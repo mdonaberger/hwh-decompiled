@@ -409,14 +409,17 @@ void USER_OPENCLIPBOARD(CPU *cpu)
 void USER_POSTAPPMESSAGE(CPU *cpu)
     { fprintf(stderr, "[shim] USER_POSTAPPMESSAGE\n"); ret16(cpu, 0, 10); }
 void USER_POSTMESSAGE(CPU *cpu) {
-    /* PostMessage(hwnd@0/2, msg@4, wParam@6, lParam@8/10) → nonzero. The
-     * engine posts the qwave message id (ds:[0x2016]) to itself and pumps
-     * it with id-filtered PeekMessage (seg089_2D77 / seg089_0AEC) — a
-     * drop-stub starves the scheduler once the script main starts. */
-    uint16_t hwnd = a16(cpu, 0);
-    uint16_t msg = a16(cpu, 4);
-    uint16_t wparam = a16(cpu, 6);
-    uint32_t lparam = (uint32_t)a16(cpu, 8) | ((uint32_t)a16(cpu, 10) << 16);
+    /* PostMessage(hwnd, msg, wParam, lParam) — Win16 __pascal pushes
+     * left-to-right, so the LAST arg sits lowest: lp@0/2, wp@4, msg@6,
+     * hwnd@8 (frame 10). The engine posts the qwave message id
+     * (ds:[0x2016]) to itself and pumps it with an id-filtered
+     * PeekMessage (seg089_2D77 / seg089_0AEC); reading hwnd=a16(0)
+     * posted {msg=0}, the filter never matched, and the scheduler
+     * starved. law: seg089_2D77 push order. */
+    uint32_t lparam = (uint32_t)a16(cpu, 0) | ((uint32_t)a16(cpu, 2) << 16);
+    uint16_t wparam = a16(cpu, 4);
+    uint16_t msg = a16(cpu, 6);
+    uint16_t hwnd = a16(cpu, 8);
     hal_msg_push(hwnd, msg, wparam, lparam);
     ret16(cpu, 1, 10);
 }

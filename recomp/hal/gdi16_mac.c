@@ -373,7 +373,19 @@ void GDI_BITBLT(CPU *cpu) {
       if (!known) for (int k = 0; k < seen_n; k++)
           if (!seen[k]) { seen[k] = (unsigned)(rop & 0xFFFFFF);
               fprintf(stderr, "[gdi16] BitBlt rop #%d = %06X (dst=%04X src=%04X %dx%d)\n",
-                      k, seen[k], dst_dc, src_dc, w, h); break; } }
+                      k, seen[k], dst_dc, src_dc, w, h); break; }
+      /* [VERIFY] measurement: per-call log for every blit that targets the
+       * screen DC (5) — the first-per-ROP dedup hides later DC5 blits
+       * (PLAN.md:4919, the DC3→g_idx gap). Also count non-zero bytes in
+       * the source surface: is DC3 empty at blit time? */
+      if (dst_dc == 5) {
+          unsigned nz = 0;
+          if (S.px)
+              for (int i = 0; i < S.w * S.h; i++) if (S.px[i]) nz++;
+          fprintf(stderr, "[blit5] rop=%06X dst=5 src=%04X d=(%d,%d) %dx%d s=(%d,%d) srcnz=%u/%d\n",
+                  rop & 0xFFFFFF, src_dc, dx, dy, w, h, sx, sy,
+                  nz, S.px ? S.w * S.h : -1); }
+    }
     if (D.px && S.px) {
         /* clip the source rect to the source surface, then map the visible
          * part onto the destination (handles negative dx/dy/sx/sy) */
