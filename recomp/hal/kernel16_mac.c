@@ -84,9 +84,8 @@ void KERNEL_GLOBALALLOC(CPU *cpu) {
             g_heap[g_nheap].base = base;
             g_heap[g_nheap].size = bytes;
             g_heap[g_nheap].sel = sel;
-            if (bytes > 0x10000)
-                fprintf(stderr, "[kernel16] GlobalAlloc %u bytes -> sel %04X (tiled to %04X)\n",
-                        bytes, sel, c->next_sel - 1);
+            fprintf(stderr, "[kernel16] GlobalAlloc %u bytes -> sel %04X (next %04X)\n",
+                    bytes, sel, c->next_sel);
             g_nheap++;
         }
         if (wflags & 0x0040 /* GMEM_ZEROINIT, win16_impl.c:114 */) memset(c->mem + base, 0, bytes);
@@ -571,6 +570,8 @@ void KERNEL_SETERRORMODE(CPU *cpu) { ret16(cpu, 0, 2); }
 
 /* KERNEL.91 LOCALINIT (from the stock host — the local heap init) */
 void KERNEL_LOCALINIT(CPU *cpu) {           /* -> TRUE; the DLL runs its local heap */
+    static int calls;
+    if (++calls == 2) dump_walk_table(cpu);  /* bring-up: MAIN16's table pre-walk */
     cpu->ax = 1;
     ret(cpu, 6);
 }
