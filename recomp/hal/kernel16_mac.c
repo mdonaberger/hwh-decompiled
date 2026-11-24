@@ -719,7 +719,9 @@ void KERNEL_FATALAPPEXIT(CPU *cpu) {
     uint16_t mseg = a16(cpu, 2), moff = a16(cpu, 0);
     if (mseg) read_asciiz(cpu, mseg, moff, msg, sizeof msg);
     fprintf(stderr, "[kernel16] FatalAppExit: \"%s\"\n", msg);
-    ret(cpu, 6);
+    dump_fn_ring(40);   /* the bail trail: the last 40 lifted entries */
+    fflush(stderr);
+    exit(1);            /* Win16 FatalAppExit is terminal */
 }
 void KERNEL_GETCURRENTTASK(CPU *cpu) { cpu->ax = 1; ret(cpu, 0); }
 void KERNEL_GETMODULEUSAGE(CPU *cpu) { ret16(cpu, 1, 2); }
@@ -759,5 +761,9 @@ void KERNEL_UNLOCKSEGMENT(CPU *cpu) { ret16(cpu, 0, 2); }
 void KERNEL_WAITEVENT(CPU *cpu) { ret16(cpu, 0, 2); }
 void KERNEL_WINEXEC(CPU *cpu) { ret16(cpu, 0, 6); }
 
-void KERNEL_GLOBALHANDLE(CPU *cpu) { cpu->ax = a16(cpu, 0); ret(cpu, 2); }
+void KERNEL_GLOBALHANDLE(CPU *cpu) {        /* -> DX:AX = selector:handle (same) */
+    uint16_t sel = a16(cpu, 0);
+    cpu->dx = sel; cpu->ax = sel;
+    ret(cpu, 2);
+}
 void KERNEL_GLOBALUNLOCK(CPU *cpu) { ret16(cpu, 0, 2); }
