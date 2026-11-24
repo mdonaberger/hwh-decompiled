@@ -88,7 +88,10 @@ void KERNEL_GLOBALALLOC(CPU *cpu) {
                     bytes, sel, c->next_sel);
             g_nheap++;
         }
-        if (wflags & 0x0040 /* GMEM_ZEROINIT, win16_impl.c:114 */) memset(c->mem + base, 0, bytes);
+        if (wflags & 0x0040 /* GMEM_ZEROINIT, win16_impl.c:114 */)
+            memset(c->mem + base, 0, bytes);
+        else if (bytes > 0x8000)              /* bring-up: sentinel-fill big blocks */
+            memset(c->mem + base, 0xA5, bytes);
         /* huge-block tiles: tile k is sel + k; selectors between tiles alias
          * the tile below them, as the stock's cpu_tile_selectors does */
         uint16_t next = (uint16_t)(sel + 1);

@@ -2476,3 +2476,24 @@ that reads the actb table — search seg089 for reads of the actb buffer)
 and log its inputs; OR fill the arena with a sentinel (0xA5) after
 GlobalAlloc (GMEM_ZEROINIT off) and see which sentinel reads produce the
 7697700/9014236 values.
+
+### Sentinel probe CONFIRMED: the payload size depends on the arena content
+
+With the arena sentinel-filled (0xA5 instead of 0), the payload read
+changed from 9014236 to 3158401 — the engine computes the read size from
+the dir tables IT parsed into the arena. The parse reads the MAC BE
+fork's tables as if they were the WINDOWS LE RF format: the offsets/sizes
+it produces (7697700, 9014236, 3158401 — all garbage vs the 21096-byte
+file) are LE-parses of BE data.
+CONCLUSION: the engine needs the LE-converted (Windows-installed) RF
+fork. The conversion = the Windows installer's job (the RFs in C:\HHW\
+were installed converted). The recomp must emulate the installer step:
+convert the Mac BE RF (header, map, type/reference lists — swap all
+multi-byte fields; the resource DATA payloads are endian-independent
+EXCEPT PackBits/snd resources which are raw) to the LE layout the
+engine parses, served when the engine opens C:\HHW\*.rf.
+NEXT MILESTONE: the RF BE→LE converter. Reference: the asset dumper
+(hollywood-asset-dumper/src/rsrc.rs) parses the BE map correctly — its
+field layout IS the conversion spec. The converter serves the converted
+fork via map_guest_path when the guest path contains C:\HHW\*.rf (a
+cache in work/ converted/<name>).
