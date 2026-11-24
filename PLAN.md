@@ -1901,3 +1901,15 @@ read its args/result at the failing 19-byte request; then walk the pool
 header (ds:0x8E34 area) — compare free-list counts between the first
 pool ops (early boot) and the failing one. The tooling (fn-ring full
 dump at GetFreeSpace, alloc log, lldb -g with g_cpup) is in place.
+
+### 4598 probe: the size arg may be 0 at the failing request
+
+First 4598 hit: ax=0 (the size arg), ds:[0x8E2C]=0x3E52 (chain OK). The
+failure exit 41A8 fires (the chain exhausted). The size arg reaching 4598
+as 0 — if stock passes 19 there, the arg plumbing (415E→415F→4162→417F→
+418C→4598) drops it: 418C pushes [bp+6] (=415E's original 0x13 arg) before
+calling 4598 — verify [bp+6] at 418C's push time vs what 4598 sees. Also:
+the retry's far-call ds:[0x8E2C] (seg61:3E52 = the pool-chain "free all/
+switch" callback) runs between retries — 3E52's behavior (lifted, seg061)
+frees pools; after it the retry STILL fails → check 3E52's result and the
+fresh pool's free count.
