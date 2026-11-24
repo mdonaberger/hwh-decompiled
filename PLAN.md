@@ -2963,3 +2963,29 @@ every previous gate.
 NEXT: verify the actual window surface against the macos9 goldens
 (goldendiff), pace-check the seg78 drain (19K/s may be a stuck single
 event vs a legitimate queue), and reconcile the Hob_Logo skip deviation.
+
+### Corrections (external review, verified) + the message pump
+
+1. GetTickCount must return the FULL 32-bit DX:AX — the engine combines
+   the words (shl eax,16; shrd eax,edx,16) into dword deadlines
+   (seg062_0AFD +0x2710, seg094_1DCF +0x6E). My AX-only fix left DX
+   stale → every wait would end or hang at random. Fixed: both words
+   from hal_timegettime_ms().
+2. USER_POSTMESSAGE was a drop-stub and PeekMessage ignored the
+   (min,max) id filter. The engine posts the qwave id (ds:[0x2016]) to
+   itself (seg089_2D77) and pumps by id (seg089_0AEC: 0x3BD first, then
+   the RegisterWindowMessage id) — an unfiltered pop eats WM_PAINT and
+   starves the scheduler. Now: PostMessage enqueues (hal_msg_push),
+   Peek/GetMessage honor the range + PM_REMOVE.
+3. No lifter bug: the earlier "dropped push" claim was wrong — the
+   raw-site labels were swapped (the first dump is 4599 with 6a 00, the
+   fourth is 45F8); the lifts match the original bytes.
+4. FACT for Stage 4: recomp/app/main_arm64.c has NO AppKit window or
+   Metal presentation yet ("Metal presentation pending" TODO). The
+   game's GDI surface is guest-side only — screen captures show the
+   desktop, not the game. Visibility vs the macos9 goldens REQUIRES the
+   Stage-4 shell: an NSWindow + a Metal presenter reading the guest
+   framebuffer (g_idx/g_pal plumbing exists in the shell source).
+Current live state (unchanged by these fixes, still healthy): the boot
+runs 75 s+, seg78_04CE drains ~19K dispatches/s, palettes realize, no
+dialogs — the engine's own loop on the real clock.

@@ -74,6 +74,27 @@ static int msg_pop(struct guest_msg *out) {
     g_msg_head++;
     return 1;
 }
+/* PeekMessage(lpMsg, hwnd, min, max, wRemoveMsg): the engine's qwave pump
+ * pulls by message-id range — MM_WOM_DONE (0x3BD) first, then the
+ * RegisterWindowMessage id at ds:[0x2016] (seg089_0AEC, :2753, :9562).
+ * An unfiltered pop eats WM_PAINT while the pump waits for a specific id
+ * and starves the scheduler. min=max=0 = no filter (Win16 semantics). */
+static int msg_pop_filtered(struct guest_msg *out, uint16_t min, uint16_t max, int remove) {
+    int n = g_msg_tail - g_msg_head;
+    for (int i = 0; i < n; i++) {
+        struct guest_msg *m = &g_msgq[(g_msg_head + i) % MSGQ];
+        int in_range = (min == 0 && max == 0) || (m->msg >= min && m->msg <= max);
+        if (!in_range) continue;
+        *out = *m;
+        if (remove) {
+            for (int j = i; j > 0; j--)
+                g_msgq[(g_msg_head + j) % MSGQ] = g_msgq[(g_msg_head + j - 1) % MSGQ];
+            g_msg_head++;
+        }
+        return 1;
+    }
+    return 0;
+}
 
 /* ── REGISTERCLASS (class@0/2 = WNDCLASS far ptr) → atom ── */
 void USER_REGISTERCLASS(CPU *cpu) {
@@ -161,10 +182,11 @@ void USER_BEGINPAINT(CPU *cpu) {
 void USER_ENDPAINT(CPU *cpu) { ret16(cpu, 0, 6); }
 
 /* ── The message pump ── */
-void USER_GETMESSAGE(CPU *cpu) {             /* (lpMsg@0/2, hwnd@4, filter@6/8) */
+void USER_GETMESSAGE(CPU *cpu) {             /* (lpMsg@0/2, hwnd@4, min@6, max@8) */
     uint16_t mseg = a16(cpu, 2), moff = a16(cpu, 0);
+    uint16_t fmin = a16(cpu, 6), fmax = a16(cpu, 8);
     struct guest_msg m;
-    if (msg_pop(&m)) {
+    if (msg_pop_filtered(&m, fmin, fmax, 1)) {
         if (mseg) {
             wr16(cpu, mseg, moff, m.hwnd);
             wr16(cpu, mseg, (uint16_t)(moff + 2), m.msg);
@@ -181,9 +203,12 @@ void USER_GETMESSAGE(CPU *cpu) {             /* (lpMsg@0/2, hwnd@4, filter@6/8) 
     }
     ret(cpu, 10);
 }
-void USER_PEEKMESSAGE(CPU *cpu) {            /* same layout, doesn't block */
+void USER_PEEKMESSAGE(CPU *cpu) {            /* (lpMsg@0/2, hwnd@4, min@6, max@8, wRemoveMsg@10) */
+    uint16_t fmin = a16(cpu, 6), fmax = a16(cpu, 8);
+    uint16_t fflags = a16(cpu, 10);
+    int remove = (fflags & 0x1) != 0;        /* PM_REMOVE */
     struct guest_msg m;
-    if (msg_pop(&m)) {
+    if (msg_pop_filtered(&m, fmin, fmax, remove)) {
         uint16_t mseg = a16(cpu, 2), moff = a16(cpu, 0);
         if (mseg) {
             wr16(cpu, mseg, moff, m.hwnd);
@@ -253,3 +278,9 @@ void USER_EMPTYCLIPBOARD(CPU *cpu) { ret16(cpu, 1, 0); }
 void USER_CLOSECLIPBOARD(CPU *cpu) { ret16(cpu, 1, 0); }
 void USER_GETCLIPBOARDOWNER(CPU *cpu) { ret16(cpu, 0, 0); }
 void USER_ENUMTASKWINDOWS(CPU *cpu) { ret16(cpu, 0, 10); }
+
+/* Shared with missing_stubs.c's USER_POSTMESSAGE — the guest posted-message
+ * queue (the qwave scheduler's self-posted messages land here). */
+void hal_msg_push(uint16_t hwnd, uint16_t msg, uint16_t wparam, uint32_t lparam) {
+    msg_push(hwnd, msg, wparam, lparam);
+}

@@ -327,12 +327,18 @@ void USER_GETSUBMENU(CPU *cpu)
 void USER_GETSYSTEMMETRICS(CPU *cpu)
     { fprintf(stderr, "[shim] USER_GETSYSTEMMETRICS\n"); ret16(cpu, 0, 2); }
 extern uint32_t hal_timegettime_ms(void);
-/* GetTickCount → a real monotonic ms clock. A 0-forever answer is the
- * documented scheduler-spin failure (wave16.c note: "timeGetTime answered
- * 0 forever, so the queue-drain never completed — 1.07G calls/60 s");
- * the seg78 audio scheduler busy-polls it until its next queue event. */
-void USER_GETTICKCOUNT(CPU *cpu)
-    { ret16(cpu, (uint16_t)hal_timegettime_ms(), 0); }
+extern void hal_msg_push(uint16_t hwnd, uint16_t msg, uint16_t wparam, uint32_t lparam);
+/* GetTickCount → a real monotonic ms clock as a 32-bit DX:AX — the engine
+ * combines the words (shl eax,16; shrd eax,edx,16) into dword deadlines
+ * (seg062_0AFD +0x2710, seg094_1DCF +0x6E); a stale DX corrupts every
+ * wait. A 0-forever answer is the documented scheduler-spin failure
+ * (wave16.c: "timeGetTime answered 0 forever — 1.07G calls/60 s"). */
+void USER_GETTICKCOUNT(CPU *cpu) {
+    uint32_t t = hal_timegettime_ms();
+    cpu->ax = (uint16_t)t;
+    cpu->dx = (uint16_t)(t >> 16);
+    ret(cpu, 0);
+}
 void USER_GETWINDOW(CPU *cpu)
     { fprintf(stderr, "[shim] USER_GETWINDOW\n"); ret16(cpu, 0, 4); }
 void USER_GETWINDOWLONG(CPU *cpu)
@@ -399,8 +405,18 @@ void USER_OPENCLIPBOARD(CPU *cpu)
     { fprintf(stderr, "[shim] USER_OPENCLIPBOARD\n"); ret16(cpu, 0, 2); }
 void USER_POSTAPPMESSAGE(CPU *cpu)
     { fprintf(stderr, "[shim] USER_POSTAPPMESSAGE\n"); ret16(cpu, 0, 10); }
-void USER_POSTMESSAGE(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_POSTMESSAGE\n"); ret16(cpu, 0, 10); }
+void USER_POSTMESSAGE(CPU *cpu) {
+    /* PostMessage(hwnd@0/2, msg@4, wParam@6, lParam@8/10) → nonzero. The
+     * engine posts the qwave message id (ds:[0x2016]) to itself and pumps
+     * it with id-filtered PeekMessage (seg089_2D77 / seg089_0AEC) — a
+     * drop-stub starves the scheduler once the script main starts. */
+    uint16_t hwnd = a16(cpu, 0);
+    uint16_t msg = a16(cpu, 4);
+    uint16_t wparam = a16(cpu, 6);
+    uint32_t lparam = (uint32_t)a16(cpu, 8) | ((uint32_t)a16(cpu, 10) << 16);
+    hal_msg_push(hwnd, msg, wparam, lparam);
+    ret16(cpu, 1, 10);
+}
 void USER_REALIZEPALETTE(CPU *cpu)
     { fprintf(stderr, "[shim] USER_REALIZEPALETTE\n"); ret16(cpu, 0, 2); }
 void USER_REGISTERWINDOWMESSAGE(CPU *cpu) {
