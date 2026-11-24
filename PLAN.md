@@ -3104,3 +3104,24 @@ OpenFile just before the box is the C0's error text being misrouted
 through a file shim — cosmetic, same root.
 NEXT (ordered): (1) identify the failing init-table step; (2) the
 sprite/DIB decode (content gap); (3) golden-master comparison.
+
+### wsprintf ported + theatrix.ini + raster ops + DC-5 reservation
+
+1. format16 (the wsprintf engine) ported from the stock
+   (win16_impl.c:2710): %s/%c/%d/%i/%u/%x/%X, width/left/zero/l. Our
+   stub was log-only — every engine-formatted path/key/message was
+   stale-buffer garbage (the "cannot be run with multiple processes"
+   OpenFile mystery is buffer text, now understood). wvsprintf too.
+2. theatrix.ini now resolves: mapper root work/hostbuild/game added —
+   measured [CVPP] ID950 → "M P 4 " (the stock: "M P 4" ✓).
+3. DC handle 5 RESERVED for the screen in CREATEDC/CREATECOMPATIBLEDC —
+   the engine's fifth memory DC was colliding with g_idx.
+4. Real raster ops in BitBlt: SRCCOPY 0xCC0020, SRCPAINT 0xEE0086,
+   SRCAND 0x8800C6, NOTSRCCOPY 0x330008 (all four OBSERVED in this
+   boot), + word forms; 1-bpp mask sources expand 0→0x00/nonzero→0xFF
+   (bpp tracked per bitmap from CreateBitmap's bpp@4).
+STILL OPEN: MAIN16's C0 abort (4F98's walk → 0D88 != 0 → 4FCC → abort
+box). The walk table's 9 cbs (seg4:376C/4A9A/4A40/4AE8/3FEC/5D1C/37EA)
+need per-cb hit/return instrumentation to find the failing step — next
+session's opening probe. The engine-formatted strings are correct now,
+so whatever fails is a real init step, not buffer garbage.

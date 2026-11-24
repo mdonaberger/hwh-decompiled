@@ -423,6 +423,9 @@ static int g_nfiles;
  * law: pcrecomp runtime/win16/host/win16_impl.c:2158 map_guest_path. */
 #define HWH_DATA_DIR "extracted"
 #define HWH_CD_DIR "iso_extract"
+#define HWH_GAME_DIR "work/hostbuild/game"   /* the staged game dir: theatrix.ini,
+                                              * the 54-byte skip-logo WMO (the
+                                              * stock's game root, main.c) */
 
 char hwh_guest_cwd[512] = "";   /* the guest's current directory (int21 3B) */
 
@@ -447,13 +450,13 @@ int map_guest_path(const char *g, char *host, int hostsz) {
     seg[nseg++] = g;
     for (const char *q = g; *q && nseg < 16; q++)
         if ((*q == '\\' || *q == '/') && q[1]) seg[nseg++] = q + 1;
-    static const char *roots[3] = { HWH_DATA_DIR, HWH_CD_DIR, "" };
+    static const char *roots[4] = { HWH_DATA_DIR, HWH_CD_DIR, HWH_GAME_DIR, "" };
     char cwd_prefix[520] = "";
     if (hwh_guest_cwd[0]) snprintf(cwd_prefix, sizeof cwd_prefix, "%s/", hwh_guest_cwd);
-    for (int root = 0; root < 3; root++) {
+    for (int root = 0; root < 4; root++) {
         for (int k = 0; k < nseg; k++) {
             char cand[512], *w = cand;
-            if (root == 2 && cwd_prefix[0])
+            if (root == 3 && cwd_prefix[0])
                 w += snprintf(cand, sizeof cand, "%s", cwd_prefix);
             else if (roots[root][0])
                 w += snprintf(cand, sizeof cand, "%s/", roots[root]);

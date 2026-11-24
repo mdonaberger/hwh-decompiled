@@ -54,7 +54,7 @@ static struct {
 } g_dcs[MAXDC];
 static int g_ndc;
 
-static struct { int used; int w, h; uint8_t *bits; uint8_t *pal; } g_bmps[MAXOBJ];
+static struct { int used; int w, h; uint8_t bpp; uint8_t *bits; uint8_t *pal; } g_bmps[MAXOBJ];
 static int g_nbmp;
 static struct { int used; uint32_t color; } g_brushes[MAXOBJ];
 static struct { int used; uint32_t color; int style; } g_pens[MAXOBJ];
@@ -72,6 +72,7 @@ static int obj_alloc(void *arr, int esz, int max) {
 /* ── DC management ── */
 void GDI_CREATEDC(CPU *cpu) {               /* (lpDriverName@12/14, lpDeviceName@8/10, lpOutput@4/6, lpInitData@0/2) */
     for (int i = 0; i < MAXDC; i++) {
+        if (i == 4) continue;   /* handle 5 = the screen (g_idx), reserved */
         if (!g_dcs[i].used) {
             g_dcs[i].used = 1;
             g_dcs[i].is_screen = 0;
@@ -87,6 +88,7 @@ void GDI_CREATEDC(CPU *cpu) {               /* (lpDriverName@12/14, lpDeviceName
 }
 void GDI_CREATECOMPATIBLEDC(CPU *cpu) {     /* (hdc@0) */
     for (int i = 0; i < MAXDC; i++) {
+        if (i == 4) continue;   /* handle 5 = the screen (g_idx), reserved */
         if (!g_dcs[i].used) {
             g_dcs[i].used = 1;
             g_dcs[i].is_screen = 0;
@@ -150,10 +152,12 @@ static uint8_t *dc_pixels(uint16_t hdc) {
 void GDI_CREATEBITMAP(CPU *cpu) {   /* (lpBits@0/2, bpp@4, planes@6, h@8, w@10) */
     int w = (int16_t)a16(cpu, 10), h = (int16_t)a16(cpu, 8);
     uint16_t boff = a16(cpu, 0), bseg = a16(cpu, 2);
+    uint8_t bpp = (uint8_t)a16(cpu, 4);
     if (w < 1 || h < 1 || w > 4096 || h > 4096) { ret16(cpu, 0, 12); return; }
     int idx = obj_alloc(g_bmps, sizeof g_bmps[0], MAXOBJ);
     if (!idx) { ret16(cpu, 0, 12); return; }
     g_bmps[idx - 1].w = w; g_bmps[idx - 1].h = h;
+    g_bmps[idx - 1].bpp = bpp ? bpp : 8;   /* 1 = the sprite masks */
     g_bmps[idx - 1].bits = calloc((size_t)w * h, 1);
     g_bmps[idx - 1].pal = NULL;
     if (bseg)   /* CreateBitmap: seed the surface from lpvBits */
@@ -253,10 +257,13 @@ void GDI_BITBLT(CPU *cpu) {
     uint32_t rop = ((uint32_t)a16(cpu, 2) << 16) | (uint32_t)a16(cpu, 0);
 
     struct gsurf D = dc_surface(dst_dc), S = dc_surface(src_dc);
-    { static int n;
-      if (n++ < 8) fprintf(stderr, "[gdi16] BitBlt dst=%04X(%dx%d) src=%04X(%dx%d) %dx%d @%d,%d rop=%06X\n",
-                           dst_dc, D.w, D.h, src_dc, S.w, S.h, w, h, dx, dy,
-                           rop & 0xFFFFFF); }
+    { static int n; static unsigned seen[8] = {0,0,0,0,0,0,0,0}; int seen_n = 8;
+      int known = 0;
+      for (int k = 0; k < seen_n; k++) if (seen[k] == (unsigned)(rop & 0xFFFFFF)) { known = 1; break; }
+      if (!known) for (int k = 0; k < seen_n; k++)
+          if (!seen[k]) { seen[k] = (unsigned)(rop & 0xFFFFFF);
+              fprintf(stderr, "[gdi16] BitBlt rop #%d = %06X (dst=%04X src=%04X %dx%d)\n",
+                      k, seen[k], dst_dc, src_dc, w, h); break; } }
     if (D.px && S.px) {
         /* clip the source rect to the source surface, then map the visible
          * part onto the destination (handles negative dx/dy/sx/sy) */
@@ -269,10 +276,47 @@ void GDI_BITBLT(CPU *cpu) {
         if (dy0 < 0) { sy0 -= dy0; h0 += dy0; dy0 = 0; }
         if (dx0 + w0 > D.w) w0 = D.w - dx0;
         if (dy0 + h0 > D.h) h0 = D.h - dy0;
+        /* real raster ops — the engine's sprite path is
+         * SRCAND(0x8800C6) with a 1-bpp mask then SRCPAINT(0xEE0086) with
+         * the sprite, NOTSRCCOPY(0x330008)/SRCCOPY(0xCC0020) elsewhere.
+         * 1-bpp sources expand 0→0x00 / nonzero→0xFF. */
+        int mono = (src_dc >= 6) ? 0 : 0;   /* placeholder: bpp below */
+        /* resolve the src bitmap's bpp when the DC has one selected */
+        do {
+            int i = dc_index(src_dc);
+            if (i >= 0 && g_dcs[i].cur_bmp >= 0 && g_bmps[g_dcs[i].cur_bmp].used)
+                mono = (g_bmps[g_dcs[i].cur_bmp].bpp == 1);
+        } while (0);
+        uint16_t op16 = (uint16_t)(rop >> 16);
         for (int r = 0; r < h0; r++)
-            for (int c = 0; c < w0; c++)
-                D.px[(size_t)(dy0 + r) * D.w + (dx0 + c)] =
-                    S.px[(size_t)(sy0 + r) * S.w + (sx0 + c)];
+            for (int c = 0; c < w0; c++) {
+                uint8_t sv = S.px[(size_t)(sy0 + r) * S.w + (sx0 + c)];
+                if (mono) sv = sv ? 0xFF : 0x00;
+                size_t di = (size_t)(dy0 + r) * D.w + (dx0 + c);
+                uint8_t dv = D.px[di];
+                if (op16) {
+                    switch (op16) {                                  /* dword rops */
+                    case 0xCC00u: dv = sv; break;                    /* SRCCOPY */
+                    case 0xEE00u: dv = sv | dv; break;               /* SRCPAINT */
+                    case 0x8800u: dv = sv & dv; break;               /* SRCAND  */
+                    case 0x3300u: dv = (uint8_t)~sv; break;          /* NOTSRCCOPY */
+                    default: dv = sv; break;
+                    }
+                } else {                                             /* word rops */
+                    switch (rop & 0xFFFFu) {
+                    case 0x0022u: dv = sv; break;                    /* SRCCOPY */
+                    case 0x0086u: dv = sv | dv; break;               /* SRCPAINT */
+                    case 0x00C6u: dv = sv & dv; break;               /* SRCAND  */
+                    case 0x0033u: dv = (uint8_t)~sv; break;          /* DSTINVERT-ish */
+                    case 0x0008u: dv = (uint8_t)~sv; break;          /* NOTSRCCOPY */
+                    case 0x0042u: dv = 0x00; break;                  /* BLACKNESS */
+                    case 0x00FFu: dv = 0xFF; break;                  /* WHITENESS */
+                    case 0x0055u: dv = (uint8_t)~dv; break;          /* DSTINVERT */
+                    default: dv = sv; break;
+                    }
+                }
+                D.px[di] = dv;
+            }
     }
     ret16(cpu, 1, 20);
 }

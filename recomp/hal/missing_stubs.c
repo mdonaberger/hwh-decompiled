@@ -510,7 +510,78 @@ void USER_WAITMESSAGE(CPU *cpu)
     { fprintf(stderr, "[shim] USER_WAITMESSAGE\n"); ret16(cpu, 0, 0); }
 void USER_WINHELP(CPU *cpu)
     { fprintf(stderr, "[shim] USER_WINHELP\n"); ret16(cpu, 0, 12); }
-void USER__WSPRINTF(CPU *cpu)
-    { fprintf(stderr, "[shim] USER__WSPRINTF\n"); ret16(cpu, 0, 0); }
+/* format16 — wsprintf's engine, ported from the stock (win16_impl.c:2710).
+ * wsprintf builds EVERY engine path/key/message ("C:\HHW\%s.rf", the ini
+ * keys); without it the buffers keep stale text (the engine's OpenFile was
+ * literally opening "cannot be run with multiple processes" as a path). */
+static uint16_t fmt16(CPU *cpu, uint16_t oseg, uint16_t ooff,
+                      uint16_t fseg, uint16_t foff, uint16_t aseg, uint16_t aoff) {
+#define FA16(i) mem_read16(cpu, aseg, (uint16_t)(aoff + (i)))
+#define FA32(i) ((uint32_t)FA16(i) | (uint32_t)FA16((uint16_t)((i) + 2)) << 16)
+    int argi = 0;
+    char fmt[512]; read_asciiz(cpu, fseg, foff, fmt, sizeof fmt);
+    char out[1024]; int n = 0;
+    for (const char *p = fmt; *p && n < (int)sizeof out - 1; p++) {
+        if (*p != '%') { out[n++] = *p; continue; }
+        p++;
+        if (*p == '%') { out[n++] = '%'; continue; }
+        int left = 0, zero = 0, width = 0, lng = 0;
+        for (; *p == '-' || *p == '0'; p++) { if (*p == '-') left = 1; else zero = 1; }
+        for (; *p >= '0' && *p <= '9'; p++) width = width * 10 + (*p - '0');
+        if (*p == '.') { p++; while (*p >= '0' && *p <= '9') p++; }
+        if (*p == 'l' || *p == 'L') { lng = 1; p++; }
+        char item[512]; item[0] = 0;
+        switch (*p) {
+        case 's': {
+            uint16_t soff = FA16(argi), sseg = FA16((uint16_t)(argi + 2)); argi += 4;
+            if (sseg) read_asciiz(cpu, sseg, soff, item, sizeof item);
+            else { item[0] = '('; item[1] = 'n'; item[2] = 'u'; item[3] = 'l'; item[4] = ')'; item[5] = 0; }
+            break;
+        }
+        case 'c': item[0] = (char)FA16(argi); item[1] = 0; argi += 2; break;
+        case 'd': case 'i': {
+            long v = lng ? (long)(int32_t)FA32(argi) : (long)(int16_t)FA16(argi);
+            argi += lng ? 4 : 2;
+            snprintf(item, sizeof item, "%ld", v);
+            break;
+        }
+        case 'u': {
+            unsigned long v = lng ? (unsigned long)FA32(argi) : (unsigned long)FA16(argi);
+            argi += lng ? 4 : 2;
+            snprintf(item, sizeof item, "%lu", v);
+            break;
+        }
+        case 'x': case 'X': {
+            unsigned long v = lng ? (unsigned long)FA32(argi) : (unsigned long)FA16(argi);
+            argi += lng ? 4 : 2;
+            snprintf(item, sizeof item, *p == 'x' ? "%lx" : "%lX", v);
+            break;
+        }
+        default: item[0] = '%'; item[1] = *p; item[2] = 0; break;
+        }
+        int ilen = (int)strlen(item), pad = width > ilen ? width - ilen : 0;
+        if (!left) for (int i = 0; i < pad && n < (int)sizeof out - 1; i++) out[n++] = zero ? '0' : ' ';
+        for (int i = 0; i < ilen && n < (int)sizeof out - 1; i++) out[n++] = item[i];
+        if (left)  for (int i = 0; i < pad && n < (int)sizeof out - 1; i++) out[n++] = ' ';
+    }
+    out[n] = 0;
+    for (int i = 0; i <= n; i++) mem_write8(cpu, oseg, (uint16_t)(ooff + i), (uint8_t)out[i]);
+#undef FA16
+#undef FA32
+    return (uint16_t)n;
+}
+
+/* wsprintf(lpOut, lpFmt, ...): cdecl — the caller cleans. */
+void USER__WSPRINTF(CPU *cpu) {
+    cpu->ax = fmt16(cpu, a16(cpu, 2), a16(cpu, 0), a16(cpu, 6), a16(cpu, 4),
+                    cpu->ss, (uint16_t)(cpu->sp + 4 + 8));
+    ret(cpu, 0);
+}
+/* wvsprintf(lpOut@8/10, lpFmt@4/6, lpArgs@0/2): pascal, args behind a far ptr. */
+void USER_WVSPRINTF(CPU *cpu) {
+    cpu->ax = fmt16(cpu, a16(cpu, 10), a16(cpu, 8), a16(cpu, 6), a16(cpu, 4),
+                    a16(cpu, 2), a16(cpu, 0));
+    ret(cpu, 12);
+}
 void WIN87EM___FPMATH(CPU *cpu)
     { fprintf(stderr, "[shim] WIN87EM___FPMATH\n"); ret16(cpu, 0, 0); }
