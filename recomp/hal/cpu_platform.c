@@ -188,40 +188,6 @@ int hal_boot_modules(void) {
             return -1;
         }
         fprintf(stderr, "%s init returned (ax=%04X)\n", mod->name, g_cpu.ax);
-        /* MAIN16 LibMain exit → flush the C0 deferred-init slot ds:0x50B8/BA.
-         * The C0 init walk (seg4 ds:0x4EB2 table, cb seg4:0x376C) queued the
-         * subsystem-init fn-ptr {seg4:0x3700} into the slot via the swap
-         * helper seg4:0x3FBF. The runner family (seg4:0x4050/0x40BA/0x40BE:
-         * "call far ds:[0x50B8] until empty") was never dispatched anywhere
-         * in this boot — no dispatch_far(4, 4050…) in any trace. Without the
-         * flush the type-0x16 subsystem state stays 0, the multi-instance
-         * check fails at LibMain time, the RTL error handler clobbers the
-         * shared config record, and the scene-load config query throws into
-         * "Program Aborted". The stock has the subsystem state registered by
-         * the time the scene load runs. [INFERENCE: the original dispatch
-         * point of the runner family is the runtime-filled descriptor table
-         * in MAIN16 s57 (lifted as data; offset words 0x403C/0x4050/0x4064
-         * match the slot family); placed at LibMain exit to match the
-         * stock's registered-before-scene-load order.] */
-        if (strcmp(mod->name, "MAIN16") == 0) {
-            for (int guard = 0; guard < 16; guard++) {
-                uint16_t po = mem_read16(&g_cpu, g_cpu.ds, 0x50B8);
-                uint16_t ps = mem_read16(&g_cpu, g_cpu.ds, 0x50BA);
-                if (po == 0 && ps == 0) break;
-                /* one-shot: clear first, so a fn that re-queues through
-                 * seg4:0x3FBF advances the chain instead of looping */
-                mem_write16(&g_cpu, g_cpu.ds, 0x50B8, 0);
-                mem_write16(&g_cpu, g_cpu.ds, 0x50BA, 0);
-                fprintf(stderr, "[boot] MAIN16 deferred-init flush: dispatch seg%u:%04X\n",
-                        ps, po);
-                fflush(stderr);
-                if (!recomp_dispatch_lookup(&g_cpu, ps, po)) {
-                    fprintf(stderr, "[boot] MAIN16 deferred-init seg%u:%04X never lifted\n",
-                            ps, po);
-                    break;
-                }
-            }
-        }
     }
 
     /* Phase 2: the host EXE's startup runs from main_arm64.c (it needs the

@@ -3796,3 +3796,22 @@ Consequences:
   table at MAIN16's LibMain entry — empty vs populated decides whether
   UNMAIN16's bootstrap (module 1/3, walk cbs 24D0/2476/251E/33C8) is
   incomplete in our boot.
+
+### Flush patch reverted; layout corrected; runners proven unreferenced
+
+- The hal_boot_modules flush block is REVERTED (its causal comment was
+  falsified by the flush run itself, and it hid the scene-load path).
+  Baseline re-verified: boot aborts at the scene load (cmd=0003, stale
+  record, box) with zero flush lines.
+- MAIN16 seg1 layout corrected from raw bytes: 0x3700-0x376B fn A; 
+  0x376C-0x377E the queue STUB (push seg4:3700 far-ptr, call 0x3FBE,
+  retf); 0x377F-0x37C3 a real fn (args [bp+6..0xC]; lcall; les-bx
+  struct copy + refcount inc); 0x37C4-0x37E7 data. The earlier
+  "data table 0x376C-0x37E7" was wrong on the boundaries.
+- mem_image.bin (fixups applied) scanned for LE far-ptrs to the runners
+  and the queued task: {4:4050}, {4:40BA}, {4:40BE}, {4:3700} — ZERO
+  static references. Combined with the raw-imm scan (only the inert
+  s57 data word 0x4050 with sel=0): no static machinery dispatches the
+  runner family in the original binary. The queued {4,3700} is not the
+  type-0x16 producer; the producer runs before the 37EA type-scan via
+  runtime-built far-ptrs or an earlier walk cb's own path.
