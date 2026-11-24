@@ -772,6 +772,16 @@ Dependencies flow downward; each stage has an observable done-criterion.
      flags (1312/1313/1314) post-movie-complete: if still 00/00/00, the
      script is parked before its first draw; if cycling, trace which
      kind-handler (1654..1801) would carry the editor-paint event.
+   - **METHOD TABLE LOCATED (mem_image scan):** the pump's far pointer
+     `0x48:01FC` lives at seg95 (HH16 seg 35) offset 0xA76 — a
+     data-resident method table in the seg95 DGROUP; the setters
+     0x48:027A/0x287 are not at 4-aligned neighbors (entries stored at
+     other strides or computed) — their registration sites are the next
+     grep target (who STORES into seg95:0xAxx). The WinG path is
+     excluded: WINGCREATEBITMAP never fired in the skip-logo run.
+     seg072 flags stay 00/00/00 — the state machine is parked because
+     its request-setters are dispatched through this method table and
+     nothing has called them.
    - **Pump dispatch located (hostboot31, ret-offset after prologue):**
      the state-machine pump (`seg072_01FC→0200`, ×543k ≈ once per pass)
      returns to offset **0x3D0F in the walk's own segment** — 12 lifted
