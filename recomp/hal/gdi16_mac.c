@@ -264,9 +264,17 @@ void GDI_CREATEBITMAP(CPU *cpu) {   /* (lpBits@0/2, bpp@4, planes@6, h@8, w@10) 
     g_bmps[idx - 1].bpp = bpp ? bpp : 8;   /* 1 = the sprite masks */
     g_bmps[idx - 1].bits = calloc((size_t)w * h, 1);
     g_bmps[idx - 1].pal = NULL;
-    if (bseg)   /* CreateBitmap: seed the surface from lpvBits */
-        for (int i = 0; i < w * h; i++)
-            g_bmps[idx - 1].bits[i] = mem_read8(cpu, bseg, (uint16_t)(boff + i));
+    if (bseg)   /* CreateBitmap: seed the surface from lpvBits — FLAT
+                 * addressing: 640x102 = 65280 bytes at boff 0xB190 wraps
+                 * a 16-bit offset 69% in; mem_read8(seg, off+i) then
+                 * reads the wrong address and the sprite seeds with
+                 * garbage. gflat()+i matches the DIB path. */
+    {
+        uint8_t *src = gflat(cpu, bseg, boff);
+        if (src)
+            for (int i = 0; i < w * h; i++)
+                g_bmps[idx - 1].bits[i] = src[i];
+    }
     ret16(cpu, HBMP(idx), 12);
 }
 void GDI_CREATECOMPATIBLEBITMAP(CPU *cpu) { /* (hdc@4, w@2, h@0) */
@@ -670,7 +678,38 @@ void GDI_GETTEXTEXTENT(CPU *cpu) { /* (hdc@6, lpStr@2/4, count@0) → DX:AX exte
     cpu->dx = 8;
     ret(cpu, 8);
 }
-void GDI_GETTEXTMETRICS(CPU *cpu) { ret16(cpu, 1, 6); }
+void GDI_GETTEXTMETRICS(CPU *cpu) {
+    /* GetTextMetrics(hdc, lpTM) — pascal left-to-right: lpTM@0/2, hdc@4
+     * (frame 6). Win16 system font (VGA): 8x16 fixed, tmHeight=16,
+     * tmAscent=13, tmDescent=3, tmAveCharWidth=8, tmMaxCharWidth=8,
+     * tmWeight=400. Returning 1 with the struct unfilled left the
+     * guest's metrics zeroed (menu text layout garbage). */
+    uint16_t toff = a16(cpu, 0), tseg = a16(cpu, 2);
+    (void)a16(cpu, 4);
+    if (tseg) {
+        wr16(cpu, tseg, (uint16_t)(toff + 0), 16);   /* tmHeight */
+        wr16(cpu, tseg, (uint16_t)(toff + 2), 13);   /* tmAscent */
+        wr16(cpu, tseg, (uint16_t)(toff + 4), 3);    /* tmDescent */
+        wr16(cpu, tseg, (uint16_t)(toff + 6), 0);    /* tmInternalLeading */
+        wr16(cpu, tseg, (uint16_t)(toff + 8), 0);    /* tmExternalLeading */
+        wr16(cpu, tseg, (uint16_t)(toff + 10), 8);   /* tmAveCharWidth */
+        wr16(cpu, tseg, (uint16_t)(toff + 12), 8);   /* tmMaxCharWidth */
+        wr16(cpu, tseg, (uint16_t)(toff + 14), 400); /* tmWeight */
+        mem_write8(cpu, tseg, (uint16_t)(toff + 16), 0); /* tmItalic */
+        mem_write8(cpu, tseg, (uint16_t)(toff + 17), 0); /* tmUnderlined */
+        mem_write8(cpu, tseg, (uint16_t)(toff + 18), 0); /* tmStruckOut */
+        mem_write8(cpu, tseg, (uint16_t)(toff + 19), 0); /* tmFirstChar */
+        mem_write8(cpu, tseg, (uint16_t)(toff + 20), 0); /* tmLastChar placeholder */
+        mem_write8(cpu, tseg, (uint16_t)(toff + 21), 0); /* tmDefaultChar */
+        mem_write8(cpu, tseg, (uint16_t)(toff + 22), 0); /* tmBreakChar */
+        mem_write8(cpu, tseg, (uint16_t)(toff + 23), 1); /* tmPitchAndFamily: fixed */
+        mem_write8(cpu, tseg, (uint16_t)(toff + 24), 0); /* tmCharSet */
+        wr16(cpu, tseg, (uint16_t)(toff + 25), 16);  /* tmOverhang */
+        wr16(cpu, tseg, (uint16_t)(toff + 27), 16);  /* tmDigitizedAspectX */
+        wr16(cpu, tseg, (uint16_t)(toff + 29), 16);  /* tmDigitizedAspectY */
+    }
+    ret16(cpu, 1, 6);
+}
 void GDI_ROUNDRECT(CPU *cpu) { ret16(cpu, 1, 14); }
 void GDI_ESCAPE(CPU *cpu) { ret16(cpu, 0, 14); }
 void GDI_STARTDOC(CPU *cpu) { ret16(cpu, 1, 6); }

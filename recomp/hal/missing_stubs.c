@@ -324,8 +324,30 @@ void USER_GETSCROLLRANGE(CPU *cpu)
     { fprintf(stderr, "[shim] USER_GETSCROLLRANGE\n"); ret16(cpu, 0, 12); }
 void USER_GETSUBMENU(CPU *cpu)
     { fprintf(stderr, "[shim] USER_GETSUBMENU\n"); ret16(cpu, 0, 4); }
-void USER_GETSYSTEMMETRICS(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_GETSYSTEMMETRICS\n"); ret16(cpu, 0, 2); }
+void USER_GETSYSTEMMETRICS(CPU *cpu) {
+    /* GetSystemMetrics(nIndex) — pascal, single arg @0 (frame 2). The
+     * lift sites pass SM_CXSCREEN=0 (seg080_1075, seg094_280) and
+     * SM_CYSCREEN=1 (seg080_1080); seg088_091B passes ax (dynamic).
+     * Win16 VGA = 640x480. Returning 0 made every layout computation
+     * start from zero (the 3163x60 / (496,1) geometry garbage). */
+    uint16_t idx = a16(cpu, 0);
+    uint16_t v;
+    switch (idx) {
+    case 0: v = 640; break;    /* SM_CXSCREEN */
+    case 1: v = 480; break;    /* SM_CYSCREEN */
+    case 2: v = 0; break;      /* SM_CXVSCROLL */
+    case 3: v = 0; break;      /* SM_CYHSCROLL */
+    case 4: v = 480; break;    /* SM_CYCAPTION (title+menu on Win16) */
+    case 5: v = 0; break;      /* SM_CXBORDER */
+    case 6: v = 0; break;      /* SM_CYBORDER */
+    case 7: v = 0; break;      /* SM_CXDLGFRAME */
+    case 8: v = 0; break;      /* SM_CYDLGFRAME */
+    case 11: v = 1; break;     /* SM_SWAPBUTTON */
+    case 19: v = 0; break;     /* SM_MOUSEPRESENT (we have no cursor) */
+    default: v = 0; break;
+    }
+    ret16(cpu, v, 2);
+}
 extern uint32_t hal_timegettime_ms(void);
 extern void hal_msg_push(uint16_t hwnd, uint16_t msg, uint16_t wparam, uint32_t lparam);
 /* GetTickCount → a real monotonic ms clock as a 32-bit DX:AX — the engine
@@ -341,8 +363,21 @@ void USER_GETTICKCOUNT(CPU *cpu) {
 }
 void USER_GETWINDOW(CPU *cpu)
     { fprintf(stderr, "[shim] USER_GETWINDOW\n"); ret16(cpu, 0, 4); }
-void USER_GETWINDOWRECT(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_GETWINDOWRECT\n"); ret16(cpu, 0, 6); }
+void USER_GETWINDOWRECT(CPU *cpu) {
+    /* GetWindowRect(hwnd, lpRect) — pascal left-to-right: lpRect@0/2,
+     * hwnd@4 (frame 6). The engine windows are 640x455 at (0,0) (the
+     * CreateWindow frame); returning without writing left the guest's
+     * RECT zeroed. */
+    uint16_t roff = a16(cpu, 0), rseg = a16(cpu, 2);
+    (void)a16(cpu, 4);
+    if (rseg) {
+        mem_write16(cpu, rseg, roff, 0);
+        mem_write16(cpu, rseg, (uint16_t)(roff + 2), 0);
+        mem_write16(cpu, rseg, (uint16_t)(roff + 4), 640);
+        mem_write16(cpu, rseg, (uint16_t)(roff + 6), 455);
+    }
+    ret16(cpu, 1, 6);
+}
 void USER_GETWINDOWTEXT(CPU *cpu)
     { fprintf(stderr, "[shim] USER_GETWINDOWTEXT\n"); ret16(cpu, 0, 8); }
 void USER_GLOBALADDATOM(CPU *cpu)
