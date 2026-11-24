@@ -2672,3 +2672,33 @@ and the second phase's entry. break seg077_0D52 and seg077_0D56 (the
 thunks between them) — these are the last functions in the first phase.
 If they fire but 0DE4 doesn't, the dispatch between them is broken.
 If 0D52 doesn't fire, the first phase's earlier step failed.
+
+### THE GATE FOUND: seg085_0AFC is the sound-config file loader
+
+0CCF calls seg085_0B96 (the sound driver loader). 0B9A calls seg085_0AFC
+(the config file loader — the one that reads prefs.ini via OpenFile with
+a callback). `or di,di; jne 0C4E (success) / else the failure path →
+0C47 → returns 0 → 0CCF's `je 0CF0` → the ExitToShell exit proc.
+
+seg085_0AFC reads the config file (prefs.ini or engine.rf's sound config)
+using OpenFile with a callback (the 0x14-byte args block + ds:0x34F5 path +
+seg085 callback). Its result di = the config record pointer. di=0 = "config
+not found" = the failure path.
+
+Our boot: 0AFC returns di=0 (the config not loaded) → 0C47 → 0:0 →
+the exit proc → ExitToShell → the C0 exits.
+
+The 0AFC function (read earlier at seg085.c): it calls OpenFile with
+args (0x14, buffer, ds:0x34F5, seg085 callback) — the 0x14-byte arg block.
+The OpenFile with the callback triggers the RF-loader's file-read path
+(the callback reads the file content). Our OpenFile returns the handle
+directly WITHOUT triggering the callback — so 0AFC gets no config content
+→ di=0 → the failure cascade.
+
+THE FIX: the OpenFile shim must trigger the registered callback when the
+caller passes a callback pointer. The callback = seg085's own function
+(the reader). The trigger: call the callback with the file content after
+opening, so 0AFC's caller (the sound init) receives the config data.
+This is a structural change to the OpenFile shim — the callback mechanism
+(PtrToProc in the stock) needs to be understood from the stock host's
+OpenFile implementation first.
