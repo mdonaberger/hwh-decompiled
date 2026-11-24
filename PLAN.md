@@ -2822,3 +2822,31 @@ Alternatively: the 0DE8 sound-init entry might be called via the C0's
 registered init procs (the atexit table but for INIT — some C0s have
 init-proc tables too). The C0's init-proc table would be at another
 DGROUP offset and walked before WinMain.
+
+### Dir string injected; the RF read mismatch remains
+
+The dir string "C:\HHW\" was injected into UNMAIN16's dgroup at offset 0
+(Pascal format). The boot still reaches "unable to access Hollywd.rf" —
+the RF payload read at pos=7697700 (beyond the 21096-byte file) returns
+short and the engine exits.
+The dir string injection helps the RF loader's CROSS-FILE reference path
+(opening MAIN.RF etc. from the dir string) but the immediate failure is
+the PAYLOAD read: the engine seeks to 7697700 within Hollywd.rf and
+reads 9014236 bytes. The file is 21096 bytes. The read is inherently
+short.
+THE RF FORMAT MISMATCH is the real issue: the engine reads the RF as a
+Windows RF container (little-endian offsets/sizes computed differently),
+not as a Mac resource fork (big-endian). The same 21096-byte file
+parses differently under LE vs BE interpretation, producing different
+resource offsets. The Windows installer CONVERTED the RFs from Mac BE
+to the Windows LE format during installation — the C:\HHW\Hollywd.rf
+on a real Windows install is NOT the same bytes as the CD's Mac fork.
+NEXT MILESTONE: write an RF BE→LE converter (a preprocessing step in
+map_guest_path or a standalone tool). The converter needs:
+1. Read the Mac BE header (data_off, map_off, data_len, map_len)
+2. Parse the Mac BE resource map (type list, reference list)
+3. Emit the Windows LE RF format the engine expects
+4. Serve the converted file when the guest opens C:\HHW\*.rf
+The Windows RF format needs to be reverse-engineered from the engine's
+loader code (seg096_0100/03F6's parse logic) or from the stock host's
+RF files (if any exist in the project's golden data).
