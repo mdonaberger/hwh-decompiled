@@ -8,6 +8,7 @@
  * the reference implementation — the same PASCAL purge-correct calling
  * convention, but backed by POSIX instead of Win32. */
 #include <stdio.h>
+#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
@@ -81,7 +82,7 @@ void KERNEL_GLOBALALLOC(CPU *cpu) {
             g_heap[g_nheap].sel = sel;
             g_nheap++;
         }
-        if (wflags & 0x20 /* GMEM_ZEROINIT */) memset(c->mem + base, 0, bytes);
+        if (wflags & 0x0040 /* GMEM_ZEROINIT, win16_impl.c:114 */) memset(c->mem + base, 0, bytes);
     }
     cpu->ax = sel;
     if (sel) cpu->flags &= ~FLAG_CF; else cpu->flags |= FLAG_CF;
@@ -124,8 +125,145 @@ void KERNEL_GETMODULEHANDLE(CPU *cpu) {      /* (lpName@0/2) → hModule */
     cpu->ax = RECOMP_AUTO_DATA_SEG;
     ret(cpu, 4);
 }
+
+/* ── KERNEL exports: the stock host answers GetProcAddress(KERNEL, name)
+ *    with FFF0:0000..NN (pseudo-segment + export ordinal); its dispatch
+ *    routes FFF0:NN to the KERNEL shim. We mirror that: the registration
+ *    loop in MAIN16's init stores these pointers into its discard table —
+ *    a 0 here left the 9th entry null and the walk near-called LibMain.
+ *    law: pcrecomp runtime/win16/host/ne_resources.c:472 ne_proc_address,
+ *    hostboot log [win16] GetProcAddress(013B, GlobalAlloc) -> FFF0:0000. */
+typedef void (*KernelExport)(CPU *);
+static const struct { const char *name; KernelExport fn; } KERNEL_EXPORTS[] = {
+    { "GlobalAlloc",  KERNEL_GLOBALALLOC },
+    { "GlobalFree",   KERNEL_GLOBALFREE },
+    { "GlobalLock",   KERNEL_GLOBALLOCK },
+    { "GlobalUnlock", KERNEL_GLOBALUNLOCK },
+    { "GlobalHandle", KERNEL_GLOBALHANDLE },
+};
+#define KERNEL_NEXPORTS 5
+
+int recomp_dispatch_lookup(CPU *cpu, uint16_t seg, uint16_t off);  /* _dispatch.c */
+
+/* The dispatch fallback for the KERNEL pseudo-segment: FFF0:NN runs the
+ * NNth export shim directly (args on the guest stack; the shim's ret
+ * pops the far retaddr + purge, matching the caller's push). */
+int dispatch_kernel_export(CPU *cpu, uint16_t off) {
+    if (off < KERNEL_NEXPORTS) { KERNEL_EXPORTS[off].fn(cpu); return 1; }
+    return 0;
+}
+
+/* ne_export_address — resolve an exported name to (segment, offset) in the
+ * module's own numbering, via the module's NE file on disk: resident then
+ * non-resident name table → ordinal → entry table.
+ * law: pcrecomp runtime/win16/host/ne_resources.c:472 ne_proc_address. */
+#include <stdio.h>
+#include <ctype.h>
+static int ne_export_address(const RecompModule *m, const char *name,
+                             uint16_t *eseg, uint16_t *eoff) {
+    static char cache_file[64];
+    static uint8_t *cache; static uint32_t cache_size; static uint16_t cache_ne;
+    if (!cache || strcmp(cache_file, m->file) != 0) {
+        char path[128];
+        snprintf(path, sizeof path, "iso_extract/%s", m->file);
+        FILE *f = fopen(path, "rb");
+        if (!f) return 0;
+        fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
+        free(cache);
+        cache = malloc((uint32_t)sz);
+        if (!cache || fread(cache, 1, (size_t)sz, f) != (size_t)sz) { fclose(f); return 0; }
+        fclose(f);
+        snprintf(cache_file, sizeof cache_file, "%s", m->file);
+        cache_size = (uint32_t)sz;
+        cache_ne = (uint16_t)*(const uint32_t *)(cache + 0x3C);
+    }
+    const uint8_t *d = cache;
+    uint32_t ne = cache_ne;
+#define RD16(p) ((uint16_t)(d[(p)] | (d[(p) + 1] << 8)))
+
+    /* name -> ordinal: resident table (ne+0x26), then non-resident (ne+0x2C) */
+    int ordinal = 0;
+    uint32_t tabs[2] = { ne + RD16(ne + 0x26),
+                         (uint32_t)d[ne + 0x2C] | ((uint32_t)d[ne + 0x2D] << 8) |
+                         ((uint32_t)d[ne + 0x2E] << 16) | ((uint32_t)d[ne + 0x2F] << 24) };
+    for (int t = 0; t < 2 && ordinal <= 0; t++) {
+        uint32_t p = tabs[t];
+        if (!p || p >= cache_size) continue;
+        p += 1u + d[p] + 2u;                     /* skip the module-name entry */
+        while (p < cache_size && d[p]) {
+            int n = d[p] > 127 ? 127 : d[p];
+            char nm[128];
+            memcpy(nm, d + p + 1, (size_t)n); nm[n] = 0;
+            int eq = 1;
+            for (int i = 0; name[i] || nm[i]; i++)
+                if (toupper((unsigned char)name[i]) != toupper((unsigned char)nm[i]))
+                    { eq = 0; break; }
+            if (eq) { ordinal = RD16(p + 1 + d[p]); break; }
+            p += 1u + d[p] + 2u;
+        }
+    }
+    if (ordinal <= 0) return 0;
+
+    /* ordinal -> entry-table walk */
+    uint32_t p = ne + RD16(ne + 0x04), end = p + RD16(ne + 0x06);
+    int ord = 1;
+    while (p < end && d[p]) {
+        int count = d[p], type = d[p + 1];
+        p += 2;
+        if (type == 0) { ord += count; continue; }          /* unused ordinals */
+        for (int i = 0; i < count; i++, ord++) {
+            int s; uint16_t o;
+            if (type == 0xFF) { s = d[p + 3]; o = RD16(p + 4); p += 6; }
+            else              { s = type;     o = RD16(p + 1); p += 3; }
+            if (ord == ordinal) {
+                if (s == 0 || s >= 0xFE) return 0;          /* constant, not code */
+                *eseg = (uint16_t)s;
+                *eoff = o;
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 void KERNEL_GETPROCADDRESS(CPU *cpu) {       /* (hModule@4, lpProcName@0/2) */
-    /* Return 0 = not found; the engine's fallback path handles it. */
+    uint16_t noff = a16(cpu, 0), nseg = a16(cpu, 2);
+    char name[64];
+    read_asciiz(cpu, nseg, noff, name, sizeof name);
+    for (int i = 0; i < KERNEL_NEXPORTS; i++) {
+        if (strcmp(name, KERNEL_EXPORTS[i].name) == 0) {
+            cpu->ax = (uint16_t)i;           /* off: export ordinal */
+            cpu->dx = 0xFFF0;                /* seg: KERNEL pseudo-segment */
+            fprintf(stderr, "[kernel16] GetProcAddress(KERNEL, %s) -> FFF0:%04X\n",
+                    name, i);
+            ret(cpu, 6);
+            return;
+        }
+    }
+    /* Lifted-module exports: the entry table gives (segment, offset) in the
+     * module's own numbering; the far pointer the guest gets back is
+     * (first_seg - 1 + segment, offset).
+     * law: pcrecomp runtime/win16/host/ne_resources.c:472 ne_proc_address
+     * (the boot resolves MAIN16's "_SCRIPTMAIN" this way -> 0005:1E00). */
+    {
+        uint16_t hmod = a16(cpu, 4);
+        for (int mi = 0; mi < RECOMP_NUM_MODULES; mi++) {
+            const RecompModule *m = &RECOMP_MODULES[mi];
+            if (m->dgroup != hmod) continue;
+            uint16_t eseg, eoff;
+            if (ne_export_address(m, name, &eseg, &eoff)) {
+                cpu->ax = eoff;
+                cpu->dx = (uint16_t)(m->first_seg - 1 + eseg);
+                fprintf(stderr,
+                    "[kernel16] GetProcAddress(%s, %s) -> %04X:%04X\n",
+                    m->name, name, cpu->dx, cpu->ax);
+                ret(cpu, 6);
+                return;
+            }
+        }
+    }
+    fprintf(stderr, "[kernel16] GetProcAddress(h=%04X, %s) -> 0000:0000\n",
+            a16(cpu, 4), name);
     ret16(cpu, 0, 6);
 }
 void KERNEL_LOADLIBRARY(CPU *cpu) {          /* (lpLibFileName@0/2) → hInst */
@@ -234,30 +372,42 @@ static const char *ini_find(const char *section, const char *key) {
 }
 
 /* KERNEL.128 GetPrivateProfileString(app@6/8, key@0/2, def@10/12, buf@14/16, sz@18, ini@20/22) */
+/* GetPrivateProfileString(lpAppName, lpKeyName, lpDefault, lpReturnedString,
+ *   nSize, lpFileName) — Pascal, so the LAST-named arg is at the lowest
+ *   address: lpFileName@0/2, nSize@4, lpReturnedString@6/8, lpDefault@10/12,
+ *   lpKeyName@14/16, lpAppName@18/20; purge 22.
+ * law: pcrecomp runtime/win16/host/win16_impl.c:2631-2650. */
 void KERNEL_GETPRIVATEPROFILESTRING(CPU *cpu) {
-    uint16_t sseg = a16(cpu, 8), soff = a16(cpu, 6);
-    uint16_t kseg = a16(cpu, 2), koff = a16(cpu, 0);
-    uint16_t dseg = a16(cpu, 12), doff = a16(cpu, 10);
-    uint16_t sz = a16(cpu, 18);
-    uint16_t iseg = a16(cpu, 22), ioff = a16(cpu, 20);
-    char app[80], key[80], ini[256], def[256];
-    read_asciiz(cpu, sseg, soff, app, sizeof app);
-    if (kseg) read_asciiz(cpu, kseg, koff, key, sizeof key); else key[0] = 0;
-    read_asciiz(cpu, iseg, ioff, ini, sizeof ini);
-    read_asciiz(cpu, dseg, doff, def, sizeof def);
-    load_ini(ini);
+    uint16_t fnoff = a16(cpu, 0), fnseg = a16(cpu, 2);
+    uint16_t nsize = a16(cpu, 4);
+    uint16_t rsoff = a16(cpu, 6), rsseg = a16(cpu, 8);
+    uint16_t dfoff = a16(cpu, 10), dfseg = a16(cpu, 12);
+    uint16_t kyoff = a16(cpu, 14), kyseg = a16(cpu, 16);
+    uint16_t apoff = a16(cpu, 18), apseg = a16(cpu, 20);
+
+    char app[128] = "", key[128] = "", def[256] = "", file[192] = "";
+    if (apseg) read_asciiz(cpu, apseg, apoff, app, sizeof app);
+    if (kyseg) read_asciiz(cpu, kyseg, kyoff, key, sizeof key);
+    if (dfseg) read_asciiz(cpu, dfseg, dfoff, def, sizeof def);
+    if (fnseg) read_asciiz(cpu, fnseg, fnoff, file, sizeof file);
+
+    /* guest ini path -> host: strip the "C:\HHW\"-style prefix the same way
+     * the game's install maps it; the repo's prefs.ini sits at the root. */
+    const char *host_ini = file;
+    const char *slash = strrchr(file, '\\');
+    if (slash) host_ini = slash + 1;      /* C:\HHW\prefs.ini -> prefs.ini */
+    load_ini(host_ini);
 
     const char *val = ini_find(app, key);
     const char *result = val ? val : def;
-    uint16_t bseg = a16(cpu, 14), boff = a16(cpu, 16);
-    if (bseg) {
+    if (rsseg) {
         int k = 0;
-        for (; result[k] && k < sz - 1; k++)
-            mem_write8(cpu, bseg, (uint16_t)(boff + k), (uint8_t)result[k]);
-        mem_write8(cpu, bseg, (uint16_t)(boff + k), 0);
+        for (; result[k] && k < nsize - 1; k++)
+            mem_write8(cpu, rsseg, (uint16_t)(rsoff + k), (uint8_t)result[k]);
+        mem_write8(cpu, rsseg, (uint16_t)(rsoff + k), 0);
     }
-    fprintf(stderr, "[ini] GetPrivateProfileString(%s, %s, def=\"%s\") -> \"%s\"\n",
-            ini, key, def, val ? val : "");
+    fprintf(stderr, "[ini] GetPrivateProfileString(%s, [%s] %s, def=\"%s\") -> \"%s\"\n",
+            file, app, key, def, val ? val : "");
     /* Win16 returns the char count (not counting NUL) */
     cpu->ax = (uint16_t)(val ? strlen(val) : strlen(def));
     ret(cpu, 22);
@@ -298,7 +448,13 @@ void KERNEL_GETDOSENVIRONMENT(CPU *cpu) {
 }
 void KERNEL_GETFREESPACE(CPU *cpu) { cpu->ax = 0xFFFE; cpu->dx = 0xFF; ret(cpu, 2); }
 void KERNEL_DEBUGBREAK(CPU *cpu) { ret(cpu, 0); }
-void KERNEL_FATALAPPEXIT(CPU *cpu) { fprintf(stderr, "[kernel16] FatalAppExit\n"); ret(cpu, 6); }
+void KERNEL_FATALAPPEXIT(CPU *cpu) {
+    char msg[256] = "";
+    uint16_t mseg = a16(cpu, 2), moff = a16(cpu, 0);
+    if (mseg) read_asciiz(cpu, mseg, moff, msg, sizeof msg);
+    fprintf(stderr, "[kernel16] FatalAppExit: \"%s\"\n", msg);
+    ret(cpu, 6);
+}
 void KERNEL_GETCURRENTTASK(CPU *cpu) { cpu->ax = 1; ret(cpu, 0); }
 void KERNEL_GETMODULEUSAGE(CPU *cpu) { ret16(cpu, 1, 2); }
 void KERNEL_GETMODULEFILENAME(CPU *cpu) { ret16(cpu, 0, 8); }

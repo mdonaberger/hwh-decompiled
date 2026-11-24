@@ -23,6 +23,7 @@ void dos_int21(CPU *cpu) {
     switch (cpu->ah) {
     case 0x4C:                              /* terminate process */
         fprintf(stderr, "[INT21/4C] program exit, code=%u\n", cpu->al);
+        dump_fn_ring(40);                   /* what ran just before the exit */
         fflush(stderr);
         exit(cpu->al);
     case 0x30:                              /* DOS version -> 5.00 */
@@ -92,7 +93,12 @@ void USER_GETWINDOWWORD(CPU *cpu) { ret16(cpu, 0, 4); }
 void USER_GLOBALADDATOM(CPU *cpu) { ret16(cpu, 0, 4); }
 void USER_GLOBALDELETEATOM(CPU *cpu) { ret16(cpu, 0, 2); }
 void USER_GLOBALGETATOMNAME(CPU *cpu) { ret16(cpu, 0, 8); }
-void USER_INITAPP(CPU *cpu) { ret16(cpu, 0, 2); }
+/* InitApp(hInstance): create the app message queue. Return nonzero on success.
+ * Do NOT write ds:[0xB8]: HH16's C0 treats a nonzero instance-data word at
+ * [0xB8] as an init failure (seg061_0027 shows the "Message" box and exits
+ * 255); the je([0xB8]==0) branch is the success path into WinMain.
+ * law: pcrecomp runtime/win16/host/win16_impl.c:1987. */
+void USER_INITAPP(CPU *cpu) { cpu->ax = 1; ret(cpu, 2); }
 void USER_INSERTMENU(CPU *cpu) { ret16(cpu, 0, 12); }
 void USER_INTERSECTRECT(CPU *cpu) { ret16(cpu, 0, 12); }
 void USER_INVERTRECT(CPU *cpu) { ret16(cpu, 0, 6); }
@@ -124,7 +130,10 @@ void USER_SETCURSOR(CPU *cpu) { ret16(cpu, 0, 2); }
 void USER_SETDLGITEMTEXT(CPU *cpu) { ret16(cpu, 0, 8); }
 void USER_SETFOCUS(CPU *cpu) { ret16(cpu, 0, 2); }
 void USER_SETMENU(CPU *cpu) { ret16(cpu, 0, 4); }
-void USER_SETMESSAGEQUEUE(CPU *cpu) { ret16(cpu, 0, 2); }
+/* SetMessageQueue(cMsgQSize): create/resize the task message queue; returns
+ * the queue handle. 0 = failure -> the engine exits "Unable to allocate
+ * message queue!". law: pcrecomp runtime/win16/host/win16_impl.c:2032. */
+void USER_SETMESSAGEQUEUE(CPU *cpu) { ret16(cpu, 1, 2); }
 void USER_SETRECT(CPU *cpu) { ret16(cpu, 0, 12); }
 void USER_SETSCROLLPOS(CPU *cpu) { ret16(cpu, 0, 8); }
 void USER_SETSCROLLRANGE(CPU *cpu) { ret16(cpu, 0, 10); }

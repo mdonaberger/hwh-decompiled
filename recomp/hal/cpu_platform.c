@@ -155,10 +155,14 @@ static void trace_call(CPU *cpu, char kind, uint16_t seg, uint16_t off) {
             cpu->si, cpu->di, cpu->es, cpu->ds);
 }
 
+int dispatch_kernel_export(CPU *cpu, uint16_t off);  /* kernel16_mac.c: FFF0:NN */
+
 void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
     trace_call(cpu, 'f', seg, off);
     uint16_t sp0 = cpu->sp;
-    int hit = recomp_dispatch_lookup(cpu, seg, off);
+    int hit = (seg == 0xFFF0)
+        ? dispatch_kernel_export(cpu, off)
+        : recomp_dispatch_lookup(cpu, seg, off);
     uint16_t delta = (uint16_t)(sp0 - cpu->sp);
     static int far_dbg;
     if (far_dbg++ < 24)

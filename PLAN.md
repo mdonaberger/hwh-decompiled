@@ -1691,3 +1691,35 @@ loop (dx=5 init at 03EB; MAIN16's would be a dx=9 init near seg4:0x4C4)
 and which shim it calls that diverges — likely the same wrong-return/
 wrong-purge class as the int21 fix. Then verify: does the stock host's
 MAIN16 table hold real callbacks at walk time (it must — 9 entries)?
+
+### SESSION 5: engine init reached — object allocator is the new frontier
+
+Landed (all verified against stock host bodies):
+1. KERNEL exports + FFF0 pseudo-segment: GetProcAddress(KERNEL, GlobalAlloc/
+   Free/Lock/Unlock/Handle) -> FFF0:0000..4 (stock hostboot log lines);
+   dispatch_far(FFF0, N) runs the shim. MAIN16's discard-table registration
+   no longer gets zeros. Plus ne_export_address: lifted-module exports via
+   the NE entry table on disk (ne_resources.c:472 law) — _SCRIPTMAIN
+   resolves like stock's 0005:1E00.
+2. GetPrivateProfileString arg layout FIXED to the stock Pascal order
+   (win16_impl.c:2631: file@0/2, size@4, ret@6/8, def@10/12, key@14/16,
+   app@18/20) — ours was scrambled, which is why app/key read 0xFF garbage.
+   Config now reads exactly like stock: Alternate Directory -> "E:\",
+   Name -> "Hollywd", Min Memory -> "5662310".
+3. GMEM_ZEROINIT 0x40 (was 0x20 = GMEM_NODISCARD).
+4. USER_SETMESSAGEQUEUE -> 1 (stock win16_impl.c:2032) — fixed the
+   engine's own "Unable to allocate message queue!" FatalAppExit.
+5. USER_INITAPP stays the stock stub (ax=1, NO ds:[0xB8] write): HH16's
+   C0 (seg061_0027) treats nonzero [0xB8] as failure -> "Message" box ->
+   exit 255. je([0xB8]==0) is the success path.
+6. dos_int21: FatalAppExit message text now logged.
+
+Boot now: UNMAIN16 0001, MAIN16 0001, engine reads its config, then
+fails in MAIN16's local-heap allocator: seg022_151C -> seg004_402A(0x17)
+returns 0:0 -> object at 0:0 -> dispatch far 0:0 MISS x2 -> clean exit(0)
+through the C0 error cascade (49FD->0106->INT21/4C). Prime suspect: the
+MAIN16 walk's zero-entry near-calls to seg4:0000 (LibMain, far proc)
+drift the guest stack +2 each and corrupt MAIN16's C0 frame before the
+allocator runs — same class as the pre-int21-fix UNMAIN16 failure. The
+stock's table had real callbacks where ours has zero — compare entry
+contents at ds:[0x4EB2..0x4EE8] with the stock's registration order next.
