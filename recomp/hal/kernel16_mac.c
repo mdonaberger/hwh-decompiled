@@ -831,7 +831,17 @@ void KERNEL_FATALAPPEXIT(CPU *cpu) {
 }
 void KERNEL_GETCURRENTTASK(CPU *cpu) { cpu->ax = 1; ret(cpu, 0); }
 void KERNEL_GETMODULEUSAGE(CPU *cpu) { ret16(cpu, 1, 2); }
-void KERNEL_HMEMCPY(CPU *cpu) { ret16(cpu, 1, 12); }
+/* hmemcpy(dst@10/8, src@6/4, count@2:0) — the RTL's block copy (law: the
+ * stock's win16_impl.c:2982). A no-op leaves every copied name/record
+ * stale in the destination. */
+void KERNEL_HMEMCPY(CPU *cpu) {
+    uint32_t n = a16(cpu, 0) | ((uint32_t)a16(cpu, 2) << 16);
+    uint32_t src = cpu->sel_base[a16(cpu, 6)] + a16(cpu, 4);
+    uint32_t dst = cpu->sel_base[a16(cpu, 10)] + a16(cpu, 8);
+    if (src + n <= cpu->mem_size && dst + n <= cpu->mem_size)
+        memmove(cpu->mem + dst, cpu->mem + src, n);
+    ret(cpu, 12);
+}
 void KERNEL_ISBADWRITEPTR(CPU *cpu) { ret16(cpu, 0, 6); }
 void KERNEL_ISBADHUGEREADPTR(CPU *cpu) { ret16(cpu, 0, 8); }
 void KERNEL_GETPROFILESTRING(CPU *cpu) { ret16(cpu, 0, 18); }
@@ -918,7 +928,22 @@ void KERNEL_GETTEMPFILENAME(CPU *cpu) {   /* (lpBuf@0/2, prefix@6, unique@4, ...
     fprintf(stderr, "[kernel16] GetTempFileName -> %s\n", name);
     ret16(cpu, n, 12);
 }
-void KERNEL_LSTRCPY(CPU *cpu) { ret16(cpu, 0, 8); }
+/* lstrcpy/lstrcat(lpDst@4/6, lpSrc@0/2) → lpDst in DX:AX (law: the stock's
+ * win16_impl.c:3098 lstr_copy). The engine builds file names through
+ * lstrcpy — a no-op leaves stale text in the destination (the "cannot be
+ * run with multiple processes" path-buffer symptom). */
+static void lstr_copy(CPU *cpu, int append) {
+    uint16_t doff = a16(cpu, 4), dseg = a16(cpu, 6);
+    uint16_t soff = a16(cpu, 0), sseg = a16(cpu, 2);
+    uint16_t d = doff;
+    if (append) while (mem_read8(cpu, dseg, d)) d++;
+    uint8_t c;
+    do { c = mem_read8(cpu, sseg, soff++); mem_write8(cpu, dseg, d++, c); } while (c);
+    cpu->ax = doff; cpu->dx = dseg;
+    ret(cpu, 8);
+}
+void KERNEL_LSTRCPY(CPU *cpu) { lstr_copy(cpu, 0); }
+void KERNEL_LSTRCAT(CPU *cpu) { lstr_copy(cpu, 1); }
 void KERNEL_MAKEPROCINSTANCE(CPU *cpu) { ret16(cpu, 0, 6); }
 
 void KERNEL_SIZEOFRESOURCE(CPU *cpu) { ret16(cpu, 0, 4); }

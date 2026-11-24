@@ -3389,3 +3389,26 @@ raise(SIGABRT)). The failing op lives in the cmd-4 chain: seg026_065E/
 066D (the animation's scene-load) or the seg023 sprite decode.
 NEXT: probe seg026_065E/066D's args/returns and the seg023 decode entry —
 find the op that fails before seg009_097D's config query.
+
+### The throw identified: an ACTOR-OBJECT construction failure during the scene load
+
+The throw record's copy source (seg009_090E's [bp+0xA/0xC] = MAIN16
+dgroup 0xDE9) = the engine's ACTOR/CHARACTER GRAMMAR table —
+"CharacterSingularNoun / CharacterSingularObject / CharacterObject /
+ActorSingularObject / ActorObject..." (static dgroup 0xD90-0xE60 ✓).
+The seg023 sprite-loader chain (cmd 4 → seg026_065E/066D → seg023_12C9 →
+seg009_090A/090E) throws while constructing a CharacterObject/ActorObject
+— the scene references an actor whose definition/decode isn't available.
+Probes landed: the exception record seg3C:0xFEC9 = code (the arg-layout
+guess was wrong — the real record = the copy built on 090E's exc buffer);
+the throw record SOURCE = the grammar area (the memory-read at
+MAIN16 dgroup 0xDE9 shows the class-name strings).
+Landed fixes this round: lstrcpy/lstrcat (real, law: win16_impl.c:3098),
+hmemcpy (real, law: win16_impl.c:2982), the [disp] entry logging, the
+skip-logo stub dir fix. No abort movement — the failure is in the
+actor-object construction, downstream of the RF reads (which succeed).
+NEXT: identify the actor/class the scene asks for at the throw: dump the
+seg023_0D44 call args (the actor id) and the grammar lookup index — the
+missing definition points at either an RF resource decode gap (the
+Actors1.rf sprite parse) or a scene-script reference beyond the loaded
+data.
