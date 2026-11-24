@@ -2569,3 +2569,19 @@ break seg081_10D2 — does it fire? Read ds:[0x62CE] after it. If set,
 then 0914/00DA/0100 should see it. The gap: 0914 reads the TABLE entry's
 dir (0:0), NOT ds:[0x62CE] directly — the table entry dir was set by a
 call between 10D2 and 0914 that copies ds:[0x62CE] into the table.
+
+### The seg081/seg085 sound init never fires — the full fn-ring is the key
+
+seg085_02EC (the sound init entry) NEVER FIRES. The seg085→seg081 chain
+(02A4, 0F5A, 102A → 10AA → 10D2 → ds:[0x62CE/62D0]) never executes.
+The C0's atexit walk fires (15B5/15B9) BEFORE the sound init completes —
+meaning WinMain returns BEFORE the sound init runs to completion, and
+the atexit procs (including the ExitToShell) run in the C0's shutdown.
+The current boot: WinMain's 0666 chain → LoadAccelerators → 082_0080 →
+097_0000 (the pool) → 068 registrations → 071 stack checks → then the
+atexit procs (15B5/15B9). WinMain returns AFTER the memory init WITHOUT
+calling the sound init (seg085_02EC). The sound init is called from a
+LATER WinMain step that we don't reach because WinMain returns early.
+NEXT: dump the ENTIRE fn-ring (dump_fn_ring(4096) = the max) at the
+FatalAppExit — the full 2793-entry boot trace shows exactly where WinMain
+returned and what step gated the sound init. Then read that step.
