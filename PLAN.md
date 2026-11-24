@@ -4451,3 +4451,38 @@ reading a DGROUP region that has been overwritten by runtime scratch.
 The scratch writer is the next target: a watchpoint on ds103:0x1383
 (flat 0xCDE50+0x1383 = 0xCF1D3) at the same point will catch who
 overwrote the static strings.
+
+### Correction: the watchpoint experiments were invalid; the stub-vs-original check passes
+
+Both watchpoint runs set a write watchpoint on the HOST-absolute address
+(0xd68de / 0xd691e / 0xcf1d3). The guest flat arena is malloc'd in the
+host process, so guest-flat ≠ host-absolute: those watchpoints watched
+unrelated host memory and their "hits" prove nothing. Retracted:
+"seg077_0914 → 00D6/00DA writes the stale name into ds103:[0x8B4E]"
+(the write was never observed) and the "DGROUP-scratch overlap" thread
+(the runtime read at ds103:0x1383 = "…6.wmo…Alter…" stands, but its
+writer is unknown — a correct watchpoint needs
+`watchpoint set expression -w write -- (char*)g_cpu.mem + <flat>` or a
+CPU-side write hook).
+
+The dispatched method seg78:0448 (lift seg078 = HH16 s18) is NOT a
+mislift: the original bytes at HH16 s18:0x448 are
+`8c d0 90 45 55 8b ec 1e 8e d8 33 c0 9a … 1f 5d 4d cb` =
+mov ax,ss / inc bp / push bp / mov bp,sp / push ds / mov ds,ax / xor
+ax,ax / lcall(import) / pop ds / pop bp / dec bp / retf — i.e. a real
+"return 0 under ss-DS" stub, matching the lift. The object layer is
+faithful; the failure is upstream of the method.
+
+Standing state: the scene-load request name arrives as
+"%cannot be run with multiple processes" (the fill chain traced through
+seg095_00DB → seg085_0F09 → seg096_00D6/0100 is measured and correct —
+it faithfully copies what its source contains). The wrongness is in the
+source buffer: the name-resolver chain (seg072_0200/0231 → the object at
+{4008:0x12} → its vt[+0x20] method = the ss-DS stub) fails to write the
+real name. The stub returns ax=0, and the caller's error arm reports the
+RTL error string (the seg095_0A75 path). The real name should have come
+from the object's state (written by an earlier setup step).
+Next: find the setup that writes the object's name field — instrument
+the resolver's two branches (ds:[0x1313] setter, and what writes the
+block at {4008:0x12}) or trace where the error text itself came from
+(the raise whose handler formatted it into the request buffer's tail).
