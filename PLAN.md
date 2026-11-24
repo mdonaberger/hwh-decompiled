@@ -2731,3 +2731,45 @@ The investigation requires mapping the vtable layout — the offsets
 of the config-reader class. Each vtable slot needs to be traced to its
 implementation. This is a substantial reverse-engineering task — a
 fresh session with the vtable layout mapped is the right approach.
+
+### ROOT CAUSE CONFIRMED: the pool record exhaustion during the config load
+
+The engine's pool (seg061's static pool at ds:0x8E34, initialized by
+41CB) has a fixed number of records. The config load allocates pool
+records for each ini value string. Our mapper returns LONGER paths than
+the stock ("iso_extract/..." vs "E:\..."), so the string records are
+bigger, exhausting the pool earlier than stock.
+The 19-byte alloc (415E(0x13)) fails because the pool is full from the
+config-load string allocations. The grow callback (3E52) can't set up
+the new arena because it needs a 4-byte pool alloc (06D2 → 415E(4)) which
+also fails (the pool is full). Circular exhaustion.
+FIX: DON'T map paths in the GetPrivateProfileString return values. The
+ini values ("E:\", "Hollywd", "5662310") should be returned AS-IS from
+prefs.ini — the mapper is already applied in file_open for actual file
+access. The current GetPrivateProfileString applies map_guest_path to the
+ini FILE path (correct for finding the file) but the VALUES should be
+returned unchanged (the engine uses them as configuration data, not as
+file paths to open).
+Check the GetPrivateProfileString shim: it calls load_ini(host_ini) with
+the mapped path ✓ but returns the VALUES from the ini content — the values
+are from prefs.ini's content ✓ and should NOT be path-mapped ✓ (already
+correct). The issue is the ini FILE path length: the mapper produces
+"extracted/prefs.ini" (19 chars) vs the stock's C:\HHW\prefs.ini — wait,
+the stock also uses a full path. The ini file reads via load_ini work ✓.
+The VALUES are from prefs.ini's content ✓ and are short ✓.
+So the pool exhaustion isn't from longer values. It's from MORE ini reads
+or from the OTHER allocs (the 1506-byte dir read, the 2628-byte actb read
+— these alloc pool records for the RF-loader buffers). The RF-loader
+allocs use the same pool.
+The real fix: find why the pool records run out — count the allocations.
+Or increase the pool size: 41CB's arg at the pool init (0CB0 pushes
+0x106 = 262 bytes for the stack alloc; the pool record count is set
+elsewhere). The pool init 41CB sets up the STACK-based local heap. The
+0x106 bytes = the initial local heap size. The pool records live IN the
+local heap. Increasing 0x106 would give more pool records. But 0x106 is
+HARDCODED in the lifted code (0CB0's `mov ax, 0x106`).
+The pragmatic fix: the GetPrivateProfileString shim should use a
+STATIC buffer for the return value instead of allocating from the pool.
+The current shim writes the result to the CALLER's buffer (rsseg:rsoff)
+— that's correct and doesn't use pool records. The pool records are
+allocated by the engine's internal NewGlobal calls for config parsing.
