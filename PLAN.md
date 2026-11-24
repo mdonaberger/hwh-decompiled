@@ -3573,3 +3573,21 @@ propagated into the stamped record. The 00DA args ([bp+6]=the id word,
 (seg095_0105 ← seg095_0102? the HH16 init) for the buffer's original
 fill. [VERIFY] — the C0 stack residue vs the seg096 layer's error
 state.
+
+### si = 0xFFD5 confirmed at seg009_097D — the throw = the RF-open failure
+
+si at seg009_097D's entry = 0xFFD5 (the file-not-found) — the vt[+0x504]
+(seg96:0201) call = the RF open of the record's name, which FAILED
+(the name = the stale RTL message text — the record 0x4F5D's name field
+holds "cannot be run with multiple processes" instead of the scene
+file). 097D: `if (si≠0) → the fatal chain` ✓ the throw confirmed.
+The name SHOULD = the MOVI entry's file/resource (the minimal stub's
+entry: 30 ticks, BE id 60). The name = decoded by seg084 (the MOVI
+parser, lifted) from the stub — the stock parsed the SAME stub with the
+SAME lifted seg084 and got a working name. Ours = stale text = either
+(a) the name buffer got clobbered between the seg084 decode and the RF
+open (the seg058 formatter's 0xFB5E write — the buffer aliasing), or
+(b) the seg084 decode never ran (the MOVI parse skipped — the stub's
+HEAD validated differently here).
+NEXT: bp the seg084 MOVI-parse exit and dump the decoded name buffer;
+then watch the buffer until the RF open — the clobber point between.
