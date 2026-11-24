@@ -2231,3 +2231,20 @@ init step that should have copied "C:\HHW\" or "E:\" into it.
 The chain: 077_0983 → 08C4 → 08C8 → 0914 → 00D6 → 00DA → 0100 (the RF
 loader's open path), all inside the sound-init tree (seg077_0983 runs from
 the seg071 stack-check context — the sound init IS the RF loader's caller).
+
+### The Pascal dir string is empty because seg085_0AFC never RE-OPENS prefs.ini
+
+0D32's source = a PASCAL string (length-prefixed) — its length byte is 0
+(the empty dir). The string is filled by seg085_0AFC (the config reader —
+the 0666 step with args 0x8/35A0/3583 whose nonzero result caused the
+0766-era bail; now it "passes" because FatalAppExit is terminal and the
+-108 storm is gone — 0AFC itself reads prefs.ini DIRECTLY via OpenFile,
+not via GetPrivateProfileString). The OpenFile log shows ONLY the
+OF_EXIST probe (ax=1) for prefs.ini — 0AFC's subsequent REAL open never
+fires. The file content 0AFC reads = nothing → its parse yields empty
+values → the Pascal dir string stays len=0 → the RF loader's _lopen("")
+→ the sound init fails → ExitToShell.
+NEXT: read seg085_0AFC's body (the file reader) — find its open/read
+calls (OpenFile style=0? _lopen? int21 3D?) and why they don't fire after
+the OF_EXIST probe; port the missing shim behavior (the stock's 0AFC
+equivalent uses GetPrivateProfileString semantics on the buffer).
