@@ -5179,6 +5179,16 @@ THE REAL GAP — the DC3 timeline (measured with RECOMP_LOG_BLIT3=1):
    skip-logo stub's entry says "30 ticks" and the guest likely races
    through all frames on one tick budget. Check tick delivery against
    the stub's frame table before touching the present path.
+   MEASURED (fn-ring at each [blit5]): ALL FOUR presents share one
+   IDENTICAL chain — seg096_0F0A ← seg081 (011F/00E9/0078) ← seg079
+   (0000/0011/0024) ← seg080 (0F54/0F74/1015) ← seg080_1ECA/1ECE (the
+   generic rect-blit wrapper; the old caller=003D:1F5D probe was
+   meaningless — cpu->cs is stale, never maintained, and every rect
+   blit funnels through this one wrapper). There is no present
+   GATING: one fixed "update the screen" service copies DC3 whenever
+   the guest asks, and the guest only asks once after the movie-end
+   clear — hence zeros. The fix lives in movie pacing (when the guest
+   requests updates across frames), not in the present path.
 
 TextOut = exactly 4 calls ("Character"/"Narrator" ×2): a two-label
 problem, NOT the content gap; deferred (a from-memory VGA font would

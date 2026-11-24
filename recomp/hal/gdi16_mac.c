@@ -390,11 +390,14 @@ void GDI_BITBLT(CPU *cpu) {
           unsigned nz = 0;
           if (S.px)
               for (int i = 0; i < S.w * S.h; i++) if (S.px[i]) nz++;
-          fprintf(stderr, "[blit5] rop=%06X dst=5 src=%04X d=(%d,%d) %dx%d s=(%d,%d) srcnz=%u/%d caller=%04X:%04X\n",
+          fprintf(stderr, "[blit5] rop=%06X dst=5 src=%04X d=(%d,%d) %dx%d s=(%d,%d) srcnz=%u/%d\n",
                   rop & 0xFFFFFF, src_dc, dx, dy, w, h, sx, sy,
-                  nz, S.px ? S.w * S.h : -1,
-                  mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 2)),
-                  mem_read16(cpu, cpu->ss, cpu->sp)); }
+                  nz, S.px ? S.w * S.h : -1);
+          { /* caller= is meaningless (cpu->cs is stale; every rect blit
+             * funnels through seg080_1ECE) — dump the fn ring for the
+             * chain ABOVE the wrapper instead. */
+            extern void dump_fn_ring(int n);
+            dump_fn_ring(32); } }
       /* [VERIFY] measurement: the DC3 timeline (env-gated — DC3 takes the
        * engine's compositing volume). Shows whether the UI sprites are
        * composited into DC3 after the logo present and then erased, or
