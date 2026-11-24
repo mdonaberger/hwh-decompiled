@@ -226,7 +226,12 @@ void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
 void dispatch_near(CPU *cpu, uint16_t seg, uint16_t off) {
     trace_call(cpu, 'n', seg, off);
     uint16_t sp0 = cpu->sp;
+    static int log_disp = -1;
+    if (log_disp < 0) log_disp = getenv("RECOMP_LOG_DISPATCH") ? 1 : 0;
     int hit = recomp_dispatch_lookup(cpu, seg, off);
+    if (log_disp)
+        fprintf(stderr, "[disp] near %04X:%04X -> ax=%04X%s\n",
+                seg, off, cpu->ax, hit ? "" : " MISS");
     uint16_t delta = (uint16_t)(sp0 - cpu->sp);
     static int near_dbg;
     if (near_dbg++ < 24)
