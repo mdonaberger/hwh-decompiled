@@ -2794,3 +2794,31 @@ object-system init — which runs during the sound init's earlier steps.
 NEXT: check ds:[0x6C64/0x6C66] values at the 1A82 call time — if they're
 0, the class registry init never ran. Find the registry init writer
 (grep for writes to 0x6C64/0x6C66) and trace why it doesn't fire.
+
+### CONFIRMED: the class registry ds:[0x6C64/0x6C66] = 0:0 at the RF open
+
+Both the registry head and the object list are ZERO. The engine's COM-like
+class registry was never initialized. The registry init (which populates
+the linked list of factory objects) runs during the engine's object-system
+init — which should fire before the first RF open. The registry init runs
+inside seg085's sound-init entry (02EC's chain calls the object-system
+init) — but 02EC never fires.
+The circular dependency: 02EC (the sound init) needs the class registry
+(to create the arena via the object factory 1A82). The class registry is
+initialized by... the sound init's earlier steps. If the registry init
+is inside 02EC's own body, the circular dependency is inherent to the
+engine and the stock resolves it because 02EC IS called (the stock's
+sound-init dispatch chain works).
+OUR 02EC doesn't fire because the sound-init dispatch (seg077_0DE8) is
+never reached. 0DE8 is reached from the sound-init's dispatch — which
+is a far-call from the engine's init tree. The dispatch fails because
+the function pointer or the state is wrong.
+THE NEXT PROBE: find the CALLER of seg077_0DE4/0DE8 (the sound-init
+dispatch). The call goes through a function pointer or a dispatch that
+our recomp doesn't handle. Set a breakpoint on ALL seg077 functions and
+see which ones fire — the gap between the last firing 077 function and
+0DE4 is the broken dispatch.
+Alternatively: the 0DE8 sound-init entry might be called via the C0's
+registered init procs (the atexit table but for INIT — some C0s have
+init-proc tables too). The C0's init-proc table would be at another
+DGROUP offset and walked before WinMain.
