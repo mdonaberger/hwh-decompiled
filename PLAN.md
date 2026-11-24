@@ -782,6 +782,29 @@ Dependencies flow downward; each stage has an observable done-criterion.
      seg072 flags stay 00/00/00 — the state machine is parked because
      its request-setters are dispatched through this method table and
      nothing has called them.
+   - **MAIN LOOP IDENTIFIED (hostboot46, seg095.c:1935-1995):** the
+     engine is IDLING IN WINMAIN'S MESSAGE LOOP — `PeekMessage` → if
+     message, dispatch; else `seg072_01FC` (the state-machine pump) per
+     idle iteration. The app is NOT hung: WinMain completed init and is
+     waiting for input, exactly as an editor with no user interaction
+     would. Also resolved: `FindWindow(NULL, "Mac Window")` in
+     `seg095_04ED` is the **single-instance check** (if found:
+     ShowWindow(9)/BringWindowToTop/SetActiveWindow then di=1 = exit) —
+     correctly found nothing on our single run; it was never the
+     reveal gate. The main frame's ShowWindow lives in script-driven
+     sites that never ran (seg085_065B/088_0D03/0D26/094_0F2B/122A —
+     all fnc 0): those fire when the activity script's channel records
+     drive them. The 8 channel timelines are empty because the intro
+     script's records were never appended — the records derive from the
+     logo movie (the installer-shipped .wmo) which the scheduler now
+     accepts as an empty instant-complete movie, but an empty movie
+     appends zero channel records, so the script has nothing to play.
+     **The minimal-movie needs at least a HEAD band that declares the
+     8 channels' existence (the parser's count field) so the activity
+     start appends the script records** — the exact HEAD-band channel
+     count semantics (`hdr+0x1C` → 8 entries at hdr+0x1E, one per
+     channel) is next session's first read (seg084.c:2502/:2552-2605,
+     already decoded).
    - **Pump dispatch located (hostboot31, ret-offset after prologue):**
      the state-machine pump (`seg072_01FC→0200`, ×543k ≈ once per pass)
      returns to offset **0x3D0F in the walk's own segment** — 12 lifted
