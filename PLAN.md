@@ -2449,3 +2449,30 @@ NEXT: decode the map the way the ENGINE does — the loader's lifted code
 caller in seg095/seg100) and compare its entry stride/field order against
 the Mac BE map. The mismatch = the Windows RF variant's format difference.
 The RF conversion (the installer step) becomes mandatory at that point.
+
+### SESSION 15 final: the file layer is DONE — the remaining bail is the
+### engine's actb resource-composition logic
+
+The RF reads verified correct end-to-end: the map (1506@19590 ✓), the
+actb id-135 resource (48 bytes at 260 ✓ per the map), the engine's reads
+of 2628@260 and 9014236@7697700 = the engine's own composition: it reads
+the actb table (4 action entries: 0→4, 1→2, 3→4...) and computes
+aggregate offsets into the RF — 7697700/9014236 — from the composition.
+The stock host ran the SAME composition on the SAME file and continued
+(the stock's next step after Min Memory is CreateWindow — which happens
+inside 0666's tree AFTER the sound init completes).
+Two candidate divergences for the next session:
+1. The actb handler's computed offsets depend on values from OUR shims
+   (the sound-config globals ds:0x62CE/62D0/62D2 = the sound init's
+   outputs, or the wave QUERY's format fields). The composition math
+   reads those; a zero/short value produces garbage offsets.
+2. The 9014252-arena content after the RF reads: the loader read 16946
+   bytes (the short read) into the 9014252-byte arena and the engine
+   then parsed the PARTIALLY-FILLED arena — the offsets it computed
+   (7697700/9014236) may be from the arena content (the parsed dir
+   tables), not from the RF file.
+The probes for both: break the actb handler (find it: the lifted code
+that reads the actb table — search seg089 for reads of the actb buffer)
+and log its inputs; OR fill the arena with a sentinel (0xA5) after
+GlobalAlloc (GMEM_ZEROINIT off) and see which sentinel reads produce the
+7697700/9014236 values.
