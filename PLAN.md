@@ -1851,3 +1851,19 @@ b. break seg061_44A6, read es/di (the pool header being split);
 c. diff the ring segment tail against a stock-host run with
    RECOMP_TRACE_FN (the stock binary would need a rebuild — the pcrecomp
    host builds with -DRECOMP_TRACE_FN for the per-call FN lines).
+
+### Bail-site identified: the engine memory-ARENA switch (seg061_4615/462B)
+
+Post-verdict pool probe: break 44CE fires from 4474+808 (exact-fit path,
+ax=0x0FF0). The caller chain: 4473 → 46E1 → 46E0 → 45F8 → (WinMain's tree
+4615 → 462B). KEY FINDING: seg061_462B SWAPS ds:[0x45] with its caller's
+arg ([bp+0xA] → ds:[0x45]) — **ds:[0x45] is the engine's current
+MEMORY-ARENA handle, not a flags word** (the whole 41F4/41FE/4474/44CE/
+4615/462B/465B region is the engine's arena allocator: 41F4 hands back
+arena-relative blocks, 44CE splits/exact-fits, 462B switches contexts).
+The bail: WinMain's tree calls 4615 with the arena ptr pair; `or ax,
+[bp+8]; jne 462B` — a NULL pair takes the "no arena" path (dx=0,ax=0,
+4656); ours takes one of these and WinMain returns 1.
+NEXT: break 4615, read [bp+6]/[bp+8]/[bp+0xA] (the arena handle pair) —
+whoever passed NULL is the failing init step (the arena is created by the
+earlier GlobalAlloc+init during 4B29/4B44 — check their results).
