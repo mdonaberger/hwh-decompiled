@@ -2545,3 +2545,27 @@ during 082_0080 — BEFORE 02EC is called from the 077 sound init chain).
 NEXT: verify that seg081_10D2 ran before 02EC in our boot. If it did,
 read ds:[0x62CE/62D0/62D2] at the 02EC call — the sound config globals'
 values. If they're 0, the seg097_103C→seg098_0D24 chain failed.
+
+### CRITICAL: seg085_02EC NEVER FIRES — it's in a different sub-chain
+
+02EC was never reached (0 breakpoint hits). The 077 sound init has TWO
+sub-chains:
+1. 0D32 → 097F (driver init) → 0CAC → 0CB0 (table init 0x106 bytes,
+   07A6(0x61E0) entry-0 base init, si=1) → 0CCF → ... — RUNS ✓
+2. 0914 → 00D6 → 0100 (the RF open with the table entry's dir ptr) →
+   ... → 02EC (the table fill) — NEVER RUNS
+Chain 2 is the one that fills the table's dir pointer — but it's the
+same chain that READS the dir pointer to build paths. The dir ptr = 0
+→ the build produces "" → _lopen("") → fails → the chain never reaches
+02EC. This is the circular dependency: chain 2 needs the dir ptr filled,
+but the fill is in chain 2.
+The stock resolves this because the dir ptr IS filled by chain 1 (the
+driver init 097F writes the dir from the SOUND.DRV config or the
+GetModuleFileName result). Our 097F → 08A0 → ds:[0x1D66] chain runs but
+may not fill the table dir ptr.
+NEXT: the seg081_10D2 writer of ds:[0x62CE/62D0] (the sound config
+globals) fires in chain 1's context (081 = the sound segment). Check:
+break seg081_10D2 — does it fire? Read ds:[0x62CE] after it. If set,
+then 0914/00DA/0100 should see it. The gap: 0914 reads the TABLE entry's
+dir (0:0), NOT ds:[0x62CE] directly — the table entry dir was set by a
+call between 10D2 and 0914 that copies ds:[0x62CE] into the table.

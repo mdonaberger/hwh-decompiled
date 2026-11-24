@@ -368,8 +368,10 @@ void USER_ISWINDOWENABLED(CPU *cpu)
     { fprintf(stderr, "[shim] USER_ISWINDOWENABLED\n"); ret16(cpu, 0, 2); }
 void USER_KILLTIMER(CPU *cpu)
     { fprintf(stderr, "[shim] USER_KILLTIMER\n"); ret16(cpu, 0, 4); }
+/* LoadAccelerators(hInstance, lpTableName) → a nonzero accelerator handle.
+ * law: pcrecomp runtime/win16/host/win16_impl.c (the fake-handle pattern). */
 void USER_LOADACCELERATORS(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_LOADACCELERATORS\n"); ret16(cpu, 0, 6); }
+    { fprintf(stderr, "[shim] LoadAccelerators -> 0x00F0\n"); ret16(cpu, 0x00F0, 6); }
 void USER_LOADMENU(CPU *cpu)
     { fprintf(stderr, "[shim] USER_LOADMENU\n"); ret16(cpu, 0, 6); }
 void USER_MESSAGEBEEP(CPU *cpu)
