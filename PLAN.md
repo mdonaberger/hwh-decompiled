@@ -2389,3 +2389,38 @@ break 097_02ED, run, then watchpoint, continue). The first write names
 the clobberer. Candidates: the 097_0000 pool-init tree itself (04E4..
 05D4 — its records may overlap the globals), or an arena-registration
 write with a wrong index.
+
+### CRITICAL: seg097 runs with ds=103 (HH16's dgroup) — its globals at
+### ds:[0x8DB0/0x8DB4] are HH16's, NOT MAIN16's!
+
+The watchpoint armed at sel_base[60]+0x8DB4 never fires; the live read at
+02ED shows ds:[0x8DB4]=0x89260E57 with ds=103... wait, that value is
+MAIN16's! The 02ED read happens with ds=60 during MAIN16's own init
+(0C7E sets ds=ax=ss where ss=60 in MAIN16's context — MAIN16's LibMain
+set its stack in its own dgroup). The 415E-time read of 0 was with
+ds=103 (HH16's context — HH16's dgroup 0x8DB4 = 0 in the image ✓).
+TWO SEPARATE ARENA SYSTEMS: MAIN16's (ds=60, initialized in the image ✓
+intact) and HH16's (ds=103, zeros in the image — built at runtime by
+WinMain's init — 082_0080's tree, which RAN ✓ and allocated the 9MB
+arena ✓). The failing 415E reads HH16's arena globals.
+The HH16 arena: 082_0080's tree built it (the 9MB alloc + the seg068
+registrations ✓). The config-load 415E alloc happens in 082_1095 —
+BEFORE or AFTER 082_0080? The ring: 0465 (verdict) → 41F4/44A6 pool ops
+→ 470D → 1E00 destructors → ... the config-load 415E at line ~1200 of
+the log vs the 9MB alloc at ~1780: the config-load 415E ran BEFORE the
+9MB arena existed → its alloc legitimately failed (the arena wasn't
+there yet) → 14EC returned 0xFFFF → the 0xFFFF path (MessageBox +
+075C + exit) — THE EXIT IS THE DESIGNED BEHAVIOR when the config load
+runs before the arena exists... but the stock continues past this point
+(CreateWindow!).
+The stock's 082_1095 alloc succeeds because ITS arena exists by then —
+the arena creation (082_0080) ran EARLIER in the stock's 0666 chain than
+in ours. Our 0666 chain: LoadAccelerators → 082_0080 → 0AFC → 06C5...
+082_0080 IS before 0AFC/06C5 ✓. So the arena exists at 0AFC/06C5 time ✓
+(the 9MB alloc fired during 082_0080 ✓). The config-load 415E at ~line
+1200 vs the 9MB alloc at ~1780: line 1200 is EARLIER in the log — the
+415E alloc ran BEFORE 082_0080's 9MB arena!
+Wait: line 1200 = the FIRST 415E (4096?) — the alloc-log line numbers:
+4096@1200s era... the log showed GlobalAlloc 65528 at line 1774 in
+boot_dos101 — AFTER the RF reads? The RF reads happen in 097_0000/06C5?
+The order needs a fresh look with the CURRENT build.
