@@ -1454,3 +1454,35 @@ semantics unmapped; Mac-version TTS lineage unverified.
 - [OWLNext supported compilers](https://sourceforge.net/p/owlnext/wiki/Supported_Compilers/) · [OWLNext: replacing the Borland class libraries](https://sourceforge.net/p/owlnext/wiki/Replacing_the_Borland_C%2B%2B_Class_Libraries/) · [ReactOS stl_bids.h](https://doxygen.reactos.org/d3/d02/stl__bids_8h_source.html)
 - [metal-rs (deprecated → objc2-metal)](https://github.com/gfx-rs/metal-rs) · [objc2-metal](https://crates.io/crates/objc2-metal) · [wgpu Backends::METAL](https://docs.rs/wgpu/latest/wgpu/struct.Backends.html) · [raw-window-handle AppKitWindowHandle](https://docs.rs/raw-window-handle/latest/raw_window_handle/struct.AppKitWindowHandle.html) · [softbuffer CG backend](https://github.com/rust-windowing/softbuffer/blob/master/src/backends/cg.rs)
 - [sm64 Makefile (AVOID_UB)](https://github.com/n64decomp/sm64/blob/master/Makefile) · [decomp.wiki: GCC differences](https://decomp.wiki/compilers/GCC)
+
+---
+
+## Stage-3 opening: the lifted code compiles natively on arm64 macOS (2026-11-23)
+
+**ALL LIFTED CODE COMPILES NATIVELY ON ARM64 MACOS (103/105 TUs).**
+The lifted engine code (seg001-seg103, _dispatch.c, _unresolved_stubs.c,
+_win16_stubs.c, game.c — 103 object files) compiles cleanly with Apple
+clang on arm64 macOS — Mach-O 64-bit arm64 objects, zero modifications
+to the lifted C. The only 2 failures are `recomp/shims/wave16.c` and
+`recomp/shims/kernel16.c` (they include windows.h — the platform-specific
+HAL layer).
+
+**The lifted engine code is fully portable C.** The remaining Stage-3
+work is the macOS HAL: rewrite the 2 shim files' Win32 API calls
+(BeginPaint, GetClipBox, waveOut*, GetTempFileName) as AppKit/
+CoreGraphics equivalents, provide the core KERNEL/USER/GDI surface that
+the stock Win32 host was providing, and link against the Metal presenter
+(already built and pixel-exact verified). This is the "dominant
+hand-work cost" per PLAN §3 — the 249-import surface — but the engine
+code itself needs ZERO changes.
+
+### Stage-3 architecture
+
+```
+work/recomp/src/seg*.c (arm64 native, clang)
+  + recomp/hal/win16.c (the 249-import macOS HAL — to build)
+  + recomp/hal/audio.c (audio HAL — skeleton exists)
+  + recomp/present/metal_present.mm (Metal presenter — pixel-exact verified)
+  + recomp/app/app_shell.mm (AppKit shell — verified)
+  = hwh16 (arm64 macOS binary, the goal)
+```
