@@ -51,7 +51,7 @@ static void read_asciiz(CPU *cpu, uint16_t seg, uint16_t off, char *out, int max
  * tracked but their rendering is the engine's job. */
 #define MAXWIN 512
 #define WEXTRA 64
-static struct { int created; int visible; char title[64]; uint16_t style, ctrlid; } g_wins[MAXWIN];
+static struct { int created; int visible; char title[64]; uint16_t style, ctrlid, parent; } g_wins[MAXWIN];
 static int g_nwin;
 /* per-window extra bytes, indexed by the guest's hwnd (up to 64K values)
  * (the ObjectWindows TWindow* lives at offset 0) */
@@ -159,6 +159,11 @@ void USER_REGISTERCLASS(CPU *cpu) {
  * own arg block (ss:sp+4..+33 — the stack IS a CREATESTRUCT-shaped
  * run of the same fields, lpCreateParams first at @0). */
 extern void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off);
+/* [VERIFY] throwaway: window record accessor (missing_stubs GETPARENT). */
+uint16_t hal_win_parent(uint16_t hwnd) {
+    return (hwnd >= 1 && hwnd <= g_nwin) ? g_wins[hwnd - 1].parent : 0;
+}
+
 void USER_CREATEWINDOW(CPU *cpu) {
     uint16_t sp0 = cpu->sp;              /* entry sp (see the CS block) */
     char cls[64] = "", title[64] = "";
@@ -175,6 +180,8 @@ void USER_CREATEWINDOW(CPU *cpu) {
         g_wins[g_nwin].style = style;
         g_wins[g_nwin].ctrlid = hmenu;
         g_wins[g_nwin].visible = 0;
+        g_wins[g_nwin].parent = a16(cpu, 8);   /* hwndParent (CREATESTRUCT
+             * word order: lpCreateParams, hInstance, hMenu, hwndParent) */
         strncpy(g_wins[g_nwin].title, title, sizeof g_wins[g_nwin].title - 1);
         uint16_t hwnd = (uint16_t)(g_nwin + 1);
         g_nwin++;
@@ -452,6 +459,7 @@ static struct { uint16_t hwnd, id, period_ms, live; uint32_t last; } g_timers[MA
 static int g_ntimer;
 static uint32_t g_last_tick_ms;
 static int g_synth_click_done;
+static int g_kick_done;
 
 extern uint32_t hal_timegettime_ms(void);
 
@@ -488,6 +496,23 @@ void hal_pump_timers(void) {
         g_synth_click_done = 1;
         msg_push(g_main_hwnd, 0x03BC /* MM_WOM_DONE */, 1, 0);
         fprintf(stderr, "[womdone] MM_WOM_DONE posted to hwnd=%u\n", g_main_hwnd);
+    }
+    /* [VERIFY] pump-schedule kick at the idle gate (the qwave event the
+     * host doesn't model would arm this): seg072_0287 sets 0x1312 = the
+     * pump runs seg077_00F6 (the task chain) on the next engine pass. */
+    if (getenv("RECOMP_KICK_PUMP") && !g_kick_done
+        && g_d950_pops >= 7 && now - g_last_d950_ms > 3000 && g_main_hwnd) {
+        g_kick_done = 1;
+        extern CPU *g_cpu_ptr;
+        extern void push16(CPU *cpu, uint16_t v);
+        extern uint16_t pop16(CPU *cpu);
+        push16(g_cpu_ptr, 0);          /* dummy 4-word arg block for the
+        push16(g_cpu_ptr, 0);           * scheduler's seg078_00F0 shape */
+        push16(g_cpu_ptr, 0);
+        push16(g_cpu_ptr, 0);
+        dispatch_far(g_cpu_ptr, 0x0048, 0x0287);
+        for (int z = 0; z < 4; z++) pop16(g_cpu_ptr);
+        fprintf(stderr, "[kickgate] pump kick @%ums pops=%d\n", now, g_d950_pops);
     }
     if (now == g_last_tick_ms) return;   /* 1 ms resolution gate */
     g_last_tick_ms = now;

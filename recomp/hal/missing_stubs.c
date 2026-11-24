@@ -329,8 +329,9 @@ void USER_GETMESSAGETIME(CPU *cpu) {
     cpu->dx = (uint16_t)(t >> 16);
     ret(cpu, 0);
 }
+uint16_t hal_win_parent(uint16_t hwnd);
 void USER_GETPARENT(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_GETPARENT\n"); ret16(cpu, 0, 2); }
+    { ret16(cpu, 0, hal_win_parent(a16(cpu, 0))); }
 void USER_GETSCROLLPOS(CPU *cpu)
     { fprintf(stderr, "[shim] USER_GETSCROLLPOS\n"); ret16(cpu, 0, 4); }
 void USER_GETSCROLLRANGE(CPU *cpu)

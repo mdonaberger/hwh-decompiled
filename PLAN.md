@@ -5666,3 +5666,27 @@ Also confirmed by probes: seg072_0287 (pump-schedule kick) count = 0
 in idle — nothing schedules the pump; WM_TIMER handlers seg062_0965 /
 seg094_0944 never run. Probes [kick]/[tmr] are in the lift files
 (seg072.c/seg062.c/seg094.c, work/recomp/src) — they survive builds.
+
+### The pump kick runs — into a real "Runtime Error: Stack Overflow"
+
+RECOMP_KICK_PUMP=1: at the idle gate (>=7 D950 pops + 3 s) the host
+far-calls seg072_0287 (0x0048:0287) with a dummy 4-word arg block.
+The kick lands (probe: [kick] #1, [kickgate]) and the engine's paint
+pump runs — and overflows the 64K guest stack in a method chain:
+seg078_09E0/09E4 → seg078_0FA6/0FAA → seg096_0D02 (a TRect offset:
+x+=dx, y+=dy on the 4-word block) via the seg061_41CB far-call
+trampolines. The walk recurses: one TWindow link is self-referential
+[INFERENCE]. The abort is the app's OWN message, verbatim:
+`[MessageBox] "HH16.EXE" | "Runtime Error: Stack Overflow"` — the
+guest's stack-check chain (seg004_00C5/4961) firing.
+
+USER_GETPARENT now returns the REAL per-hwnd parent (CREATESTRUCT
+word 4 stored in g_wins at CreateWindow; accessor hal_win_parent) —
+the old constant 2 was a plausible self-loop suspect, and the kick
+overflow persists, so the recursion lives in the guest TWindow list
+fields (virtual slot es:[bx+0x20]), not the shim parent. The parent
+table stands as a correctness fix regardless.
+
+NEXT: log the walk's object pointers at seg078_09E4 (the es:bx +
+the +0x20 target it far-calls) for the kick run — the repeating
+(seg:off) node pair names the self-link and which creation seeded it.
