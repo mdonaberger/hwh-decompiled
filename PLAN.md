@@ -2270,3 +2270,25 @@ source pointer chain: 0100's args [bp+0xC]/[bp+0x10]/[bp+0x12] come from
 fill is the last untraced link: break 0914 and the 077 chain, read the
 source it passes. If it sources from the 082 config globals (0x15CD area
 or the parsed values), compare byte-for-byte at that moment.
+
+### SESSION 15: the RF-module table entry measured — si=0, the entry is nearly empty
+
+At seg077_0914 (the RF open call): si=0 (module index 0 = Hollywd.rf, the
+first registered module ✓ correct). The table entry at ds:[si*6+0x6168]:
+word+0 = 3, word+2 = 0 (the dir pointer = 0:0 — **EMPTY**), word+4 = 3.
+ds:[0x6168]=3, [0x616A]=0 — entry 0's fields: (3, 0, 3).
+The dir pointer word+2 = 0 → the RF open builds "<0:0 dir>Main.rf"-style
+paths from a NULL dir pointer → the empty path → _lopen("") → the exit.
+The table fill: the registration (068_022A's tree, via 082_0425 → 097_0DA4
+→ 068_022A — the chain from the earlier bt) stores the module's (hfile,
+dir ptr, ?) — the dir ptr word+2 should hold the SEGMENT of the dir string
+(a far pointer to "C:\HHW\" or the OpenFile OFSTRUCT's szPathName). The
+store wrote 0 — the dir source was empty/zero at registration.
+NEXT: break seg068_022A (the registration), read its args (the dir ptr
+the caller passes) — the caller is 082_0425's tree (082_0425 → 068_022A
+per the earlier bt at the FatalAppExit). The dir arg = the OFSTRUCT-derived
+dir of the registered module. If it's 0:0 at the registration call, walk up
+one more frame (082_0425 reads it from its own arg [bp+6] — the config
+load's output). The registration arg chain: 082_0425 ← 03E1's result ←
+097_0D03(minMemory) ← the free-memory check that returned ≤160000 —
+the SMALL-pool tier! The small pool has no dir pointer.
