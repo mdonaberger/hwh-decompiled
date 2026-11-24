@@ -4901,3 +4901,30 @@ the idle state into the screen-blit path.
 Alternatively: check if the game is waiting for a specific message (a
 WM_ACTIVATE, a WM_PAINT ack, or a menu selection) that never arrives
 because the HAL's message queue doesn't produce it.
+
+### Paint-pipeline fixes tested: correct infrastructure, but the guest never calls them
+
+UpdateWindow, BeginPaint (fixed to remove the pending WM_PAINT instead of
+re-pushing it), and ValidateRect (same fix) are implemented in
+user16_mac.c. The paint monitor (corrected to sizeof g_idx) reports
+0/291200 non-zero.
+
+However, the lift contains ZERO references to UpdateWindow (grep across
+all seg*.c files). The guest uses the classlib's internal rendering
+pipeline (seg085's paint functions), not the Win16 API. The paint fixes
+are correct infrastructure for any future Win16 API path but won't fix
+the blank screen.
+
+The blank screen's cause: the game runs 200K+ calls in the idle loop
+(seg78:04CE = the tick method) but never blits to DC 5 (the screen).
+The 4 BitBlts are offscreen-only. The game needs either:
+- A classlib scheduler tick to advance past the idle state, or
+- A user-input event to trigger the first scene load, or
+- A longer run (the game may need more time to reach the screen-blit
+  step in the menu/intro sequence)
+
+The classlib's coop scheduler (seg097's task queue + seg061's walk) is
+the mechanism the stock used to drive the game forward. The arm64 HAL
+has no equivalent — hal_pump_timers only handles Win16 SetTimer (which
+the game never calls). Finding and wiring the classlib scheduler's
+dispatch function into the frame pump is the next step.

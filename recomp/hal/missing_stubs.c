@@ -509,10 +509,6 @@ void USER_TRANSLATEACCELERATOR(CPU *cpu)
     { fprintf(stderr, "[shim] USER_TRANSLATEACCELERATOR\n"); ret16(cpu, 0, 8); }
 void USER_UNREGISTERCLASS(CPU *cpu)
     { fprintf(stderr, "[shim] USER_UNREGISTERCLASS\n"); ret16(cpu, 0, 6); }
-void USER_UPDATEWINDOW(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_UPDATEWINDOW\n"); ret16(cpu, 0, 2); }
-void USER_VALIDATERECT(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_VALIDATERECT\n"); ret16(cpu, 0, 6); }
 void USER_WAITMESSAGE(CPU *cpu)
     { fprintf(stderr, "[shim] USER_WAITMESSAGE\n"); ret16(cpu, 0, 0); }
 void USER_WINHELP(CPU *cpu)

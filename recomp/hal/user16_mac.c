@@ -69,6 +69,20 @@ static void msg_push(uint16_t hwnd, uint16_t msg, uint16_t wparam, uint32_t lpar
     g_msgq[g_msg_tail % MSGQ].lParam = lparam;
     g_msg_tail++;
 }
+/* remove the first queued WM_PAINT for hwnd (the BeginPaint/ValidateRect
+ * semantics — the update region is validated so Windows stops re-posting) */
+static void msg_remove_paint(uint16_t hwnd) {
+    int n = g_msg_tail - g_msg_head;
+    for (int i = 0; i < n; i++) {
+        struct guest_msg *m = &g_msgq[(g_msg_head + i) % MSGQ];
+        if (m->hwnd == hwnd && m->msg == 0x000F) {
+            for (int j = i; j > 0; j--)
+                g_msgq[(g_msg_head + j) % MSGQ] = g_msgq[(g_msg_head + j - 1) % MSGQ];
+            g_msg_head++;
+            return;
+        }
+    }
+}
 static int msg_pop(struct guest_msg *out) {
     if (g_msg_head >= g_msg_tail) return 0;
     *out = g_msgq[g_msg_head % MSGQ];
@@ -186,7 +200,7 @@ void USER_BEGINPAINT(CPU *cpu) {
         wr16(cpu, pseg, (uint16_t)(poff + 10), 455); /* rcPaint.bottom */
         for (int i = 12; i < 32; i += 2) wr16(cpu, pseg, (uint16_t)(poff + i), 0);
     }
-    msg_push(hwnd, 0x000F, 0, 0);  /* clear WM_PAINT */
+    msg_remove_paint(hwnd);  /* BeginPaint validates the update region */
     ret16(cpu, 5, 6);
 }
 void USER_ENDPAINT(CPU *cpu) { ret16(cpu, 0, 6); }
@@ -347,4 +361,19 @@ void USER_ENUMTASKWINDOWS(CPU *cpu) { ret16(cpu, 0, 10); }
  * queue (the qwave scheduler's self-posted messages land here). */
 void hal_msg_push(uint16_t hwnd, uint16_t msg, uint16_t wparam, uint32_t lparam) {
     msg_push(hwnd, msg, wparam, lparam);
+}
+
+/* ── USER.UpdateWindow: queue a WM_PAINT so the pump dispatches it ──
+ * The stock uses the real UpdateWindow (win32_backend.c:663-667); without
+ * a WM_PAINT push the engine sits in GetMessage with nothing rendering. */
+void USER_UPDATEWINDOW(CPU *cpu) {
+    uint16_t hwnd = a16(cpu, 0);
+    msg_push(hwnd, 0x000F /* WM_PAINT */, 0, 0);
+    ret16(cpu, 0, 2);
+}
+
+void USER_VALIDATERECT(CPU *cpu) {
+    uint16_t hwnd = a16(cpu, 0);
+    msg_remove_paint(hwnd);  /* ValidateRect validates the update region */
+    ret16(cpu, 0, 6);
 }
