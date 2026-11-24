@@ -455,7 +455,9 @@ static int g_synth_click_done;
 
 extern uint32_t hal_timegettime_ms(void);
 
+void mmac_pump_due(void);
 void hal_pump_timers(void) {
+    mmac_pump_due();        /* qwave buffer-complete D950 posts */
     uint32_t now = hal_timegettime_ms();
     /* [VERIFY] Experiment A: the synthetic click. The Mac original opens
      * straight into the editor — the engine may simply be waiting for
@@ -476,6 +478,16 @@ void hal_pump_timers(void) {
         msg_push(hw, 0x0201 /* WM_LBUTTONDOWN */, 1 /* MK_LBUTTON */, ((uint32_t)cy << 16) | cx);
         msg_push(hw, 0x0202 /* WM_LBUTTONUP */, 0, ((uint32_t)cy << 16) | cx);
         fprintf(stderr, "[click] synthetic click posted to hwnd=%u at %u,%u\n", hw, cx, cy);
+    }
+    /* [VERIFY] Experiment B: the wave-out completion wake. The qwave
+     * burst (7x D950) drains the opening audio; the playback-complete
+     * message (MM_WOM_DONE = 0x03BC) is what the wndproc's 0x3BD-bounded
+     * dispatch expects next. */
+    if (getenv("RECOMP_SEND_WOMDONE") && !g_synth_click_done
+        && g_d950_pops >= 7 && now - g_last_d950_ms > 3000 && g_main_hwnd) {
+        g_synth_click_done = 1;
+        msg_push(g_main_hwnd, 0x03BC /* MM_WOM_DONE */, 1, 0);
+        fprintf(stderr, "[womdone] MM_WOM_DONE posted to hwnd=%u\n", g_main_hwnd);
     }
     if (now == g_last_tick_ms) return;   /* 1 ms resolution gate */
     g_last_tick_ms = now;

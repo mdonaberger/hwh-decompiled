@@ -47,6 +47,36 @@ void MMSYSTEM_TIMEGETTIME(CPU *cpu) {
  * no handle store (stock wave16.c). The engine reads the stored handle:
  * without a nonzero store it reports "requires 16 bit sound". The device
  * is silent but alive. */
+/* [VERIFY] the qwake model: stock MMSYSTEM posts the stream's registered
+ * "qwave Next Message" (D950) on buffer COMPLETE. The shim used to be
+ * fire-and-forget: the engine's 7-deep header queue drains once, then
+ * the movie idles. Model it: on OPEN capture the format's
+ * nAvgBytesPerSec; on WRITE schedule a D950 post bytes/bps ms later
+ * (the playback-complete wake the qwave scheduler pumps on). */
+void hal_msg_push(uint16_t hwnd, uint16_t msg, uint16_t wparam, uint32_t lparam);
+uint32_t hal_timegettime_ms(void);
+
+static uint32_t g_wstream_bps;          /* bytes/sec of the last stream */
+static uint16_t g_wstream_hwnd;         /* dwCallback LOWORD (msg sink) */
+struct qpost { uint32_t due_ms; uint16_t msg, wparam; };
+static struct qpost g_qpost[16];
+static int g_qpost_n;
+
+void mmac_pump_due(void) {
+    uint32_t now = hal_timegettime_ms();
+    for (int i = 0; i < g_qpost_n; ) {
+        if ((int32_t)(now - g_qpost[i].due_ms) >= 0) {
+            hal_msg_push(0, g_qpost[i].msg, g_qpost[i].wparam, 0);
+            g_qpost[i] = g_qpost[--g_qpost_n];
+            if (!g_qpost_n) {
+                /* the stream drained — stock MMSYSTEM posts MM_WOM_DONE */
+                hal_msg_push(g_wstream_hwnd, 0x03BC, 0, 0);
+                fprintf(stderr, "[mmac] stream drained -> MM_WOM_DONE\n");
+            }
+        } else i++;
+    }
+}
+
 void MMSYSTEM_WAVEOUTOPEN(CPU *cpu) {
     uint16_t flags_lo = a16(cpu, 0);
     int query = flags_lo & 1;            /* WAVE_FORMAT_QUERY */
@@ -54,6 +84,14 @@ void MMSYSTEM_WAVEOUTOPEN(CPU *cpu) {
     if (!query) {
         uint16_t hoff = a16(cpu, 18), hseg = a16(cpu, 20);
         if (hseg) mem_write16(cpu, hseg, hoff, 0x00F1);   /* the device handle */
+        uint16_t foff = a16(cpu, 12), fseg = a16(cpu, 14);
+        if (fseg) {
+            uint32_t bps = mem_read32(cpu, fseg, (uint16_t)(foff + 8));
+            if (bps) { g_wstream_bps = bps;
+                fprintf(stderr, "[mmac] stream %u bytes/s\n", bps); }
+        g_wstream_hwnd = a16(cpu, 10);   /* dwCallback window handle */
+        fprintf(stderr, "[mmac] stream sink hwnd=%04X\n", g_wstream_hwnd);
+        }
     }
     ret16(cpu, 0, 22);  /* MMSYSERR_NOERROR */
 }
@@ -61,7 +99,26 @@ void MMSYSTEM_WAVEOUTOPEN(CPU *cpu) {
 void MMSYSTEM_WAVEOUTCLOSE(CPU *cpu) { ret16(cpu, 0, 2); }
 void MMSYSTEM_WAVEOUTPREPAREHEADER(CPU *cpu) { ret16(cpu, 0, 8); }
 void MMSYSTEM_WAVEOUTUNPREPAREHEADER(CPU *cpu) { ret16(cpu, 0, 8); }
-void MMSYSTEM_WAVEOUTWRITE(CPU *cpu) { ret16(cpu, 0, 8); }
+void MMSYSTEM_WAVEOUTWRITE(CPU *cpu) {
+    /* lpWaveHdr farptr @0/2, cbWaveHdr @4, hWaveOut @6. WAVEHDR (16-bit,
+     * cb 0x20): dwUser@0 dwFlags@4 lpData@8/10 dwBytes@12/14. Schedule
+     * the buffer-complete D950 (qwave Next Message) at the stream rate. */
+    uint16_t hoff = a16(cpu, 0), hseg = a16(cpu, 2);
+    uint32_t nbytes = hseg ? mem_read32(cpu, hseg, (uint16_t)(hoff + 12)) : 0;
+    uint32_t ms = (g_wstream_bps && nbytes)
+                      ? (uint32_t)((uint64_t)nbytes * 1000 / g_wstream_bps) : 50;
+    if (ms < 10) ms = 10;
+    if (ms > 2000) ms = 2000;
+    if (g_qpost_n < 16) {
+        g_qpost[g_qpost_n].due_ms = hal_timegettime_ms() + ms;
+        g_qpost[g_qpost_n].msg = 0xD950;
+        g_qpost[g_qpost_n].wparam = 0;
+        g_qpost_n++;
+        fprintf(stderr, "[mmac] waveOutWrite %u bytes -> D950 in %u ms\n",
+                nbytes, ms);
+    }
+    ret16(cpu, 0, 8);
+}
 void MMSYSTEM_WAVEOUTRESET(CPU *cpu) { ret16(cpu, 0, 2); }
 
 /* waveOutGetNumDevs → 1 (a device exists; 0 = the engine's

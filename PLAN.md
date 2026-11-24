@@ -5639,3 +5639,30 @@ So the golden opening = cartoon splash → cutscene cartoons with caption
 bars → 3D classroom shots. Our splash (top-102 cast art) is the FIRST
 element of that chain; the engine must advance splash → cutscene →
 classroom. The caption bar + TTS pairing is where RustVoiceTTS slots.
+
+### qwave completion model in the shim: 7 pop burst → 11 pops + WOM_DONE
+
+mmsystem_mac.c was fire-and-forget. Now models stock MMSYSTEM:
+- waveOutOpen captures nAvgBytesPerSec (measured: 44508 B/s) and
+  dwCallback (measured LOWORD=0000 → CALLBACK_EVENT sink).
+- waveOutWrite reads WAVEHDR.dwBytes (hdr+12), schedules the stream's
+  registered "qwave Next Message" (0xD950) at bytes/bps ms due via a
+  one-shot ring drained in hal_pump_timers (mmac_pump_due).
+- When the ring drains (stream complete) it posts MM_WOM_DONE (0x03BC)
+  to the sink hwnd.
+
+Measured (boot_qw2/qw3, 90s): engine writes EXACTLY 4 chunks (~2 s of
+intro audio), pops 7 burst + 4 completions = 11, consumes the drain
+WOM_DONE (pop line: min=03BB max=03BD = the seg089 qwave dispatcher).
+Paint: 0 → 65280 (splash) → 0 (erase) at drain — the erase-present now
+fires WITHOUT the synthetic click (the drain IS the wake). Then idle:
+the engine writes no 5th chunk and the decoder draws nothing new
+(paint stays 0) — the shot-advance loop needs the TASK PUMP running
+(the post-click seg072 cycle). Combination run (click + qwave model)
+in flight; WM_TIMER: the engine arms ZERO timers in 45 s (SetTimer
+count 0) — timers are not the movie clock, qwave messages are.
+
+Also confirmed by probes: seg072_0287 (pump-schedule kick) count = 0
+in idle — nothing schedules the pump; WM_TIMER handlers seg062_0965 /
+seg094_0944 never run. Probes [kick]/[tmr] are in the lift files
+(seg072.c/seg062.c/seg094.c, work/recomp/src) — they survive builds.
