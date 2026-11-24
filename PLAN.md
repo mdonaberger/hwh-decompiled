@@ -2657,3 +2657,18 @@ the callback. The fix: the OpenFile shim must trigger the guest's
 registered callback (the callback was passed as an arg to the RF
 loader's init), or the RF loader's lifted code must handle the
 callback dispatch.
+
+### SESSION 18 final: the sound init's second phase (0DE8) is never dispatched
+
+seg077_0DE8 (the sound init entry) NEVER FIRES. The first phase
+(0D32 → 097F → 0CAC → 0CB0 → 07A6) runs ✓, but the transition to the
+second phase (0DE4 → 0DE8 → 097_0D03 → the pool tier → 085_02EC →
+the table fill → ds:[0x49]) never happens. The dispatch between the
+two phases goes through a mechanism that fails silently — likely a
+far-call through a function pointer table entry that's 0 or garbage,
+or a seg077_0D52/0D56 chain that doesn't connect to 0DE4.
+NEXT MILESTONE: trace the connection between the first phase's return
+and the second phase's entry. break seg077_0D52 and seg077_0D56 (the
+thunks between them) — these are the last functions in the first phase.
+If they fire but 0DE4 doesn't, the dispatch between them is broken.
+If 0D52 doesn't fire, the first phase's earlier step failed.
