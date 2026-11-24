@@ -5193,3 +5193,20 @@ THE REAL GAP — the DC3 timeline (measured with RECOMP_LOG_BLIT3=1):
 TextOut = exactly 4 calls ("Character"/"Narrator" ×2): a two-label
 problem, NOT the content gap; deferred (a from-memory VGA font would
 be an invented asset — the stock delegates to host TextOutA).
+
+### Movie pacing, measured (gap b, continued)
+
+The logo movie plays through seg061_395C → seg080_3BA3..3E9C (the
+engine's sprite player region — probed via the fn ring at the first
+SRCPAINT into DC3). seg084 (the MoviFormat module, 0x54) contributes
+only one entry (seg084_0034, once). CRITICAL: the entire run makes
+ZERO SetTimer calls, ZERO GetTickCount/timeGetTime calls — the movie
+loop never consults a clock. Pacing can only come from the classlib
+scheduler's tick service (the qwave self-post loop, now alive). Next:
+trace how the player frames map to scheduler ticks — the stub's
+"30 ticks / BE 60" entry vs what the player actually waits on
+(seg080_3Bxx's loop counters), then decide whether the pump needs to
+deliver engine ticks faster or the player's wait primitive is
+miswired.
+
+The [blit3]/[blit5]+ring/[msg]/[paint]/[setdibits] diagnostics stay.
