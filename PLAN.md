@@ -2850,3 +2850,41 @@ map_guest_path or a standalone tool). The converter needs:
 The Windows RF format needs to be reverse-engineered from the engine's
 loader code (seg096_0100/03F6's parse logic) or from the stock host's
 RF files (if any exist in the project's golden data).
+
+### STAGE 3 BREAKTHROUGH: _hread's dynamic-selector rejection was the boot killer
+
+Our KERNEL__HREAD computed the buffer address as
+`(bseg <= RECOMP_NUM_SEG) ? sel_base[bseg] : 0xFFFFFFFF` — REJECTING every
+read into a GlobalAlloc block (selectors 0x4000+). The stock
+(win16_impl.c:2895) has NO bound: `base = cpu->sel_base[bseg] + boff`.
+The RF fork map (1506 bytes at 19590) was read into sel 0x400A — dropped
+silently — the map buffer stayed zero → garbage dir parse → the packed-key
+values 0x303181/0x757524 used as read size/offset → ExitToShell.
+FIX: drop the bound (recomp/hal/kernel16_mac.c:600). mem_read8/mem_write8
+and the other file shims already resolve dynamic selectors correctly.
+
+RESULT: the RF parse now works — the boot advances through the engine's
+real init into its own sound-capability probe, which shows the engine's
+authentic error dialog: "Sorry, Hollywd requires 16 bit sound." The far
+init-table walk (seg4:0x376C, 4A9A, 4A40, 4AE8, 3FEC, 5D1C, 37EA) fires.
+
+### The next blocker, precisely located
+
+seg095_071F → seg089_08AE (the sound probe) → seg089_237F → 2392:
+pool-alloc(0x10) via seg061_4598 reads the CURRENT ARENA ds:[0x45]
+(ds=0x67, HH16's shared dgroup) = 0 → 4615's or-check → 0:0 → al=0 →
+the "16 bit sound" MessageBox chain (seg095_001C→00AB).
+Measured at the probe: ds:[0x41]=0x0500, [0x43]=0, [0x45]=0, [0x3B]=0,
+[0x5648]=0 (the RF-manager object ptr), RF table entry 0 hfile=3 but
+dir=0:0.
+The RF-manager ctor (seg065_066D, dispatch tag 0x0041066D) never runs —
+it stores the manager at ds:[0x5648]; with 0 there, seg065_1416 (the
+module-loop open) returns al=0 immediately, so engine.rf is never opened
+(the stock log: engine.rf opens BEFORE the format query), the default
+arena never gets set, and the probe fails.
+The stock's boot order proves the probe does NOT need the scheduler:
+engine.rf (h6) opens, THEN the format query succeeds, THEN CreateWindow,
+and only LATER does the scheduler dispatch 0DE4 (the sound init).
+NEXT: trace who should dispatch seg065_066D — the gap between seg076's
+subsystem init ([0x615C]/[0x6160] allocated, seg76:02E6 dispatch table
+built) and the manager-object construction.

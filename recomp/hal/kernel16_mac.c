@@ -592,7 +592,12 @@ void KERNEL__HREAD(CPU *cpu) {
     long fpos = f ? ftell(f) : -1;
     fprintf(stderr, "[kernel16] _hread(h=%u n=%u pos=%ld)\n", h, n, fpos);
     CPU *c = hal_cpu();
-    uint32_t base = (bseg <= RECOMP_NUM_SEG) ? c->sel_base[bseg] : 0xFFFFFFFFu;
+    /* Dynamic selectors (GlobalAlloc tiles, 0x4000+) are valid buffer targets:
+     * sel_base[] covers them (KERNEL_GLOBALALLOC wires each tile). The
+     * RECOMP_NUM_SEG bound silently dropped every map/payload read into a
+     * heap block — the RF dir parsed garbage and the boot died at ExitToShell.
+     * law: pcrecomp runtime/win16/host/win16_impl.c:2895 (no bound). */
+    uint32_t base = c->sel_base[bseg];
     base += boff;
     uint32_t got = 0;
     if (f && base < c->mem_size) {
