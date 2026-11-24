@@ -1913,3 +1913,12 @@ the retry's far-call ds:[0x8E2C] (seg61:3E52 = the pool-chain "free all/
 switch" callback) runs between retries — 3E52's behavior (lifted, seg061)
 frees pools; after it the retry STILL fails → check 3E52's result and the
 fresh pool's free count.
+
+### 418C size trace: 19 arrives intact — the failure is inside 4598's pool walk
+
+Sizes at 418C across hits: 0xC, 0x4, **0x13**, 0x118, 0x118. The 19-byte
+request arrives intact; the failure is inside 4598's pool walk or the pool
+state. NEXT (one run): break 415E, continue once (the 0x13 call), disable
+bp, then break 4598 + 41A8 and step: read 4598's AX (size seen internally)
+and its first result; then read the pool free-list head (the state 4598
+walks — its base is derived from ds:0x8E34's pool area set by 41CB).
