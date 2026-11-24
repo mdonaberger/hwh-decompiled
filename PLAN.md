@@ -3194,3 +3194,27 @@ NEXT probes: (1) bt at the file-open shim for OpenFile("cannot be run…")
 — pins which check emitted the error-string path; (2) bp seg004_4D16 to
 read its arg regs; (3) resolve seg19's 0:0xffff imports at 0x37db/0x37e2
 (ne_fixups' seg-name mapping needs fixing first).
+
+### The abort mechanism refined: a class-registry dispatch resolves to the wrong entry
+
+Measured chain root (bt 40 + the type-table reads):
+seg058_1D70→1DB9→1F42→0106→0107→0176 (seg058's INIT) →
+seg004_14DB (the registry lookup helper) → dispatch_far(ss:[bp-0x28]) →
+**seg006_0049/004C/004D (MAIN16's DLL-TERMINATION path!)** → 4106 →
+dispatch es:[bx+0x558] → 48A6(pushes 0x16) → 4D6D → 4BE6(type scan) →
+4CEE(0x16) → "Program Aborted".
+So seg058's INIT dispatches through the class-registry object and lands
+on the TERMINATION method (seg6:0x49), which runs the C0 per-type
+shutdown (the type table ds:[0x4ADE+idx] = {02,04,08,0B,0F,...} —
+0x16 IS registered by now, at a later index) and the shutdown reports
+its own type → the error box.
+The registration cascade (seg081_1557: dispatch_far(es:[bx+4]) with
+(SEG_86,0x141C), then seg77_0A15(ds:0x15AC), then 1586...) registered
+classes whose callbacks now sit in the table seg058 reads — one slot
+holds seg6:0x49 where seg058 expects its init callback.
+NEXT: instrument seg081_1557's registrations (class, fn per step) and
+seg058_0176's fetched fn ptr — find which slot holds seg6:0x49 and what
+should be there. The earlier "mis-lifted 37EA" claim is retracted
+(verified: MAIN16 seg1:0x37EA = `inc bp`, matching the lift; the
+HH16-seg19 disassembly was the wrong module — lifted seg4 = MAIN16 NE
+seg 1).
