@@ -398,8 +398,28 @@ void USER_POSTMESSAGE(CPU *cpu)
     { fprintf(stderr, "[shim] USER_POSTMESSAGE\n"); ret16(cpu, 0, 10); }
 void USER_REALIZEPALETTE(CPU *cpu)
     { fprintf(stderr, "[shim] USER_REALIZEPALETTE\n"); ret16(cpu, 0, 2); }
-void USER_REGISTERWINDOWMESSAGE(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_REGISTERWINDOWMESSAGE\n"); ret16(cpu, 0, 4); }
+void USER_REGISTERWINDOWMESSAGE(CPU *cpu) {
+    /* RegisterWindowMessage returns a system id in 0xC000-0xFFFF, stable
+     * per string for the session. The engine (seg089_08B2) stores it at
+     * ds:[0x2016] and seg089_0930 RETURNS it as the sound probe's result —
+     * a 0 here reads as probe failure ("requires 16 bit sound"). Mint a
+     * stable id from the string hash (law: win32_backend.c:3106 calls the
+     * real RegisterWindowMessageA). */
+    uint16_t noff = a16(cpu, 0), nseg = a16(cpu, 2);
+    char name[256];
+    int i = 0;
+    for (; i < 255; i++) {
+        char c = (char)mem_read8(cpu, nseg, (uint16_t)(noff + i));
+        if (!c) break;
+        name[i] = c;
+    }
+    name[i] = 0;
+    uint32_t h = 0xC000u;
+    for (int k = 0; name[k]; k++) h = h * 31u + (uint8_t)name[k];
+    uint16_t id = (uint16_t)(0xC000u | (h & 0x3FFFu));
+    fprintf(stderr, "[shim] USER_REGISTERWINDOWMESSAGE(\"%s\") -> %04X\n", name, id);
+    ret16(cpu, id, 4);
+}
 void USER_RELEASECAPTURE(CPU *cpu)
     { fprintf(stderr, "[shim] USER_RELEASECAPTURE\n"); ret16(cpu, 0, 0); }
 void USER_SCREENTOCLIENT(CPU *cpu)

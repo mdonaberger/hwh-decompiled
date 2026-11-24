@@ -103,6 +103,9 @@ void KERNEL_GLOBALALLOC(CPU *cpu) {
             next = (uint16_t)(tile + 1);
         }
         if (c->next_sel < next) c->next_sel = next;
+    } else {
+        fprintf(stderr, "[kernel16] GlobalAlloc FAIL %u bytes (base %06X + %u > heap_end %06X, next_sel %04X) -> sel 0\n",
+                bytes, base, bytes, c->heap_end, c->next_sel);
     }
     cpu->ax = sel;
     if (sel) cpu->flags &= ~FLAG_CF; else cpu->flags |= FLAG_CF;
@@ -349,6 +352,9 @@ void KERNEL_GETPROCADDRESS(CPU *cpu) {       /* (hModule@4, lpProcName@0/2) */
     }
     fprintf(stderr, "[kernel16] GetProcAddress(h=%04X, %s) -> 0000:0000\n",
             a16(cpu, 4), name);
+    cpu->dx = 0;   /* the stock zeroes both words; a stale DX leaked into
+                    * the RTL FreeLibrary pointers (0004:0000 at MAIN16's
+                    * ds:[0x45], measured at seg004_00A3) */
     ret16(cpu, 0, 6);
 }
 /* LoadLibrary(lpLibFileName@0/2): MMSYSTEM gets a live handle (the engine's
@@ -361,10 +367,28 @@ void KERNEL_LOADLIBRARY(CPU *cpu) {
     read_asciiz(cpu, nseg, noff, name, sizeof name);
     fprintf(stderr, "[kernel16] LoadLibrary(\"%s\")\n", name);
     char base[64]; int k = 0;
-    for (const char *p = name; *p && *p != '.' && k < 63; p++)
+    const char *leaf = name;
+    for (const char *p = name; *p; p++)
+        if (*p == '\\' || *p == '/') leaf = p + 1;   /* stem after the path */
+    for (const char *p = leaf; *p && *p != '.' && k < 63; p++)
         base[k++] = (char)toupper((unsigned char)*p);
     base[k] = 0;
     if (!strcmp(base, "MMSYSTEM")) { ret16(cpu, 0x0050, 4); return; }
+    /* HWH LoadLibrary's MAIN16.DLL BY PATH: the stem must match the lifted
+     * modules or the DLL "loads twice" (0x0040 stand-in vs the lifted
+     * dgroup) and GetProcAddress(0x0040, _SCRIPTMAIN) finds nothing — the
+     * game's "opening activity is missing" box. law: pcrecomp
+     * runtime/win16/host/ne_resources.c:240 ne_loadlib (stem match). */
+    for (int mi = 0; mi < RECOMP_NUM_MODULES; mi++) {
+        const RecompModule *m = &RECOMP_MODULES[mi];
+        if (strchr(m->name, '.')) continue;   /* lifted names have no dot */
+        if (strlen(m->name) == (size_t)k && !memcmp(m->name, base, k)) {
+            fprintf(stderr, "[kernel16] LoadLibrary(\"%s\") -> lifted %s (dgroup %04X)\n",
+                    name, m->name, m->dgroup);
+            ret16(cpu, m->dgroup, 4);
+            return;
+        }
+    }
     ret16(cpu, 0x0040, 4);
 }
 void KERNEL_FREELIBRARY(CPU *cpu) {          /* (hLibModule@0) */

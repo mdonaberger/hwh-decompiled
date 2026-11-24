@@ -2914,3 +2914,37 @@ model was wrong — refuted by the repo's own reference parser
 Current live blocker (unchanged): RF-manager ctor seg065_066D never runs
 → ds:[0x5648]=0 → engine.rf never opens → the default arena ds:[0x45]
 stays 0 → seg089_2392's pool alloc fails → the 16-bit-sound dialog.
+
+### STAGE 3 MILESTONE: the boot reaches the LIVE GAME LOOP (4.3M shim events / 91 s)
+
+Three shim fixes broke the "16 bit sound" gate — the advisory was right
+that the earlier 066D/ds:[0x5648]/arena chain was NOT the blocker (that
+inference is retracted; the ds:[0x5648]=0 fact stands but is not what
+fails the probe):
+1. USER_REGISTERWINDOWMESSAGE was a return-0 stub. The sound probe
+   (seg089_08AE→08B2) registers "qwave Next Message", stores the id at
+   ds:[0x2016], and seg089_0930 RETURNS it as the probe result — 0 read
+   as probe failure at seg095_071F. Now mints a stable 0xC000-range id
+   (law: win32_backend.c:3106). With it: probe passes → engine.rf opens
+   → CreateWindow → GetProcAddress(MAIN16, _SCRIPTMAIN) → 0005:1E00
+   (BYTE-IDENTICAL to the stock log) → main.rf opens → the live loop.
+2. LoadLibrary now stem-matches lifted modules (law: ne_resources.c:240
+   ne_loadlib + its MAIN16.DLL-by-path comment): "C:\HHW\main16.dll" →
+   MAIN16's dgroup 0x3C. Without it the DLL "lived twice" (0x0040 stand-in
+   vs lifted) and _SCRIPTMAIN found nothing → the stock's own documented
+   "opening activity is missing" box.
+3. GetProcAddress not-found now zeroes DX (the stock win16_impl.c:262);
+   the stale DX leaked 0004:0000 into the RTL FreeLibrary pointers
+   (measured [0x45]=4 at seg004_00A3). GlobalAlloc's overflow branch now
+   LOGS instead of returning sel 0 silently.
+
+LEDGER CORRECTIONS (external review, verified):
+- seg061_41CB is __CHKSTK (ax = local bytes; seg095_0004 asks 0x100 for
+  its [bp-0x102] buffer) — NOT a pool allocator. The "34-record pool
+  exhaustion" entries are void.
+- The ds:[0x45] current-arena mechanics: 4599 pushes (ds:[0x45], 0,
+  size_lo); 462B's set is a self-no-op; 4264's `cx = ds:[0x45] & 0xDFBF`
+  = 0 is the NORMAL default-heap fast path → 41FE returns ds:0x8E34 (the
+  RTL heap root) → the probe's alloc now MEASURED returning 0x400A:0x386.
+NEXT: the 4.3M-line live loop — identify the hot shim, check whether the
+window renders the opening activity, compare against the macos9 goldens.
