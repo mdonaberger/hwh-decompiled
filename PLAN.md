@@ -5501,3 +5501,18 @@ UI's widgets sit at specific coordinates; 160,120 may hit nothing).
 
 The mouse path is now a working input tool: RECOMP_SYNTH_CLICK delivers
 real clicks into the engine's own peeks at the real frame hwnd.
+
+### Full-MSG writes: the click handler now runs with valid time/pt
+
+Peek/GetMessage now write the FULL 18-byte MSG (hwnd@0, msg@2, wp@4,
+lp@6/8, time@10/12, pt@14/16 — the stock layout
+win32_backend.c:2040-2051, via msg_write_full). Measured with the
+idle-gated click: the handler engaged (SETCAPTURE + GETMESSAGETIME +
+RELEASECAPTURE — with msg.time now VALID), the paint trajectory
+CHANGED — only 0→65280 so far (the final erase present did not
+recur), and the idle spin settled in seg78:1675 (the post-click wait
+state). The click handler with a valid pt may have hit UI state the
+(160,120) guess missed before; next session: sweep the click point
+across the editor UI's known geometry (the labels sit at (14,270) and
+(17,289); the widget column near x=45-47, y=67-173 per the [blit3]
+frames) and watch for paint/0ECC/paintbegin changes per point.

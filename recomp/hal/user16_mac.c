@@ -317,6 +317,23 @@ void USER_BEGINPAINT(CPU *cpu) {
 void USER_ENDPAINT(CPU *cpu) { ret16(cpu, 0, 6); }
 
 /* ── The message pump ── */
+/* [VERIFY] throwaway: write the FULL 18-byte MSG (hwnd@0, msg@2, wp@4,
+ * lp@6/8, time@10/12, pt@14/16) — the stock layout
+ * (win32_backend.c:2040-2051). The click handler's USER_GETMESSAGETIME
+ * reads msg.time: without it the handler reads stale stack. */
+static void msg_write_full(CPU *cpu, uint16_t mseg, uint16_t moff,
+                           const struct guest_msg *m, uint32_t now) {
+    wr16(cpu, mseg, moff, m->hwnd);
+    wr16(cpu, mseg, (uint16_t)(moff + 2), m->msg);
+    wr16(cpu, mseg, (uint16_t)(moff + 4), m->wParam);
+    wr16(cpu, mseg, (uint16_t)(moff + 6), (uint16_t)m->lParam);
+    wr16(cpu, mseg, (uint16_t)(moff + 8), (uint16_t)(m->lParam >> 16));
+    wr16(cpu, mseg, (uint16_t)(moff + 10), (uint16_t)now);
+    wr16(cpu, mseg, (uint16_t)(moff + 12), (uint16_t)(now >> 16));
+    wr16(cpu, mseg, (uint16_t)(moff + 14), (uint16_t)(m->lParam & 0xFFFF));  /* pt.x */
+    wr16(cpu, mseg, (uint16_t)(moff + 16), (uint16_t)((m->lParam >> 16) & 0xFFFF)); /* pt.y */
+}
+
 void USER_GETMESSAGE(CPU *cpu) {
     /* GetMessage(lpMsg, hWnd, min, max) — mirrored frame like Peek:
      * max@0, min@2, hWnd@4, lpMsg@6/8 (frame 10; purge 10 is right). */
@@ -326,13 +343,8 @@ void USER_GETMESSAGE(CPU *cpu) {
     uint16_t mseg = a16(cpu, 8), moff = a16(cpu, 6);
     struct guest_msg m;
     if (msg_pop_filtered(&m, fmin, fmax, 1, fhwnd)) {
-        if (mseg) {
-            wr16(cpu, mseg, moff, m.hwnd);
-            wr16(cpu, mseg, (uint16_t)(moff + 2), m.msg);
-            wr16(cpu, mseg, (uint16_t)(moff + 4), m.wParam);
-            wr16(cpu, mseg, (uint16_t)(moff + 6), (uint16_t)m.lParam);
-            wr16(cpu, mseg, (uint16_t)(moff + 8), (uint16_t)(m.lParam >> 16));
-        }
+        if (mseg)
+            msg_write_full(cpu, mseg, moff, &m, hal_timegettime_ms());
         cpu->ax = m.msg;
     } else {
         if (mseg) {
@@ -367,13 +379,8 @@ void USER_PEEKMESSAGE(CPU *cpu) {
         if (getenv("RECOMP_LOG_MSG"))
             fprintf(stderr, "[msg] PeekMessage -> hwnd=%u msg=%04X wp=%04X lp=%04X rem=%d\n",
                     m.hwnd, m.msg, m.wParam, (uint32_t)m.lParam & 0xFFFF, remove);
-        if (mseg) {
-            wr16(cpu, mseg, moff, m.hwnd);
-            wr16(cpu, mseg, (uint16_t)(moff + 2), m.msg);
-            wr16(cpu, mseg, (uint16_t)(moff + 4), m.wParam);
-            wr16(cpu, mseg, (uint16_t)(moff + 6), (uint16_t)m.lParam);
-            wr16(cpu, mseg, (uint16_t)(moff + 8), (uint16_t)(m.lParam >> 16));
-        }
+        if (mseg)
+            msg_write_full(cpu, mseg, moff, &m, hal_timegettime_ms());
         ret16(cpu, m.msg, 12);
     } else {
         ret16(cpu, 0, 12);
