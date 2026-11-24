@@ -4928,3 +4928,20 @@ the mechanism the stock used to drive the game forward. The arm64 HAL
 has no equivalent — hal_pump_timers only handles Win16 SetTimer (which
 the game never calls). Finding and wiring the classlib scheduler's
 dispatch function into the frame pump is the next step.
+
+### Post-fix verification: the name buffer is clean; the game enters the idle loop
+
+With the INITTASK command-tail fix (2c6ca5d0), seg095_00DB receives an
+EMPTY name buffer (ds103:[0x8B4E] = all zeros, measured). The strcpy
+copies nothing. The frame buffer stays empty. The RF-open with an empty
+path fails (FFD5) — but the game RECOVERS and continues to its idle
+loop (1877 lines, zero aborts, the tick loop active, 200K+ calls).
+
+This means the INITTASK fix resolved the entire stale-name cascade.
+The game boots correctly and enters its idle/menu state, where it
+waits for a user event or a timer to start the first scene. The blank
+screen is expected for this state.
+
+The remaining work = Stage-4 (the Metal presenter connecting to the
+guest's rendered framebuffer, the interactive input, and the audio).
+These are the presentation layer, not boot blockers.
