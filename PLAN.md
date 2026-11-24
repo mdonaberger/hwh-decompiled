@@ -2009,3 +2009,22 @@ config the engine read (engine.rf via real _hread ✓, or the ini). NEXT:
 break 2445, read [bp+0xC], then break on its WRITER (the frame belongs to
 the sound-init entry — walk up one lifted frame and find the store), and
 compare the config bytes our run parsed vs the stock's.
+
+### SESSION 9b: the sound-init chain decoded — si=[bp+0xA] is the divergence input
+
+Chain verified by bt: 2392 → 23BC → 2401 → 2445. Facts:
+- 2392: si = arg [bp+0xA]; pool-alloc 0x10 bytes (seg061_4598 ✓ succeeded);
+  on 0:0 → error marker ds:[0x2026]=0x3EC, al=0 (NOT our path).
+- 23BC: fills the pool block: [bx]=1, [bx+2]=1, [bx+4]=arg(eax), and
+  **[bx+0xC] = si/8** (idiv bx=8), [bx+0xE]=si.
+- 2445: `cmp ss:[bp+0xC], 0; je 2463` — lldb: [bp+0xC]=1, ax=0.
+  [bp+0xC] = si/8 = 1 → si in 8..15 → **the real open (2463) is SKIPPED**
+  → al=1 (this path is SUCCESS-without-device!) → later stage reads the
+  never-stored device handle → 0 → "requires 16 bit sound" → exit(1).
+- The stock: [bp+0xC]==0 → 2463 opens with CALLBACK_WINDOW (seg081_1241's
+  callback) → handle stored → boot continues to CreateWindow.
+So si (the caller's arg [bp+0xA] to 2392) differs: ours 8..15, stock <8
+(or the check reads a different pool-block word in the stock). NEXT:
+walk up from 2392: break 2392, read [bp+0xA] (si), walk to ITS caller,
+find where si is computed (a config field — engine.rf parse or the ini
+"Min Memory"-style value), and compare with the stock's boot value.
