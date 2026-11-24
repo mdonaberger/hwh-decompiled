@@ -4076,3 +4076,34 @@ the seg58 raise/frame-walk trace: the raise's walk order, the
 handler-match condition, and the frame-chain link fields (3CB6/3CC9)
 against a live 3CDD-built frame. That machinery catching correctly is
 the upstream fix; task servicing order is downstream of it.
+
+### The baseline abort decoded: (6,0x49) dispatched; the registry is created-but-empty
+
+Probe (lldb, break seg004_48A6, the FIRST hit in a plain baseline boot):
+- the caller chain = recomp_dispatch_lookup ← dispatch_far(seg=6, off=73
+  DECIMAL = 0x49 — the abort handler!) ← seg006_0049 → 004C → 004D →
+  seg004_48A6. The baseline's "Program Aborted" flow dispatches the
+  {6:49} abort handler, which runs 48A6 (the check) inside itself.
+- ds=60:[0x3F5A]=0 but [0x3F5C]=0x4003: the registry WAS lazily created
+  (a heap block, sel 4003) between the 37EA scan (where the ptr was 0)
+  and this stop — and it contains ZERO entries at the scan's query.
+- Therefore the walk-time scan fails on REGISTRY EMPTINESS. The
+  instance the +0x5A8 creator built (under ds=103 identity/tables) is
+  in a different table; the original's ds=60 registry is populated
+  before the scan by an upstream step we have not identified.
+- Corollary worth stating plainly: EVERY baseline run has ended at this
+  box/exit(3) — the game has never completed a boot in this tree; all
+  earlier "deep progress" was pre-abort.
+
+Retraction: the bg_165-era entry "the classlib EH/raise machinery never
+catches = the central lift bug" is unsupported — the baseline DOES catch
+the walk-time raise (LibMain continues, ax=0001); the pump-era aborts
+were the expected error-inside-error-handler behaviour of invoking
+{4:3700}/{6:0} bare. The pump and s_main16_ds are removed; the
+win16_impl.c OOM-ring hook is reverted (the pinned tree).
+
+Next round: read UNMAIN16's LibMain walk cbs (seg001: 24D0/2476/251E/
+33C8 — the only module whose LibMain precedes MAIN16's walk) for the
+classlib-registry bootstrap, and read seg004_4BE6/4C0E + 37EA's body to
+establish which registry the scan iterates and what 48A6's check
+consumes, instead of inferring from ds values.
