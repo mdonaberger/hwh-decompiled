@@ -517,6 +517,7 @@ void KERNEL_OPENFILE(CPU *cpu) {
         uint16_t rseg = mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 2));
         fprintf(stderr, "[probe] OpenFile(error-string) from guest %04X:%04X\n",
                 rseg, roff);
+        { extern void dump_fn_ring(int n); dump_fn_ring(16); }
     }
     fprintf(stderr, "[kernel16] OpenFile(style=%04X, \"%s\")\n", style, name);
 
@@ -550,6 +551,12 @@ void KERNEL__LOPEN(CPU *cpu) {               /* _lopen(lpPathName@2/4, iReadWrit
     uint16_t noff = a16(cpu, 2), nseg = a16(cpu, 4);
     char name[256];
     read_asciiz(cpu, nseg, noff, name, sizeof name);
+    if (strstr(name, "cannot be run")) {
+        uint16_t roff = mem_read16(cpu, cpu->ss, cpu->sp);
+        uint16_t rseg = mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 2));
+        fprintf(stderr, "[probe] _lopen(error-string rw=%04X) from guest %04X:%04X (name ptr %04X:%04X)\n",
+                rw, rseg, roff, nseg, noff);
+    }
     fprintf(stderr, "[kernel16] _lopen(\"%s\", rw=%04X)\n", name, rw);
     int16_t h = file_open(name, (rw & 0x02) ? "r+b" : "rb");
     ret16(cpu, (uint16_t)h, 6);

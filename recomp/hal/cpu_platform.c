@@ -28,7 +28,6 @@ CPU *g_cpu_ptr = &g_cpu;
 /* ── The memory image ── */
 static int image_loaded = 0;
 
-static void zero_bss_gaps(void);
 int hal_load_image(const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f) { fprintf(stderr, "cannot open image: %s\n", path); return -1; }
@@ -66,17 +65,15 @@ int hal_load_image(const char *path) {
     g_cpu.sel_step = 1;
 
     image_loaded = 1;
-    zero_bss_gaps();
     return 0;
 }
 
-/* Zero the inter-segment gaps in the flat image. The loader tool laid the
- * segments out CONCATENATED, but Windows zeroes each segment's BSS (the
- * min-alloc region beyond the raw data) — MAIN16's DGROUP BSS variable at
- * dgroup:0xFEC9 (read by the C0's type scan) sat in the gap and returned
- * HH16 seg61's code bytes; writes there corrupted the neighbour. Parse each
- * module's NE header, zero [base+raw, next_base) per segment. */
-static void zero_bss_gaps(void) {
+/* NOTE: the inter-segment gaps in the flat image are NOT zeroed — the stock
+ * host loads the same image with no gap zeroing and the engine works; the
+ * DGROUP's legit span is 0x5196 raw + 0x1000 heap = 0x61A0, and nothing
+ * legitimately touches beyond it. An earlier gap-zeroing attempt here was
+ * based on misread probe args ([VERIFY] before re-introducing). */
+static void zero_bss_gaps_unused(void) {
     CPU *c = &g_cpu;
     for (int mi = 0; mi < RECOMP_NUM_MODULES; mi++) {
         const RecompModule *m = &RECOMP_MODULES[mi];
@@ -275,6 +272,14 @@ void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
     if (log_disp)
         fprintf(stderr, "[disp] far %04X:%04X -> ax=%04X%s\n",
                 seg, off, cpu->ax, hit ? "" : " MISS");
+    /* bring-up: the seg26 animation dispatcher's command code (the caller
+     * pushes the command last; at entry it sits at ss:sp+4) */
+    if (seg == 0x17 && off == 0x12C9)
+        fprintf(stderr, "[anim] 12C9 arg=%08X\n",
+                mem_read32(cpu, cpu->ss, (uint16_t)(cpu->sp + 4)));
+    if (seg == 0x1A && off == 0x301)
+        fprintf(stderr, "[cmd26] cmd=%04X -> ax=%04X\n",
+                mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4)), cpu->ax);
     /* bring-up: MAIN16's C0 init-table callbacks — which step fails?
      * the walk dispatches these seven far and aborts when one is nonzero. */
     if (seg == 4) {
