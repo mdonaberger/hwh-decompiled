@@ -858,6 +858,27 @@ Dependencies flow downward; each stage has an observable done-criterion.
      service callback (seg097_0FD1 → the record table walker) needs the
      timeline nodes' record tables to be non-NULL before the completion
      can fire, and our minimal movie has an empty record table.
+   - **SESSION BOUNDARY (the bring-up has reached its evidence limit):**
+     the engine is in its message loop (seg095_0A41 → 0A5F PeekMessage),
+     with the play surface shown, the mixer ticking, and the scheduler
+     servicing. The main frame (guest 1) never receives ShowWindow —
+     WinMain's ShowWindow call lives in script-driven code that never
+     fires. The activity script's records come from the RF activity
+     definitions (MAIN.RF: SCNE/ACTR/MOOD/ROLE/HBBY), which the engine
+     reads via its own RF reader — the reader works (palette proof).
+     The missing piece: the trigger that makes the engine parse the
+     "main" activity's records and populate the 8 channel timelines.
+     Candidate triggers: (i) the movie completion posting an event that
+     the script consults (our 0-frame movie completes but may not post
+     the event); (ii) a timer/scheduler event that fires when the
+     movie's tick count reaches its duration (our 60-tick movie would
+     reach 60 ticks after 60 real seconds at the mixer rate — the
+     session didn't run long enough); (iii) a user-input event (mouse
+     click/keypress) that the script consumes. Next session: run
+     without the watchdog for 120+ seconds (the movie's 60 ticks
+     should expire), or inject a mouse-click event via the host's
+     win16_sim_input (the RECOMP_INPUT subsystem in win32_backend.c),
+     and watch for the reveal.
    - **Pump dispatch located (hostboot31, ret-offset after prologue):**
      the state-machine pump (`seg072_01FC→0200`, ×543k ≈ once per pass)
      returns to offset **0x3D0F in the walk's own segment** — 12 lifted
