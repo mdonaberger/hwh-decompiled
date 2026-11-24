@@ -5625,3 +5625,17 @@ half of it (plain run does erase, stops); the editor's own draw is the
 missing second half. Compare against golden/macos9/sessions/
 recomp-bioclass/frames/ (per-frame golden captures from the prior
 macOS9 session) to see what draws between splash and shot00.
+
+### Golden corpus content: the demo movie, frame-indexed
+
+golden/macos9/sessions/recomp-bioclass/frames/ = 568 consecutive
+30 Hz PNGs (000001..000568) of the macOS 9 demo playing:
+- 000387: the classroom shot — students at desks, world map, chalkboard,
+  pterodactyl; caption text ("Gfl  +" — TTS-synced subtitle glyphs)
+  on black below the 640×404 viewport.
+- 000568: a cartoon cutscene (blue-hoodie boy walking, black field)
+  with a WHITE caption bar at the bottom (the subtitle strip).
+So the golden opening = cartoon splash → cutscene cartoons with caption
+bars → 3D classroom shots. Our splash (top-102 cast art) is the FIRST
+element of that chain; the engine must advance splash → cutscene →
+classroom. The caption bar + TTS pairing is where RustVoiceTTS slots.
