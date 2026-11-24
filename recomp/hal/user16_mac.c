@@ -99,13 +99,20 @@ static int msg_pop(struct guest_msg *out) {
  * RegisterWindowMessage id at ds:[0x2016] (seg089_0AEC, :2753, :9562).
  * An unfiltered pop eats WM_PAINT while the pump waits for a specific id
  * and starves the scheduler. min=max=0 = no filter (Win16 semantics). */
-static int msg_pop_filtered(struct guest_msg *out, uint16_t min, uint16_t max, int remove) {
+static int msg_pop_filtered(struct guest_msg *out, uint16_t min, uint16_t max,
+                            int remove, uint16_t hwnd_filter) {
     int n = g_msg_tail - g_msg_head;
     for (int i = 0; i < n; i++) {
         struct guest_msg *m = &g_msgq[(g_msg_head + i) % MSGQ];
         int in_range = (min == 0 && max == 0) || (m->msg >= min && m->msg <= max);
-        if (!in_range) continue;
+        int hwnd_ok = (hwnd_filter == 0) || (m->hwnd == hwnd_filter)
+                      || (m->hwnd == 0);   /* thread messages pass any filter */
+        if (!in_range || !hwnd_ok) continue;
         *out = *m;
+        { /* [VERIFY] throwaway: queue handout trace */
+          static int pn; if (pn++ < 24)
+            fprintf(stderr, "[pop] hwnd=%04X msg=%04X rem=%d min=%04X max=%04X\n",
+                    m->hwnd, m->msg, remove, min, max); }
         if (remove) {
             for (int j = i; j > 0; j--)
                 g_msgq[(g_msg_head + j) % MSGQ] = g_msgq[(g_msg_head + j - 1) % MSGQ];
@@ -306,12 +313,15 @@ void USER_BEGINPAINT(CPU *cpu) {
 void USER_ENDPAINT(CPU *cpu) { ret16(cpu, 0, 6); }
 
 /* ── The message pump ── */
-void USER_GETMESSAGE(CPU *cpu) {             /* (lpMsg@0/2, hwnd@4, min@6, max@8) */
+void USER_GETMESSAGE(CPU *cpu) {
+    /* GetMessage(lpMsg, hWnd, min, max) — mirrored frame like Peek:
+     * max@0, min@2, hWnd@4, lpMsg@6/8 (frame 10; purge 10 is right). */
     hwh_host_frame_pump();                   /* 30 Hz present + NSRunLoop */
-    uint16_t mseg = a16(cpu, 2), moff = a16(cpu, 0);
-    uint16_t fmin = a16(cpu, 6), fmax = a16(cpu, 8);
+    uint16_t fmax = a16(cpu, 0), fmin = a16(cpu, 2);
+    uint16_t fhwnd = a16(cpu, 4);
+    uint16_t mseg = a16(cpu, 8), moff = a16(cpu, 6);
     struct guest_msg m;
-    if (msg_pop_filtered(&m, fmin, fmax, 1)) {
+    if (msg_pop_filtered(&m, fmin, fmax, 1, fhwnd)) {
         if (mseg) {
             wr16(cpu, mseg, moff, m.hwnd);
             wr16(cpu, mseg, (uint16_t)(moff + 2), m.msg);
@@ -328,14 +338,26 @@ void USER_GETMESSAGE(CPU *cpu) {             /* (lpMsg@0/2, hwnd@4, min@6, max@8
     }
     ret(cpu, 10);
 }
-void USER_PEEKMESSAGE(CPU *cpu) {            /* (lpMsg@0/2, hwnd@4, min@6, max@8, wRemoveMsg@10) */
+void USER_PEEKMESSAGE(CPU *cpu) {
+    /* PeekMessage(lpMsg, hWnd, min, max, remove) — pascal left-to-right,
+     * FIRST arg highest: remove@0, max@2, min@4, hWnd@6, lpMsg@8/10
+     * (frame 12). The old map (lpMsg@0/2, min@6, max@8, remove@10) was
+     * mirrored: the struct write landed at (max:remove), the range
+     * filter became [hWnd, lpMsg.lo] (no filter), and remove = lpMsg.seg
+     * & 1 = always 1 — the engine's MM_WOM_DONE peek (min=0x3BB,
+     * max=0x3BD at seg089:2676-2683) consumed the qwave message instead,
+     * which is the real scheduler starvation. law: seg089.c:2676-2683.
+     * Win16: a NULL hWnd filter passes every message; thread messages
+     * (hwnd NULL) are for the engine's own post-peek code, not the
+     * wndproc. */
     hwh_host_frame_pump();                   /* 30 Hz present + NSRunLoop */
-    uint16_t fmin = a16(cpu, 6), fmax = a16(cpu, 8);
-    uint16_t fflags = a16(cpu, 10);
+    uint16_t fflags = a16(cpu, 0);
+    uint16_t fmax = a16(cpu, 2), fmin = a16(cpu, 4);
+    uint16_t fhwnd = a16(cpu, 6);
+    uint16_t mseg = a16(cpu, 10), moff = a16(cpu, 8);
     int remove = (fflags & 0x1) != 0;        /* PM_REMOVE */
     struct guest_msg m;
-    if (msg_pop_filtered(&m, fmin, fmax, remove)) {
-        uint16_t mseg = a16(cpu, 2), moff = a16(cpu, 0);
+    if (msg_pop_filtered(&m, fmin, fmax, remove, fhwnd)) {
         /* [VERIFY] measurement: every message handed to the guest (the
          * WM_PAINT dispatch chain per PLAN.md:4919). */
         if (getenv("RECOMP_LOG_MSG"))
@@ -356,13 +378,6 @@ void USER_PEEKMESSAGE(CPU *cpu) {            /* (lpMsg@0/2, hwnd@4, min@6, max@8
 void USER_TRANSLATEMESSAGE(CPU *cpu) { ret16(cpu, 0, 4); }
 extern void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off);
 void USER_DISPATCHMESSAGE(CPU *cpu) {
-    { /* [VERIFY] throwaway: does the dequeued 0x0F/D950 reach dispatch? */
-      static int dn; if (dn++ < 24) {
-        uint16_t moff = a16(cpu, 0), mseg = a16(cpu, 2);
-        uint16_t mh = mem_read16(cpu, mseg, moff);
-        uint16_t mm = mem_read16(cpu, mseg, (uint16_t)(moff + 2));
-        fprintf(stderr, "[dm] lpMsg=%04X:%04X hwnd=%04X msg=%04X\n",
-                mseg, moff, mh, mm); } }
     /* lpMsg@0/2: (hwnd@0, msg@2, wParam@4, lParam@6/8). Dispatch into the
      * guest WndProc with a Borland far-pascal frame: lParam, wParam, msg,
      * hwnd pushed in reverse so hwnd lands at [bp+6] (law: the stock's

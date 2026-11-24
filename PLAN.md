@@ -5370,3 +5370,30 @@ log every msg_pop (what the queue hands out) against every PeekMessage
 struct write and every [dm] read — the divergence point names it.
 (Also to check: whether the guest peeks with PM_NOREMOVE first and our
 write-then-return behavior differs.)
+
+### The Peek/GetMessage maps were mirrored too — the scheduler step now runs
+
+USER_PEEKMESSAGE's map was the last (and biggest) mirrored arg map:
+remove@0, max@2, min@4, hWnd@6, lpMsg@8/10 (frame 12). The old map
+(lpMsg@0/2, min@6, max@8, remove@10) meant: the MSG-struct write landed
+at (max:remove), the range filter became [hWnd, lpMsg.lo] (no filter —
+it popped ANY message), and remove = lpMsg.seg & 1 = always 1. The
+engine's first-stage peek (min=0x3BB, max=0x3BD = MM_WOM_DONE at
+seg089:2676-2683) consumed the qwave message as if it were MM_WOM_DONE,
+and the MSG it later dispatched was never written — the real scheduler
+starvation, hiding under every earlier "the pump is fine" reading.
+USER_GETMESSAGE had the same shift (max@0, min@2, hWnd@4, lpMsg@6/8,
+frame 10). msg_pop_filtered gained the hWnd filter (NULL filter passes
+all; thread messages with hwnd=0 pass any filter per Win16 — they are
+for the engine's own post-peek code, not DispatchMessage).
+
+Measured after the fix: [pop] min=D950 max=D950 — the id-filtered peek
+matches exactly; the 0x3BB-0x3BD peek returns empty first (Win16
+semantics visible); seg089_09BE (the scheduler step) entered 6 times —
+the qwave hop through 1311 finally fires. Paint 0→65280→0 intact, no
+overflow.
+
+The full mirrored-map family found this session: PostMessage,
+InvalidateRect, ValidateRect, GetClientRect, GetSystemMetrics,
+CreateWindow, PeekMessage, GetMessage — every one diagnosed by the same
+method (verify the lift's push order, then read the shim's slots).
