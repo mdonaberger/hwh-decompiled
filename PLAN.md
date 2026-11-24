@@ -5397,3 +5397,28 @@ The full mirrored-map family found this session: PostMessage,
 InvalidateRect, ValidateRect, GetClientRect, GetSystemMetrics,
 CreateWindow, PeekMessage, GetMessage — every one diagnosed by the same
 method (verify the lift's push order, then read the shim's slots).
+
+### The seven passes + why they stop (the pump loop mechanics, decoded)
+
+The pump loop (seg089_0AEC) per pass: peek(MM_WOM_OPEN..MM_WOM_DONE,
+0x3BB..0x3BD) → if a msg, Translate/Dispatch (the wave-out callback);
+else if ds:[0x2016] (the qwave id) ≠ 0 → the second peek (the qwave
+id-filtered, seg089:2751/2765) → dispatch → seg089_09BE (the scheduler
+step); else exit with ax = ds:[0x2028]. The seven passes = the
+initially-queued qwave burst draining. NO re-posts: the poster
+(seg089_2D77, posts ds:[0x2016]) is driven by the wave-out completion
+path, and our device is silent — matching the stock's mmsystem.c (no
+real waveOut there either). The terminator = seg089_2553 writes
+ds:[0x2028]=1 (the sound-done path); the exit = seg089_0B39 returns
+ds:[0x2028] to the caller.
+
+Next-session question (the real one): after the burst drains, does the
+caller of this pump loop re-enter it (an outer loop that keeps the
+engine alive), or does the whole engine now sit blocked on
+seg089_2553's completion flag that a silent device never sets? Check
+the pump caller (who called 0AEC — the fn at seg089 that owns the
+[bp-0x14] MSG) and what it does with the returned [0x2028]. If the
+engine needs a wave-completion to continue, the silent waveOut shim
+needs to synthesize MM_WOM_DONE completions (the stock's choice or not
+— check mmsystem.c:15 and what the engine does when the 0x3BB peek
+returns empty, per the loop above).
