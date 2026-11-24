@@ -5712,3 +5712,20 @@ creation site that stored the back-link (grep the lift for stores of
 seeds tool→subtool lists; one entry's list-head field points at its
 own parent table). Fixing the cycle (or making the shim's paint
 ValidateRect-converge) should turn the kick into a real repaint.
+
+### The cycling "objects" are BITMAPS: cast thumbnails from _hread
+
+Context before the #39 cycle start (boot_tab.log): the engine runs
+_hread(h=3) loading 4352-byte resources (4096 B data = 64x64 px) with
+GlobalAlloc 4352 — the cascade walks BITMAP handles (4E:71C2 raw =
+pixel bytes: 7400 C438 C438 205E… interleaved dword runs). The kick's
+repaint = tool/palette cascade: each entry paints its 64x64 cast
+thumbnail; entries 71C2 and 208A propagate the paint back through
+their shared parent list (di=4051) in cascade mode (si=0003,
+args3=0002) — normal tree walks use si=000F/0003/0203 on the tool
+objects (0366/00EA/0306/0332/02D2/0376 @ parents 401D/401B/4069/406B).
+Depth-first propagation through a bitmap's parent list = the infinite
+descent; a Win16 TList paint is a loop per child, so the shim's
+repaint fan-out (BeginPaint/EndPaint semantics in gdi16_mac.c) [INFERENCE]
+is where the nesting multiplies — check that each WM_PAINT pop paints
+ONE window (validates its rect), not the whole parent chain.
