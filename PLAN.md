@@ -1878,3 +1878,26 @@ value/test in WinMain's tree (seg095_05BE) between the verdict and the
 `return 1` — break 05BE + 4656/465B and read the branch inputs; or
 single-step 4598's caller chain (seg101_05D1+964) — the instance-setup
 code decides to unwind there.
+
+### SESSION 6 final: the failure is a 19-byte pool alloc returning 0:0
+
+Narrowed to the exact instruction chain: WinMain (seg095_05C2, far-called
+via ds:[0x4C32] after 0465's verdict passes) → 052F → 04E9 → ... → the
+WinFlags tests → 06C5's init chain (0362 ✓ al!=0, 041B ✓ verdict al=1,
+082_014E ✓ al=0xAC, 097_0000 ✓ al=1, 081_14EC → **seg061_415E(0x13): a
+19-byte pool allocation returns 0:0**) → 14EC returns non-0xFFFF → 06C5
+takes the 071F error path → MessageBox → exit(1).
+
+The pool system: seg061_41CB(n) initializes pools (n=0x22/4/0x18/0x13
+observed); 415E(n) allocates; 4198 retries across the pool chain
+(ds:[0x8E2C:8E2E] = seg61:3E52, registered by seg061_3EBE during MAIN16's
+init — order verified: registration (ring 940) before the failing allocs
+(1112/1264)); the retry runs (call 4134, far-call the chain callback,
+retry 4598) and STILL fails → 41A8 → 0:0. So the pool itself cannot
+satisfy 19 bytes: its free state is exhausted or its header is damaged
+by an earlier allocation pattern unique to our shim returns.
+NEXT (fresh session): break seg061_4598 (the pool-internal alloc) and
+read its args/result at the failing 19-byte request; then walk the pool
+header (ds:0x8E34 area) — compare free-list counts between the first
+pool ops (early boot) and the failing one. The tooling (fn-ring full
+dump at GetFreeSpace, alloc log, lldb -g with g_cpup) is in place.
