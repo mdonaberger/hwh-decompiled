@@ -202,15 +202,24 @@ void GDI_GETDEVICECAPS(CPU *cpu) {
  * purges 20 bytes: dstX@0, dstY@2, w@4, h@6, srcDC@8, srcX@10, srcY@12,
  * rop@16. The engine blits its offscreen buffer to the screen DC. */
 void GDI_BITBLT(CPU *cpu) {
-    uint16_t dst_dc = a16(cpu, 0);
-    int16_t dx = (int16_t)a16(cpu, 2), dy = (int16_t)a16(cpu, 4);
-    uint16_t w = a16(cpu, 6), h = a16(cpu, 8);
-    uint16_t src_dc = a16(cpu, 10);
-    int16_t sx = (int16_t)a16(cpu, 12), sy = (int16_t)a16(cpu, 14);
-    uint16_t rop = a16(cpu, 16);
+    /* Borland far-pascal: the FIRST arg sits at the HIGHEST offset (the
+     * stock's SetDIBitsToDevice reads ghdc=a16(26) of 28; BitBlt = 10
+     * words: hdcDst@18 x@16 y@14 w@12 h@10 hdcSrc@8 xSrc@6 ySrc@4
+     * rop@2:0 — the guest's blit pushes rop last (a16(0)=0x20, the
+     * 0xCC0020 SRCCOPY low word, measured at seg080_1ECE). */
+    uint16_t dst_dc = a16(cpu, 18);
+    int16_t dx = (int16_t)a16(cpu, 16), dy = (int16_t)a16(cpu, 14);
+    uint16_t w = a16(cpu, 12), h = a16(cpu, 10);
+    uint16_t src_dc = a16(cpu, 8);
+    int16_t sx = (int16_t)a16(cpu, 6), sy = (int16_t)a16(cpu, 4);
+    uint32_t rop = ((uint32_t)a16(cpu, 2) << 16) | (uint32_t)a16(cpu, 0);
 
     uint8_t *dst = dc_pixels(dst_dc);
     uint8_t *src = dc_pixels(src_dc);
+    { static int n;
+      if (n++ < 12) fprintf(stderr, "[gdi16] BitBlt dst=%04X src=%04X %ux%u @%d,%d rop=%04X %s\n",
+                            dst_dc, src_dc, w, h, dx, dy, rop,
+                            (!dst || !src) ? "DEAD-HANDLE" : ""); }
     if (dst && src) {
         for (uint16_t r = 0; r < h && (dy + r) < 455; r++) {
             for (uint16_t c = 0; c < w && (dx + c) < 640; c++) {
@@ -221,11 +230,11 @@ void GDI_BITBLT(CPU *cpu) {
     ret16(cpu, 1, 20);
 }
 
-/* ── PatBlt (rop fill: dc@12, x@10, y@8, w@6, h@4, rop@0) ── */
+/* ── PatBlt (rop fill; Borland order: hdc@10 x@8 y@6 w@4 h@2 rop@0) ── */
 void GDI_PATBLT(CPU *cpu) {
-    uint16_t hdc = a16(cpu, 12);
-    int16_t x = (int16_t)a16(cpu, 10), y = (int16_t)a16(cpu, 8);
-    uint16_t w = a16(cpu, 6), h = a16(cpu, 4);
+    uint16_t hdc = a16(cpu, 10);
+    int16_t x = (int16_t)a16(cpu, 8), y = (int16_t)a16(cpu, 6);
+    uint16_t w = a16(cpu, 4), h = a16(cpu, 2);
     uint16_t rop = a16(cpu, 0);
     uint8_t *buf = dc_pixels(hdc);
     if (buf) {
@@ -237,12 +246,12 @@ void GDI_PATBLT(CPU *cpu) {
     ret16(cpu, 1, 12);
 }
 
-/* ── TextOut (dc@10, x@8, y@6, lpString@0/2, count@4) ── */
+/* ── TextOut (hdc@10 x@8 y@6 lpStr@4/2 count@0) ── */
 void GDI_TEXTOUT(CPU *cpu) {
     uint16_t hdc = a16(cpu, 10);
     int16_t x = (int16_t)a16(cpu, 8), y = (int16_t)a16(cpu, 6);
-    uint16_t count = a16(cpu, 4);
-    uint16_t soseg = a16(cpu, 2), sooff = a16(cpu, 0);
+    uint16_t count = a16(cpu, 0);
+    uint16_t soseg = a16(cpu, 4), sooff = a16(cpu, 2);
     char text[256];
     if (soseg) {
         int k = 0;
@@ -255,14 +264,15 @@ void GDI_TEXTOUT(CPU *cpu) {
 }
 
 /* ── StretchDIBits: the scene blit (DIB → DC) ──
- * (hdc@28, dstX@26, dstY@24, dstW@22, dstH@20, srcX@18, srcY@16, srcW@14,
- *  srcH@12, lpBits@8/10, lpBI@4/6, usage@2, rop@0) — purge 32.
+ * (hdc@30, dstX@28, dstY@26, dstW@24, dstH@22, srcX@20, srcY@18, srcW@16,
+ *  srcH@14, lpBits@8/10, lpBI@4/6, usage@2, rop@0) — purge 32, Borland
+ * order (first arg highest; law: the stock's SetDIBitsToDevice ghdc@26/28).
  * We skip the actual DIB decode (the palette conversion is complex) and
  * fill the rect with a flat color — the first non-black frame. */
 void GDI_STRETCHDIBITS(CPU *cpu) {
-    uint16_t hdc = a16(cpu, 28);
-    int16_t dx = (int16_t)a16(cpu, 26), dy = (int16_t)a16(cpu, 24);
-    uint16_t dw = a16(cpu, 22), dh = a16(cpu, 20);
+    uint16_t hdc = a16(cpu, 30);
+    int16_t dx = (int16_t)a16(cpu, 28), dy = (int16_t)a16(cpu, 26);
+    uint16_t dw = a16(cpu, 24), dh = a16(cpu, 22);
     uint8_t *buf = dc_pixels(hdc);
     if (buf) {
         /* Fill with a mid-gray so the paint is visibly non-black */
@@ -283,7 +293,29 @@ void GDI_GETBITMAPBITS(CPU *cpu) { ret16(cpu, 0, 10); }
 void GDI_GETOBJECT(CPU *cpu) { ret16(cpu, 0, 8); }
 void GDI_CREATEFONTINDIRECT(CPU *cpu) { ret16(cpu, 1, 4); }
 void GDI_CREATEIC(CPU *cpu) { ret16(cpu, 0, 16); }
-void GDI_CREATEPALETTE(CPU *cpu) { ret16(cpu, 1, 4); }
+/* ── The palette: capture the guest's LOGPALETTE so the Metal presenter can
+ * map the indexed framebuffer. HWH realizes an identity 256-entry palette;
+ * without this the presenter maps every index to black. ── */
+uint8_t g_pal_pending[256 * 3];      /* R,G,B per entry (no flags) */
+static int g_pal_pending_n;
+extern uint8_t g_pal[256 * 4];       /* BGRA, main_arm64.c */
+
+void GDI_CREATEPALETTE(CPU *cpu) {   /* (lpLogPalette@0/2) */
+    uint16_t poff = a16(cpu, 0), pseg = a16(cpu, 2);
+    uint16_t n = mem_read16(cpu, pseg, (uint16_t)(poff + 2));   /* palNumEntries */
+    if (n > 256) n = 256;
+    for (uint16_t i = 0; i < n; i++) {
+        uint16_t eo = (uint16_t)(poff + 4 + i * 4);
+        /* PALETTEENTRY: peBlue@0 peGreen@1 peRed@2 peFlags@3 */
+        g_pal_pending[i * 3 + 0] = mem_read8(cpu, pseg, (uint16_t)(eo + 2)); /* R */
+        g_pal_pending[i * 3 + 1] = mem_read8(cpu, pseg, (uint16_t)(eo + 1)); /* G */
+        g_pal_pending[i * 3 + 2] = mem_read8(cpu, pseg, (uint16_t)(eo + 0)); /* B */
+    }
+    g_pal_pending_n = n;
+    fprintf(stderr, "[gdi16] CreatePalette %u entries\n", n);
+    ret16(cpu, 1, 4);   /* the palette handle (single, like the stock's fake) */
+}
+void GDI_SELECTPALETTE(CPU *cpu) { ret16(cpu, 1, 4); }
 void GDI_CREATEPOLYGONRGN(CPU *cpu) { ret16(cpu, 1, 8); }
 void GDI_CREATERECTRGN(CPU *cpu) { ret16(cpu, 1, 8); }
 void GDI_COMBINERGN(CPU *cpu) { ret16(cpu, 1, 8); }

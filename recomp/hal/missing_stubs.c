@@ -417,8 +417,20 @@ void USER_POSTMESSAGE(CPU *cpu) {
     hal_msg_push(hwnd, msg, wparam, lparam);
     ret16(cpu, 1, 10);
 }
-void USER_REALIZEPALETTE(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_REALIZEPALETTE\n"); ret16(cpu, 0, 2); }
+void USER_REALIZEPALETTE(CPU *cpu) {
+    /* Commit the captured LOGPALETTE (gdi16_mac.c's CreatePalette capture)
+     * into the presenter's BGRA table. HWH realizes an identity palette
+     * before every scene blit; without this g_pal stays black. */
+    extern uint8_t g_pal_pending[256 * 3];
+    extern uint8_t g_pal[256 * 4];
+    for (int i = 0; i < 256; i++) {
+        g_pal[i * 4 + 0] = g_pal_pending[i * 3 + 2];   /* B */
+        g_pal[i * 4 + 1] = g_pal_pending[i * 3 + 1];   /* G */
+        g_pal[i * 4 + 2] = g_pal_pending[i * 3 + 0];   /* R */
+        g_pal[i * 4 + 3] = 0xFF;
+    }
+    ret16(cpu, 1, 2);
+}
 void USER_REGISTERWINDOWMESSAGE(CPU *cpu) {
     /* RegisterWindowMessage returns a system id in 0xC000-0xFFFF, stable
      * per string for the session. The engine (seg089_08B2) stores it at

@@ -2989,3 +2989,31 @@ event vs a legitimate queue), and reconcile the Hob_Logo skip deviation.
 Current live state (unchanged by these fixes, still healthy): the boot
 runs 75 s+, seg78_04CE drains ~19K dispatches/s, palettes realize, no
 dialogs — the engine's own loop on the real clock.
+
+### STAGE 4: the game RENDERS — a real window with the engine's palette
+
+Wired the surface: main_arm64.c opens the AppKit window + inits Metal on
+it; the message shims call hwh_host_frame_pump() (30 Hz present + NSRunLoop
+pump). Captures show a "Hollywood High"-titled window whose playfield is
+the engine's palette entry 0 (its dark-green background) — the pipeline
+guest GDI → g_idx/g_pal → Metal → screen is LIVE.
+
+Two draw-path bugs fixed en route:
+1. THE GDI ARG ORDER: our shims read cdecl-style (first arg at a16(0));
+   Borland far-pascal puts the FIRST arg at the HIGHEST offset. Verified
+   against the stock (SetDIBitsToDevice reads ghdc=a16(26) of 28) and the
+   guest's own blit (seg080_1ECE pushes rop LAST — a16(0)=0x20 = the
+   0xCC0020 SRCCOPY low word). Fixed BitBlt (hdcDst@18..rop@2:0),
+   PatBlt, TextOut, StretchDIBits. After: BitBlt logs real chains —
+   dst=3→4→3→5 (DC 5 = the screen) ending in a screen blit.
+2. The palette never landed: CreatePalette returned a fake handle and
+   discarded the LOGPALETTE; RealizePalette was a stub. Now CreatePalette
+   captures the 256 PALETTEENTRYs (peB/G/R at +0/1/2), RealizePalette
+   commits them into g_pal BGRA. 256-entry capture verified in the log.
+REMAINING (the content gap, next session): the blit chain copies zeros —
+the sprite pixels must enter DC 1 via the WMO/DIB decode path
+(StretchDIBits currently paints flat gray; the real DIB decode + the
+Hob_Logo skip reconciliation are the draw pipeline work). Also port the
+dispatch path (REGISTERCLASS must save lpfnWndProc@2(4); DISPATCHMESSAGE
+must dispatch_far into it; SETTIMER posts WM_TIMER) — today the guest
+WndProc (seg95:0C19) has never run, so WM_PAINT etc. are dropped.

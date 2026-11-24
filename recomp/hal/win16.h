@@ -18,4 +18,8 @@ uint32_t hal_get_tick(void);
 uint32_t hal_gettickcount_ms(void);
 uint32_t hal_timegettime_ms(void);
 
+/* Stage-4: rate-limited present + NSRunLoop pump, called from the message
+ * shims while the guest's own loop spins. Implemented in main_arm64.c. */
+void hwh_host_frame_pump(void);
+
 #endif /* HWH_WIN16_H */

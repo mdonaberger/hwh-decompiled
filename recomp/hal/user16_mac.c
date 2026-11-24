@@ -23,6 +23,7 @@
 
 extern void hal_set_tick(uint32_t t);
 extern uint32_t hal_get_tick(void);
+extern void hwh_host_frame_pump(void);   /* main_arm64.c: 30 Hz present+pump */
 
 /* ── Guest memory access helpers ── */
 static uint16_t a16(CPU *cpu, int off) {
@@ -183,6 +184,7 @@ void USER_ENDPAINT(CPU *cpu) { ret16(cpu, 0, 6); }
 
 /* ── The message pump ── */
 void USER_GETMESSAGE(CPU *cpu) {             /* (lpMsg@0/2, hwnd@4, min@6, max@8) */
+    hwh_host_frame_pump();                   /* 30 Hz present + NSRunLoop */
     uint16_t mseg = a16(cpu, 2), moff = a16(cpu, 0);
     uint16_t fmin = a16(cpu, 6), fmax = a16(cpu, 8);
     struct guest_msg m;
@@ -204,6 +206,7 @@ void USER_GETMESSAGE(CPU *cpu) {             /* (lpMsg@0/2, hwnd@4, min@6, max@8
     ret(cpu, 10);
 }
 void USER_PEEKMESSAGE(CPU *cpu) {            /* (lpMsg@0/2, hwnd@4, min@6, max@8, wRemoveMsg@10) */
+    hwh_host_frame_pump();                   /* 30 Hz present + NSRunLoop */
     uint16_t fmin = a16(cpu, 6), fmax = a16(cpu, 8);
     uint16_t fflags = a16(cpu, 10);
     int remove = (fflags & 0x1) != 0;        /* PM_REMOVE */

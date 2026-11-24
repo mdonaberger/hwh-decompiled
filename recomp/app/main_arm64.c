@@ -27,14 +27,40 @@
 #define W 640
 #define H 455
 
-/* The guest's indexed framebuffer and palette — the Metal presenter
- * reads these to render. The engine's GDI calls write into them via
- * the HAL's GDI shim. */
-static uint8_t g_idx[W * H];
-static uint8_t g_pal[256 * 4];
+/* The guest's GDI writes pixels here (the HAL's screen DC = DC 5). The
+ * Metal presenter reads them through hwh_host_frame_pump() below. */
+uint8_t g_idx[W * H];
+uint8_t g_pal[256 * 4];
+
+/* ── Stage-4 surface: window + Metal + the event pump ──
+ * hwh_host_frame_pump() runs from the guest's message shims (the guest
+ * loop spins through PeekMessage at high frequency); it rate-limits to
+ * ~30 Hz so the window stays responsive without starving the engine. */
+#include <time.h>
+static uint32_t g_last_present_ms;
+static int g_surface_ready;
+
+void hwh_host_frame_pump(void) {
+    if (!g_surface_ready) return;
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    uint32_t now = (uint32_t)(ts.tv_sec * 1000u + ts.tv_nsec / 1000000u);
+    if (now - g_last_present_ms < 33) return;   /* ~30 Hz */
+    g_last_present_ms = now;
+    hwh_metal_set_palette(g_pal);
+    hwh_metal_present(g_idx);
+    hwh_app_pump(0.0008);   /* keep the NSWindow responsive */
+}
 
 int main(int argc, char *argv[]) {
     const char *img_path = (argc > 1) ? argv[1] : "work/recomp/mem_image.bin";
+
+    /* 0) The Stage-4 surface: the AppKit window first, then Metal on it */
+    if (getenv("HWH_HEADLESS") == NULL) {
+        if (hwh_app_open_window(W, H, "Hollywood High") == 0
+            && hwh_metal_init(hwh_app_view()) == 0)
+            g_surface_ready = 1;
+    }
 
     /* 1) Allocate CPU + flat arena, load the image */
     if (hal_load_image(img_path) != 0) {
