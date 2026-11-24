@@ -805,6 +805,24 @@ Dependencies flow downward; each stage has an observable done-criterion.
      count semantics (`hdr+0x1C` → 8 entries at hdr+0x1E, one per
      channel) is next session's first read (seg084.c:2502/:2552-2605,
      already decoded).
+   - **RUNNER ANALYSIS (seg084_0DE4 prologue + entry loop):** the runner
+     reads `count = hdr->[0x1C]` (the HEAD band's WAVE-entry count) into
+     `ds:0x72D2`, walks `count × 8`-byte entries at `hdr+0x1E` (each
+     entry byte[+1] = ticks, summed; stride 8 confirmed by
+     `add [bp-0xA], 8` per iteration), then playback fetches BMAP item 0
+     → NULL (no BMAP band in our minimal movie) → graceful return. The
+     movie played and completed instantly. The remaining question: how
+     the movie completion SIGNALS the activity script — the script's
+     channel records (the 13-byte timeline records in seg072's 8
+     queues) are appended when the activity starts, but stayed empty
+     (`[0x1E]=0`), meaning the completion signal either never fired or
+     the script's record source is a resource we haven't served. Next
+     session: trace the scheduler SERVICES (1546/1564/183A ×397/586 —
+     they DID run; what nodes did they service and what callbacks fired)
+     and the seg072 request-setter callers with the movie present. The
+     RF containers hold the activity definitions (MAIN.RF: SCNE=1,
+     ACTR=1, MOOD=20, ROLE=27, HBBY=29 — Theatrix's own activity/scene/
+     actor types, parsed by the engine's RF reader at boot).
    - **Pump dispatch located (hostboot31, ret-offset after prologue):**
      the state-machine pump (`seg072_01FC→0200`, ×543k ≈ once per pass)
      returns to offset **0x3D0F in the walk's own segment** — 12 lifted
