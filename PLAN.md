@@ -4827,3 +4827,31 @@ Next Stage-4 probes:
 3. An env-gated log of the message ids PeekMessage/GetMessage return
    and what hal_pump_timers posts, compared against the stock's
    [svc] sequence.
+
+### Stage-4 surface verified: window opens, Metal initializes, first present captured
+
+The surface diagnostics (main_arm64.c + app_shell) report:
+- "[surface] window opened (ret=0)" — the AppKit window opens
+- "[surface] metal initialized (ret=0)" — the Metal layer initializes
+- "[surface] first present: 56 non-zero indices / 307200 total" —
+  g_idx has 56 non-zero palette indices out of 640×480 = the frame is
+  ALMOST ENTIRELY ZERO (black/transparent).
+
+56 non-zero pixels = the palette was set (hwh_metal_set_palette) and
+Metal is presenting, but the framebuffer (g_idx) is mostly empty —
+the guest's GDI BitBlt writes go to the guest framebuffer but the
+arm64 present loop reads g_idx, which may not be connected to the
+guest's screen memory yet. The 56 non-zero = the palette-index
+assignment (the palette init writes 0..255 to the first entries), not
+the guest's rendered frame.
+
+Next: connect g_idx to the guest's framebuffer (the screen offset in
+the guest's memory, per the main_arm64.c comment "It needs to read
+from the guest's framebuffer (cpu->mem at the screen offset) instead
+of the Stage-1 test-pattern buffer"). The game's BitBlt calls write
+through the gdi16 shim into the guest's screen memory — find the
+screen memory offset and point g_idx at it.
+
+Also: the guest's message loop dispatches WM_TIMER through
+hal_pump_timers (measured: hal_pump_timers is called from
+hwh_host_frame_pump). The comment in recomp_tick was corrected.

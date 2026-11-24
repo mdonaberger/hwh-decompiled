@@ -204,10 +204,10 @@ int recomp_dispatch_lookup(CPU *cpu, uint16_t seg, uint16_t off);  /* _dispatch.
 
 /* ── Interrupt-time tick (RECOMP_IRQ) ──
  * The lifted code ticks at function entries and loop back-edges. When the
- * budget drains, recomp_tick runs the timer/scheduler work that real
- * hardware would deliver as an interrupt: the multimedia-timer callbacks
- * and the guest's pending WM_TIMER work. cpu.h documents the mechanism
- * ("a wait for a timer-driven counter then waits forever" without it). */
+ * budget drains, recomp_tick resets the budget and prints the registers
+ * for the first 40 trips (bring-up evidence). It does NOT deliver timers
+ * or run scheduler work — the guest's WM_TIMER callbacks are posted by
+ * hal_pump_timers() inside hwh_host_frame_pump (app_shell.mm), not here. */
 int g_recomp_tick_budget = 1 << 20;   /* ~1M function entries per tick */
 
 /* Tripwire: the budget drained without a dispatch — a loop is spinning.
@@ -259,6 +259,11 @@ void dump_walk_table(CPU *cpu) {
     }
 }
 
+/* ds:[0x50B8/BA] is MAIN16's FATAL-HANDLER slot (seg006_3FBE = set/swap;
+ * seg006_01BE installs {seg6:0x0000} = the "Out of memory." + dispose +
+ * abort routine). It is the RTL error machinery, NOT a task queue:
+ * dispatching its content shows the fatal box and aborts. Do not pump
+ * it. The runners 4050/40BA/40BE are the RTL's error/exit drivers. */
 void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
     trace_call(cpu, 'f', seg, off);
     static int log_disp = -1;

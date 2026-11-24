@@ -39,6 +39,7 @@ uint8_t g_pal[256 * 4];
 #include <time.h>
 static uint32_t g_last_present_ms;
 static int g_surface_ready;
+static int g_first_present;
 
 void hwh_host_frame_pump(void) {
     extern void hal_pump_timers(void);
@@ -51,6 +52,14 @@ void hwh_host_frame_pump(void) {
     g_last_present_ms = now;
     hwh_metal_set_palette(g_pal);
     hwh_metal_present(g_idx);
+    if (!g_first_present) {
+        g_first_present = 1;
+        unsigned nonzero = 0;
+        for (unsigned i = 0; i < 640u * 480u; i++)
+            if (g_idx[i]) nonzero++;
+        fprintf(stderr, "[surface] first present: %u non-zero indices / %u total\n",
+                nonzero, 640u * 480u);
+    }
     hwh_app_pump(0.0008);   /* keep the NSWindow responsive */
 }
 
@@ -59,8 +68,11 @@ int main(int argc, char *argv[]) {
 
     /* 0) The Stage-4 surface: the AppKit window first, then Metal on it */
     if (getenv("HWH_HEADLESS") == NULL) {
-        if (hwh_app_open_window(W, H, "Hollywood High") == 0
-            && hwh_metal_init(hwh_app_view()) == 0)
+        int wok = hwh_app_open_window(W, H, "Hollywood High");
+        fprintf(stderr, "[surface] window %s (ret=%d)\n", wok == 0 ? "opened" : "FAILED", wok);
+        int mok = (wok == 0) ? hwh_metal_init(hwh_app_view()) : -1;
+        fprintf(stderr, "[surface] metal %s (ret=%d)\n", mok == 0 ? "initialized" : "FAILED", mok);
+        if (wok == 0 && mok == 0)
             g_surface_ready = 1;
     }
 
