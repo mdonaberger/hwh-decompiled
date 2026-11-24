@@ -2215,3 +2215,19 @@ call). Break _lopen, read the buffer pointer (ss:0x20), then break on
 writes to it earlier (the writer = the path-build code — read its inputs).
 The dir value the loader wants: "C:\HHW\" (the app dir where Hollywd.rf
 was found) or the alternate "E:\".
+
+### The dir buffer writer found: seg096_0100 builds the path via seg085_0D2E
+
+The ss:0x20 write = seg096_0100's path buffer ([bp-0x104] — the same slot
+as the earlier frame). 0100 builds the RF path: seg085_0D2E(args: [bp+0xC],
+[bp+0x10]+6, [bp+0x12]) concatenates dir + offset + name into the buffer,
+then OpenFile(0x4000, OFSTRUCT@[bp-0x18C], path@[bp-0x104]) — the built
+path came out EMPTY because 0D2E's dir input was empty. The dir input =
+the RF loader's directory variable (set during the loader's init from the
+config/alternate dir). NEXT: break seg085_0D2E, read its source arg
+(the dir string pointer at [bp+0xC] of 0100's frame = the loader's dir
+global address), then break on writes to THAT global — the writer is the
+init step that should have copied "C:\HHW\" or "E:\" into it.
+The chain: 077_0983 → 08C4 → 08C8 → 0914 → 00D6 → 00DA → 0100 (the RF
+loader's open path), all inside the sound-init tree (seg077_0983 runs from
+the seg071 stack-check context — the sound init IS the RF loader's caller).
