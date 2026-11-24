@@ -2424,3 +2424,28 @@ Wait: line 1200 = the FIRST 415E (4096?) — the alloc-log line numbers:
 4096@1200s era... the log showed GlobalAlloc 65528 at line 1774 in
 boot_dos101 — AFTER the RF reads? The RF reads happen in 097_0000/06C5?
 The order needs a fresh look with the CURRENT build.
+
+### Fresh trace (boot_trace140): the RF payload read at pos=7697700 is the
+### LAST event before ExitToShell
+
+Order: prefs.ini OF_EXIST ✓ → 65528 GlobalAlloc ✓ (line 109) →
+Hollywd.rf OF_EXIST ✓ → _lopen ✓ → header(16)@0 → map(1506)@19590 ✓ →
+4096 + 235108 + 4096 allocs (the RF loader's buffers ✓) → data read
+(2628)@260 ✓ → 9014252 arena ✓ → **payload read 9014236@7697700 → short
+(the file ends at 21096) → FatalAppExit ExitToShell → exit(1)**.
+The engine's RF loader read the map and a resource correctly (pos 19590
+= the map, pos 260 = the data fork start ✓), then a resource entry sent
+it to offset 7697700 with size 9014236. The map parse produced these —
+either the entry is correct and references data beyond this fork (the
+RF-family linked store), or the LE-parse of the BE map produced garbage.
+The map's BE parse manually showed all resources within 19330 ≤ 19334 ✓
+— so a CORRECT BE parse stays in-bounds; the engine's parse produced
+out-of-bounds values → the engine parses the map with different
+strides/field order (the Windows RF variant's layout differs from the
+Mac layout: the Windows RF reference entries may be 14 bytes, or the
+type-list layout differs).
+NEXT: decode the map the way the ENGINE does — the loader's lifted code
+(seg096/seg095's map-parse function — find it near the _hread(1506@19590)
+caller in seg095/seg100) and compare its entry stride/field order against
+the Mac BE map. The mismatch = the Windows RF variant's format difference.
+The RF conversion (the installer step) becomes mandatory at that point.
