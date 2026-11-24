@@ -748,6 +748,19 @@ void KERNEL_GETPRIVATEPROFILESTRING(CPU *cpu) {
 
     const char *val = ini_find(app, key);
     const char *result = val ? val : def;
+    char trimmed[256];
+    if (val) {
+        /* Windows strips leading and trailing whitespace from profile
+         * values — the stock logs "M P 4" where the raw ini line has
+         * "M P 4 " and the engine's config lookup keys on the trimmed
+         * text (the C0's CVPP init step 0xFFFF-failed on the raw value). */
+        while (*result == ' ' || *result == '\t') result++;
+        int L = (int)strlen(result);
+        while (L > 0 && (result[L-1] == ' ' || result[L-1] == '\t'
+                         || result[L-1] == '\r' || result[L-1] == '\n')) L--;
+        memcpy(trimmed, result, (size_t)L); trimmed[L] = 0;
+        result = trimmed;
+    }
     if (rsseg) {
         int k = 0;
         for (; result[k] && k < nsize - 1; k++)
@@ -755,9 +768,9 @@ void KERNEL_GETPRIVATEPROFILESTRING(CPU *cpu) {
         mem_write8(cpu, rsseg, (uint16_t)(rsoff + k), 0);
     }
     fprintf(stderr, "[ini] GetPrivateProfileString(%s, [%s] %s, def=\"%s\") -> \"%s\"\n",
-            file, app, key, def, val ? val : "");
+            file, app, key, def, result);
     /* Win16 returns the char count (not counting NUL) */
-    cpu->ax = (uint16_t)(val ? strlen(val) : strlen(def));
+    cpu->ax = (uint16_t)strlen(result);
     ret(cpu, 22);
 }
 

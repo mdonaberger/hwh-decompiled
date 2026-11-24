@@ -3125,3 +3125,23 @@ box). The walk table's 9 cbs (seg4:376C/4A9A/4A40/4AE8/3FEC/5D1C/37EA)
 need per-cb hit/return instrumentation to find the failing step — next
 session's opening probe. The engine-formatted strings are correct now,
 so whatever fails is a real init step, not buffer garbage.
+
+### The C0 abort ROOT CONVERGED: the RF-manager (seg065_066D, "ANIM") is never created
+
+The walk-cb trace ([walk-cb] in dispatch_far) shows the failing step:
+37EA (the CVPP init, size 0x1E) returns 0xFFFF. Its chain
+(058_3CDD → 059_00E8 → 058_03DE → 059_0304 → 058_3D4E) returns the
+subsystem's NEGATIVE error codes (-58/-28/-130 measured at the call
+returns). At the failing call: ds:[0x5648] (the RF-manager ptr) = 0 —
+the resource-lookup subsystem seg059 reads it and fails every query.
+So the OLD 066D lead stands for resource lookups (it was correctly
+retracted only as the sound-probe blocker): the ANIM factory dispatch
+never happens. The registry head IS populated (0xAE4:…), seg076's
+table/vtable built (measured 3163x60 scene strip = its work) — the
+missing link is the 1A82("ANIM") factory call or the ANIM class
+registration in the 14F0 cascade. NEXT: trace seg081_1A82's callers and
+tags in the live boot; check whether the class walk reaches a factory
+for seg65 (vtable +0x60 = seg65:0A11 per seg076:638's fill).
+Also landed: profile values are TRIMMED like Windows ("M P 4 " →
+"M P 4"; law: GetPrivateProfileString semantics; the stock log agrees).
+The trim didn't clear the abort (kept — correct regardless).
