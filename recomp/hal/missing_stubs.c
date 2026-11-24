@@ -250,8 +250,13 @@ void dos_int21(CPU *cpu) {
                 else *slash = 0;
             }
         }
-        if (chdir(host2) == 0) cpu->flags &= ~FLAG_CF;
-        else { cpu->ax = 3; cpu->flags |= FLAG_CF; }
+        /* record the guest CWD; do NOT move the host process CWD — relative
+         * file probes must keep resolving from the launch root */
+        {
+            extern char hwh_guest_cwd[512];
+            snprintf(hwh_guest_cwd, sizeof hwh_guest_cwd, "%s", host2);
+        }
+        cpu->flags &= ~FLAG_CF;
         break;
     }
     default:                                /* unhandled: registers untouched */

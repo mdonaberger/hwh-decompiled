@@ -381,6 +381,8 @@ static int g_nfiles;
 #define HWH_DATA_DIR "extracted"
 #define HWH_CD_DIR "iso_extract"
 
+char hwh_guest_cwd[512] = "";   /* the guest's current directory (int21 3B) */
+
 static int probe_file(const char *cand) {
     FILE *probe = fopen(cand, "rb");
     if (probe) { fclose(probe); return 1; }
@@ -403,14 +405,23 @@ int map_guest_path(const char *g, char *host, int hostsz) {
     for (const char *q = g; *q && nseg < 16; q++)
         if ((*q == '\\' || *q == '/') && q[1]) seg[nseg++] = q + 1;
     static const char *roots[3] = { HWH_DATA_DIR, HWH_CD_DIR, "" };
+    char cwd_prefix[520] = "";
+    if (hwh_guest_cwd[0]) snprintf(cwd_prefix, sizeof cwd_prefix, "%s/", hwh_guest_cwd);
     for (int root = 0; root < 3; root++) {
         for (int k = 0; k < nseg; k++) {
-            char cand[256], *w = cand;
-            if (roots[root][0]) w += snprintf(cand, sizeof cand, "%s/", roots[root]);
+            char cand[512], *w = cand;
+            if (root == 2 && cwd_prefix[0])
+                w += snprintf(cand, sizeof cand, "%s", cwd_prefix);
+            else if (roots[root][0])
+                w += snprintf(cand, sizeof cand, "%s/", roots[root]);
             for (const char *r = seg[k]; *r && w < cand + sizeof cand - 1; r++)
                 *w++ = (*r == '\\') ? '/' : *r;
             *w = 0;
-            if (probe_file(cand)) { snprintf(host, hostsz, "%s", cand); return 1; }
+            fprintf(stderr, "[map?] \"%s\" cand=\"%s\"\n", g, cand);
+            if (probe_file(cand)) {
+                fprintf(stderr, "[map] \"%s\" -> \"%s\"\n", g, cand);
+                snprintf(host, hostsz, "%s", cand); return 1;
+            }
         }
     }
     /* report the leaf under the data root, as before */
@@ -564,6 +575,7 @@ void KERNEL__HREAD(CPU *cpu) {
     uint16_t boff = a16(cpu, 4), bseg = a16(cpu, 6);
     uint16_t h    = a16(cpu, 8);
     FILE *f = file_get(h);
+    fprintf(stderr, "[kernel16] _hread(h=%u n=%u)\n", h, n);
     CPU *c = hal_cpu();
     uint32_t base = (bseg <= RECOMP_NUM_SEG) ? c->sel_base[bseg] : 0xFFFFFFFFu;
     base += boff;
@@ -578,6 +590,28 @@ void KERNEL__HREAD(CPU *cpu) {
     ret(cpu, 10);
 }
 
+/* GetModuleFileName(hModule@6, lpBuffer@2/4, nSize@0) → the module's file.
+ * hModule is the module's DGROUP selector; 0 answers the host module.
+ * law: pcrecomp runtime/win16/host/win16_impl.c (the GetModuleFileName port).
+ * The guest_dir prefix mirrors the stock's recomp_game.guest_dir — the
+ * install root the engine was launched from. */
+void KERNEL_GETMODULEFILENAME(CPU *cpu) {
+    uint16_t nsize = a16(cpu, 0), off = a16(cpu, 2), seg = a16(cpu, 4);
+    uint16_t hmod = a16(cpu, 6);
+    const char *file = "HH16.EXE";
+    for (int i = 0; i < RECOMP_NUM_MODULES; i++) {
+        if (RECOMP_MODULES[i].dgroup == hmod) { file = RECOMP_MODULES[i].file; break; }
+    }
+    char path[192];
+    snprintf(path, sizeof path, "C:\\HHW\\%s", file);
+    uint16_t i = 0;
+    for (; path[i] && i + 1 < nsize; i++)
+        mem_write8(cpu, seg, (uint16_t)(off + i), (uint8_t)path[i]);
+    mem_write8(cpu, seg, (uint16_t)(off + i), 0);
+    cpu->ax = i;
+    ret(cpu, 8);
+}
+
 /* ── Profile reads (prefs.ini / engine.ini) ── */
 static char g_ini_buf[64 * 1024];
 static int g_ini_loaded;
@@ -587,6 +621,7 @@ static void load_ini(const char *path) {
     if (g_ini_loaded && g_ini_path && strcmp(g_ini_path, path) == 0) return;
     g_ini_loaded = 0;
     FILE *f = fopen(path, "rb");
+    fprintf(stderr, "[ini] load_ini(\"%s\") -> %s\n", path, f ? "opened" : "FAILED");
     if (!f) return;
     size_t n = fread(g_ini_buf, 1, sizeof g_ini_buf - 1, f);
     fclose(f);
@@ -652,11 +687,11 @@ void KERNEL_GETPRIVATEPROFILESTRING(CPU *cpu) {
     if (dfseg) read_asciiz(cpu, dfseg, dfoff, def, sizeof def);
     if (fnseg) read_asciiz(cpu, fnseg, fnoff, file, sizeof file);
 
-    /* guest ini path -> host: strip the "C:\HHW\"-style prefix the same way
-     * the game's install maps it; the repo's prefs.ini sits at the root. */
+    /* guest ini path -> host: map through the same tail-match the file layer
+     * uses (C:\HHW\prefs.ini -> extracted/prefs.ini) */
+    char ini_host[512];
     const char *host_ini = file;
-    const char *slash = strrchr(file, '\\');
-    if (slash) host_ini = slash + 1;      /* C:\HHW\prefs.ini -> prefs.ini */
+    if (map_guest_path(file, ini_host, sizeof ini_host)) host_ini = ini_host;
     load_ini(host_ini);
 
     const char *val = ini_find(app, key);
@@ -708,10 +743,8 @@ void KERNEL_GETDOSENVIRONMENT(CPU *cpu) {
     ret(cpu, 0);
 }
 void dump_fn_ring(int n);
-void KERNEL_GETFREESPACE(CPU *cpu) {
-    fprintf(stderr, "[kernel16] GetFreeSpace -> 0x0FF_FFFE\n");
-    dump_fn_ring(1702);   /* bring-up: the whole run */
-    cpu->ax = 0xFFFE; cpu->dx = 0xFF; ret(cpu, 2);
+void KERNEL_GETFREESPACE(CPU *cpu) {        /* -> DX:AX = 16 MB (0x0100:0000) */
+    cpu->dx = 0x0100; cpu->ax = 0; ret(cpu, 2);
 }
 void KERNEL_DEBUGBREAK(CPU *cpu) { ret(cpu, 0); }
 void KERNEL_FATALAPPEXIT(CPU *cpu) {
@@ -725,7 +758,6 @@ void KERNEL_FATALAPPEXIT(CPU *cpu) {
 }
 void KERNEL_GETCURRENTTASK(CPU *cpu) { cpu->ax = 1; ret(cpu, 0); }
 void KERNEL_GETMODULEUSAGE(CPU *cpu) { ret16(cpu, 1, 2); }
-void KERNEL_GETMODULEFILENAME(CPU *cpu) { ret16(cpu, 0, 8); }
 void KERNEL_HMEMCPY(CPU *cpu) { ret16(cpu, 1, 12); }
 void KERNEL_ISBADWRITEPTR(CPU *cpu) { ret16(cpu, 0, 6); }
 void KERNEL_ISBADHUGEREADPTR(CPU *cpu) { ret16(cpu, 0, 8); }
