@@ -5070,3 +5070,36 @@ Clean-build truth (work/build_arm64_sp.sh, rm -rf rebuild):
   (the guest never blits to DC 5), NOT stack death.
 
 Rule going forward: EVERY A/B needs a full rm -rf rebuild.
+
+### The screen path works: four arg-slot bugs fixed (2026-11-24, 3b9a36c2)
+
+Win16 __pascal pushes args LEFT-to-right — the first arg sits at the
+HIGHEST offset, a16(0) is the LAST arg. Four USER shims read wrong slots:
+
+1. USER_POSTMESSAGE posted {msg=0} instead of the qwave id (0xD950):
+   the engine's id-filtered PeekMessage never matched → the scheduler
+   pump starved. THE tick-spin root cause.
+2. USER_INVALIDATERECT read lpRect's segment (NULL) as hwnd: WM_PAINT
+   pushed to hwnd=0 forever.
+3. USER_VALIDATERECT read lpRect's offset as hwnd.
+4. USER_GETCLIENTRECT used hwnd|word as the rect pointer: the guest's
+   RECT was never written (the 428x102 / 3163x60 geometry candidate).
+
+Plus USER_DISPATCHMESSAGE dropped its sp+=10 (the wndproc epilogue
+sp+=0xE;retf self-cleans) and USER_SENDMESSAGE now actually dispatches
+(ret(cpu,10)): WM_SETFONT and the 0x401/0x403/0x413 control messages
+reach the wndproc with correct stack accounting.
+
+Measured: qwave msg=D950 delivered to the guest; [blit5] DC3→DC5
+full-screen SRCCOPY with srcnz=65280 (the 640x102 logo sprite);
+[paint] 65280/291200 non-zero — g_idx receives real pixels. A later
+640x460 srcnz=0 blit clears the framebuffer (the menu-state background
+over the logo) — the next gap is what composites the menu content.
+
+Notes:
+- RECOMP_SKIP_LOGO serves a minimal 54-byte Hob_Logo.wmo (a host
+  deviation, same as the flash run; the guest creates the file if
+  absent, then re-reads it next boot).
+- TranslateAccelerator still never fires: its gate needs ds:[0x8B4C]
+  (USER_LOADACCELERATORS stub result) AND dword ds:[0x62CE] (written by
+  the classlib scheduler, seg081_3251) AND seg098_0F01(ptr) != 0.
