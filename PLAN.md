@@ -3327,3 +3327,27 @@ order). The abort persists — the CVPP/config block (ds:0x4A00/0x4A06,
 the 0x106 bytes seg004_47C9 memcpy's into the key buffer+3) is the
 next source to fill: it comes from the seg058/059 CVPP decode (the
 -58/-28/-130 failures at 37EA's chain; the ID950 "M P 4" key).
+
+### The CVPP step's first call is the Borland CVirt trampoline — mis-bound by the lift
+
+The fixup parse (correct NE record walk) for MAIN16 seg1 0x37e6-0x3845:
+- src=0x37f4 → **internal seg1:0xE400** — the lcall at the CVPP init's
+  head targets seg1's offset 0xE400, which lies BEYOND the segment's
+  raw data (0x6005) — a run-time-constructed region: the Borland CVirt
+  (virtual-call) trampoline. The C0 builds it during init; the call
+  passes ax=FFFF/bx=FFFF (the CVirt selectors/indexes).
+- src=0x3800 → internal seg28:0x0003 / seg24:0x000c — more internal
+  refs in the region, all consistent with a runtime-built helper.
+The LIFT bound this site to seg058_3CDD (an internal-ref resolution
+desync — there is no seg004_E400; the lift's seg004 ends at 0x5FFF) and
+seg058_3CDD then operates on es=FFFF/bx=FFFF garbage → the whole CVPP
+chain degrades (the -58/-28/-130 errors, the zeros copied into the key
+buffer, the abort).
+THE FIX (a real milestone, not a shim): implement the Borland CVirt
+dispatch — the trampoline at seg1:0xE400 with the object layout the C0
+expects (the config object at ds:0x4A00/0x4A06 built by the earlier
+4106 calls). Either (a) reverse the CVirt helper from the C0's own init
+(the code that builds 0xE400) or (b) hand-implement the dispatch: the
+CVirt call passes (ax, bx) and the helper walks the object's method
+table; the method results feed the CVPP key decode.
+Until then the boot stops at the CVPP step's abort.
