@@ -3736,3 +3736,38 @@ REAL logo was never loaded either — the stock's [skip-logo] deviation =
 the same stub ✓). The stock proceeded anyway = the stub handled
 gracefully. The divergence = OUR subsystem chain vs the stock's at the
 stub's handling.
+
+### The pending-init slot mechanism resolved (corrects two earlier readings)
+
+Fresh byte + lift reads:
+- `seg004_376C` is NOT empty: `push si/di; push seg4:0x3700; call 0x3FBE` —
+  the walk-cb that QUEUES the subsystem-init task.
+- `seg004_3FBE→3FBF→3FEA` is complete: 3FBF swaps the pending-task global
+  `ds:[0x50B8/BA]` to the argument and returns the old pair in dx:ax;
+  3FEA = `dec bp; retf`. The earlier "empty chain" reading was wrong.
+- The runner family `seg004_4050/4064/40BA/40BE` = complete task executors:
+  40BE = `do { call far ds:[0x50B8] } while ([0x50B8] set)` with a 44D2
+  result postcheck. NONE of them is ever dispatched in any boot trace
+  (no dispatch_far(4, 4050/4064/40BA/40BE) anywhere).
+- MAIN16 s57 (lift seg060) carries a descriptor table with the offset
+  words 0x403C/0x4050/0x4064 (the slot family) and ids 0x242/0x243 — the
+  likely runtime-filled dispatch source for the runners [INFERENCE].
+- MAIN16 seg1 disambiguation: fn A = 0x3700..0x376B (retf), data table =
+  0x376C..0x37E7, fn B = 0x37E8; the earlier "fn at 0x37CE" was a
+  misaligned decode.
+- seg058_3CDD (the EH frame ctor) is complete and links {seg58:2839} as
+  the handler; the raise path shows 2839 returning ax=1 (not-mine) twice
+  before seg6:0x49 terminate — the frame chain has no CATCH point for the
+  type-scan raise.
+
+Experiment: flushing the queued task (dispatch seg4:0x3700) at MAIN16
+LibMain exit (hal_boot_modules, guarded, one-shot slot-clear) moves the
+abort INSIDE the flushed init — its own type scan (state=0) raises with no
+recovering frame. The stock never raises: the type-0x16 object exists at
+scan time.
+
+Causal floor: the Classlib object registration — the vt[+0x5B0] slot
+(seg64:1842 register method) is filled by seg076 but the dispatch has 0
+hits in every boot: the seg6-init registration runs against a zero slot.
+Next probe: the execution ORDER of the 9 walk cbs (1626/369E/376C/37EA/
+3FEC/4A40/4A9A/4AE8/5D1C) with ds:[0x4F0C] and slot +0x5B0 traced per cb.
