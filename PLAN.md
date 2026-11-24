@@ -823,6 +823,24 @@ Dependencies flow downward; each stage has an observable done-criterion.
      RF containers hold the activity definitions (MAIN.RF: SCNE=1,
      ACTR=1, MOOD=20, ROLE=27, HBBY=29 — Theatrix's own activity/scene/
      actor types, parsed by the engine's RF reader at boot).
+   - **SCHEDULER SERVICES CONFIRMED TICKING (hostboot54/55):** 4 node
+     services in 20s (throttled by the mixer timebase ~1 tick per 500
+     passes), each from a DIFFERENT record-table descriptor (4009:05A8/
+     0938/06B8/18D0 — 4 distinct channel timelines). The kind-1 records
+     carry payload words at rec[+1] (0x0901 for the logo node, 0x0101
+     for the poll channels — not far pointers; kind-1 is a
+     timer/parameter record type, seg065_1654 → seg065_07BC dispatch).
+     The engine's timeline system IS ticking; the 4 channels advance at
+     the mixer rate. The missing editor reveal means the editor-draw
+     events haven't been ENQUEUED into these channels — the event
+     source is upstream (the activity script's record stream, which
+     comes from the RF activity definitions the engine reads at boot).
+     Next session: find which RF resource holds the "main" activity's
+     channel records (the engine reads all 16 RFs at boot; the activity
+     name "main" keys the lookup), and check whether the RF record
+     reads succeed with our host's file shims (the RFs open fine — the
+     records within may fail to parse if the engine's RF band reader
+     hits an unimplemented GDI/file primitive mid-parse).
    - **Pump dispatch located (hostboot31, ret-offset after prologue):**
      the state-machine pump (`seg072_01FC→0200`, ×543k ≈ once per pass)
      returns to offset **0x3D0F in the walk's own segment** — 12 lifted
