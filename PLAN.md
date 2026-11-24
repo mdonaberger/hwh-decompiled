@@ -2371,3 +2371,21 @@ didn't fill them.
 NEXT: read seg085_02EC's body and the writers of ds:0x62CE/62D0/62D2 — the
 sound config globals' fill path (the config-file parse from engine.rf or
 prefs.ini — the same reader family as 0AFC). This is the last link.
+
+### SESSION 18: the arena globals are CLOBBERED — the image has them set
+
+MAIN16's dgroup in the IMAGE: ds:[0x8DB0]=0x89260847, ds:[0x8DB4]=
+0x89260E57 (the arena list end/head — initialized image data; they look
+like protected-mode-style pointers — the Theatrix engine's arena system).
+At our failing 415E (the config load): ds:[0x8DB0]=0, [0x8DB4]=0 — the
+image values were CLOBBERED to 0 between MAIN16 init and the config load.
+With [0x8DB4]=0, the arena walk (02ED→031B) exits immediately → the
+free-byte figure = ds:[0x3BF0]=0 → the small-pool tier → the tiny static
+pool → exhaustion → -108/0:0 → the bail.
+NEXT: find the clobberer — set a watchpoint on MAIN16's ds:[0x8DB4]
+(address = sel_base[60] + 0x8DB4) armed at MAIN16's LibMain return
+(break seg097_02ED's first hit — the earliest read — arm before it:
+break 097_02ED, run, then watchpoint, continue). The first write names
+the clobberer. Candidates: the 097_0000 pool-init tree itself (04E4..
+05D4 — its records may overlap the globals), or an arena-registration
+write with a wrong index.
