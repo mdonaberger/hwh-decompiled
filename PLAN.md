@@ -1944,3 +1944,18 @@ Probe inventory kept in the HAL (trim once the boot passes them):
 [shim] one-liner logs (85), [file] guest->mapped, _lopen/_lopen("")
 logs, _lread log, LOCALINIT/GlobalAlloc/SetMessageQueue table dumps,
 GetFreeSpace log + full fn-ring dump, MessageBox text logging.
+
+### The empty _lopen path is a STACK buffer at ss:0x20 (FBFE:0020)
+
+The engine builds the alternate-directory path in a stack buffer (ss:0x20)
+from parts that are empty: sprintf-style build → _lopen("") ×2 → the CD
+error box. The parts come from globals filled during earlier init (the ini
+values themselves read fine — "E:\" logged twice). The two OpenFile calls
+("Hollywd.rf" and "E:\Hollywd.rf") both map and open successfully.
+NEXT (fresh session): watch writes to ss:0x20..0x40 during the boot (lldb
+watchpoint at sel_base[RECOMP_STACK_SEG]+0x20, armed after MAIN16 init) —
+the owner of the last write before the empty _lopen names the init step
+whose shim/config value should have filled a part. Also: the "Main
+Activity" ini read (stock does it after CreateWindow) may be the part
+source — the engine's RF subdirectory name may come from it or from a
+REGISTERMODULE-style call that hasn't run.

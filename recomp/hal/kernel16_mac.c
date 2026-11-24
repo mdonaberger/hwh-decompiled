@@ -420,7 +420,7 @@ void KERNEL__LOPEN(CPU *cpu) {               /* (lpPath@0/2, rw@4) */
     uint16_t noff = a16(cpu, 0), nseg = a16(cpu, 2);
     char name[256];
     read_asciiz(cpu, nseg, noff, name, sizeof name);
-    fprintf(stderr, "[kernel16] _lopen(\"%s\")\n", name);
+    fprintf(stderr, "[kernel16] _lopen(\"%s\") ptr=%04X:%04X\n", name, nseg, noff);
     int16_t h = file_open(name, "rb");
     ret16(cpu, (uint16_t)h, 6);
 }
