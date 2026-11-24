@@ -30,6 +30,7 @@ static void ret16(CPU *cpu, uint16_t v, int purge) { cpu->ax = v; ret(cpu, purge
 static uint32_t rd32(CPU *cpu, uint16_t s, uint16_t o) {
     return (uint32_t)mem_read16(cpu, s, o) | ((uint32_t)mem_read16(cpu, s, (uint16_t)(o + 2)) << 16);
 }
+static void wr16(CPU *cpu, uint16_t s, uint16_t o, uint16_t v) { mem_write16(cpu, s, o, v); }
 static void wr32(CPU *cpu, uint16_t s, uint16_t o, uint32_t v) {
     mem_write16(cpu, s, o, (uint16_t)v);
     mem_write16(cpu, s, (uint16_t)(o + 2), (uint16_t)(v >> 16));

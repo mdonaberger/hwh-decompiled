@@ -36,6 +36,7 @@ static uint32_t a32(CPU *cpu, int off) {
 }
 static void ret(CPU *cpu, int purge) { cpu->sp += 4 + purge; }
 static void ret16(CPU *cpu, uint16_t v, int purge) { cpu->ax = v; ret(cpu, purge); }
+static void wr16(CPU *cpu, uint16_t s, uint16_t o, uint16_t v) { mem_write16(cpu, s, o, v); }
 
 /* ── DC model ──
  * Each DC tracks the current drawing state. DC 5 = the screen (the
@@ -313,3 +314,22 @@ void GDI_GETVIEWPORTORGEX(CPU *cpu) { ret(cpu, 6); }
 void GDI_GETWINDOWORGEX(CPU *cpu) { ret(cpu, 6); }
 void GDI_SETVIEWPORTORGEX(CPU *cpu) { ret(cpu, 10); }
 void GDI_SETWINDOWORGEX(CPU *cpu) { ret(cpu, 10); }
+
+/* GDI.65 CreateRectRgnIndirect — region handle from a RECT struct */
+void GDI_CREATERECTRGNINDIRECT(CPU *cpu) { ret16(cpu, 1, 4); }
+
+/* GDI.77 GetClipBox — always returns the full play area as SIMPLEREGION */
+void GDI_GETCLIPBOX(CPU *cpu) {
+    uint32_t rp = a32(cpu, 0);
+    uint16_t rs = (uint16_t)(rp >> 16), ro = (uint16_t)rp;
+    if (rs) {
+        wr16(cpu, rs, ro, 0);
+        wr16(cpu, rs, (uint16_t)(ro + 2), 0);
+        wr16(cpu, rs, (uint16_t)(ro + 4), 640);
+        wr16(cpu, rs, (uint16_t)(ro + 6), 455);
+    }
+    ret16(cpu, 1, 6);
+}
+
+/* GDI.35 StretchBlt — silent (the offscreen buffer is empty pre-activity) */
+void GDI_STRETCHBLT(CPU *cpu) { ret16(cpu, 1, 24); }
