@@ -2310,3 +2310,19 @@ OFSTRUCT dirname extraction — OpenFile's szPathName "C:\HHW\Hollywd.rf"
 dirname = "C:\HHW\" should be there — check whether the dirname
 EXTRACTION code (the scan for the last backslash) is running on the
 OFSTRUCT copy or on a buffer that got clobbered by the 0621 chain).
+
+### The 6-byte module record measured at the 07DB registration
+
+Record at ds:0x61E0 (passed as the 6-byte arg to 07DB for registration):
+{3, 0, 0, 0, 0, 0} — word0 = 3 (the file handle from _lopen ✓ — Hollywd.rf
+opened as handle 3), word2 = 0 (the dir pointer — EMPTY), the rest 0.
+The dir pointer (word2) should hold a far pointer to the directory string
+("C:\HHW\") — it's 0. The record's builder (the code that packed these 6
+bytes before calling 07DB) built it from the _lopen result and a dir
+pointer that was 0 — the dir pointer source = the same empty config-derived
+dir as before. The registration is downstream; the dir pointer's SOURCE is
+the root cause. The dir pointer comes from the caller's parse of the
+OpenFile OFSTRUCT (szPathName = "C:\HHW\Hollywd.rf" — dirname = "C:\HHW\").
+NEXT: break the 07DB CALLER (the code that built the record — find via the
+07DB bt's frame #1 at the registration call), read the record bytes it
+packed and the dir value it used, then walk the dirname extraction.
