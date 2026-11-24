@@ -3702,3 +3702,37 @@ For (a): the multi-instance check = the C0's 4D6D(0x16) — the type
 handler/object written by 4C33 (the setter, dispatched 4:C33 — the
 [disp] hook fired? grep the trace for the type-state/type-scan lines:
 grep -cE '\[type-state\]|\[type-scan\]' work/boot_disp5.log
+
+### The raise-and-continue model: the box = the SECOND raise's unhandled default
+
+The C0's raise = longjmp-able: the FIRST raise (during seg6's init —
+48A6(0x16) with the state=0) longjmps back into the init walker's
+recovery — LibMain continues ✓ (the measured "MAIN16 init returned
+ax=0001"). The signal handler (seg058_2839, registered during seg058's
+init) handles it — AND its formatting clobbers the shared buffers (the
+record 0x4F5D's name field, the key buffers).
+The SECOND raise (the scene-load time: seg009_097D's config query
+fails → seg009_090E → seg057_0D36/seg058_18C9 → the EH search →
+seg6:0x49 terminate → 48A6 → raise(0x16)) finds NO setjmp target and NO
+handler (the registration cleared by 4DC7 per the raise-once semantics)
+→ the default handler → the box.
+The FIRST raise's cause = the config query id 0x14F failing inside
+seg009_097D (the vt[+0x504] RF open returned FFD5 for the record whose
+name = the stale message — the message = written by the FIRST raise's
+own handler — the cycle closes: the first raise's handler = the seg058
+error machinery whose OUTPUT = the message that the second raise's
+record carried).
+THE ACTUAL FIRST FAILURE (before any raise): the config query id 0x14F
+(335) inside the seg009_097D chain failing with the negative codes. The
+query = the subsystem-chain pass; the stock's chain handled it. OURS
+didn't. The divergence = the subsystem slot that should own id 335.
+NEXT SESSION: the subsystem-chain divergence probe (the per-slot
+returns), or — the pragmatic route — the RTLC error text at ds:0x4B9F
+suggests the multi-instance detection = a RED HERRING and the actual
+first failure = the ACTIVITY DATA ABSENT (the minimal stub MOVI lacks
+the scene's data the stock's real WMO had — the stock served the SAME
+54-byte stub per its log, but the stock's hostboot_long.log shows the
+REAL logo was never loaded either — the stock's [skip-logo] deviation =
+the same stub ✓). The stock proceeded anyway = the stub handled
+gracefully. The divergence = OUR subsystem chain vs the stock's at the
+stub's handling.
