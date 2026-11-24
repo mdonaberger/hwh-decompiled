@@ -4373,3 +4373,49 @@ one), (2) whether seg095_0A75's report path is itself the fatal path
 (i.e. the {6:49} dispatch) or a recoverable report, and (3) what the
 ORIGINAL runtime does at the same point — the stock's log shows no such
 box, but its instrumentation differs, so this is unproven either way.
+
+### Round: the text path fully decoded; the assigner seg095_022A is the last link
+
+Corrections/decisions from this round:
+- The {4008:3D6} lead is dropped (it came from a seg061_46E0 stop = the
+  memory manager's free/dispose, not the request path). seg095_022A's
+  dword arg {4008:3D6} is a source far-ptr, not a size+flag.
+- The stock's local-heap block is NOT ported: seg061_46E1 has no import
+  (save ds:[0x45], set the handle arg, call 4473, restore = dispose),
+  the lift contains no LocalAlloc/LocalFree/LocalReAlloc/LocalSize
+  references, and ds:[0x45]=0 between calls is the manager's resting
+  value. There is no missing LocalAlloc shim.
+- EH negative result recorded: the classlib try-block INSTALL and the
+  CHAIN WALK both work (the probes show the correct nesting: frame0
+  catch 0D1E:0017, frame1 catch 12AF:0017 = the seg023_12CD try).
+- The failing opens are the seg096_01FD → 0201 → 009E → _lopen chain
+  (0xFFD5); seg096_0100 is an earlier OF_EXIST probe — a different call.
+- seg085_0D2E reads src[0] as a LENGTH-PREFIXED string header: the 0x25
+  at rec+6 = 37 = strlen("cannot be run with multiple processes"). The
+  record is well-formed; only the name content is wrong. The "len=1" at
+  rec+0 is a count/type word from the caller (the original pushes 1
+  too — byte-verified).
+
+The text path, end to end (all measured except the last link):
+1. A raise's handler formats "cannot be run with multiple processes"
+   into the DGROUP message buffer ds:[0x8B4E] (the seg004_0D88/0D89
+   builder — it appears in the abort ring).
+2. seg095_0A75 = the error-pending report path: ds:[0x3420] != 0 → use
+   ds:[0x8B4E] as the name; ds:0x341F = the stub's 0.
+3. seg095_00DB strcpy's it into the frame buffer [bp-0x208] (via
+   seg085_0EDE/0F09, src = seg095_00DB's own caller-supplied far-ptr —
+   measured {103:0x8B4E} at 00DB's entry).
+4. seg096_00D6 stamps the record {len=1, ptr} and seg096_0100/01FD opens
+   it → FFD5 → the raise → {6:49} → "Program Aborted".
+
+Context: hal_zero_stack's comment shows an earlier session hit the same
+text ("MAIN16's C0 then aborts 'cannot be run with multiple
+processes'") and masked it by scrubbing the stack at boot. That fixed
+the LibMain-args abort; today's abort is the same text re-entering
+through the DGROUP message buffer and the request-name slot.
+
+Last unknown link: seg095_022A string-assigns INTO ds:[0x8B4E] from its
+caller-supplied far-ptr (push ds; push 0x8B4E; call seg061_156C). Who
+calls seg095_022A and with what source pointer — that caller is the
+origin of the error text in the buffer. One lldb run: break seg095_022A,
+print [ss:bp-4]/[ss:bp-6], bt 20.
