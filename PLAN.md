@@ -5208,3 +5208,37 @@ deliver engine ticks faster or the player's wait primitive is
 miswired.
 
 The [blit3]/[blit5]+ring/[msg]/[paint]/[setdibits] diagnostics stay.
+
+### The this-handoff: infrastructure landed; the frontier is now real recursion
+
+CreateWindow fixes landed (verified): the arg map corrected (real title
+"Untitled", lpParam=4008:056E captured), the wndproc IS registered
+before creation (REGISTERCLASS 005F:0C19 first), and the gated
+WM_NCCREATE (0x81) + WM_CREATE (0x1) dispatch fires synchronously per
+creation with a clean 30-byte CREATESTRUCT copy on the stack (correct
+Win16 field order; dispatch gated on lpParam != 0 — children 2-4 are
+system-class, their messages belong to the control's wndproc).
+
+Measurements after engagement:
+- seg095_0C63 (the app's own message switch) RUNS — entered twice right
+  after the first create-dispatch.
+- seg098_09DA (the hwnd→object + SetWindowLong store) = 0 hits: WM_CREATE
+  still diverges before the store. Where it stops is the next probe
+  target (seg095_0C63's switch → seg068_00D0's TMessage → the object
+  handler chain; log (hwnd,msg) at 0C63 from the TMessage, not ax).
+- NEW blocker: a Stack Overflow right after the first create-dispatch —
+  with INITTASK now writing ss:[0xA]=sp (the Borland stack-top marker;
+  chkstk's limit = ss:[0xA]+0x440), the overflow is REAL 64K exhaustion
+  via unbounded re-entry in the engaged WM_CREATE handler path, not a
+  chkstk artifact. Find the re-entry loop (log every USER_* shim entry
+  inside the create window: CreateWindow/SendMessage/DispatchMessage
+  nesting depth).
+- Withdrawn: the HAL-side [[lpParam]]+5 and g_wextra pre-stores. [[lpParam]]
+  is the object's VMT pointer (seg098_09DE: obj=*ptr; obj->[5]=hwnd;
+  SetWindowLong(hwnd,0,obj)) — writing there clobbered the VMT; both
+  stores belong to the guest once WM_CREATE reaches seg098_09DA.
+- seg099_020E = the classlib's lazy-init handle getter (ds:[0x3C4E]/
+  0x3C44), NOT a WM_CREATE store; it ran before CreateWindow, so 216
+  predates creation (it was the earlier caller's argument).
+- GetTickCount/timeGetTime "zero calls" earlier = a logging artifact
+  (those shims are silent); only SetTimer (which logs) measured 0.

@@ -161,6 +161,14 @@ void KERNEL_INITTASK(CPU *cpu) {
        error text instead of a real scene name. */
     mem_write8(cpu, hinst, 0x80, 0);         /* length byte = 0 (empty) */
     mem_write8(cpu, hinst, 0x81, 0x0D);      /* CR terminator */
+    /* The Borland C0's InitTask records the initial SP at ss:[0x0A];
+     * chkstk (seg004_4106) computes its limit as ss:[0xA] + 0x440. With
+     * the word left at 0 every engaged frame over 0x440 bytes raised
+     * "Runtime Error: Stack Overflow" once the WM_CREATE handler chain
+     * began running (the ObjectWindows this-handoff engagement). Write
+     * the current sp, as the C0 does — matches Windows' no-limit
+     * behavior for bring-up. */
+    mem_write16(cpu, cpu->ss, 0xA, cpu->sp);
     cpu->ax = 1;                 /* success (nonzero) */
     cpu->cx = RECOMP_MODULES[RECOMP_NUM_MODULES - 1].stack;   /* the host's, last in load order */
     cpu->dx = 1;                 /* nCmdShow = SW_SHOWNORMAL */

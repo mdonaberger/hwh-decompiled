@@ -131,15 +131,30 @@ void USER_REGISTERCLASS(CPU *cpu) {
     ret16(cpu, 1, 4);
 }
 
-/* ── CREATEWINDOW (30 bytes) → hwnd ──
- * (lpClassName@22/24, lpWindowName@18/20, style@14/16, x@12, y@10,
- *  w@8, h@6, hwndParent@4, hMenu@2, hInstance@0) */
+/* ── CREATEWINDOW (15 words = 30 bytes) → hwnd ──
+ * Win16 __pascal layout, verified against the 15-word push at
+ * seg098.c:1604-1624: lpParam@0/2, hInstance@4, hMenu@6, hwndParent@8,
+ * h@10, w@12, y@14, x@16, dwStyle@18/20, lpWindowName@22/24,
+ * lpClassName@26/28. The OLD map was shifted one dword (read class@22
+ * = the name, name@18 = style hi/lo, style@14 = y, hMenu@2 = lpParam
+ * lo): g_wins[].style held y and the "titles" were style bytes.
+ * lpParam = the ObjectWindows `this` handoff: OWL passes the TWindow*
+ * here and stores it into the window words during WM_NCCREATE/WM_CREATE
+ * (seg098_09DE(hwnd, ptr) → SetWindowLong(hwnd, 0, ptr)). Our old shim
+ * dispatched NEITHER message, so the TWindow* never landed at offset 0
+ * and every WM_PAINT resolved to a null object (no BeginPaint, children
+ * never painted). Now: dispatch WM_NCCREATE (0x81) then WM_CREATE
+ * (0x01) synchronously through the wndproc with lParam = the guest's
+ * own arg block (ss:sp+4..+33 — the stack IS a CREATESTRUCT-shaped
+ * run of the same fields, lpCreateParams first at @0). */
+extern void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off);
 void USER_CREATEWINDOW(CPU *cpu) {
     char cls[64] = "", title[64] = "";
-    uint16_t cseg = a16(cpu, 24), coff = a16(cpu, 22);
-    uint16_t tseg = a16(cpu, 20), toff = a16(cpu, 18);
-    uint16_t style = a16(cpu, 14);
-    uint16_t hmenu = a16(cpu, 2);
+    uint16_t cseg = a16(cpu, 28), coff = a16(cpu, 26);
+    uint16_t tseg = a16(cpu, 24), toff = a16(cpu, 22);
+    uint16_t style = a16(cpu, 18);
+    uint16_t hmenu = a16(cpu, 6);
+    uint16_t lppseg = a16(cpu, 2), lppoff = a16(cpu, 0);
     if (cseg) read_asciiz(cpu, cseg, coff, cls, sizeof cls);
     if (tseg) read_asciiz(cpu, tseg, toff, title, sizeof title);
 
@@ -152,7 +167,69 @@ void USER_CREATEWINDOW(CPU *cpu) {
         uint16_t hwnd = (uint16_t)(g_nwin + 1);
         g_nwin++;
         if (!g_main_hwnd) g_main_hwnd = hwnd;
-        fprintf(stderr, "[user16] CreateWindow(hwnd=%u, \"%s\")\n", hwnd, title);
+        fprintf(stderr, "[user16] CreateWindow(hwnd=%u, \"%s\", lpParam=%04X:%04X)\n",
+                hwnd, title, lppseg, lppoff);
+        /* NOTE: no HAL-side stores here. The earlier attempts wrote the
+         * TWindow* into g_wextra and hwnd at [[lpParam]]+5 — but [[lpParam]]
+         * is the object's VMT pointer (seg098_09DE dereferences its SECOND
+         * argument: obj=*ptr; obj->[5]=hwnd; SetWindowLong(hwnd,0,obj)),
+         * so the +5 write clobbered the VMT's second entry, and the
+         * window-words pre-store usurped the guest's own WM_CREATE store
+         * (seg098_09DA -> 09DE -> 0F1D). Both stores belong to the guest
+         * once WM_CREATE reaches seg098_09DA. */
+        /* The creation messages, synchronously (SendMessage frame shape):
+         * push lp (the guest arg block: ss, sp+4), wp=0, msg, hwnd, fake
+         * far-ret pair; the wndproc self-cleans; ret(cpu,10)-equivalent
+         * for the outer frame is ret16(cpu, hwnd, 30) below. */
+        if (g_wndproc_seg && (lppseg || lppoff)) {
+            /* Only TWindow-bearing creations get the app wndproc:
+             * hwnd 2-4 are lpParam=0 system-class children whose
+             * WM_NCCREATE/WM_CREATE belong to the control's own
+             * wndproc, not seg095_0C19. */
+            fprintf(stderr, "[user16] create-dispatch wndproc=%04X:%04X\n",
+                    g_wndproc_seg, g_wndproc_off);
+            static const struct { uint16_t msg; const char *tag; } msgs[2] = {
+                { 0x0081, "WM_NCCREATE" }, { 0x0001, "WM_CREATE" } };
+            uint16_t lpoff = (uint16_t)(cpu->sp + 4); /* the arg block:
+                * sp points at the far-ret pair (retIP@sp, retCS@sp+2);
+                * the 15 pushed words start at sp+4, lpParam first —
+                * the CREATESTRUCT-shaped block OWL's WM_NCCREATE reads */
+            /* Build a clean 30-byte CREATESTRUCT on the stack. Win16
+             * field order: lpCreateParams@0, lpszClass@4, lpszName@8,
+             * style@12 (dword), x@16, y@18, cx@20, cy@22, hwndParent@24,
+             * hMenu@26, hInstance@28 — mapped from the caller's arg
+             * block (lpParam@0/2, hInst@4, hMenu@6, parent@8, h@10,
+             * w@12, y@14, x@16, style@18/20, name@22/24, class@26/28).
+             * The earlier copy used the caller's order and the handler
+             * read garbage fields (Stack Overflow in WM_NCCREATE). */
+            uint16_t cs_sp = (uint16_t)(cpu->sp - 30);
+            cpu->sp = cs_sp;
+            struct { uint8_t cs, co, src; } map[15] = {
+                {0,0,0},{2,3,0},                       /* lpCreateParams */
+                {4,5,26},{6,7,28},                     /* lpszClass */
+                {8,9,22},{10,11,24},                   /* lpszName */
+                {12,13,18},{14,15,20},                 /* style (dword) */
+                {16,17,16},{18,19,14},                 /* x, y */
+                {20,21,12},{22,23,10},                 /* cx, cy */
+                {24,25,8},{26,27,6},{28,29,4} };       /* parent, menu, hInst */
+            for (int w = 0; w < 15; w++) {
+                uint16_t v = (map[w].cs == 0 && w == 0) ? lppoff
+                           : (w == 1) ? lppseg
+                           : a16(cpu, map[w].src);
+                mem_write16(cpu, cpu->ss, (uint16_t)(cs_sp + map[w].co), v);
+            }
+            for (int mi = 0; mi < 2; mi++) {
+                push16(cpu, cpu->ss);                    /* lParam seg */
+                push16(cpu, cs_sp);                      /* lParam off */
+                push16(cpu, 0x0000);                     /* wParam */
+                push16(cpu, msgs[mi].msg);
+                push16(cpu, hwnd);
+                push16(cpu, cpu->cs);
+                push16(cpu, 0x0000);
+                dispatch_far(cpu, g_wndproc_seg, g_wndproc_off);
+                cpu->ax = 0;                             /* DefWindowProc… don't care */
+            }
+        }
         ret16(cpu, hwnd, 30);
         return;
     }
@@ -448,6 +525,10 @@ void USER_GETWINDOWLONG(CPU *cpu) {
 void USER_SETWINDOWLONG(CPU *cpu) {
     uint16_t hwnd = a16(cpu, 6); int idx = (int16_t)a16(cpu, 4);
     uint32_t nv = a32(cpu, 0), old = 0;
+    { /* first-16: the OWL TWindow* store (seg098_0F1D path) was invisible */
+      static int ln; if (ln++ < 16)
+        fprintf(stderr, "[ww] SetWindowLong(hwnd=%u, idx=%d, val=%08X)\n",
+                hwnd, idx, nv); }
     if (idx == -4) {
         old = ((uint32_t)g_hwnd_proc_seg[hwnd] << 16) | g_hwnd_proc_off[hwnd];
         g_hwnd_proc_seg[hwnd] = (uint16_t)(nv >> 16);
