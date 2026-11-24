@@ -118,40 +118,69 @@ static int dc_index(uint16_t hdc) {
     if (hdc >= 1 && hdc <= MAXDC && g_dcs[hdc - 1].used) return hdc - 1;
     return -1;
 }
-static uint8_t *dc_pixels(uint16_t hdc) {
-    if (hdc == 5) return g_idx;
+/* A blit surface: the pixel buffer plus its true bounds (the advisory's
+ * out-of-bounds point — blits must clip against BOTH surfaces and handle
+ * negative coordinates; a bitmap-selected DC is bitmap-sized, not 640×455). */
+struct gsurf { uint8_t *px; int w, h; };
+static struct gsurf dc_surface(uint16_t hdc) {
+    struct gsurf s = { NULL, 0, 0 };
+    if (hdc == 5) { s.px = g_idx; s.w = 640; s.h = 455; return s; }
     int i = dc_index(hdc);
-    if (i < 0) return NULL;
+    if (i < 0) return s;
     int b = g_dcs[i].cur_bmp;
-    if (b >= 0 && g_bmps[b].used) return g_bmps[b].bits;
-    return g_dcs[i].buf;   /* no live selection: the DC's own surface */
+    if (b >= 0 && g_bmps[b].used) { s.px = g_bmps[b].bits; s.w = g_bmps[b].w; s.h = g_bmps[b].h; }
+    else { s.px = g_dcs[i].buf; s.w = 640; s.h = 455; }
+    return s;
+}
+/* dc_pixels kept for the single-surface writers (PatBlt fills) */
+static uint8_t *dc_pixels(uint16_t hdc) {
+    return dc_surface(hdc).px;
 }
 
-/* ── Bitmap management ── */
-void GDI_CREATEBITMAP(CPU *cpu) {           /* (w@6, h@4, bBytes@2, lpBits@0) */
-    int w = (int16_t)a16(cpu, 6), h = (int16_t)a16(cpu, 4);
+/* ── Bitmap management ──
+ * Typed handle ranges (SELECTOBJECT must not confuse a pen handle with a
+ * bitmap — advisory: seg094:1519 selects pens into DCs):
+ *   bitmaps 0x0100+idx, brushes 0x0200+idx, pens 0x0300+idx,
+ *   fonts 0x0400, palettes 0x0500, regions 0x0600. */
+#define HBMP(i)   ((uint16_t)(0x0100u + (uint16_t)(i)))
+#define HBRUSH_H(i) ((uint16_t)(0x0200u + (uint16_t)(i)))
+#define HPEN_H(i) ((uint16_t)(0x0300u + (uint16_t)(i)))
+#define BMPIDX(h) ((h) & 0xFFu)
+
+void GDI_CREATEBITMAP(CPU *cpu) {   /* (lpBits@0/2, bpp@4, planes@6, h@8, w@10) */
+    int w = (int16_t)a16(cpu, 10), h = (int16_t)a16(cpu, 8);
+    uint16_t boff = a16(cpu, 0), bseg = a16(cpu, 2);
+    if (w < 1 || h < 1 || w > 4096 || h > 4096) { ret16(cpu, 0, 12); return; }
     int idx = obj_alloc(g_bmps, sizeof g_bmps[0], MAXOBJ);
     if (!idx) { ret16(cpu, 0, 12); return; }
     g_bmps[idx - 1].w = w; g_bmps[idx - 1].h = h;
-    g_bmps[idx - 1].bits = calloc(w * h, 1);
+    g_bmps[idx - 1].bits = calloc((size_t)w * h, 1);
     g_bmps[idx - 1].pal = NULL;
-    ret16(cpu, (uint16_t)idx, 12);
+    if (bseg)   /* CreateBitmap: seed the surface from lpvBits */
+        for (int i = 0; i < w * h; i++)
+            g_bmps[idx - 1].bits[i] = mem_read8(cpu, bseg, (uint16_t)(boff + i));
+    ret16(cpu, HBMP(idx), 12);
 }
 void GDI_CREATECOMPATIBLEBITMAP(CPU *cpu) { /* (hdc@4, w@2, h@0) */
     int w = (int16_t)a16(cpu, 2), h = (int16_t)a16(cpu, 0);
+    if (w < 1 || h < 1 || w > 4096 || h > 4096) { ret16(cpu, 0, 6); return; }
     int idx = obj_alloc(g_bmps, sizeof g_bmps[0], MAXOBJ);
     if (!idx) { ret16(cpu, 0, 6); return; }
     g_bmps[idx - 1].w = w; g_bmps[idx - 1].h = h;
-    g_bmps[idx - 1].bits = calloc(w * h, 1);
+    g_bmps[idx - 1].bits = calloc((size_t)w * h, 1);
     g_bmps[idx - 1].pal = NULL;
-    ret16(cpu, (uint16_t)idx, 6);
+    ret16(cpu, HBMP(idx), 6);
 }
 void GDI_DELETEOBJECT(CPU *cpu) {
     uint16_t h = a16(cpu, 0);
-    if (h >= 1 && h <= MAXOBJ && g_bmps[h - 1].used) {
-        free(g_bmps[h - 1].bits);
-        memset(&g_bmps[h - 1], 0, sizeof g_bmps[h - 1]);
+    if ((h & 0xFF00u) == 0x0100u) {
+        uint16_t i = BMPIDX(h);
+        if (i >= 1 && i <= MAXOBJ && g_bmps[i - 1].used) {
+            free(g_bmps[i - 1].bits);
+            memset(&g_bmps[i - 1], 0, sizeof g_bmps[i - 1]);
+        }
     }
+    /* brush/pen handles: their tables hold no heap buffers yet */
     ret16(cpu, 1, 2);
 }
 
@@ -169,16 +198,19 @@ void GDI_CREATEPEN(CPU *cpu) {              /* (style@4, width@2, color@0) */
 }
 
 /* ── Select object ── */
-void GDI_SELECTOBJECT(CPU *cpu) {           /* (hdc@2, hobj@0) */
+void GDI_SELECTOBJECT(CPU *cpu) {           /* (hdc@2, hobj@0) → previous */
     uint16_t hdc = a16(cpu, 2), hobj = a16(cpu, 0);
     int di = dc_index(hdc);
-    if (di >= 0 && hobj >= 1 && hobj <= MAXOBJ && g_bmps[hobj - 1].used) {
-        int prev = g_dcs[di].cur_bmp;
-        g_dcs[di].cur_bmp = hobj - 1;
-        /* Selecting a bitmap into the screen DC connects the blit source */
-        ret16(cpu, (uint16_t)(prev + 1), 4);
-        return;
+    if (di >= 0 && (hobj & 0xFF00u) == 0x0100u) {   /* bitmaps only */
+        uint16_t i = BMPIDX(hobj);
+        if (i >= 1 && i <= MAXOBJ && g_bmps[i - 1].used) {
+            int prev = g_dcs[di].cur_bmp;
+            g_dcs[di].cur_bmp = i - 1;
+            ret16(cpu, (uint16_t)(prev >= 0 ? HBMP(prev + 1) : 0), 4);
+            return;
+        }
     }
+    /* brushes/pens/fonts: accepted, tracked nowhere yet — success, no prev */
     ret16(cpu, 0, 4);
 }
 
@@ -220,18 +252,27 @@ void GDI_BITBLT(CPU *cpu) {
     int16_t sx = (int16_t)a16(cpu, 6), sy = (int16_t)a16(cpu, 4);
     uint32_t rop = ((uint32_t)a16(cpu, 2) << 16) | (uint32_t)a16(cpu, 0);
 
-    uint8_t *dst = dc_pixels(dst_dc);
-    uint8_t *src = dc_pixels(src_dc);
+    struct gsurf D = dc_surface(dst_dc), S = dc_surface(src_dc);
     { static int n;
-      if (n++ < 12) fprintf(stderr, "[gdi16] BitBlt dst=%04X src=%04X %ux%u @%d,%d rop=%04X %s\n",
-                            dst_dc, src_dc, w, h, dx, dy, rop,
-                            (!dst || !src) ? "DEAD-HANDLE" : ""); }
-    if (dst && src) {
-        for (uint16_t r = 0; r < h && (dy + r) < 455; r++) {
-            for (uint16_t c = 0; c < w && (dx + c) < 640; c++) {
-                dst[(dy + r) * 640 + (dx + c)] = src[(sy + r) * 640 + (sx + c)];
-            }
-        }
+      if (n++ < 8) fprintf(stderr, "[gdi16] BitBlt dst=%04X(%dx%d) src=%04X(%dx%d) %dx%d @%d,%d rop=%06X\n",
+                           dst_dc, D.w, D.h, src_dc, S.w, S.h, w, h, dx, dy,
+                           rop & 0xFFFFFF); }
+    if (D.px && S.px) {
+        /* clip the source rect to the source surface, then map the visible
+         * part onto the destination (handles negative dx/dy/sx/sy) */
+        int sx0 = sx, sy0 = sy, dx0 = dx, dy0 = dy, w0 = w, h0 = h;
+        if (sx0 < 0) { dx0 -= sx0; w0 += sx0; sx0 = 0; }
+        if (sy0 < 0) { dy0 -= sy0; h0 += sy0; sy0 = 0; }
+        if (sx0 + w0 > S.w) w0 = S.w - sx0;
+        if (sy0 + h0 > S.h) h0 = S.h - sy0;
+        if (dx0 < 0) { sx0 -= dx0; w0 += dx0; dx0 = 0; }
+        if (dy0 < 0) { sy0 -= dy0; h0 += dy0; dy0 = 0; }
+        if (dx0 + w0 > D.w) w0 = D.w - dx0;
+        if (dy0 + h0 > D.h) h0 = D.h - dy0;
+        for (int r = 0; r < h0; r++)
+            for (int c = 0; c < w0; c++)
+                D.px[(size_t)(dy0 + r) * D.w + (dx0 + c)] =
+                    S.px[(size_t)(sy0 + r) * S.w + (sx0 + c)];
     }
     ret16(cpu, 1, 20);
 }
@@ -243,15 +284,20 @@ void GDI_PATBLT(CPU *cpu) {
     int16_t x = (int16_t)a16(cpu, 10), y = (int16_t)a16(cpu, 8);
     uint16_t w = a16(cpu, 6), h = a16(cpu, 4);
     uint32_t rop = a32(cpu, 0);
-    uint8_t *buf = dc_pixels(hdc);
-    if (buf) {
+    struct gsurf D = dc_surface(hdc);
+    if (D.px) {
         /* rop==BLACKNESS(0x00000042) fills 0; WHITENESS 0xFF; else the low
-         * byte as the fill index (bring-up approximation). */
+         * byte as the fill index (bring-up approximation) */
         uint8_t fill = (rop == 0x00000042u) ? 0 : (rop == 0x000000FFu) ? 0xFF
                        : (uint8_t)(rop & 0xFF);
-        for (uint16_t r = 0; r < h && (y + r) < 455; r++)
-            for (uint16_t c = 0; c < w && (x + c) < 640; c++)
-                buf[(y + r) * 640 + (x + c)] = fill;
+        int x0 = x, y0 = y, w0 = w, h0 = h;
+        if (x0 < 0) { w0 += x0; x0 = 0; }
+        if (y0 < 0) { h0 += y0; y0 = 0; }
+        if (x0 + w0 > D.w) w0 = D.w - x0;
+        if (y0 + h0 > D.h) h0 = D.h - y0;
+        for (int r = 0; r < h0; r++)
+            for (int c = 0; c < w0; c++)
+                D.px[(size_t)(y0 + r) * D.w + (x0 + c)] = fill;
     }
     ret16(cpu, 1, 14);
 }
@@ -283,12 +329,18 @@ void GDI_STRETCHDIBITS(CPU *cpu) {
     uint16_t hdc = a16(cpu, 30);
     int16_t dx = (int16_t)a16(cpu, 28), dy = (int16_t)a16(cpu, 26);
     uint16_t dw = a16(cpu, 24), dh = a16(cpu, 22);
-    uint8_t *buf = dc_pixels(hdc);
-    if (buf) {
-        /* Fill with a mid-gray so the paint is visibly non-black */
+    struct gsurf D = dc_surface(hdc);
+    if (D.px) {
+        /* Fill with a mid-gray so the paint is visibly non-black (the real
+         * DIB decode is the content-gap work) */
         uint8_t fill = 0x80;
-        for (uint16_t r = 0; r < dh && (dy + r) < 455; r++)
-            memset(buf + (dy + r) * 640 + dx, fill, (dw < (640 - dx)) ? dw : (640 - dx));
+        int x0 = dx, y0 = dy, w0 = dw, h0 = dh;
+        if (x0 < 0) { w0 += x0; x0 = 0; }
+        if (y0 < 0) { h0 += y0; y0 = 0; }
+        if (x0 + w0 > D.w) w0 = D.w - x0;
+        if (y0 + h0 > D.h) h0 = D.h - y0;
+        for (int r = 0; r < h0; r++)
+            memset(D.px + (size_t)(y0 + r) * D.w + x0, fill, (size_t)w0);
     }
     ret(cpu, 32);  /* returns the drawn height (in DX:AX via ret32 convention) */
     cpu->ax = (uint16_t)dh; cpu->dx = 0;
@@ -316,10 +368,11 @@ void GDI_CREATEPALETTE(CPU *cpu) {   /* (lpLogPalette@0/2) */
     if (n > 256) n = 256;
     for (uint16_t i = 0; i < n; i++) {
         uint16_t eo = (uint16_t)(poff + 4 + i * 4);
-        /* PALETTEENTRY: peBlue@0 peGreen@1 peRed@2 peFlags@3 */
-        g_pal_pending[i * 3 + 0] = mem_read8(cpu, pseg, (uint16_t)(eo + 2)); /* R */
+        /* PALETTEENTRY: peRed@0 peGreen@1 peBlue@2 peFlags@3 (NOT RGBQUAD —
+         * law: the stock's win16_impl.c:681-682) */
+        g_pal_pending[i * 3 + 0] = mem_read8(cpu, pseg, (uint16_t)(eo + 0)); /* R */
         g_pal_pending[i * 3 + 1] = mem_read8(cpu, pseg, (uint16_t)(eo + 1)); /* G */
-        g_pal_pending[i * 3 + 2] = mem_read8(cpu, pseg, (uint16_t)(eo + 0)); /* B */
+        g_pal_pending[i * 3 + 2] = mem_read8(cpu, pseg, (uint16_t)(eo + 2)); /* B */
     }
     g_pal_pending_n = n;
     fprintf(stderr, "[gdi16] CreatePalette %u entries\n", n);

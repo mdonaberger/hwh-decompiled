@@ -98,8 +98,17 @@ static int msg_pop_filtered(struct guest_msg *out, uint16_t min, uint16_t max, i
 }
 
 /* ── REGISTERCLASS (class@0/2 = WNDCLASS far ptr) → atom ── */
+uint16_t g_wndproc_seg, g_wndproc_off;   /* the guest WndProc (seg95:0C19) */
+
 void USER_REGISTERCLASS(CPU *cpu) {
-    /* We track class names but always return a nonzero atom. */
+    /* WNDCLASS: style@0(2) lpfnWndProc@2(4 far) ... lpszClassName@22(4).
+     * Save the WndProc — DISPATCHMESSAGE dispatches into it (law: the
+     * stock's win32_backend.c:393). */
+    uint16_t coff = a16(cpu, 0), cseg = a16(cpu, 2);
+    g_wndproc_off = mem_read16(cpu, cseg, (uint16_t)(coff + 2));
+    g_wndproc_seg = mem_read16(cpu, cseg, (uint16_t)(coff + 4));
+    fprintf(stderr, "[shim] REGISTERCLASS wndproc=%04X:%04X\n",
+            g_wndproc_seg, g_wndproc_off);
     ret16(cpu, 1, 4);
 }
 
@@ -226,11 +235,29 @@ void USER_PEEKMESSAGE(CPU *cpu) {            /* (lpMsg@0/2, hwnd@4, min@6, max@8
     }
 }
 void USER_TRANSLATEMESSAGE(CPU *cpu) { ret16(cpu, 0, 4); }
+extern void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off);
 void USER_DISPATCHMESSAGE(CPU *cpu) {
-    /* Deliver to the guest WndProc (seg95:0C19) — for now, log. The
-     * WndProc call goes through dispatch_far with the saved proc address. */
-    uint16_t hwnd = a16(cpu, 0);
-    (void)hwnd;
+    /* lpMsg@0/2: (hwnd@0, msg@2, wParam@4, lParam@6/8). Dispatch into the
+     * guest WndProc with a Borland far-pascal frame: lParam, wParam, msg,
+     * hwnd pushed in reverse so hwnd lands at [bp+6] (law: the stock's
+     * win32_backend.c:2106; the WndProc = seg95:0C19, tag 0x005F0C19). */
+    uint16_t moff = a16(cpu, 0), mseg = a16(cpu, 2);
+    if (!g_wndproc_seg || !mseg) { cpu->ax = 0; ret(cpu, 4); return; }
+    uint16_t hwnd = mem_read16(cpu, mseg, moff);
+    uint16_t msg = mem_read16(cpu, mseg, (uint16_t)(moff + 2));
+    uint16_t wp = mem_read16(cpu, mseg, (uint16_t)(moff + 4));
+    uint16_t lp_lo = mem_read16(cpu, mseg, (uint16_t)(moff + 6));
+    uint16_t lp_hi = mem_read16(cpu, mseg, (uint16_t)(moff + 8));
+    push16(cpu, lp_hi);
+    push16(cpu, lp_lo);
+    push16(cpu, wp);
+    push16(cpu, msg);
+    push16(cpu, hwnd);
+    push16(cpu, cpu->cs);          /* the far ret the lifted callee pops */
+    push16(cpu, 0x0000);
+    dispatch_far(cpu, g_wndproc_seg, g_wndproc_off);
+    cpu->sp += 10;                 /* the callee's retf popped the ret pair */
+    cpu->ax = 0;
     ret(cpu, 4);
 }
 
@@ -241,8 +268,42 @@ void USER_INVALIDATERECT(CPU *cpu) {
     ret16(cpu, 1, 8);
 }
 
-/* ── Timers ── */
-void USER_SETTIMER(CPU *cpu) { ret16(cpu, 1, 10); }
+/* ── Timers: Win16 SetTimer posts WM_TIMER (0x0113) through the message
+ * queue. The engine arms one (seg094:1809) and starves without it. ── */
+#define MAXTIMER 8
+static struct { uint16_t hwnd, id, period_ms, live; uint32_t last; } g_timers[MAXTIMER];
+static int g_ntimer;
+static uint32_t g_last_tick_ms;
+extern uint32_t hal_timegettime_ms(void);
+
+void hal_pump_timers(void) {
+    uint32_t now = hal_timegettime_ms();
+    if (now == g_last_tick_ms) return;   /* 1 ms resolution gate */
+    g_last_tick_ms = now;
+    for (int i = 0; i < g_ntimer; i++) {
+        if (!g_timers[i].live) continue;
+        if (now - g_timers[i].last < g_timers[i].period_ms) continue;
+        g_timers[i].last = now;
+        msg_push(g_timers[i].hwnd, 0x0113 /* WM_TIMER */, g_timers[i].id, 0);
+    }
+}
+void USER_SETTIMER(CPU *cpu) {   /* (lpTimerFunc@0/2, elapse@4, id@6, hwnd@8) */
+    uint16_t pseg = a16(cpu, 2);
+    uint16_t ms = a16(cpu, 4), id = a16(cpu, 6), hwnd = a16(cpu, 8);
+    (void)pseg;
+    int i = -1;
+    for (int k = 0; k < g_ntimer; k++)
+        if (g_timers[k].hwnd == hwnd && g_timers[k].id == id) { i = k; break; }
+    if (i < 0 && g_ntimer < MAXTIMER) i = g_ntimer++;
+    if (i >= 0) {
+        g_timers[i].hwnd = hwnd; g_timers[i].id = id;
+        g_timers[i].period_ms = ms ? ms : 55;   /* Win16 rounds to 18.2 Hz */
+        g_timers[i].last = hal_timegettime_ms();
+        g_timers[i].live = 1;
+    }
+    fprintf(stderr, "[shim] SetTimer(hwnd=%04X id=%u %ums)\n", hwnd, id, ms);
+    ret16(cpu, 1, 10);
+}
 void USER_POSTQUITMESSAGE(CPU *cpu) { ret16(cpu, 0, 2); }
 
 /* ── Misc (safe defaults) ── */

@@ -3036,3 +3036,29 @@ The content gap stands: the sprite pixels still need the real
 WMO/DIB decode (StretchDIBits paints flat; SetDIBits is a stub). The
 dispatch path (WndProc) is also still pending — both are next-session
 work, ordered before any golden-master comparison.
+
+### Dispatch path wired + GDI typed handles and surface clipping
+
+1. REGISTERCLASS saves lpfnWndProc (@2(4) of the WNDCLASS) — measured
+   wndproc=005F:0C19 ✓ (seg95:0C19). DISPATCHMESSAGE reads the MSG and
+   dispatch_far's into it with a Borland frame (lParam, wParam, msg,
+   hwnd pushed in reverse; hwnd at [bp+6]). SETTIMER records (hwnd,id,
+   period) and hal_pump_timers() posts WM_TIMER 0x0113 through the same
+   queue (Win16 rounds up to 18.2 Hz). The WndProc itself has zero hits
+   so far — the queue is empty until the engine invalidates/arms timers
+   deeper in the game init; the pump path is now correct by construction.
+2. CREATEPALETTE decoded the entries as RGBQUAD — swapped R/B. LOGPALETTE
+   entries are PALETTEENTRY {R,G,B,F} (law: the stock's win16_impl.c:681).
+3. GDI_CREATEBITMAP read cPlanes/cBitsPixel as w/h (1-byte surfaces!);
+   now w@10 h@8 (purge 12 correct), surfaces size-checked, lpBits seeds.
+4. Typed handle ranges: bitmaps 0x0100+idx, brushes 0x0200, pens 0x0300 —
+   SELECTOBJECT can no longer mistake a pen handle for a bitmap surface
+   (seg094:1519 selects pens into DCs).
+5. Surface-aware blits: BitBlt/PatBlt/StretchDIBits now clip against
+   BOTH surfaces' true bounds (bitmap-selected DCs are bitmap-sized —
+   measured DC 3/4 = 3163×60, the engine's scene strip) and handle
+   negative coordinates. GDI_CREATEDIBITMAP stays return-0 (content gap;
+   called at seg063.c:2290).
+Boot: 45 s+, no dialogs, blit chains decode with real surface dims.
+NEXT: the sprite content (WMO/DIB decode — SetDIBits/StretchDIBits are
+still the flat-fill stand-ins), then golden-master comparison.

@@ -41,6 +41,8 @@ static uint32_t g_last_present_ms;
 static int g_surface_ready;
 
 void hwh_host_frame_pump(void) {
+    extern void hal_pump_timers(void);
+    hal_pump_timers();   /* WM_TIMER posts (the guest's armed timers) */
     if (!g_surface_ready) return;
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
