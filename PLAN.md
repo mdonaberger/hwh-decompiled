@@ -757,6 +757,21 @@ Dependencies flow downward; each stage has an observable done-criterion.
      (trace which GDI primitives the paint handler calls —
      PatBlt/TextOut/DrawIcon/SetDIBits — and whether they map to the
      real DC), then the goldendiff seam starts scoring real frames.
+   - **DRAW-VOLUME MEASURED (hostboot53):** in a 25s skip-logo run,
+     GDI_TEXTOUT fired once (dc=0005, the paint DC) and GDI_PATBLT not at
+     all — the editor chrome is NOT being drawn through TextOut/PatBlt.
+     Combined with the single BitBlt fill per boot: the engine is not
+     drawing editor content yet. Two candidate layers to trace next
+     session: (a) the draw calls may go through the WinG offscreen path
+     (WING shims exist; census said WinG ABSENT from the import list —
+     verify whether the boot's WING_CREATEBITMAP/WINGSTRETCHBLT shims
+     fire), or (b) the activity script hasn't reached its first draw
+     command — the movie completed instantly (0 frames), so the script's
+     next event (editor paint) may be waiting on a timer advance that
+     the 0-frame movie never schedules. Trace the seg072 state machine's
+     flags (1312/1313/1314) post-movie-complete: if still 00/00/00, the
+     script is parked before its first draw; if cycling, trace which
+     kind-handler (1654..1801) would carry the editor-paint event.
    - **Pump dispatch located (hostboot31, ret-offset after prologue):**
      the state-machine pump (`seg072_01FC→0200`, ×543k ≈ once per pass)
      returns to offset **0x3D0F in the walk's own segment** — 12 lifted
