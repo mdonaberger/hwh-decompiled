@@ -3351,3 +3351,22 @@ expects (the config object at ds:0x4A00/0x4A06 built by the earlier
 CVirt call passes (ax, bx) and the helper walks the object's method
 table; the method results feed the CVPP key decode.
 Until then the boot stops at the CVPP step's abort.
+
+### CORRECTION: the query context is NOT empty — my 48-zero read was wrong
+
+Re-measured at seg058_1518 with the working memory-read pattern: the
+context at 0x67:0xFC72 has **55 nonzero bytes in the first 64** (starts
+0x01 — a Pascal-length byte ✓). The earlier "48 zeros" came from a
+failed lldb cast expression (the C-array cast error) — measurement
+error, retracted.
+State: the seg057 key buffer is FILLED (the 47C9 copy of the 0x106-byte
+CVPP block — which itself holds 216/262 nonzero bytes ✓ NOT zeros),
+the query context is VALID, and the query STILL fails downstream inside
+seg058's processing: the class-registry dispatch (0176) lands on
+MAIN16's termination entry (seg6:0x49) instead of seg058's own init
+callback — the registry slot corruption stands as the root.
+The abort path is stable: seg009_097D → seg058_18C9 → 1518 (valid
+context) → the seg058 walk → 0176 → seg6:0x49 → 48A6 → raise(SIGABRT).
+NEXT: instrument the registry slot seg058_0107/0176 reads
+(es:[bx+8]→[bx]→[bx+0xC/0xA]) against the slot the registration cascade
+wrote — find who overwrote/never-filled the init-callback slot.
