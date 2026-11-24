@@ -2585,3 +2585,30 @@ LATER WinMain step that we don't reach because WinMain returns early.
 NEXT: dump the ENTIRE fn-ring (dump_fn_ring(4096) = the max) at the
 FatalAppExit — the full 2793-entry boot trace shows exactly where WinMain
 returned and what step gated the sound init. Then read that step.
+
+### SESSION 16: the full fn-ring traced — the sound init runs to completion and
+### calls ExitToShell as its own last step
+
+The complete fn-ring (2793 entries) shows: WinMain's init chain runs to
+completion (the config load, the pool ops, the arena registrations — all
+✓), and the sound init (seg097/seg068/seg071's RF loader chain) runs as
+the LAST step, ending at ExitToShell. The sound init calls 15B5/15B9
+(ExitToShell) as its OWN last step — not via the C0's atexit walk.
+The sound init's resource-scanning chain (05B8→05D0→05D4): iterates the
+resource table computing cumulative sizes (ds:0x3BD6/0x3BDE/0x3BE2 —
+max-size trackers). After the scan completes, the sound init calls
+seg097_15B5 (ExitToShell) — the sound init's own shutdown path.
+The stock: the sound init completes and CONTINUES (the stock's next
+step is CreateWindow). Our sound init: completes and exits.
+The ExitToShell call: seg097_15B5→15B9 = FatalAppExit(0, ds:0x3C00).
+The ds:0x3C00 string = "ExitToShell". This is the sound init's
+"configuration says exit" path.
+NEXT SESSION: read the lifted code between the resource scanner (05D4)
+and the 15B5 ExitToShell call — the condition that routes to ExitToShell
+vs continuing. The condition likely checks the sound configuration
+result (ds:[0x62CE/62D0/62D2] = the sound driver handle — set by
+seg081_10D2 which never fires). The seg081 chain fires from inside the
+sound init's own calls — but our boot never reaches seg081 entries
+(verified: no seg081 in the fn-ring). The sound init's earlier steps
+(the config reads) must produce the values that route to seg081 vs
+ExitToShell.
