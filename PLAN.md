@@ -3591,3 +3591,26 @@ open (the seg058 formatter's 0xFB5E write — the buffer aliasing), or
 HEAD validated differently here).
 NEXT: bp the seg084 MOVI-parse exit and dump the decoded name buffer;
 then watch the buffer until the RF open — the clobber point between.
+
+### The root chain converged: the CVPP codec init failed during LibMain
+
+The full causal chain (all measured):
+1. LibMain's init-table cb 37EA = the CVPP (video-codec proxy) init: it
+   reads theatrix.ini [CVPP] ID950 = "M P 4" (the codec id ✓ read), then
+   opens the codec's resource by the record (dgroup:0x4F5D) whose name =
+   built from the codec id → **the RF open FAILED (0xFFD5)** → the CVPP
+   init failed → the seg058 error formatter (1C44) wrote the message into
+   the shared dgroup buffers (the record's name field, the key buffer,
+   0xFB5E) → the C0 exit path ran partially → LibMain still returned 1.
+2. The scene-init query (seg009_097D → seg058_18C9 → 1518) then failed
+   (the CVPP block's stale name) → raise(SIGABRT) → the box (the first
+   raise's handler registration was cleared by 4DC7 per the Borland
+   raise-once semantics).
+The stock ran the SAME codec open — succeeded or degraded gracefully.
+THE NEXT MILESTONE: the codec resource open — the record's name built
+from "M P 4" (the codec id) — dump the BUILT path at seg096_0100's entry
+during LibMain (the [rfopen] probe extended to the LibMain window) — the
+built path vs the codec resource the RFs actually contain. The RF open
+failure = either the codec resource is genuinely absent (the stock
+handled it non-fatally — find the branch) or our RF dir walk serves the
+wrong entry.
