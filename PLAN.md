@@ -1867,3 +1867,14 @@ The bail: WinMain's tree calls 4615 with the arena ptr pair; `or ax,
 NEXT: break 4615, read [bp+6]/[bp+8]/[bp+0xA] (the arena handle pair) —
 whoever passed NULL is the failing init step (the arena is created by the
 earlier GlobalAlloc+init during 4B29/4B44 — check their results).
+
+### 4615 probe: the arena system is operative; bail is downstream of the switch
+
+4615 fires repeatedly from seg101_05D1/05AF → 4598/4599/4614 (HH16's
+task/instance setup) with real handles ([bp+6]=0x9800, [bp+8]=0x684E,
+[bp+10]=0xC14E). ds:[0x45] = 0 outside each call — the push/call/restore
+context pattern works. The arena switch is NOT the bail. Remaining: the
+value/test in WinMain's tree (seg095_05BE) between the verdict and the
+`return 1` — break 05BE + 4656/465B and read the branch inputs; or
+single-step 4598's caller chain (seg101_05D1+964) — the instance-setup
+code decides to unwind there.
