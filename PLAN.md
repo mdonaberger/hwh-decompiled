@@ -3431,3 +3431,25 @@ vt[+0x504] call returns si≠0 → the throw. The [disp] entry+return trace
 slots measured so far: 0x504 (seg009's query), 0x554 (seg032's pass),
 0x558 (seg058's pass). NEXT: boot with RECOMP_LOG_DISPATCH=1, find the
 vt[+0x504] dispatch and the failing subsystem behind the slot.
+
+### The failing open = an RF resource-by-name lookup with an EMPTY name
+
+The fn-ring at the failing open: CreatePalette → BitBlt(3163x60 → DC5 =
+the screen ✓ the first frame painted!) → UPDATEWINDOW → seg097_1040 →
+seg097_11F1 → seg061_14B6 (the RTL open) → OpenFile(empty name from
+dgroup:0xFB5E). The caller chain: seg096_00DA/0100 (the RF open) →
+seg085_0D2E/0D32 → seg097_103C/1040 — the RF loader opening a resource
+BY NAME from the RF map's name list.
+The HOLLYWD.RF map's name list (the 1506-byte map read at 19590) holds
+the Pascal names: "Program Window", "Program Window no title bar",
+"hfdr", "hfdr", "Projector" (len-prefixed ✓ verified in the file bytes).
+The name buffer (dgroup:0xFB5E) = EMPTY at the open → seg097's
+name-extraction from the map failed (the name-list offset walk).
+The context: the frame PAINTED first (BitBlt → DC5 ✓), then the config
+reader opened a named resource (hfdr/Projector-class) and got an empty
+name. The earlier "actor grammar" reading = wrong (the 14-byte reads
+@522-820 = the STR# upgrade-warning texts, not the grammar).
+NEXT: dump the RF map in guest memory at seg097_1040's entry (the name
+list walk state) and the name offset it computed vs the real "Projector"
+offset in the map. The map name-list parse (the offset at map+26) is
+the suspect — our dir decode may have walked it with a wrong base.
