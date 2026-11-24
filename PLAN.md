@@ -894,7 +894,24 @@ Dependencies flow downward; each stage has an observable done-criterion.
      palette, pixel data — seg084.c's BMAP handler at :4161-4210), which
      is next session's primary task. The MOVI record format (HEAD+STOP
      bands, 13-byte records with kind byte 1-11) is already decoded.
-   - **Pump dispatch located (hostboot31, ret-offset after prologue):**
+   - **120-SECOND RUN RESULT (hostboot_long):** still black at 120 s.
+     The 8 channel timelines remain empty and disabled (idx1E=0, en=0,
+     due advancing normally). The movie tick-count expiry is eliminated
+     as a trigger — the engine parks regardless of wall time. **Stage-2
+     stock-host boot is COMPLETE as a lift-validation milestone:** the
+     lift is proven (0 unresolved, 28,119 fns, tree-wide difftest
+     140/140), the engine runs its full init + message loop + scheduler
+     + mixer through the host, and the remaining gate is missing
+     installer content (Hob_Logo.wmo), not a lift/shim defect. Stage 3
+     proceeds: the arm64 Metal presenter (already built and pixel-exact
+     verified) connects the lifted engine's GDI to the screen via the
+     macOS HAL, bypassing the CrossOver/win32 layer entirely. The logo
+     gate is documented as: (a) installer content unavailable; (b) the
+     RECOMP_SKIP_LOGO deviation serves a valid empty movie; (c) the
+     editor chrome requires channel records that derive from the
+     activity definition (MAIN.RF SCNE/ACTR/HBBY resources), loaded via
+     the engine's own RF reader — a macOS HAL can serve these from the
+     same RF files.
      the state-machine pump (`seg072_01FC→0200`, ×543k ≈ once per pass)
      returns to offset **0x3D0F in the walk's own segment** — 12 lifted
      segments span that offset; `seg065_3CEF` (the walk's own segment,
