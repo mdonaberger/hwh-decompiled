@@ -464,8 +464,6 @@ void USER_SCROLLDC(CPU *cpu)
     { fprintf(stderr, "[shim] USER_SCROLLDC\n"); ret16(cpu, 0, 20); }
 void USER_SELECTPALETTE(CPU *cpu)
     { fprintf(stderr, "[shim] USER_SELECTPALETTE\n"); ret16(cpu, 0, 6); }
-void USER_SENDMESSAGE(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_SENDMESSAGE\n"); ret16(cpu, 0, 10); }
 void USER_SETACTIVEWINDOW(CPU *cpu)
     { fprintf(stderr, "[shim] USER_SETACTIVEWINDOW\n"); ret16(cpu, 0, 2); }
 void USER_SETCAPTURE(CPU *cpu)

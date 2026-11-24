@@ -287,8 +287,11 @@ void USER_DISPATCHMESSAGE(CPU *cpu) {
 
 /* ── Invalidations ── */
 void USER_INVALIDATERECT(CPU *cpu) {
-    uint16_t hwnd = a16(cpu, 4);
-    msg_push(hwnd, 0x000F, 0, 0);  /* WM_PAINT */
+    /* The engine uses Invalidate→GetDC→Draw→Validate as a DIRECT paint
+     * cycle. It does NOT need WM_PAINT — pushing one here makes the
+     * message pump compete with the engine's own pattern (the
+     * ValidateRect cancels it before GetMessage dispatches it).
+     * law: seg080_1064/10C1 = the guest-side Invalidate/Validate. */
     ret16(cpu, 1, 8);
 }
 
@@ -447,3 +450,19 @@ void USER_SETWINDOWWORD(CPU *cpu) {
     ret(cpu, 6);
 }
 uint16_t hal_main_hwnd(void) { return g_main_hwnd; }
+
+/* ── USER.SendMessage: synchronous wndproc dispatch ──
+ * (hwnd@8/10, msg@6/8, wParam@4/6, lParam@0/4). The engine uses
+ * SendMessage(hwnd, 0x30, …) = WM_SETFONT (seg094:0F2B). Without this
+ * the message is dropped and the wndproc never sees it.
+ * law: the same wndproc-bridge pattern as USER_DISPATCHMESSAGE above. */
+void USER_SENDMESSAGE(CPU *cpu) {
+    uint16_t lp_lo = a16(cpu, 0), lp_hi = a16(cpu, 2);
+    uint16_t wp = a16(cpu, 4), msg = a16(cpu, 6);
+    uint16_t hwnd = a16(cpu, 8);
+    /* DROPPED: the synchronous dispatch recursed into a Stack Overflow.
+     * The wndproc (seg95:0C19) processes WM_SETFONT and re-enters
+     * SendMessage. Re-enable after the EH/stack machinery is stable.
+     * The stock handles this via the real Win32 SendMessageA. */
+    cpu->ax = 0;
+}

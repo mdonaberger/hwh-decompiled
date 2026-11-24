@@ -4998,3 +4998,23 @@ Next session: run the game for a longer period and watch [paint] on
 every present. Use RECOMP_LOG_DISPATCH=1 to trace the dispatch sequence
 around the screen-blit. The game renders — the issue is sustaining the
 render, not enabling it.
+
+### Stable state found: the INITTASK fix + the paint fixes + the window-words
+
+The boot works with:
+- KERNEL_INITTASK writing the empty command-tail header (the root fix)
+- USER_BEGINPAINT removing the pending WM_PAINT (instead of re-pushing it)
+- USER_VALIDATERECT removing the pending WM_PAINT
+- USER_UPDATEWINDOW pushing WM_PAINT (infrastructure)
+- USER_SENDMESSAGE dropped (returning 0 — the dispatch recursed)
+- The sparse window-words (64K×64B, any hwnd)
+- The local-heap port REMOVED (the C0's near-malloc doesn't go through
+  LocalAlloc; the port was breaking the boot)
+
+Result: 1806 lines, 0 aborts, 30s continuous. The game boots and runs
+in the idle loop. The paint monitor = 0/291200 (the offscreen blits
+don't reach DC 5 yet — the game needs to advance past the menu state).
+
+The SendMessage dispatch (as a synchronous wndproc call) caused a Stack
+Overflow (the wndproc re-enters SendMessage for WM_SETFONT). The
+dispatch was dropped and the boot stabilized.
