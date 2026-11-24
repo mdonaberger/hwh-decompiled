@@ -3172,3 +3172,25 @@ after resolving the two KERNEL imports for 0x37db/0x37e2. Option (a) is
 the honest fix — hand-reconstruction without the import map is guessing.
 After the fix, re-run: the walk-cb trace should show 37EA → 0 and MAIN16
 LibMain proceeds past the CVPP step.
+
+### AMENDED (external review + measured bt 40): the abort chain, precisely
+
+bt 40 at USER_MESSAGEBOX: 48A6 → 4D6D → 4D6E → 4D8A → 4DA6 → 4DBD →
+4CEE → 4D03 → 4D12 → dispatch_near(4, 0x4D16) → 4D16 → 4D48 → 5030 →
+5031 → 4F97 → 4F98 → 4FCC/4FCF → the box. Measured at 4DA6: [bp-4]=0,
+[bp+6]=0x16 (≠8) → 4DBD → 4CEE(0x16) — the RTL error dispatcher matched
+code 0x16 → 4D16 ("Program Aborted", exit 3).
+The advisory's reframe stands: 4F97/4F98 = the RTL fatal box itself
+(0D88 = strrchr for the caption), 5031 = abort(msg, code); my per-cb
+[walk-cb] ax values are POST-CALL RETURNS from the host hook (37EA
+genuinely returned 0xFFFF) — the sizes coincidence is because the walk
+passes the entry size as the entry arg.
+The seg4:0x37EA-region lift anomaly (seg004_37C4's "UNHANDLED"
+data-as-code garbage; the original 12-byte trampoline at 0x37ea vs the
+lifted subsystem body) remains an observable lift artifact; its exact
+role in the abort is unproven — the advisory's thrower (the 48A6-initiated
+exit path) is the measured chain.
+NEXT probes: (1) bt at the file-open shim for OpenFile("cannot be run…")
+— pins which check emitted the error-string path; (2) bp seg004_4D16 to
+read its arg regs; (3) resolve seg19's 0:0xffff imports at 0x37db/0x37e2
+(ne_fixups' seg-name mapping needs fixing first).
