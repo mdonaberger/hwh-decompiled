@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include <time.h>
 
 #include "cpu.h"
 #include "runtime_api.h"
@@ -46,12 +47,27 @@ void read_asciiz(CPU *cpu, uint16_t seg, uint16_t off, char *out, int max) {
     out[k] = 0;
 }
 
-/* ── The one clock (tick-based, deterministic) ── */
-static uint32_t g_ticks = 0;
-void hal_set_tick(uint32_t t) { g_ticks = t; }
-uint32_t hal_get_tick(void)   { return g_ticks; }
-uint32_t hal_gettickcount_ms(void) { return g_ticks * 33; }
-uint32_t hal_timegettime_ms(void)  { return g_ticks * 33; }
+/* ── The one clock ── law: pcrecomp runtime/win16/host/win16_impl.c:1918-1926 —
+ * one clock shared by GetTickCount / timeGetTime / WM_TIMER, "monotonic and
+ * always advancing so the engine's calibration waits terminate". The old
+ * g_ticks*33 form was FROZEN in this build: g_ticks only moved from the
+ * Stage-1 pattern loop (main.c:79), which main_arm64 never runs — so
+ * GetTickCount and timeGetTime answered 0 forever and every guest deadline
+ * loop (GetTickCount()+N, e.g. seg062_0B26) span forever. Default = the real
+ * monotonic clock; HWH_DETERMINISTIC_TICK selects the +16 ms/call counter
+ * (the stock's determinism mode) for golden runs. */
+static uint32_t g_virt_ms = 0;
+uint32_t hal_timegettime_ms(void) {
+    static int det = -1;
+    if (det < 0) det = getenv("HWH_DETERMINISTIC_TICK") ? 1 : 0;
+    if (det) { g_virt_ms += 16; return g_virt_ms; }
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint32_t)(ts.tv_sec * 1000u + ts.tv_nsec / 1000000u);
+}
+uint32_t hal_gettickcount_ms(void) { return hal_timegettime_ms(); }
+void hal_set_tick(uint32_t t) { g_virt_ms = t; }   /* Stage-1 pattern loop */
+uint32_t hal_get_tick(void)   { return g_virt_ms / 33; }
 
 /* ── Guest heap (GlobalAlloc bump allocator) ──
  * The guest heap is the region after the static image in cpu->mem.

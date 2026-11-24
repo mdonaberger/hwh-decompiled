@@ -3062,3 +3062,25 @@ work, ordered before any golden-master comparison.
 Boot: 45 s+, no dialogs, blit chains decode with real surface dims.
 NEXT: the sprite content (WMO/DIB decode — SetDIBits/StretchDIBits are
 still the flat-fill stand-ins), then golden-master comparison.
+
+### BLOCKER FIXED: the guest clock was frozen at 0 — the "live loop" was a deadline spin
+
+hal_timegettime_ms/hal_gettickcount_ms returned g_ticks*33, and g_ticks
+only moved from the Stage-1 pattern loop (main.c:79) which main_arm64
+never runs — GetTickCount/timeGetTime answered 0 forever. Every guest
+deadline (GetTickCount()+N, seg062_0B26) span; the "19K/s scheduler
+drain" was a wait-forever loop and my DX:AX fix was a no-op (both words
+of 0). The [tick] tripwire comment even promised timer work that
+recomp_tick never did.
+FIX (law: win16_impl.c:1918-1926 — one clock, "monotonic and always
+advancing so the engine's calibration waits terminate"): the real
+monotonic clock by default, HWH_DETERMINISTIC_TICK selects the stock's
++16 ms/call counter for golden runs. hal_set_tick/get_tick kept for the
+Stage-1 loop.
+RESULT (verified): the boot bursts past the wait — all RFs open in the
+STOCK'S EXACT ORDER (Hollywd→engine→main→Sound1-5→Actors2-4...), then
+MAIN16's C0 shows its own "Program Aborted" (seg004_00C7, the Borland
+runtime abort path) — the next shim gap to trace.
+"Game runs / scheduler drains" claims re-verified: the 19K/s seg78 spin
+was the wait loop; with a real clock the boot moves through module init
+instead.
