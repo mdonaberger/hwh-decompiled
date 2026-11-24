@@ -3672,3 +3672,33 @@ The next session's opening probe: log the seg058 walk's per-subsystem
 returns (1518's chain visits each slot; the divergence slot = the one
 returning fatal-vs-nonfatal) — or diff the walk inputs (the context
 block) between ours and the stock's run if a stock-side dump exists.
+
+### The command sequence + the throw's position (verified with the entry log)
+
+[cmd26] at entry: cmd=0002 (→ 0000 ✓), cmd=0003 (the scene load — its
+subtree = 15000 trace lines: the RF opens, the sprites, the seg009
+query — the THROW inside it, returning FFFF), then cmd=0004 (a separate
+dispatch after the failed load). The vt[+0x504] (0060:01FD) dispatches =
+4 total, all AFTER the cmd-3 subtree — the throw inside the cmd-3
+subtree did NOT go through the vt[+0x504]/dispatch_far — the seg009_090E
+throw inside cmd-3 = either an internal-raise path or a different 090E
+pass. The [disp] trace's first 01FD = post-cmd-3 (the retry with the
+stale record → FFD5 → the box).
+The cmd-3 subtree's failing op = INTERNAL (no dispatch) — inside
+seg023_0DC9/0D82/0D44 → seg009_090A/090E — the throw's arg (the record
+0x4F5D with the stale message) = the record was ALREADY stale when the
+cmd-3 subtree's seg009_090E ran (the seg058 formatter wrote it during
+LibMain — the earlier verified chain).
+So the sequence: LibMain's handler clobbered the record → cmd=0003
+(the scene load) → the seg009/seg023 chain copied the stale record into
+the exception → 090E's internal raise → the unwind → cmd-3 returned
+FFFF → cmd=0004 → the 01FD retry → FFD5 → the second raise → the box.
+The stale record = the persistent damage from the LibMain-time handler
+run. THE FIX TARGET: either (a) the LibMain-time handler run itself
+(why the C0's multi-instance check fired at all), or (b) re-filling the
+record 0x4F5D's name before the scene load.
+For (a): the multi-instance check = the C0's 4D6D(0x16) — the type
+0x16's state ≠ 0 → "already running". The state = the registered
+handler/object written by 4C33 (the setter, dispatched 4:C33 — the
+[disp] hook fired? grep the trace for the type-state/type-scan lines:
+grep -cE '\[type-state\]|\[type-scan\]' work/boot_disp5.log
