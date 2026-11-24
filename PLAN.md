@@ -4706,3 +4706,25 @@ Closing this investigation arc. The next session should:
 3. Re-test after each port to measure progress
 This is a systematic fill-in of the kernel service gap rather than more
 individual failure tracing.
+
+### ROOT CAUSE FOUND AND FIXED: KERNEL_INITTASK never wrote the command tail
+
+KERNEL_INITTASK in the arm64 HAL returned ES:BX pointing at DGROUP:0x80
+(the fake PSP command-line area) but never wrote anything there. The
+image's pre-boot content at MAIN16's DGROUP:0x80 = the Borland RTL's
+"cannot be run with multiple processes" string. WinMain received this
+stale text as lpCmdLine, string-assigned it to the global name buffer
+ds:[0x8B4E], and the entire stale-name cascade followed.
+
+The fix: write the command-tail header (the length byte 0x00 + the CR
+0x0D at DGROUP:0x80-0x81) during INITTASK, matching the stock shim
+(win16_impl.c:1814-1834). With the empty command tail, WinMain receives
+an empty lpCmdLine, the name buffer stays clean, and the scene-load
+proceeds normally.
+
+Result: the boot completes LibMain successfully, the scene-load runs
+(cmd=0002/0003/0004), the message loop starts, and the game enters its
+active loop (seg78:04CE = the timer tick, 300K+ calls and counting).
+Zero "Program Aborted", zero "cannot be run".
+
+This was the ROOT CAUSE of the entire boot failure.

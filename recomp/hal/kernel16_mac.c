@@ -151,14 +151,24 @@ void KERNEL_GLOBALSIZE(CPU *cpu) {           /* (hMem@0) → DWORD size in DX:AX
  * Borland C0 reads: AX = success, CX = stack size, DX = nCmdShow,
  * DI = hInstance, SI = hPrevInstance, ES:BX = command line. */
 void KERNEL_INITTASK(CPU *cpu) {
-    uint16_t hinst = RECOMP_AUTO_DATA_SEG;
-    cpu->ax = 1;
-    cpu->cx = RECOMP_MODULES[RECOMP_NUM_MODULES - 1].stack;
-    cpu->dx = 1;  /* SW_SHOWNORMAL */
-    cpu->si = 0;  /* hPrevInstance = none */
-    cpu->di = hinst;
-    cpu->es = hinst;
-    cpu->bx = 0x0080;  /* command line in the PSP at DGROUP:0x80 */
+    uint16_t hinst = RECOMP_AUTO_DATA_SEG;   /* fake hInstance == WAD DGROUP sel */
+    /* The command line in the (fake) PSP at DGROUP:0080: length byte, text,
+       CR. Empty, as every non-screensaver game was brought up with.
+       law: pcrecomp win16_impl.c:1814-1834 — without this write, DGROUP:0x80
+       holds whatever the image loaded there (in MAIN16's case, the Borland
+       RTL's "cannot be run with multiple processes" string), and WinMain's
+       lpCmdLine points into it, causing the scene-load to resolve to the
+       error text instead of a real scene name. */
+    mem_write8(cpu, hinst, 0x80, 0);         /* length byte = 0 (empty) */
+    mem_write8(cpu, hinst, 0x81, 0x0D);      /* CR terminator */
+    cpu->ax = 1;                 /* success (nonzero) */
+    cpu->cx = RECOMP_MODULES[RECOMP_NUM_MODULES - 1].stack;   /* the host's, last in load order */
+    cpu->dx = 1;                 /* nCmdShow = SW_SHOWNORMAL */
+    cpu->si = 0;                 /* hPrevInstance = none */
+    cpu->di = hinst;             /* hInstance */
+    /* ES:BX -> command line: the text at 0x81, as Windows hands it to WinMain.
+       Kept at the (empty) length byte when there is none. */
+    cpu->es = hinst; cpu->bx = 0x0080;
     cpu->bp = 0;
     ret(cpu, 0);
 }
