@@ -5097,9 +5097,12 @@ full-screen SRCCOPY with srcnz=65280 (the 640x102 logo sprite);
 over the logo) — the next gap is what composites the menu content.
 
 Notes:
-- RECOMP_SKIP_LOGO serves a minimal 54-byte Hob_Logo.wmo (a host
-  deviation, same as the flash run; the guest creates the file if
-  absent, then re-reads it next boot).
+- RECOMP_SKIP_LOGO serves a minimal 54-byte Hob_Logo.wmo — written by
+  the HOST's serve_skip_logo() (kernel16_mac.c), not by the guest: the
+  host intercepts the engine's ask for the temp name, writes the
+  MoviFormat stub ("[skip-logo] SERVED …"), and the guest's subsequent
+  open maps it. The guest never creates the file. (Same deviation the
+  flash run used.)
 - TranslateAccelerator still never fires: its gate needs ds:[0x8B4C]
   (USER_LOADACCELERATORS stub result) AND dword ds:[0x62CE] (written by
   the classlib scheduler, seg081_3251) AND seg098_0F01(ptr) != 0.
@@ -5133,3 +5136,24 @@ clear it after menu init, is the next question — with the scheduler now
 alive (the qwave fix), the classlib init (seg081) should progress
 further; watch ds:[0x62CE] (written at seg081_3251 after the
 seg098_0D24(0xC9,0,-1) thunk call).
+
+Correction + sharper lead on 0x62CE: it is a "current activity" NAME
+far-pointer, written by the seg081 routine at ~0x1121-0x1148 — it
+copies a name string (seg097_103C) and calls seg098_0D24(0xC9, 0, -1),
+storing the returned far pointer at ds:[0x62CE]. BOTH gate outcomes
+(failed checks and TranslateAccelerator returning 0) jump to the same
+08DC, so TranslateAccelerator's absence is only a symptom: the ACTIVITY
+OBJECT was never created. Chase what should invoke that seg081 routine
+and with which name — the early-boot name-lookups probed EMPTY-string
+keys (boot_lookup4.log:190-195, before prefs "Main Activity=main" is
+read) — rather than forcing the gate open.
+
+Mask path measured: the sprite-mask builder chain (far 0x0050:306D →
+3071 → 2FFF → 3003 → GDI_SETDIBITS) is NEVER entered — no caller
+dispatches 0x0050:306D in the current run, so the 448x102 mono masks
+stay zero-filled and the SRCAND composite stage works on zeros (the
+logo's opaque pixels still present via SRCPAINT). The [setdibits]
+first-8 log in gdi16_mac.c will confirm the fill if the chain ever
+runs. seg080_1064/10C1's Invalidate/Validate role stays [VERIFY] — the
+verified call sites are seg094_2796/seg080_10B6 (they push the
+INVALIDATERECT frame directly).

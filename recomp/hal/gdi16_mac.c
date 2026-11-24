@@ -540,6 +540,13 @@ void GDI_SETDIBITS(CPU *cpu) {
     struct gsurf B = { g_bmps[bi].bits, g_bmps[bi].w, g_bmps[bi].h };
     int rows = (lines && lines <= S.h) ? lines : S.h;
     int drawn = dib_blit(&B, 0, start, S.w, rows, &S, bits, 0, start);
+    { /* confirmation: the 1-bpp sprite masks fill here (previously
+       * inferred from the lift site only) — log the first 8. */
+      static int sn; if (sn++ < 8) {
+          unsigned nz = 0;
+          for (int i = 0; i < B.w * B.h; i++) if (B.px[i]) nz++;
+          fprintf(stderr, "[setdibits] bmp#%d %dx%d bpp=%d rows=%d drawn=%d non-zero=%u/%d\n",
+                  bi, B.w, B.h, S.bpp, rows, drawn, nz, B.w * B.h); } }
     ret16(cpu, (uint16_t)drawn, 18);
 }
 
