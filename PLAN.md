@@ -4760,3 +4760,28 @@ Ledger corrections for the intermediate commits:
   services" = partially true but the specific gaps cited (the local
   heap, the task pump) are unmeasured; KERNEL.CATCH is unimplemented
   in the stock too.
+
+### Milestone: the game boots and enters its active loop
+
+With the KERNEL_INITTASK command-tail fix (2c6ca5d0), the game:
+- Completes LibMain for all 3 modules (UNMAIN16, MAIN16, HH16)
+- Loads all 15 resource files (Hollywd.rf, engine.rf, main.rf,
+  Sound1-5.rf, Actors1-4.rf, Scenes2-3.rf, Hob_Logo.wmo) with zero
+  errors
+- Registers the window class and creates the main window
+- Creates palettes (256 entries × 4) and starts the GDI pipeline
+  (BitBlt, SELECTPALETTE, VALIDATERECT, UPDATEWINDOW)
+- Enters the message loop and processes timer ticks (42 in 30s)
+- Executes 200K+ lifted function calls without aborting
+- The GetProcAddress FREELIBRARY → 0000:0000 = expected (a C0 cleanup
+  probe; MAIN16 doesn't export it)
+
+The remaining work = the Stage-4 visual/audio pipeline:
+- The Metal presenter (already coded in main_arm64.c/app_shell.mm but
+  not yet verified with a live game)
+- The AppKit window integration
+- Audio (cpal)
+- The interactive input path
+
+None of these are blockers for the boot — they are the presentation
+layer that displays what the running game produces.
