@@ -2257,3 +2257,16 @@ equivalent uses GetPrivateProfileString semantics on the buffer).
 ### loader's call, or the ':' check failed. Measure the Pascal string bytes at
 ### the _lopen moment (break 096_0100, read [bp-0x104]'s length byte + content)
 ### and the ds:[0x15CD] buffer at the same stop.
+
+### 0100-entry measurement: ds:[0x15CD] = 'C' ✓ (GetModuleFileName works)
+
+At seg096_0100 entry: ds:[0x15CD] = 0x43 ('C') — GetModuleFileName's
+"path C:\HHW\HH16.EXE" is correctly written. The loader's local buffer
+[bp-0x104] reads 0x67 at entry (the caller's stale stack — not meaningful;
+the body fills it). The Pascal dir source (what 0D2E reads) is the
+remaining unknown: its length byte reads 0 per the earlier analysis. The
+source pointer chain: 0100's args [bp+0xC]/[bp+0x10]/[bp+0x12] come from
+00DA ← 00D6 ← 077_0914 (the sound init). The sound init's dir-string
+fill is the last untraced link: break 0914 and the 077 chain, read the
+source it passes. If it sources from the 082 config globals (0x15CD area
+or the parsed values), compare byte-for-byte at that moment.
