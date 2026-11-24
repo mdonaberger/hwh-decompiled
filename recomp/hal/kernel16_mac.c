@@ -879,7 +879,12 @@ static void serve_skip_logo(void) {
     };
     unsigned n = sizeof minimal_movi;
     char host[320];
-    if (!map_guest_path("C:\\HHW\\Hob_Logo.wmo", host, sizeof host)) return;
+    /* write into the staged game dir (writable), not extracted/ — the
+     * CD-extract tree is a read-only input (CLAUDE.md). The game-dir root
+     * maps C:\HHW\Hob_Logo.wmo → work/hostbuild/game/Hob_Logo.wmo first. */
+    if (!map_guest_path("C:\\HHW\\Hob_Logo.wmo", host, sizeof host)
+        || strncmp(host, HWH_GAME_DIR, strlen(HWH_GAME_DIR)) != 0)
+        snprintf(host, sizeof host, HWH_GAME_DIR "/Hob_Logo.wmo");
     FILE *f = fopen(host, "wb");
     if (!f) { fprintf(stderr, "[skip-logo] cannot write %s\n", host); return; }
     fwrite(minimal_movi, 1, n, f);
