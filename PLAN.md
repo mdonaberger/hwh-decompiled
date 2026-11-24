@@ -5046,3 +5046,27 @@ The next session should:
    scene, which will blit to DC 5 and produce visible output
 4. Alternatively: check if the game works with user input (a click
    on the AppKit window → translated to a Win16 mouse event)
+
+### ROOT CAUSE (definitive): SendMessage was missing its retf-10
+
+The "Runtime Error: Stack Overflow" was NOT the WM_PAINT push, NOT
+ValidateRect, NOT the local heap. USER_SENDMESSAGE (the ported dispatch
+version) set cpu->ax=0 but never popped the return address + 10 arg
+bytes. The lifted callers returned into themselves and drained the
+guest's 64K stack — right at MAIN16's first SendMessage burst.
+
+The A/B matrix that "proved" otherwise was polluted: the "stable"
+binaries still printed `[shim] USER_SENDMESSAGE` — a string that only
+exists in the OLD missing_stubs.c stub, long gone from source. A stale
+missing_stubs.o was linked into every one of those builds. The
+no-push / no-remove / no-local-heap conclusions are all WITHDRAWN.
+
+Clean-build truth (work/build_arm64_sp.sh, rm -rf rebuild):
+- InvalidateRect push + ValidateRect msg_remove_paint + SendMessage
+  ret16 fix: 45s, 0 aborts, 0 overflow, exit=124.
+- The flash (640x61 blit) vs the stable 0-paint runs (428x102 blits):
+  the flash was a full-width intro-screen strip; the current runs stop
+  at the Hob_Logo compositing. The remaining gap = the screen blit
+  (the guest never blits to DC 5), NOT stack death.
+
+Rule going forward: EVERY A/B needs a full rm -rf rebuild.
