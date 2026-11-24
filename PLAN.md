@@ -4785,3 +4785,45 @@ The remaining work = the Stage-4 visual/audio pipeline:
 
 None of these are blockers for the boot — they are the presentation
 layer that displays what the running game produces.
+
+### Cleanup: dead probes removed; boot verified; claims corrected; parity recorded
+
+All bring-up probes removed from dispatch_far and dispatch_near (the
+[type-state], [type-scan], [cmd26], [snd], [walk-cb], [sp], [rfopen],
+[rfopen-fail], [00DA], [eh] hooks, and the KERNEL_OPENFILE/_lopen
+error-string probes). dispatch_far and dispatch_near now contain only
+the log_disp dispatch tracing and the trace_call ring. kernel16_mac.c
+OpenFile/_lopen have only the standard logging.
+
+INITTASK fix verified after the cleanup: 1809 lines, zero aborts,
+zero "cannot be run", 13 tick/trace events, the game reaches the idle
+loop and stays running (30s timeout).
+
+Milestone parity with the stock (hostboot_long.log): the same RF open
+order (Hollywd, engine, main, Sound1-5, Actors2-4, Scenes2-3, Actors1),
+then Hob_Logo.wmo, then the main window and three children. Ours gets
+there through the [tick] recomp_tick budget reset instead of the stock's
+[q]/[svc] pump.
+
+Claims corrected (48efe6bb):
+- "[tick 40]" = the print cap (shown++ < 40), not the last tick;
+  recomp_tick runs once per ~1M function entries (the budget reset),
+  it does not deliver timers. Timer delivery = hal_pump_timers inside
+  hwh_host_frame_pump, which logs nothing.
+- "GDI pipeline runs" = the same counts as the aborting baseline (5
+  CreatePalette, 4 BitBlt, 45 SelectPalette), all pre-fix. No new
+  drawing was observed post-fix.
+- The AppKit window and Metal path = wired (main_arm64.c:61-64 opens
+  the window and Metal unless HWH_HEADLESS; hwh_host_frame_pump
+  presents at ~30 Hz once g_surface_ready), but whether it actually
+  presents is unverified — no log output on success or failure.
+- The accurate state = "boots to the idle loop, output unverified."
+
+Next Stage-4 probes:
+1. One stderr line each for the window-open result, Metal-init result,
+   and the first present call.
+2. A checksum or non-zero byte count of g_idx after the UI windows
+   exist (the direct "did it paint" test).
+3. An env-gated log of the message ids PeekMessage/GetMessage return
+   and what hal_pump_timers posts, compared against the stock's
+   [svc] sequence.

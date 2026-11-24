@@ -154,8 +154,8 @@ void KERNEL_INITTASK(CPU *cpu) {
     uint16_t hinst = RECOMP_AUTO_DATA_SEG;   /* fake hInstance == WAD DGROUP sel */
     /* The command line in the (fake) PSP at DGROUP:0080: length byte, text,
        CR. Empty, as every non-screensaver game was brought up with.
-       law: pcrecomp win16_impl.c:1814-1834 — without this write, DGROUP:0x80
-       holds whatever the image loaded there (in MAIN16's case, the Borland
+       law: pcrecomp win16_impl.c:1814-1834 — without this write, HH16's
+       DGROUP:0x80 holds whatever the image loaded there (the Borland
        RTL's "cannot be run with multiple processes" string), and WinMain's
        lpCmdLine points into it, causing the scene-load to resolve to the
        error text instead of a real scene name. */
@@ -520,31 +520,6 @@ void KERNEL_OPENFILE(CPU *cpu) {
     uint16_t noff  = a16(cpu, 6), nseg = a16(cpu, 8);
     char name[192];
     read_asciiz(cpu, nseg, noff, name, sizeof name);
-    if (strstr(name, "cannot be run")) {
-        /* probe: which guest code opens the RTL error string as a path?
-         * the guest caller's far ret sits at ss:sp (the lift's cs+ret). */
-        uint16_t roff = mem_read16(cpu, cpu->ss, cpu->sp);
-        uint16_t rseg = mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 2));
-        fprintf(stderr, "[probe] OpenFile(error-string) from guest %04X:%04X\n",
-                rseg, roff);
-        /* classify the name pointer the guest actually passed */
-        {
-            uint32_t lin = cpu->sel_base[nseg] + noff;
-            const char *kind = (nseg >= 0x4000) ? "heap" :
-                               (nseg == 3 || nseg == 60 || nseg == 103) ? "module-DGROUP" :
-                               (nseg < 0x67) ? "static-seg" : "?";
-            fprintf(stderr, "[probe] name ptr = %04X:%04X linear=%08X (%s)\n",
-                    nseg, noff, lin, kind);
-        }
-        /* the caller 003D:013C is HH16's C0, so its re-open record lives in
-         * HH16's DGROUP (sel 103) — the earlier 60:4F5D read was the wrong
-         * module (LibMain zeroes that whole region pre-walk, hence zeros) */
-        fprintf(stderr, "[probe] rec ds103:[4F5D..4F66] =");
-        for (int i = 0; i < 10; i++)
-            fprintf(stderr, " %04X", mem_read16(cpu, 103, (uint16_t)(0x4F5D + i * 2)));
-        fprintf(stderr, "\n");
-        { extern void dump_fn_ring(int n); dump_fn_ring(16); }
-    }
     fprintf(stderr, "[kernel16] OpenFile(style=%04X, \"%s\")\n", style, name);
 
     char host[512];
@@ -577,12 +552,6 @@ void KERNEL__LOPEN(CPU *cpu) {               /* _lopen(lpPathName@2/4, iReadWrit
     uint16_t noff = a16(cpu, 2), nseg = a16(cpu, 4);
     char name[256];
     read_asciiz(cpu, nseg, noff, name, sizeof name);
-    if (strstr(name, "cannot be run")) {
-        uint16_t roff = mem_read16(cpu, cpu->ss, cpu->sp);
-        uint16_t rseg = mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 2));
-        fprintf(stderr, "[probe] _lopen(error-string rw=%04X) from guest %04X:%04X (name ptr %04X:%04X)\n",
-                rw, rseg, roff, nseg, noff);
-    }
     fprintf(stderr, "[kernel16] _lopen(\"%s\", rw=%04X)\n", name, rw);
     int16_t h = file_open(name, (rw & 0x02) ? "r+b" : "rb");
     ret16(cpu, (uint16_t)h, 6);
