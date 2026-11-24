@@ -3859,3 +3859,31 @@ GetTickCount/timeGetTime calls and/or between boot phases), with a guard
 and logging. Expected effect: {6:0} runs → the +0x5B0 registration → the
 type-0x16 instance exists → the 37EA scan passes → no raise → no record
 clobber → the scene-load query succeeds.
+
+### The pump works: {6:0} runs, the init reaches palette+paint; the last gap = the shared path buffer
+
+Corrections: my dsb mapping was 14 bytes off (the "image shifted" reading was
+my error — the image is correct). Verified against the original raw DGROUP:
+the table is at ds:0x4EB2 exactly where si points; marker=00 entries carry
+raw sel=0000 by design (near-called, sel unused); far entries carry FFFF
+placeholders the build-time fixup pass patches to 4. The two sel words I
+touched earlier were restored to 0 before this.
+
+Implemented (hal cpu_platform.c, cmd26 probe site, one-shot, guarded,
+CPU save/restore around the side-dispatch, MAIN16 dgroup cached as
+s_main16_ds): at the first seg26:0x301 scene command, dispatch the
+pending-init slot ds:[0x50B8/BA]. Result: "[pump] dispatch seg6:0000" —
+the classlib kernel init RUNS (90k+ calls): palettes created, a real
+BitBlt paint (3163x60), config reads at file pos 2.2 MB, UpdateWindow —
+then it fails at an OpenFile from guest 003D:013C on the STILL-STALE
+record name → the app maps the failure to "Out of memory." → abort.
+
+Localization: the record's name field points at the SHARED path buffer
+(67:FB5E). The LibMain-time multi-instance check built the error string
+in that buffer and left it there; the later config open reuses the buffer
+and its path-builder (seg096_00DA/009E: copies len chars from rec+6)
+leaves the stale text when len==0 (the case documented in the [rfopen]
+hook comment). The stock never opened a stale name: its path build
+succeeded. Next probe: why the later open's path build leaves the stale
+text (the record's len field / the 00DA len source), then fix the build
+to overwrite the buffer.

@@ -22,6 +22,10 @@
 
 /* ── The CPU instance ── */
 static CPU g_cpu;
+/* MAIN16's DGROUP selector, captured in hal_boot_modules; the pending-init
+ * slot ds:[0x50B8/BA] lives there, and the guest's DS at an arbitrary
+ * dispatch (e.g. the seg26 scene commands) is the caller's, not MAIN16's. */
+static uint16_t s_main16_ds;
 CPU *g_cpup = &g_cpu; /* debug: lldb-visible handle */
 CPU *g_cpu_ptr = &g_cpu;
 
@@ -188,6 +192,8 @@ int hal_boot_modules(void) {
             return -1;
         }
         fprintf(stderr, "%s init returned (ax=%04X)\n", mod->name, g_cpu.ax);
+        if (strcmp(mod->name, "MAIN16") == 0)
+            s_main16_ds = mod->dgroup;
     }
 
     /* Phase 2: the host EXE's startup runs from main_arm64.c (it needs the
@@ -275,9 +281,45 @@ void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
     if (seg == 4 && off == 0x4BE6)
         fprintf(stderr, "[type-scan] want=%04X (entry)\n",
                 mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4)));
-    if (seg == 0x1A && off == 0x301)
+    if (seg == 0x1A && off == 0x301) {
         fprintf(stderr, "[cmd26] cmd=%04X (entry)\n",
                 mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4)));
+        /* First scene-manager command: service MAIN16's pending-init slot
+         * ds:[0x50B8/BA] before the scene load runs. seg006_01BE queued
+         * {seg6:0x0000} — the classlib kernel init (0000→0003→0004→0073
+         * →0077→008A→0096 = the type-0x16 registration) — into the slot
+         * during the pre-scene init (the +0x5A8 vt dispatch), and nothing
+         * in this boot ever dispatches it: no dispatch_far(6,0) anywhere,
+         * while the stock's runtime serviced its queues mid-init ([svc]#1).
+         * One-shot, slot cleared first so a re-queue through seg006_3FBE
+         * advances instead of looping; guarded at 4 iterations.
+         * [INFERENCE: the original service point is the classlib task
+         * pump the stock runtime had; placed here because it is after the
+         * 01BE queue (boot log line 881) and before the scene load.] */
+        static int slot_done = 0;
+        if (!slot_done) {
+            slot_done = 1;
+            for (int guard = 0; guard < 4; guard++) {
+                uint16_t po = mem_read16(cpu, s_main16_ds, 0x50B8);
+                uint16_t ps = mem_read16(cpu, s_main16_ds, 0x50BA);
+                if (po == 0 && ps == 0) break;
+                mem_write16(cpu, s_main16_ds, 0x50B8, 0);
+                mem_write16(cpu, s_main16_ds, 0x50BA, 0);
+                fprintf(stderr, "[pump] MAIN16 pending slot: dispatch seg%u:%04X\n", ps, po);
+                fflush(stderr);
+                /* transparent side-call: the init trashes the guest register
+                 * file (foreign-DS dances); the in-flight seg26 dispatch
+                 * needs its caller state intact */
+                CPU save = *cpu;
+                int hit = recomp_dispatch_lookup(cpu, ps, po);
+                *cpu = save;
+                if (!hit) {
+                    fprintf(stderr, "[pump] seg%u:%04X never lifted\n", ps, po);
+                    break;
+                }
+            }
+        }
+    }
     if (seg == 0x4D && (off == 0x0DE4 || off == 0x0DE8))
         fprintf(stderr, "[snd] seg77:%04X dispatched (entry)\n", off);
     if (seg == 0x60 && off == 0x0201) {
