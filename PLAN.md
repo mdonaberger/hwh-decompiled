@@ -3370,3 +3370,22 @@ context) → the seg058 walk → 0176 → seg6:0x49 → 48A6 → raise(SIGABRT).
 NEXT: instrument the registry slot seg058_0107/0176 reads
 (es:[bx+8]→[bx]→[bx+0xC/0xA]) against the slot the registration cascade
 wrote — find who overwrote/never-filled the init-callback slot.
+
+### AMENDED: 3CDD's args verified sane — the CVirt claim withdrawn
+
+Probed seg058_3CDD live: hit 1 (during LibMain's 37EB): ax=4, bx=0x37DC,
+es=0x3C — a sane seg4:0x37DC descriptor (the CVPP fn's own handler, just
+before its 0x37EA entry). Hit 2: ax=4, bx=0x50E1 — more sane ptrs. The
+FFFF/FFFF-garbage story and the "CVirt at seg1:0xE400" claim are
+withdrawn; my fixup walk was desynced (33772 records; the 0x6405 table
+spans multiple segments' offsets). Verified coherent bindings nearby:
+src=0x3a00 → INTERNAL seg55:0x3d4e (= lifted seg058_3D4E ✓ — lifted 58 =
+MAIN16 NE seg 55, first_seg=4), src=0x3704 → seg55:0x1b9 = seg058_01B9.
+The seg058 bindings are real fixups.
+The abort = the cmd-4 path (seg026_0334 → 0637 → 063B → 065E → 066D →
+seg023_12C9 → seg023_0D44 → seg009_090A/090E/097D → seg058_18C9 → 1518
+(valid context) → 0176 → the seg6:0x49 termination dispatch →
+raise(SIGABRT)). The failing op lives in the cmd-4 chain: seg026_065E/
+066D (the animation's scene-load) or the seg023 sprite decode.
+NEXT: probe seg026_065E/066D's args/returns and the seg023 decode entry —
+find the op that fails before seg009_097D's config query.
