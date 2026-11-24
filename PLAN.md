@@ -4646,3 +4646,35 @@ above. The baseline boot is intact (the pump removed, RECOMP_PUMP_SLOT
 removed). Committed through 518c2151 and the probes (the [eh],
 [rfopen-fail] upgrade, the [oom] ring) remain in the HAL as harmless
 read-only diagnostics.
+
+### Architectural assessment: the arm64 HAL lacks the stock shim's kernel services
+
+The stock CrossOver build links the FULL win16_impl.c shim (2962 lines):
+the local-heap manager (lheap/lh_alloc/LocalAlloc/LocalFree/LocalSize/
+LocalReAlloc), GlobalAlloc with a real free-list, KERNEL.CATCH, the task
+pump, the timer queue, and all the Win16 API stubs the game exercises.
+
+The arm64 build does NOT link win16_impl.o. It uses kernel16_mac.c +
+missing_stubs.c, which have minimal stubs. The game's classlib depends
+on services these stubs don't provide:
+- LocalInit returns TRUE but no heap is registered
+- LocalAlloc/LocalFree/LocalSize are absent (the guest falls to the
+  unresolved-stub path)
+- No task pump or timer delivery exists
+
+This is why the stock boots and ours doesn't — the stock's Win16 kernel
+emulation is present, ours is skeletal. The specific failure (the
+scene-load request name containing the multi-instance error text) is one
+symptom of this broader gap: the classlib's object system depends on
+kernel services that return garbage/skip in our build.
+
+The recommended approach for the next session: instead of tracing more
+individual failure chains, PORT the critical services from the stock
+shim (win16_impl.c) to the arm64 HAL:
+1. The local-heap block (lheap/lh_alloc/LocalAlloc/LocalFree/LocalSize/
+   LocalReAlloc) — ~80 lines, self-contained
+2. KERNEL.CATCH (currently a bare ret16 in the arm64, the stock has
+   exception-frame management)
+3. The KERNEL.DIRECTEDYIELD/TimedYield or the task-pump equivalent
+This is a port, not a redesign — the stock code is the reference
+implementation and the shim ABI is the same (a16/ret/mem_read16).
