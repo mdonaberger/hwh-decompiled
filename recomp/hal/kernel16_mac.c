@@ -64,41 +64,29 @@ static uint16_t g_next_sel;
 void KERNEL_GLOBALALLOC(CPU *cpu) {          /* (wFlags@4, dwBytes@0) → handle */
     uint32_t nbytes = a32(cpu, 0);
     if (g_nheap >= MAXHEAP || hal_cpu()->heap_next + nbytes > hal_cpu()->heap_end) {
-        ret16(cpu, 0, 6); return;  /* NULL handle */
+        ret16(cpu, 0, 6); return;
     }
-    uint16_t sel = g_next_sel++;
-    hal_cpu()->sel_base[sel] = hal_cpu()->heap_next;
+    uint16_t handle = g_nheap + 1;
     g_heap[g_nheap].base = hal_cpu()->heap_next;
     g_heap[g_nheap].size = nbytes;
-    g_heap[g_nheap].sel = sel;
-    hal_cpu()->heap_next += (nbytes + 15) & ~15;   /* 16-byte align */
+    hal_cpu()->heap_next += (nbytes + 15) & ~15;
     g_nheap++;
-    ret16(cpu, sel, 6);
+    ret16(cpu, handle, 6);
 }
-void KERNEL_GLOBALFREE(CPU *cpu) {           /* (hMem@0) */
-    ret16(cpu, 0, 2);  /* always succeeds */
-}
-void KERNEL_GLOBALLOCK(CPU *cpu) {           /* (hMem@0) → far ptr DX:AX */
+void KERNEL_GLOBALFREE(CPU *cpu) { ret16(cpu, 0, 2); }
+void KERNEL_GLOBALLOCK(CPU *cpu) {
     uint16_t h = a16(cpu, 0);
-    for (int i = 0; i < g_nheap; i++) {
-        if (g_heap[i].sel == h) {
-            g_heap[i].locked++;
-            cpu->dx = g_heap[i].sel;      /* segment */
-            cpu->ax = 0;                   /* offset 0 */
-            ret(cpu, 2); return;
-        }
+    if (h >= 1 && h <= (uint16_t)g_nheap) {
+        g_heap[h - 1].locked++;
+        cpu->dx = RECOMP_AUTO_DATA_SEG;
+        cpu->ax = (uint16_t)(g_heap[h - 1].base & 0xFFFF);
+        ret(cpu, 2); return;
     }
     cpu->ax = cpu->dx = 0;
     ret(cpu, 2);
 }
-void KERNEL_GLOBALUNLOCK(CPU *cpu) {         /* (hMem@0) */
-    ret16(cpu, 0, 2);
-}
-void KERNEL_GLOBALHANDLE(CPU *cpu) {         /* (hMem@0) */
-    cpu->ax = a16(cpu, 0);  /* in our model, the handle IS the selector */
-    ret(cpu, 2);
-}
-void KERNEL_GLOBALSIZE(CPU *cpu) {           /* (hMem@0) */
+void KERNEL_GLOBALUNLOCK(CPU *cpu) { ret16(cpu, 0, 2); }
+\nvoid KERNEL_GLOBALSIZE(CPU *cpu) {           /* (hMem@0) */
     uint16_t h = a16(cpu, 0);
     for (int i = 0; i < g_nheap; i++) {
         if (g_heap[i].sel == h) { ret16(cpu, (uint16_t)g_heap[i].size, 2); return; }

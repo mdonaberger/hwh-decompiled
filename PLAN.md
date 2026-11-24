@@ -1579,3 +1579,16 @@ same include paths. The arm64 native build needs the same: one make
 target that compiles and links everything with consistent flags.
 The existing Makefile's `stock-host` target already does this for the
 CrossOver build; an equivalent `arm64-native` target needs to be added.
+
+### NATIVE ARM64 BOOT STATUS (work/arm64build/hwh16)
+
+The binary BOOTS — UNMAIN16 init returns ax=0001 (the lifted code runs
+natively on arm64 macOS). But then hits `dispatch far MISS seg=14300`:
+the engine calls GlobalAlloc, gets a SELECTOR back from our shim, and
+uses that selector for a far call (the Win16 memory model expects movable
+blocks to have their own selectors). Our HANDLE-based GlobalAlloc fix is
+the right direction but the kernel16_mac.c has a syntax error from a
+partial edit and needs to match the stock host's model exactly:
+GlobalAlloc returns a HANDLE, GlobalLock returns a FAR POINTER into the
+flat arena using the DGROUP selector. Next session: fix kernel16_mac.c,
+rebuild, and test the native boot.
