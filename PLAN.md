@@ -2702,3 +2702,32 @@ opening, so 0AFC's caller (the sound init) receives the config data.
 This is a structural change to the OpenFile shim — the callback mechanism
 (PtrToProc in the stock) needs to be understood from the stock host's
 OpenFile implementation first.
+
+### seg071 is 100% vtable dispatch — the config reader calls its file APIs
+### through an object's method table
+
+Every file operation in seg071 goes through `dispatch_far(cpu, _s, _o)`
+where _s/_o are read from an object's vtable (`es:[bx+0x20]`, `es:[bx+0x6C]`,
+`es:[bx+0x50]`, etc.). The object's vtable is set during construction.
+If the construction set the entries correctly, the dispatch reaches the
+KERNEL API wrappers. If the entries are 0/garbage, the dispatch goes to
+guard memory (the RECOMP_GUARD_BASE) and the call silently fails.
+
+The boot's fn-ring shows no KERNEL shim entries from seg071's config
+reads — the vtable dispatch goes to guard/stub and returns without
+reading. This is the engine's object-oriented architecture: the config
+reader is a C++ class with virtual methods (open, read, close) and the
+vtable needs the KERNEL API addresses installed during construction.
+
+NEXT MILESTONE: trace the object construction to find where the vtable
+entries are set. The vtable entries should point to the seg061/seg077
+wrappers that call KERNEL OpenFile/_lread/_llseek. If the construction
+succeeded (the pool alloc ✓), the vtable should be valid — the issue
+is that the vtable entries point to seg077/seg061 wrappers that call
+the KERNEL shims, and those wrappers might themselves need shims we
+haven't ported.
+The investigation requires mapping the vtable layout — the offsets
+(+0x20, +0x6C, +0x50, +0x68, +0x4C etc.) correspond to virtual methods
+of the config-reader class. Each vtable slot needs to be traced to its
+implementation. This is a substantial reverse-engineering task — a
+fresh session with the vtable layout mapped is the right approach.
