@@ -4221,3 +4221,26 @@ wrong segment, exactly like the 60-vs-103 identity split measured in the
 same boot; log the record pointer each writes and the ds it writes
 through. Second probe: dump [ds:0x4F5D] at the LAST seg096_0100 hit
 before the raise, not the first.
+
+### The fill chain traced to an unformatted format-string buffer
+
+lldb at seg026_0876 (the record fill, dispatched once at boot_disp5:2975):
+- the caller chain = dispatch_far(26, 0x872) ← seg077_00C4 ← seg077_00C0
+  ← seg095_0130 (the scene-load, HH16's wndproc region).
+- seg077_00C4 = reads the object ptr at ds103:[0x1938], checks its vt
+  +0x18 far-ptr ≠ 0, and dispatches es:[bx+0x18] with the caller's args
+  — the vt[+0x18] method IS seg026_0872 (the record fill).
+- the fill copies 0x106 bytes from the arg far-ptr = {103:FE86} =
+  seg095_0130's own frame buffer.
+- THE SOURCE BUFFER CONTENT: `01 00 00 00 00 00` then the literal
+  "%c" placeholder followed by the stale "cannot be run with multiple
+  processes" tail. The format string was written but NEVER FORMATTED —
+  the vsprintf/format step of the request build either never runs or
+  fails instantly, so the record receives a raw format string plus stale
+  stack text instead of the built scene name.
+
+Next round: read seg095_0130's body — the buffer build (the header + the
+format write) and the formatter call that should follow — to find why the
+format step is skipped or broken. This is upstream of everything: the
+record, the RF-open, the FFD5, the raise, and the abort are all
+consequences of the never-formatted request name.
