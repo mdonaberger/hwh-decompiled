@@ -41,8 +41,9 @@ static void wr16(CPU *cpu, uint16_t s, uint16_t o, uint16_t v) { mem_write16(cpu
 /* ── DC model ──
  * Each DC tracks the current drawing state. DC 5 = the screen (the
  * framebuffer); other DCs = offscreen buffers (malloc'd bitmaps). */
-#define MAXDC 16
-#define MAXOBJ 64
+#define MAXDC 64    /* the engine leaks DCs (16 exhausted during boot) */
+#define MAXOBJ 512  /* brushes/pens/bitmaps share the count; DELETEOBJECT
+                     * frees by typed range, so slots recycle */
 static struct {
     int used;
     int is_screen;         /* 1 = draws into g_idx, 0 = offscreen buffer */
@@ -155,7 +156,7 @@ void GDI_CREATEBITMAP(CPU *cpu) {   /* (lpBits@0/2, bpp@4, planes@6, h@8, w@10) 
     uint8_t bpp = (uint8_t)a16(cpu, 4);
     if (w < 1 || h < 1 || w > 4096 || h > 4096) { ret16(cpu, 0, 12); return; }
     int idx = obj_alloc(g_bmps, sizeof g_bmps[0], MAXOBJ);
-    if (!idx) { ret16(cpu, 0, 12); return; }
+    if (!idx) { fprintf(stderr, "[gdi16] GDI_CREATEBITMAP EXHAUSTED\n"); ret16(cpu, 0, 12); return; }
     g_bmps[idx - 1].w = w; g_bmps[idx - 1].h = h;
     g_bmps[idx - 1].bpp = bpp ? bpp : 8;   /* 1 = the sprite masks */
     g_bmps[idx - 1].bits = calloc((size_t)w * h, 1);
@@ -169,7 +170,7 @@ void GDI_CREATECOMPATIBLEBITMAP(CPU *cpu) { /* (hdc@4, w@2, h@0) */
     int w = (int16_t)a16(cpu, 2), h = (int16_t)a16(cpu, 0);
     if (w < 1 || h < 1 || w > 4096 || h > 4096) { ret16(cpu, 0, 6); return; }
     int idx = obj_alloc(g_bmps, sizeof g_bmps[0], MAXOBJ);
-    if (!idx) { ret16(cpu, 0, 6); return; }
+    if (!idx) { fprintf(stderr, "[gdi16] GDI_CREATECOMPATIBLEBITMAP EXHAUSTED\n"); ret16(cpu, 0, 6); return; }
     g_bmps[idx - 1].w = w; g_bmps[idx - 1].h = h;
     g_bmps[idx - 1].bits = calloc((size_t)w * h, 1);
     g_bmps[idx - 1].pal = NULL;
@@ -177,28 +178,34 @@ void GDI_CREATECOMPATIBLEBITMAP(CPU *cpu) { /* (hdc@4, w@2, h@0) */
 }
 void GDI_DELETEOBJECT(CPU *cpu) {
     uint16_t h = a16(cpu, 0);
-    if ((h & 0xFF00u) == 0x0100u) {
-        uint16_t i = BMPIDX(h);
-        if (i >= 1 && i <= MAXOBJ && g_bmps[i - 1].used) {
-            free(g_bmps[i - 1].bits);
-            memset(&g_bmps[i - 1], 0, sizeof g_bmps[i - 1]);
-        }
+    uint16_t range = h & 0xFF00u, i = h & 0xFFu;
+    if (range == 0x0100u && i >= 1 && i <= MAXOBJ && g_bmps[i - 1].used) {
+        free(g_bmps[i - 1].bits);
+        memset(&g_bmps[i - 1], 0, sizeof g_bmps[i - 1]);
+    } else if (range == 0x0200u && i >= 1 && i <= MAXOBJ) {
+        memset(&g_brushes[i - 1], 0, sizeof g_brushes[i - 1]);
+    } else if (range == 0x0300u && i >= 1 && i <= MAXOBJ) {
+        memset(&g_pens[i - 1], 0, sizeof g_pens[i - 1]);
     }
-    /* brush/pen handles: their tables hold no heap buffers yet */
     ret16(cpu, 1, 2);
 }
 
-/* ── Brushes and pens ── */
+/* ── Brushes and pens ── typed ranges: brushes 0x0200+idx, pens 0x0300+idx
+ * (the stock's win32_backend note: this engine THROWS on a null GDI handle,
+ * so exhaustion must never masquerade as success — and an exhausted
+ * obj_alloc returning 0 must not write g_brushes[-1]) */
 void GDI_CREATESOLIDBRUSH(CPU *cpu) {       /* (colorref@0) */
     int idx = obj_alloc(g_brushes, sizeof g_brushes[0], MAXOBJ);
+    if (!idx) { fprintf(stderr, "[gdi16] CreateSolidBrush EXHAUSTED\n"); ret16(cpu, 0, 4); return; }
     g_brushes[idx - 1].color = a32(cpu, 0);
-    ret16(cpu, (uint16_t)idx, 4);
+    ret16(cpu, HBRUSH_H(idx), 4);
 }
 void GDI_CREATEPEN(CPU *cpu) {              /* (style@4, width@2, color@0) */
     int idx = obj_alloc(g_pens, sizeof g_pens[0], MAXOBJ);
+    if (!idx) { fprintf(stderr, "[gdi16] CreatePen EXHAUSTED\n"); ret16(cpu, 0, 8); return; }
     g_pens[idx - 1].color = a32(cpu, 0);
     g_pens[idx - 1].style = a16(cpu, 4);
-    ret16(cpu, (uint16_t)idx, 8);
+    ret16(cpu, HPEN_H(idx), 8);
 }
 
 /* ── Select object ── */
