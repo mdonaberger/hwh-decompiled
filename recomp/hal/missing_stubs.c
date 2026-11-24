@@ -397,6 +397,13 @@ void USER_MESSAGEBOX(CPU *cpu) {
     if (tseg) read_asciiz(cpu, tseg, toff, text, sizeof text);
     if (cseg) read_asciiz(cpu, cseg, coff, cap, sizeof cap);
     fprintf(stderr, "[MessageBox] \"%s\" | \"%s\"\n", cap, text);
+    /* the OOM handler's caller chain, captured BEFORE the raise chain that
+     * follows overwrites the ring (the abort's own dump is too late) */
+    if (strstr(text, "Out of memory") || strstr(cap, "Out of memory")) {
+        extern void dump_fn_ring(int n);
+        dump_fn_ring(40);
+        fprintf(stderr, "[oom] ss=%04X sp=%04X\n", cpu->ss, cpu->sp);
+    }
     ret16(cpu, 0, 12);
 }
 void USER_MOVEWINDOW(CPU *cpu)

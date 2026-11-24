@@ -317,11 +317,15 @@ void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
                 mem_write16(cpu, s_main16_ds, 0x50BA, 0);
                 fprintf(stderr, "[pump] MAIN16 pending slot: dispatch seg%u:%04X\n", ps, po);
                 fflush(stderr);
-                fprintf(stderr, "[pump] pair=[0x4F16]=%04X [0x4F14]=%04X id[0x3BF0]=%04X [0x3BF2]=%04X\n",
+                /* the validator does ds = ss, so the compare reads
+                 * ss:[0x3BF0/2] = sel 103 (HH16's DGROUP) — not sel 60 */
+                fprintf(stderr, "[pump] pair=[0x4F16]=%04X [0x4F14]=%04X ss=%04X sp=%04X\n",
                         mem_read16(cpu, s_main16_ds, 0x4F16),
                         mem_read16(cpu, s_main16_ds, 0x4F14),
-                        mem_read16(cpu, s_main16_ds, 0x3BF0),
-                        mem_read16(cpu, s_main16_ds, 0x3BF2));
+                        cpu->ss, cpu->sp);
+                fprintf(stderr, "[pump] id@103 pre :[0x3BF0]=%04X [0x3BF2]=%04X\n",
+                        mem_read16(cpu, RECOMP_STACK_SEG, 0x3BF0),
+                        mem_read16(cpu, RECOMP_STACK_SEG, 0x3BF2));
                 /* transparent side-call: the init trashes the guest register
                  * file (foreign-DS dances); the in-flight dispatch needs its
                  * caller state intact. (RECOMP_STACK_SEG is already 103 =
@@ -329,6 +333,10 @@ void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
                  * prologs resolve correctly; no ss switch needed here.) */
                 CPU save = *cpu;
                 int hit = recomp_dispatch_lookup(cpu, ps, po);
+                fprintf(stderr, "[pump] id@103 post:[0x3BF0]=%04X [0x3BF2]=%04X ax=%04X\n",
+                        mem_read16(cpu, RECOMP_STACK_SEG, 0x3BF0),
+                        mem_read16(cpu, RECOMP_STACK_SEG, 0x3BF2),
+                        cpu->ax);
                 *cpu = save;
                 if (!hit) {
                     fprintf(stderr, "[pump] seg%u:%04X never lifted\n", ps, po);

@@ -3928,3 +3928,36 @@ by the +0x5A8 creator seg082_03DD→seg097_0D03) and determine why the
 lazy identity-init (0133→0012) did not run there in our boot — i.e.
 whether the creator's path reaches the accessor that performs it, and
 which guard in that path short-circuits.
+
+### The identity compare PASSES; the OOM is inside the register's own allocations
+
+Correction (the probe segment): the earlier "id never set" read sel 60; the
+validator compares at ds = ss = 103. Re-measured (boot_pump11/12):
+- pair=[0x4F16]=4009 [0x4F14]=02E8, ss=0067 sp=FEFC
+- id@103 pre: [0x3BF0]=0000 [0x3BF2]=4009 → **[0x3BF2] IS SET and matches
+  the arg's sel — the validator's identity compare passes.** [0x3BF0]=0000
+  = the low word (the base offset within the block) is legitimately 0.
+The "identity global never set" reading is retracted.
+
+Current failure shape (boot_pump12/13, the early-timing pump): the stale
+OpenFile is GONE; the OOM box now fires directly inside the register path.
+The OOM ring captured at the box (USER_MESSAGEBOX in win16_impl.c — the
+missing_stubs.c copy is not the one linked for the arm64 build; also the
+OOM text arrives as the CAPTION, the text is "Hollywood High", so match
+both):
+  seg006_00B3/00BA → seg097_0E2F/0E24 → seg097_0833/0837 → seg097_06ED/06BA
+  → seg097_0100 (the object-table accessor) → seg061_44xx/45xx/46xx/470D
+  (the C0 near-heap alloc family) → ... → the raise chain.
+The OOM is raised inside the register path's own seg061 near-heap
+allocations. Working hypothesis (unverified): Borland's near heap is
+SP-bounded (coreleft ≈ SP − heap-top); the pump's side-dispatch runs at
+sp=FEFC on sel 103, a few hundred bytes deeper than the original's service
+point, shrinking the alloc margin until seg097's node alloc fails. The
+OpenFile classification probe is in place (nseg:noff + linear + kind) but
+did not fire this run (the stale open no longer happens with the early
+pump timing).
+Next: audit the near-heap layout (ds:[0x4F0C+] local-heap area vs the seg
+sizes in SEG_SEGMENT_BASE — seg 60's span is only 0xC40 bytes, far smaller
+than the code's ds:[0x5196] references, which suggests the near-heap
+model needs a proper audit), and/or service the slot at a shallower stack
+point; capture 0C7A's insert path for the register's alloc size.
