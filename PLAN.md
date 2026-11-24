@@ -3999,3 +3999,44 @@ Next round: trace seg058's raise/frame-walk against a 3CDD-built frame
 link fields 3CB6/3CC9) to find why seg58:2839 never claims the
 exception. That is the upstream fix; the pump stays gated until the EH
 machinery catches.
+
+### Correction (supersedes the pump entries): the pending slot = the FATAL-HANDLER slot
+
+The pump hypothesis was wrong end to end, and every pump run was
+self-inflicted: ds:[0x50B8/BA] is MAIN16's FATAL-HANDLER slot
+(seg006_3FBE = set/swap), not a task queue.
+
+- seg006_01BE installs {seg6:0x0000} = MAIN16's fatal-error routine
+  alongside the exception handler {seg6:0x1F} and the abort handler
+  {seg6:0x49} — the "Program Aborted" path.
+- seg006_00BA = MessageBox(0, "Hollywood High", "Out of memory.",
+  MB_ICONHAND) then vt[+0x5A8]("script", 0x40, "script\badnews.cp",
+  0x800): the box text/caption are STATIC DGROUP strings (ds:0xBA =
+  "Hollywood High", ds:0xC9 = "Out of memory."), verified in the image.
+- seg006_00E9 (the [0x4F14]==0 arm) = the same shape with ds:0xF1
+  ("There is no balla…"): both arms of the 0077 check are error reports.
+- seg097_0837 takes an existing pointer: validate (06ED), header =
+  inner − 0x10, signature 0x11111111, then seg097_0100 UNLINKS a node
+  from a doubly-linked list — vt[+0x5B0] is dispose/free, not a
+  "register allocation".
+- The runners 4050/40BA/40BE are the RTL's error/exit drivers, nothing
+  services the slot as a task, and the stock never runs it because the
+  stock has no error.
+
+Retracted: "{6:0} = the classlib kernel init", "the +0x5B0 register",
+"the register fails inside 0833's allocation", "the EH machinery never
+catches" (the pump was INVOKING the fatal handler, which is why every
+pumped run ended in the box + abort), "SP-depth confirmed", and the
+"seg60 span anomaly" ([60]=443520=0x6C480 exactly; span 0x61A0 covers
+ds:[0x5196]; my earlier 0x6C400 conversion and row indexing were wrong;
+registry capacity ds:[0x3F76]=0x1E=30 entries at the correct base).
+The pump is REMOVED from cpu_platform.c (the code, the env gate, the
+s_main16_ds capture); the baseline boot is re-verified intact.
+
+Open question, unchanged: why the type-0x16 scan at the LibMain walk
+(37EA) finds nothing. The two-table observation stands: the scan walks
+MAIN16's ds=60 registry (ptr ds:[0x3F5A]=0 in the image, lazy-created by
+seg004_11D7/11D8, capacity 30×6-byte entries), while the instance the
++0x5A8 creator built lives under HH16's ds=103 identity/tables. Next
+probe: break seg004_11D8 at the walk-time scan — does the lazy registry
+create run, does its allocation succeed, and what does 4BE6 then walk?

@@ -22,10 +22,6 @@
 
 /* ── The CPU instance ── */
 static CPU g_cpu;
-/* MAIN16's DGROUP selector, captured in hal_boot_modules; the pending-init
- * slot ds:[0x50B8/BA] lives there, and the guest's DS at an arbitrary
- * dispatch (e.g. the seg26 scene commands) is the caller's, not MAIN16's. */
-static uint16_t s_main16_ds;
 CPU *g_cpup = &g_cpu; /* debug: lldb-visible handle */
 CPU *g_cpu_ptr = &g_cpu;
 
@@ -192,8 +188,6 @@ int hal_boot_modules(void) {
             return -1;
         }
         fprintf(stderr, "%s init returned (ax=%04X)\n", mod->name, g_cpu.ax);
-        if (strcmp(mod->name, "MAIN16") == 0)
-            s_main16_ds = mod->dgroup;
     }
 
     /* Phase 2: the host EXE's startup runs from main_arm64.c (it needs the
@@ -284,51 +278,12 @@ void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
     if (seg == 0x1A && off == 0x301)
         fprintf(stderr, "[cmd26] cmd=%04X (entry)\n",
                 mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4)));
-    /* MAIN16 pending-slot pump. seg006_01BE queues ONE far-ptr task into
-     * ds:[0x50B8/BA] (one-shot, last-writer-wins): the C0 walk queues
-     * {4:3700} (the subsystem init), then seg026_069E→seg006_0187 stores
-     * the +0x5A8 instance pair into [0x4F14/16] and OVERWRITES the slot
-     * with {6:0} (the classlib kernel init → 0073 → the +0x5B0 register).
-     * Servicing only the final content loses {4:3700}: the register's
-     * class lookup (seg097_06ED) then finds no class → the instance is
-     * not registered → seg004_48A6's scan still fails → an unrecovered
-     * raise → SIGABRT (measured, boot_pump13..18). The original's host
-     * pump services the slot CONTINUOUSLY, so both tasks run in order.
-     * Here: at every dispatch_far entry, service whatever the slot holds
-     * (transparent side-call, CPU saved/restored, slot cleared first so a
-     * re-queue through seg006_3FBE advances; bounded per call).
-     * DEFAULT OFF (RECOMP_PUMP_SLOT=1). [INFERENCE: mirrors the stock
-     * runtime's [svc] task pump; the exact original service points are
-     * unmeasured.] */
-    {
-        static int pump_enabled = -1;
-        if (pump_enabled < 0)
-            pump_enabled = getenv("RECOMP_PUMP_SLOT") ? 1 : 0;
-        if (pump_enabled && s_main16_ds) {
-            for (int guard = 0; guard < 4; guard++) {
-                uint16_t po = mem_read16(cpu, s_main16_ds, 0x50B8);
-                uint16_t ps = mem_read16(cpu, s_main16_ds, 0x50BA);
-                if (po == 0 && ps == 0) break;
-                mem_write16(cpu, s_main16_ds, 0x50B8, 0);
-                mem_write16(cpu, s_main16_ds, 0x50BA, 0);
-                fprintf(stderr, "[pump] MAIN16 pending slot: dispatch seg%u:%04X\n", ps, po);
-                fflush(stderr);
-                /* transparent side-call: the init trashes the guest register
-                 * file (foreign-DS dances); the in-flight dispatch needs its
-                 * caller state intact. NOTE: do NOT move sp — the stack
-                 * grows down from 0xFFFE; resetting sp would push over the
-                 * live frames of the in-flight chain (the CPU save/restore
-                 * does not restore memory). */
-                CPU save = *cpu;
-                int hit = recomp_dispatch_lookup(cpu, ps, po);
-                *cpu = save;
-                if (!hit) {
-                    fprintf(stderr, "[pump] seg%u:%04X never lifted\n", ps, po);
-                    break;
-                }
-            }
-        }
-    }
+    /* ds:[0x50B8/BA] is MAIN16's FATAL-HANDLER slot (seg006_3FBE = set/swap;
+     * seg006_01BE installs {seg6:0x0000} = the "Out of memory." + dispose +
+     * abort routine, alongside the exception handler {6:1F} and the abort
+     * handler {6:49}). It is the RTL error machinery, NOT a task queue:
+     * dispatching its content shows the fatal box and aborts. Do not pump
+     * it. The runners 4050/40BA/40BE are the RTL's error/exit drivers. */
     if (seg == 0x4D && (off == 0x0DE4 || off == 0x0DE8))
         fprintf(stderr, "[snd] seg77:%04X dispatched (entry)\n", off);
     if (seg == 0x60 && off == 0x0201) {
