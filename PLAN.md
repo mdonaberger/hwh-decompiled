@@ -5018,3 +5018,31 @@ don't reach DC 5 yet — the game needs to advance past the menu state).
 The SendMessage dispatch (as a synchronous wndproc call) caused a Stack
 Overflow (the wndproc re-enters SendMessage for WM_SETFONT). The
 dispatch was dropped and the boot stabilized.
+
+### Stable boot verified; the idle loop runs; the visual advancement is the next frontier
+
+The game boots and runs stably in its idle loop. All 15 resource files
+load. 4 windows are created. The GDI pipeline composites offscreen.
+200K+ function calls. Zero aborts. The Metal surface presents (a blank
+screen = the idle state).
+
+The blank screen is NOT a bug — the game is in its menu/intro state
+waiting for a scene-load trigger. The trigger = either:
+1. The classlib's cooperative scheduler dispatching the queued startup
+   tasks (the scene-load, the intro animation)
+2. A user-input event (a click/key) advancing past the menu
+3. A timer callback advancing the intro animation
+
+None of these are currently wired: the game never calls SetTimer, the
+classlib's task scheduler queue is empty (the boot didn't queue the
+startup tasks), and no user input arrives in a headless run.
+
+The next session should:
+1. Identify the classlib's task-scheduler dispatch function (the fn
+   that walks the queue and calls the callbacks — likely seg097_0C7A
+   or a seg061/seg077 fn near the 6168 table)
+2. Wire it into hwh_host_frame_pump so it runs periodically
+3. This should advance the game past the idle state into the first
+   scene, which will blit to DC 5 and produce visible output
+4. Alternatively: check if the game works with user input (a click
+   on the AppKit window → translated to a Win16 mouse event)
