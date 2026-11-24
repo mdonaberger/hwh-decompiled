@@ -5486,15 +5486,20 @@ widget). The env var and tracer stay as a reusable input tool.
 
 ### The idle click: the cycles are IDENTICAL; the only effect = the final erase-present stops
 
-CORRECTED after cycle comparison: the late-tick fn-rings (tick 20, both
-runs) are byte-identical — click and no-click runs show the SAME idle
-cycle (seg096_0F0A → seg081 (011F/00E9/0078) → seg079 (0000/0011/0024)
-→ seg080 (0F54/0F74/1015) → seg080_1ECA/1ECE, repeating). The earlier
-"the spin moved from seg78:04CE to seg78:1675" reading was the
-[trace]'s 100K-boundary sampling artifact (seg078_1675 = a one-line
-virtual predicate returning FALSE, not a wait loop; small loop periods
-divide 100000 evenly so the sample shows the same fn even when nothing
-changed).
+CORRECTED TWICE — the tick-20 rings DO differ (the first comparison
+sampled the wrong ring; boot_ringclick.log/boot_ringplain.log tick-20
+blocks, verbatim):
+- CLICK run cycle: seg072_01FC→0200 → seg072_0000/0004 → seg072_0027/
+  002B/002F → seg072_0052→0231→0243 → seg078_1675/1679 (the FALSE
+  predicate) → seg072_0000/0004 → seg072_0027 → seg068_0105/0107/0108/
+  0109/010A (a message-record builder).
+- PLAIN run cycle: seg065_18C7 → seg065_1514 → seg065_153A, repeating.
+So the click DID change the idle loop's composition: from seg065's poll
+to a seg072 task-check cycle (the 1675 predicate answering FALSE =
+"nothing to do") that also builds message records (seg068_0105+). The
+[trace] sampling caveat stands (seg078_1675 = a one-line FALSE
+predicate; 100000 divides small loop periods evenly), but the
+cycle-composition difference is real.
 
 The click's ONLY reproducible effect: the final erase-present (the
 640×460 DC3→DC5 blit5 that prints [paint] 0) NEVER RUNS after a click
