@@ -3261,3 +3261,19 @@ faithful) and the probe-2 "args" (4D16 pushes its own 3/ds/0x4B8F).
 NEXT: instrument seg058_18C9's query entry (the key/id args) and the
 point where the negative code first appears (0106/0107/1F42) — the
 config key it fails on is the content gap.
+
+### The abort's config query runs with an EMPTY key buffer — downstream of the content gap
+
+Measured at seg058_1518 (the config query worker): the first arg
+0x67:0xFC72 (an HH16 dgroup BSS buffer) reads as 48 zero bytes at
+runtime — the query key was never filled. The lookup naturally fails →
+seg058's failure path (0176) → the registered fatal callback (seg6:0x49,
+MAIN16's termination) → raise(SIGABRT) → "Program Aborted".
+The key buffer is filled by seg009's scene-init prep — which is skipped
+because the activity's scene data isn't loaded (the WMO/DIB decode is
+the stubbed content gap). So this abort is DOWNSTREAM of the content
+gap; more shim probing here is not productive.
+THE PLAN REORDERED: the sprite/DIB decode (SetDIBits/StretchDIBits real
+implementation + the WMO logo/scene loader) is the blocking work — it
+feeds both the visible framebuffer AND the config-state the scene init
+needs. After that lands, re-check: this abort, the render, then goldens.
