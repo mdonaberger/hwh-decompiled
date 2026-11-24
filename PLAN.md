@@ -2177,3 +2177,21 @@ the window after the 2628 read; if no call fires, the loader asked the
 KERNEL for MAIN.RF through an API we stub to 0 (the [shim] log between
 the 2628 read and FatalAppExit — currently empty — a shim returning 0
 = "file not found" → the loader reads from the current handle → short).
+
+### ROOT CAUSE FOUND: the engine needs the INSTALLED (LE-converted) RF fork
+
+Measured: _lopen("C:\HHW\Hollywd.rf") → the loader seeks to pos=7697700 and
+reads 9014236 — garbage offsets from parsing the BE Mac map as LE. The RF
+on the ISO is the MAC fork (BE; the Mac strings in dir2 confirm it); the
+Windows installer CONVERTED the RFs to the LE Windows RF layout when
+installing to C:\HHW\ — the engine then reads the converted fork.
+OUR mapper serves the ORIGINAL Mac fork at the C:\HHW\ path — the engine
+parses it wrong → garbage sizes → ExitToShell.
+NEXT MILESTONE (the RF installer emulation): convert the Mac BE fork to
+the engine's expected LE layout when serving C:\HHW\*.rf — swap the
+header/map/directory multi-byte fields (the resource DATA payloads stay
+byte-identical; the conversion covers the header, the map's type/reference
+lists, and any directory structures). Compare the stock host's RF handling
+first: the stock read C:\HHW\Hollywd.rf too — check whether the stock's
+installer-era glue converts or whether the stock's RF files were pre-
+converted in its data dir.
