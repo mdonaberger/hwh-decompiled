@@ -4107,3 +4107,44 @@ Next round: read UNMAIN16's LibMain walk cbs (seg001: 24D0/2476/251E/
 classlib-registry bootstrap, and read seg004_4BE6/4C0E + 37EA's body to
 establish which registry the scan iterates and what 48A6's check
 consumes, instead of inferring from ds values.
+
+### The clobber chain confirmed from both ends; 67:FB5E is a recycled stack region
+
+- The static error string lives at sel 103:0x0080 (HH16's DGROUP, after a
+  "...deGuard " symbol). The OpenFile/_lopen name pointer is 103:FB5E —
+  NOT the static string: a stack-region address BELOW the current sp
+  (0xFEFC), i.e. a recycled frame local. The palette-looking bytes
+  previously dumped there were an older frame's contents.
+- The stale _lopen fires from the EXE walk-executor region (003D:0239;
+  the earlier OpenFile probe's 003D:013C = the dispatch resume point of
+  the same executor), immediately after far 0060:01FD → near 0052:023E
+  (ax=FA01). seg082_023E reads a far ptr from ss:[bp+8] and writes 0 at
+  it: the name-buffer null-terminator stamp. The buffer's content comes
+  from the config record 003C:4F5D, whose name field holds the error
+  text written by the LibMain-time raise's handler — the clobber chain
+  the archived rounds identified, now confirmed from the consumer side.
+- The scan (4BE6/4BEE) was measured WORKING: the type table at
+  ds:[0x4ADE..4AE3] = 02 04 08 0B 0F 16 (six entries, loop bounded by
+  cmp dx,6), the type-0x16 lookup returns index 5, and 4D6D's found path
+  runs. The earlier "scan fails" reading conflated seg004_37EA (an
+  EH-framed seg59/58 init step with its own FFFF) with the scan.
+  4C0E = the generic lookup whose not-found arm sets error 0x13
+  (ds:[0x30]) and returns FFFF:FFFF; which caller passes an unregistered
+  type remains to be measured.
+- The 48A6/4BE6 first-hit = the {6:49} abort handler's own lookup (the
+  [type-state] line before every "Program Aborted"), reached via
+  dispatch_far(6,0x49) — not a walk-time check.
+- Seg-span anomaly: retracted (0x6C480 conversion error).
+
+Where this leaves the boot: the walk-time scan raises by design (the
+original recovers via the walker's longjmp frame, and the handler's
+write into the shared buffer is part of that recovery); {4:3700}'s
+service then populates the registry so later checks pass. Our breakage:
+(a) {4:3700} is never serviced, so the registry stays empty and the
+scene-load query fails on emptiness; (b) when a pump services it, the
+task's own 48A6 check raises on a not-yet-created object and the raise
+is not caught outside the walk's recovery frame. Both converge on the
+seg58 frame/raise machinery: why the walk's 3CDD-built frame catches
+but a pump-dispatched task's 3CDD-built frame (3701's own prolog) does
+not. Next round: trace seg058's frame walk (3CB6/3CC9 link fields, the
+handler-match condition in 2839) against a live 3701-built frame.
