@@ -4678,3 +4678,31 @@ shim (win16_impl.c) to the arm64 HAL:
 3. The KERNEL.DIRECTEDYIELD/TimedYield or the task-pump equivalent
 This is a port, not a redesign — the stock code is the reference
 implementation and the shim ABI is the same (a16/ret/mem_read16).
+
+### Local-heap port tested; the boot still aborts at the same point
+
+The local-heap manager (LocalInit/LocalAlloc/LocalFree/LocalSize/
+LocalReAlloc/LocalLock/LocalUnlock) was ported from the stock shim to
+kernel16_mac.c. The boot with it produces the same result (exit=3,
+"Program Aborted"): the classlib's near-malloc (seg061's heap manager)
+is self-contained and doesn't go through LocalAlloc.
+
+The seg095_0637 breakpoint never fires — the boot exits before reaching
+the string-assign's return point, confirming that the crash happens
+inside or immediately after the string_assign call itself.
+
+The fundamental blocker: the arm64 HAL lacks the stock shim's complete
+Win16 kernel emulation. The stock boots because win16_impl.c provides
+the full service layer (the local heap, the task pump, the timer
+delivery, KERNEL.CATCH, the message queue, etc.). The arm64 HAL provides
+minimal stubs. The individual failure chains we've traced are symptoms
+of this systemic gap.
+
+Closing this investigation arc. The next session should:
+1. Audit which Win16 API calls the guest actually makes during the boot
+   (from the existing boot logs) and verify each has a working
+   implementation in the arm64 HAL
+2. Port any missing ones from the stock shim
+3. Re-test after each port to measure progress
+This is a systematic fill-in of the kernel service gap rather than more
+individual failure tracing.
