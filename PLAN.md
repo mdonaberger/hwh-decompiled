@@ -2628,3 +2628,32 @@ ExitToShell.
 ### all base+offset combinations (ds, ss, es with bx/di/si offsets).
 ### Alternatively: use lldb's watchpoint on the ABSOLUTE address (sel_base[103]
 ### + 0x49) armed from the boot start to catch the first write.
+
+### WATCHPOINT RESULT: ds:[0x49] is NEVER WRITTEN during our entire boot
+
+The watchpoint on sel_base[103]+0x49 armed from seg001_0000 never fires —
+ds:[0x49] stays 0 from the image through the exit. The C0's
+`cmp [0x49], 0` ALWAYS finds 0 → the exit always runs.
+The stock passes → the stock's ds:[0x49] IS nonzero → the write happens
+in the stock but not in ours. The write must come from a shim or an
+init step we haven't ported. The most likely source: the sound-init
+sub-chain that fills the RF-module table (077_0CAC → 0CB0 → 07A6) also
+writes ds:[0x49] as part of the table init. That sub-chain runs ✓ but
+its later steps (the 02EC-based table fill) never fire because the
+02EC gate requires the sound-config globals (ds:0x62CE/62D0/62D2) to be
+nonzero — and those globals are filled by seg081_10D2's chain which
+ALSO never fires.
+The seg081 chain (10AA → 10D2) starts from a seg085_0000→0004→... call
+that the boot doesn't reach — the seg085 entry (seg085_0000 = seg85:0000)
+is dispatched as a CALLBACK from the RF loader's OpenFile completion.
+The callback passes through the OpenFile OFSTRUCT — and if our OpenFile
+shim doesn't trigger the callback chain correctly, the seg085→seg081
+init never runs.
+NEXT MILESTONE: the OpenFile completion callback chain. The stock's
+OpenFile returns via a callback that invokes seg85:0000 → seg081_10D2
+→ ds:[0x62CE] → the RF-module table fill → ds:[0x49] → the C0
+continues. Our OpenFile returns the handle directly without firing
+the callback. The fix: the OpenFile shim must trigger the guest's
+registered callback (the callback was passed as an arg to the RF
+loader's init), or the RF loader's lifted code must handle the
+callback dispatch.
