@@ -3412,3 +3412,22 @@ seg023_0D44 call args (the actor id) and the grammar lookup index — the
 missing definition points at either an RF resource decode gap (the
 Actors1.rf sprite parse) or a scene-script reference beyond the loaded
 data.
+
+### The BSS-gap zeroing implemented and verified
+
+The loader tool laid the segments CONCATENATED — each segment's BSS (the
+min-alloc region beyond the raw data) held the NEXT segment's image bytes.
+MAIN16's DGROUP BSS at dgroup:0xFEC9 (read by the C0's type scan, written
+by seg009's query context) aliased HH16 seg61's data. Fixed: parse each
+module's NE header at boot, zero [base+raw, next) per segment (the length
+field = BYTES, the offset field = sectors — verified: MAIN16 NE57 len
+0x5196 = the dgroup raw size). Verified via the unconditional [bss] logs:
+seg1 zero [0x36c1..0x36d0), seg3 zero [0x5838..0x6840), etc.
+File-opens: 17 (the stock's full sequence including Actors1.rf ✓).
+The abort persists with the same signature (the actor-object throw →
+terminate) — the next layer = the subsystem-table chain: seg009_097D's
+vt[+0x504] call returns si≠0 → the throw. The [disp] entry+return trace
+(now covering throw paths) identifies which subsystem slot fails: the
+slots measured so far: 0x504 (seg009's query), 0x554 (seg032's pass),
+0x558 (seg058's pass). NEXT: boot with RECOMP_LOG_DISPATCH=1, find the
+vt[+0x504] dispatch and the failing subsystem behind the slot.
