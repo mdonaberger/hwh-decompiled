@@ -3507,3 +3507,27 @@ clear call) or the scan (4BE6, restored loop) matched the wrong entry.
 The type table ds:[0x4ADE+idx] = {02,04,08,0B,0F,+1 more} — 0x16's index
 = the match idx. Probe: log 4BE6's returned idx and 4C33's setter calls
 (idx, value) — the state's writer and its clearing call.
+
+### The abort = the SECOND raise(SIGABRT) — the handler cleared after the first
+
+Measured at 4DA6: cx=5 (the type 0x16 match ✓ the table = {02,04,08,0B,
+0F,16}), state[idx 5] at ds:[0x4AC6+20] = **0000 (cleared!)** → the
+default handler → the box. The sequence:
+1. During LibMain/scene-init, the FIRST failure (the config query id
+   0x14F inside seg009_097D → seg058_18C9 → 1518 → 0176) raised 0x16;
+   the registered handler (the seg058 error formatter, 1C44) ran —
+   formatting "cannot be run with multiple processes" into the SHARED
+   record buffer at MAIN16 dgroup:0x4F5D — and 4DC7 cleared the
+   registration.
+2. The scene load continued → the RF-open-by-record used the clobbered
+   record (its name = the stale message) → 0xFFD5 → seg009_090E/097D
+   raised 0x16 AGAIN → no handler (cleared) → the default handler →
+   the box.
+Two linked issues: (a) the seg058 error formatter's output buffer
+ALIASES the RF-open request record 0x4F5D (the dgroup buffer sharing —
+the stock had the same aliasing but the first raise's cause didn't
+fire), and (b) the PRIMARY failure = the config query id 0x14F failing
+(the -58/-28/-130 codes measured inside the seg058 walk).
+NEXT: the config query id 0x14F inside seg058_18C9→1518→…→0176 — the
+query content (dump the context block's fields at 1518: the 55-nonzero
+bytes = the key/params), and which subsystem slot should own id 0x14F.
