@@ -1545,3 +1545,22 @@ recomp/hal/
 **The first working milestone:** steps 1-5 complete, the engine's
 init runs, RegisterClass/CreateWindow succeed, and the window appears
 (through the AppKit shell from Stage 1).
+
+### Stage-3 next: the first native arm64 boot
+
+The boot sequence is fully understood from the stock host's main.c:440-510.
+The macOS HAL needs to replicate the same dispatch sequence natively:
+1. Alloc CPU + flat arena, load mem_image.bin, map selectors
+2. For each DLL (UNMAIN16, MAIN16): set DS/ES=dgroup, SS/SP=stack, CS/IP=entry, DI=dgroup, CX=heap → dispatch_far → LibMain
+3. For the EXE (HH16): set DS/ES=dgroup, SS/SP=stack, CS/IP=entry → dispatch_far → C0 startup → InitTask → WinMain
+4. WinMain calls: InitApp/RegisterClass → CreateWindow → ShowWindow → message loop
+5. The message loop calls our USER_GETMESSAGE/USER_DISPATCHMESSAGE shims
+6. Our shims deliver messages to the guest WndProc (seg95:0C19)
+7. On WM_PAINT: BeginPaint → engine draws via GDI → present via Metal
+
+The HAL files to implement (in order):
+1. cpu_platform.c — DONE (allocates CPU, loads image, maps selectors)
+2. main_arm64.c — replace the skeleton with the real boot sequence
+3. kernel16_mac.c — the KERNEL surface (heap, files, profiles, task)
+4. user16_mac.c — the USER surface (windows, messages, paint)
+5. gdi16_mac.c — the GDI surface (DCs, blits to the Metal frame)
