@@ -2509,3 +2509,39 @@ logic (the actb handler / the RF-set loader) — pure lifted-code reading
 in seg089/seg096 with the file data flowing correctly. The probes that
 work: the fn-ring dump at FatalAppExit, the [shim]/[file]/[map] logs,
 the sentinel fill, the lldb -g + g_cpup pattern.
+
+### SESSION 17b: the sound init's module-table init flow fully mapped
+
+The complete sound init chain:
+seg085_097F (the driver init → seg085_08A0 → ds:[0x1D66] = the driver handle)
+→ seg077_0CAC → 0CB0 (41CB(0x106=262 bytes table init); 07A6(ds:0x61E0) =
+entry-0 base init; si=1) → 0CCF (the next init step).
+The table at ds:0x6168 = 8-byte entries. Entry 0 = Hollywd.rf's entry.
+The dir ptr fields (word+2/word+6..7 per the writer at 3215-3222) are
+filled AFTER the base init — by the code that calls 0914 with the table
+index (si). The 0914 function reads ds:[si*6+0x6168/0x616A] (the dir ptr
+pair) and passes it to 00D6 → 0100 for the RF open.
+The dir ptr = 0 because the sound init's own RF open/registration step
+(the step that extracts the dirname from the OpenFile OFSTRUCT) hasn't
+run yet — it runs INSIDE the sound init AFTER the table init, and needs
+the config globals (ds:0x62CE = the sound driver result) to be set.
+The config globals ds:[0x62CE/62D0] are written by seg081_10D2's tree
+(the chain with seg097_103C → seg098_0D24(0xC9) → the store). If that
+chain runs before 0914, the dir ptr would be set. The order:
+082_0080 → 082_0084 → (41CB, 082_0000, GetModuleFileName, 00AB, 00B9,
+00CA, 00E5, ...) → 097_0000 → the pool ops → ... → 082_0425/03E1/03DD
+→ 097_0D03 (the memory check) → the arena init → 0914 (the RF open with
+the table entry) → 096_0100 (the open with the dir ptr from the table).
+The dir ptr was 0 at 0914 — the table entry's dir was not filled. The
+dir fill = seg085_02EC's result (the sound config init) stored at the
+table via the 077 code at 3215-3222. The 02EC result = 0:0 → the table
+fill SKIPPED (the `cmp 0:0; je 0E9E` gate!). The 02EC result 0:0 because
+seg082_054E's chain (082_0080's own tree) didn't produce a valid result
+yet at that point.
+THIS IS A CIRCULAR DEPENDENCY in the engine's init order — the stock
+resolves it because the stock's 082_054E chain has real data (the config
+globals ds:0x62CE/62D0/62D2 are filled by seg081_10D2's tree, which runs
+during 082_0080 — BEFORE 02EC is called from the 077 sound init chain).
+NEXT: verify that seg081_10D2 ran before 02EC in our boot. If it did,
+read ds:[0x62CE/62D0/62D2] at the 02EC call — the sound config globals'
+values. If they're 0, the seg097_103C→seg098_0D24 chain failed.
