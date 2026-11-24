@@ -133,17 +133,6 @@ void KERNEL_GLOBALSIZE(CPU *cpu) {           /* (hMem@0) → DWORD size in DX:AX
  * DI = hInstance, SI = hPrevInstance, ES:BX = command line. */
 void KERNEL_INITTASK(CPU *cpu) {
     uint16_t hinst = RECOMP_AUTO_DATA_SEG;
-    /* Fill UNMAIN16's dir string (Pascal format at dgroup:0) with the
-     * install directory — the RF loader builds paths as <dir><filename>
-     * and the dir string at seg3:0 is the engine's install-dir global.
-     * The original fills this from the Windows install directory. */
-    {
-        const char *dir = "C:\\HHW\\";
-        uint16_t doff = 0, dseg = 3;   /* UNMAIN16's dgroup */
-        mem_write8(cpu, dseg, doff, (uint8_t)strlen(dir));
-        for (int i = 0; dir[i]; i++)
-            mem_write8(cpu, dseg, (uint16_t)(doff + 1 + i), (uint8_t)dir[i]);
-    }
     cpu->ax = 1;
     cpu->cx = RECOMP_MODULES[RECOMP_NUM_MODULES - 1].stack;
     cpu->dx = 1;  /* SW_SHOWNORMAL */

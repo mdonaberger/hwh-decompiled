@@ -2888,3 +2888,29 @@ and only LATER does the scheduler dispatch 0DE4 (the sound init).
 NEXT: trace who should dispatch seg065_066D — the gap between seg076's
 subsystem init ([0x615C]/[0x6160] allocated, seg76:02E6 dispatch table
 built) and the manager-object construction.
+
+### CORRECTION (external review, verified): the RF is a STANDARD Mac resource fork
+
+The earlier "engine's own RF format / BE→LE converter / 52-byte dir entries"
+model was wrong — refuted by the repo's own reference parser
+(hollywood-asset-dumper/src/rsrc.rs:59-65) and by the boot itself:
+- Ref-list entry = 12 bytes: id i16 @[0:2], name_off u16 @[2:4]
+  (FFFF = unnamed), attrs u8 @[4], data_offset u24 @[5:8] relative to
+  data_off, handle u32 @[8:12]. HOLLYWD.RF decodes cleanly: actb
+  135/136/137/149 at data offsets 0/52/104/156, 48-byte payloads with
+  4-byte length prefixes. My earlier parse read the id as 4 bytes and
+  pulled the offset from the handle field — mis-sliced, not exotic.
+- The engine walks the fork CORRECTLY (it read the BE header: map at
+  19590 = 21096-1506 ✓). The garbage reads (pos 7697700, sizes that
+  moved between runs) came from the ZEROED map buffer — the _hread
+  dynamic-selector bug, since fixed. No BE→LE converter is needed; that
+  "milestone" is dead.
+- seg081_1A82("WIND", id) = GetResource('WIND', id); ds:[0x6C64/66] is
+  the open-resource-file chain (populated once an RF opens — it went
+  nonzero after the _hread fix). No separate registry-init writer.
+- The INITTASK Pascal-string poke into UNMAIN16 dgroup:0 has been backed
+  out (unfounded: no trace effect, wiped-or-corrupting vs the C0 init,
+  absent from the stock host).
+Current live blocker (unchanged): RF-manager ctor seg065_066D never runs
+→ ds:[0x5648]=0 → engine.rf never opens → the default arena ds:[0x45]
+stays 0 → seg089_2392's pool alloc fails → the 16-bit-sound dialog.
