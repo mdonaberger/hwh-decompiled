@@ -2039,3 +2039,27 @@ caller's source for si's computation — it is a config-derived value
 (engine.rf parse or the seg097 free-space/init context). Note the lldb
 batch quirk: exprs after >0 continues fail ("process exited"); put exprs
 directly after run at the first stop.
+
+### ROOT MECHANISM FOUND: the stack-slot overwrite (local-heap-on-stack)
+
+Measured: si=6 at 2383 entry AND at 2392's register read, but the STACK
+WORD [bp+0xA] (where 2383 pushed si for the 2392 call) reads 16 at 2392.
+seg061_41CB is Borland's STACK ALLOCATOR: `sub ax, sp; ...; mov sp, ax`
+— it MOVES THE STACK POINTER down to allocate the caller a local heap on
+the stack (the "local heap on stack" pattern from INITTASK's CX contract).
+The pool records live on the stack; the pool init/pool writes then
+OVERWRITE the pushed arg slot (si's slot) — the callee reads 16 (pool
+data) instead of 6 (si).
+
+Why ours diverges: the pool-record writes land at a slot that the stock
+keeps clear — the INITTASK CX (heap size) / LocalInit layout drives where
+the local heap starts. OUR INITTASK passes CX=NE-heap (0x1000) and
+LOCALINIT returns 1 without actually laying out the local-heap structure
+at DGROUP:heap — the stock host's comment says CX=0 makes Borland SKIP
+LocalInit (no local heap; the DLL runs without it) and these DLLs' local
+allocs then come from a different path.
+NEXT (one experiment): set CX=0 in hal_boot_modules' DLL loop and
+main_arm64.c's EXE phase (skip LocalInit entirely, matching the stock
+host's CX=0 note at main.c:471-479), reboot, and compare — if the sound
+init's pool allocs then avoid the stack slot, the boot continues past
+"requires 16 bit sound".
