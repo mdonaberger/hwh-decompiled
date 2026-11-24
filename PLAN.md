@@ -3771,3 +3771,28 @@ Causal floor: the Classlib object registration — the vt[+0x5B0] slot
 hits in every boot: the seg6-init registration runs against a zero slot.
 Next probe: the execution ORDER of the 9 walk cbs (1626/369E/376C/37EA/
 3FEC/4A40/4A9A/4AE8/5D1C) with ds:[0x4F0C] and slot +0x5B0 traced per cb.
+
+### The task engine is alive; the LibMain-time clobber is the root (round end)
+
+Decisive trace: the scene-load dispatch chain's fn-ring shows
+seg061_14E7 → 14EE (the EXE C0's task-engine walk) invoking the scene
+load — the classlib cooperative task scheduler IS running in our boot.
+The scheduler-driven model also explains the stock's [q] passes.
+
+Consequences:
+- The pending-init slot {seg4:0x3700} need NOT be flushed by us: the
+  engine flushes queued tasks on its own schedule (seg006_01BE even
+  re-queues {seg6:0} through the same 3FBE swap helper — the slot is a
+  self-chaining init conveyor, not a lost flush).
+- The LibMain-exit flush patch (hal_boot_modules, kept, guarded +
+  [INFERENCE]-marked) runs the task OUTSIDE the engine → its type-scan
+  raise finds no catch frame → boxes earlier. The placement is wrong by
+  one layer; keep as a diagnostic instrument.
+- ROOT (restated): the multi-instance check during MAIN16's LibMain walk
+  (cb 37EA type-scan, ax=FFFF) raises; the RTL handler run recovers but
+  clobbers the shared config record; the scene-load query then fails on
+  the stale record. In the stock there is no raise: the type-0x16 object
+  exists before the scan. Next probe: dump the shared classlib object
+  table at MAIN16's LibMain entry — empty vs populated decides whether
+  UNMAIN16's bootstrap (module 1/3, walk cbs 24D0/2476/251E/33C8) is
+  incomplete in our boot.
