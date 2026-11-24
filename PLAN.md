@@ -2028,3 +2028,14 @@ So si (the caller's arg [bp+0xA] to 2392) differs: ours 8..15, stock <8
 walk up from 2392: break 2392, read [bp+0xA] (si), walk to ITS caller,
 find where si is computed (a config field — engine.rf parse or the ini
 "Min Memory"-style value), and compare with the stock's boot value.
+
+### si = 0x10 at 2392 (verified): the source walk is the opening move
+
+lldb at seg089_2392 (first hit, from seg097_03CC/03D0 → 41CB): [bp+0xA]=16,
+[bp+6]=0x56EE. si=16 → [bx+0xC]=16/8=2 (nonzero) → 2445 skips the real
+open → handle 0 → "requires 16 bit sound". The stock's si must be <8 (or
+its [bx+0xC] read differs). NEXT: bt at 2392 to name the caller; read the
+caller's source for si's computation — it is a config-derived value
+(engine.rf parse or the seg097 free-space/init context). Note the lldb
+batch quirk: exprs after >0 continues fail ("process exited"); put exprs
+directly after run at the first stop.
