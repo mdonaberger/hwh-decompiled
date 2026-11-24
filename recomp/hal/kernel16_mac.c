@@ -896,12 +896,12 @@ void KERNEL_LOCALINIT(CPU *cpu) {           /* -> TRUE; the DLL runs its local h
 }
 
 /* ===== KERNEL: local heap =====
- * Ported from the stock host (win16_impl.c:1694-1782). The guest's C0
- * near-malloc (seg061's heap manager) doesn't go through these — it has
- * its own SP-bounded allocator. But the classlib's object system
- * (seg097) and the Windows-side memory ops DO call LocalAlloc/LocalFree
- * via import thunks, and without a real implementation every call
- * returns 0 ("Out of memory"). law: pcrecomp win16_impl.c:1700-1782. */
+ * Ported from the stock host (win16_impl.c:1700-1782). The guest's C0
+ * near-malloc (seg061's heap manager) has its own SP-bounded allocator
+ * and does NOT go through these — no lifted code references
+ * KERNEL_LOCAL*. The block is kept as infrastructure for any future
+ * Win16 API path that needs LocalAlloc/LocalFree.
+ * law: pcrecomp win16_impl.c:1700-1782. */
 #define LH_MAX 1024
 typedef struct { uint16_t ds, lo, hi, n; uint16_t off[LH_MAX], size[LH_MAX]; } LocalHeap;
 static LocalHeap g_lheap[4];

@@ -4728,3 +4728,35 @@ active loop (seg78:04CE = the timer tick, 300K+ calls and counting).
 Zero "Program Aborted", zero "cannot be run".
 
 This was the ROOT CAUSE of the entire boot failure.
+
+### Reverted the wrong-segment error-pending clear; the INITTASK fix stands alone
+
+Removed the "MAIN16 error-pending state cleared" block from
+cpu_platform.c per the blocker advisory:
+- Wrong segment (mod->dgroup = 60, but 0x8B4E/0x3420 are in HH16's
+  DGROUP sel 103; sel 60 offsets ≥ 0x6190 alias seg 61's code)
+- Wrong time (Phase 1, before the buffers are filled by WinMain)
+- Ungated, with unmeasured claims stated as fact in the comment
+
+The comment on the local-heap port was also corrected: removed the
+unverified claim that seg097 calls KERNEL_LOCAL* (the lift has no such
+reference; the block = uncalled infrastructure).
+
+Final verified state (exit=124 = the 30s timeout expired with the game
+still running): 1874 lines of active output, 41 tick/trace events,
+zero "Program Aborted", zero "cannot be run". The INITTASK command-tail
+write (2c6ca5d0) is the sole functional fix; the local-heap port and
+the EH probes are infrastructure/diagnostics.
+
+Ledger corrections for the intermediate commits:
+- d7b47929: the watchpoint was on a host-absolute address (the guest
+  arena is malloc'd); the "hit" = unrelated host memory. The chain
+  bt = the seg096_0100 breakpoint's, not a writer's.
+- adcb9f25/18fda734: "the EH machinery never catches" and "the text
+  path decoded end to end" contain unmeasured claims — retracted.
+- d2eb7651: "the name-buffer belongs to the RTL raise's message
+  formatting" = unmeasured; seg78:0448 = a stub matching the original.
+- b90e3254/a8146660: "the arm64 HAL lacks the stock shim's kernel
+  services" = partially true but the specific gaps cited (the local
+  heap, the task pump) are unmeasured; KERNEL.CATCH is unimplemented
+  in the stock too.

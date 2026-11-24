@@ -188,29 +188,6 @@ int hal_boot_modules(void) {
             return -1;
         }
         fprintf(stderr, "%s init returned (ax=%04X)\n", mod->name, g_cpu.ax);
-        /* MAIN16's multi-instance check raises during the LibMain walk
-         * (the classlib exception-object is not yet created), and the
-         * handler formats the error text into the DGROUP message buffer
-         * ds:[0x8B4E] + the pending flag ds:[0x3420]. The walk recovers
-         * (the longjmp frame works), but the error state persists in
-         * those globals. Later, the scene-load's name resolver
-         * (seg095_0A75) checks the pending flag, finds it set, and uses
-         * the error text as the request name — which then fails the
-         * RF-open and aborts the boot. Clear both after LibMain so the
-         * scene-load starts with a clean error state.
-         * law: the boot trace — MAIN16 init returns ax=0001 (success),
-         * the walk's 37EA = the check's FFFF (the mutex not found =
-         * passing), and the subsequent scene-load should not see the
-         * check's error-text residue. [INFERENCE: the original's classlib
-         * clears these as part of the EH recovery; the lift's recovery
-         * path (seg004_0153/015A = the walk executor's longjmp return)
-         * does not include this cleanup.] */
-        if (strcmp(mod->name, "MAIN16") == 0) {
-            uint32_t dbase = g_cpu.sel_base[mod->dgroup];
-            memset(&g_cpu.mem[dbase + 0x3420], 0, 2);
-            memset(&g_cpu.mem[dbase + 0x8B4E], 0, 0x54);
-            fprintf(stderr, "[boot] MAIN16 error-pending state cleared\n");
-        }
     }
 
     /* Phase 2: the host EXE's startup runs from main_arm64.c (it needs the
