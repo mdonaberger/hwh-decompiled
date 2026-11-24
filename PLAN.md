@@ -3301,3 +3301,29 @@ fix didn't move the abort, so the config-key emptiness comes from the
 seg057/seg058 init chain, not the logo data. Probe: log the seg057_0D63
 buffer fills (the 0x106-byte 47C9 clear + the appends at 0D92+) and the
 seg069 loop's exit condition.
+
+### The four DIB shims implemented with the shared decoder
+
+The advisory's map was exact — the blit sources were zero because the
+lift uploads pixels through CreateDIBitmap/SetDIBits/GetDIBits/
+SetDIBitsToDevice, all stubs; StretchDIBits never even fires (the abort
+precedes the scene blits). Implemented with a shared flat-addressed
+decoder (gflat/sel_base — no 64 KB offset wrap):
+- dib_decode_header/dib_pixel/dib_blit: 8-bpp index copy, 1-bpp mask
+  expansion, 4/24-bpp → the nearest realized-palette entry, bottom-up
+  flip, 4-byte row padding, both-rect clipping.
+- GDI_SETDIBITS (hdc@16 hbm@14 start@12 lines@10 bits@8/6 bmi@4/2
+  usage@0, purge 18) — decodes INTO the bitmap's surface.
+- GDI_SETDIBITSTODEVICE (ghdc@26, purge 28) — 1:1 onto the DC.
+- GDI_GETDIBITS — the header + an 8-bpp palette + the pixel rows
+  (bottom-up mapping).
+- GDI_CREATEDIBITMAP (hdc@18 hdr@16/14 dwInit@12:10 bits@8/6 bmi@4/2
+  usage@0, purge 20) — CBM_INIT decodes into a new typed bitmap.
+Also fixed my first-cut decoder's defects the advisory flagged: the
+dest row is now drow (not the flipped source row), the stride uses the
+flat bits pointer, and srcX/srcY map per-rect.
+STATE: the boot now opens Actors1.rf too (the last RF in the stock's
+order). The abort persists — the CVPP/config block (ds:0x4A00/0x4A06,
+the 0x106 bytes seg004_47C9 memcpy's into the key buffer+3) is the
+next source to fill: it comes from the seg058/059 CVPP decode (the
+-58/-28/-130 failures at 37EA's chain; the ID950 "M P 4" key).

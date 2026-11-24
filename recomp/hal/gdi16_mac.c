@@ -140,6 +140,109 @@ static uint8_t *dc_pixels(uint16_t hdc) {
     return dc_surface(hdc).px;
 }
 
+/* ── The shared DIB decoder ──
+ * Flat-addressed (sel_base) so >64 KB DIBs don't wrap the 16-bit offsets,
+ * clipped to both the DIB and the destination surface, with the source
+ * rect mapped onto the dest rect 1:1 (a stretched blit needs the scale
+ * factors — not seen yet). bpp: 8 = the palette-index copy, 1 = the mask
+ * bits expanded 0/1, 4/24 = mapped through the realized palette (g_pal). */
+struct gdib { int w, h, bpp, bottom_up, pal_n; uint8_t pal[256*3]; };
+
+static uint8_t *gflat(CPU *cpu, uint16_t seg, uint32_t off) {
+    uint32_t base = cpu->sel_base[seg];
+    uint32_t a = base + off;
+    if (a >= cpu->mem_size) return NULL;
+    return cpu->mem + a;
+}
+
+static int dib_decode_header(CPU *cpu, uint16_t biseg, uint16_t bioff, struct gdib *D) {
+    memset(D, 0, sizeof *D);
+    uint8_t *h = gflat(cpu, biseg, bioff);
+    if (!h) return -1;
+    uint32_t size = h[0] | (h[1] << 8) | (h[2] << 16) | (h[3] << 24);
+    if (size < 40) return -1;
+    D->w = h[4] | (h[5] << 8) | (h[6] << 16) | (h[7] << 24);
+    int32_t hh = h[8] | (h[9] << 8) | (h[10] << 16) | (h[11] << 24);
+    D->bottom_up = hh >= 0;
+    D->h = D->bottom_up ? hh : -hh;
+    D->bpp = h[14] | (h[15] << 8);
+    uint32_t clrused = h[32] | (h[33] << 8) | (h[34] << 16) | (h[35] << 24);
+    if (D->w <= 0 || D->h <= 0 || D->bpp == 0) return -1;
+    unsigned n = clrused ? clrused : (D->bpp <= 8 ? (1u << D->bpp) : 0);
+    if (n > 256) n = 256;
+    D->pal_n = (int)n;
+    uint8_t *pal = h + 40;
+    for (unsigned i = 0; i < n; i++) {   /* RGBQUAD: B,G,R,0 */
+        D->pal[i*3+0] = pal[i*4+2];
+        D->pal[i*3+1] = pal[i*4+1];
+        D->pal[i*3+2] = pal[i*4+0];
+    }
+    return 0;
+}
+
+static int dib_stride(const struct gdib *D) { return (D->w * D->bpp + 31) / 32 * 4; }
+
+/* nearest realized-palette (g_pal, BGRA) index for an RGB triple */
+static uint8_t dib_nearest(int R, int G, int B) {
+    extern uint8_t g_pal[256 * 4];
+    uint8_t best_i = 0;
+    unsigned best = 0xFFFFFFFFu;
+    for (unsigned i = 0; i < 256; i++) {
+        int dr = (int)g_pal[i*4+2] - R, dg = (int)g_pal[i*4+1] - G, db = (int)g_pal[i*4+0] - B;
+        unsigned d = (unsigned)(dr*dr + dg*dg + db*db);
+        if (d < best) { best = d; best_i = (uint8_t)i; }
+    }
+    return best_i;
+}
+
+/* one DIB pixel at (x, row) — 8-bpp = the index; 1-bpp = the bit expanded;
+ * 4/24-bpp = mapped to the nearest realized-palette entry */
+static uint8_t dib_pixel(const struct gdib *D, uint8_t *bits, int x, int row) {
+    int drow = D->bottom_up ? (D->h - 1 - row) : row;
+    uint8_t *p = bits + (size_t)drow * dib_stride(D);
+    switch (D->bpp) {
+    case 8: return p[x];
+    case 1: return (p[x >> 3] >> (7 - (x & 7))) & 1;
+    case 4: {
+        uint8_t b = p[x >> 1];
+        uint8_t v = (x & 1) ? (b & 0x0F) : (b >> 4);
+        if (v >= (unsigned)D->pal_n) return 0;
+        {
+            int R = D->pal[v*3+0], G = D->pal[v*3+1], B = D->pal[v*3+2];
+            return dib_nearest(R, G, B);
+        }
+    }
+    case 24: {
+        int B = p[x*3+0], G = p[x*3+1], R = p[x*3+2];
+        return dib_nearest(R, G, B);
+    }
+    default: return 0;
+    }
+}
+
+/* blit the DIB region [sx, sy, dw, dh] onto the surface at (dx, dy), 1:1,
+ * both rects clipped; returns the rows drawn */
+static int dib_blit(struct gsurf *D, int dx, int dy, int dw, int dh,
+                    const struct gdib *S, uint8_t *bits, int sx, int sy) {
+    if (!D->px || !bits) return 0;
+    int rows = 0;
+    for (int r = 0; r < dh; r++) {
+        int drow = dy + r;
+        if (drow < 0 || drow >= D->h) continue;
+        int srow = sy + r;
+        if (srow < 0 || srow >= S->h) continue;
+        for (int c = 0; c < dw; c++) {
+            int dcol = dx + c;
+            if (dcol < 0 || dcol >= D->w) continue;
+            int scol = sx + c;
+            if (scol < 0 || scol >= S->w) continue;
+            D->px[(size_t)drow * D->w + dcol] = dib_pixel(S, bits, scol, srow);
+        }
+        rows++;
+    }
+    return rows;
+}
+
 /* ── Bitmap management ──
  * Typed handle ranges (SELECTOBJECT must not confuse a pen handle with a
  * bitmap — advisory: seg094:1519 selects pens into DCs):
@@ -380,105 +483,129 @@ void GDI_TEXTOUT(CPU *cpu) {
 static int g_last_bi_w, g_last_bi_h, g_last_bi_bpp;   /* diagnostics */
 void GDI_STRETCHDIBITS(CPU *cpu) {
     uint16_t hdc = a16(cpu, 30);
-    int16_t dx = (int16_t)a16(cpu, 28), dy = (int16_t)a16(cpu, 26);
-    uint16_t dw = a16(cpu, 24), dh = a16(cpu, 22);
-    int16_t sx = (int16_t)a16(cpu, 20), sy = (int16_t)a16(cpu, 18);
-    uint16_t bfoff = a16(cpu, 8), bfseg = a16(cpu, 10);
-    uint16_t bioff = a16(cpu, 4), biseg = a16(cpu, 6);
-    uint16_t usage = a16(cpu, 2);
+    int dx = (int16_t)a16(cpu, 28), dy = (int16_t)a16(cpu, 26);
+    int dw = a16(cpu, 24), dh = a16(cpu, 22);
+    int sx = (int16_t)a16(cpu, 20), sy = (int16_t)a16(cpu, 18);
+    uint16_t bfseg = a16(cpu, 10), bfoff = a16(cpu, 8);
+    uint16_t biseg = a16(cpu, 6), bioff = a16(cpu, 4);
 
     struct gsurf D = dc_surface(hdc);
-    cpu->ax = 0; cpu->dx = 0;
-    if (!biseg || !D.px) { ret(cpu, 32); return; }
-
-    /* BITMAPINFOHEADER (little-endian in guest memory): biSize@0 biWidth@4
-     * biHeight@8 biPlanes@12 biBitCount@14 ... biClrUsed@32 */
-    uint32_t bi_w = mem_read16(cpu, biseg, (uint16_t)(bioff + 4))
-                  | ((uint32_t)mem_read16(cpu, biseg, (uint16_t)(bioff + 6)) << 16);
-    uint32_t bi_h = mem_read16(cpu, biseg, (uint16_t)(bioff + 8))
-                  | ((uint32_t)mem_read16(cpu, biseg, (uint16_t)(bioff + 10)) << 16);
-    uint16_t bi_bpp = mem_read16(cpu, biseg, (uint16_t)(bioff + 14));
-    uint32_t bi_clrused = mem_read16(cpu, biseg, (uint16_t)(bioff + 32))
-                  | ((uint32_t)mem_read16(cpu, biseg, (uint16_t)(bioff + 34)) << 16);
-    int bottom_up = ((int32_t)bi_h > 0);
-    int src_h = bottom_up ? (int)bi_h : (int)(-(int32_t)bi_h);
-    if (bi_w == 0 || src_h == 0 || bi_bpp == 0) { ret(cpu, 32); return; }
-    g_last_bi_w = (int)bi_w; g_last_bi_h = src_h; g_last_bi_bpp = bi_bpp;
+    struct gdib S;
+    if (dib_decode_header(cpu, biseg, bioff, &S) != 0) { cpu->ax = 0; cpu->dx = 0; ret(cpu, 32); return; }
+    uint8_t *bits = gflat(cpu, bfseg, bfoff);
     { static int n; if (n++ < 6)
-        fprintf(stderr, "[gdi16] StretchDIBits %ux%u bpp=%u -> dst %04X @%d,%d %ux%u (usage=%u)\n",
-                (unsigned)bi_w, (unsigned)src_h, bi_bpp, hdc, dx, dy, dw, dh, usage); }
-
-    /* the source palette: DIB_RGB_COLORS = RGBQUADs after the header;
-     * DIB_PAL_COLORS = 16-bit indices into the DC's realized palette */
-    uint32_t ncol = bi_clrused ? bi_clrused : (bi_bpp <= 8 ? (1u << bi_bpp) : 0);
-    uint16_t paloff = (uint16_t)(bioff + 40);
-    uint8_t pal[256 * 3];   /* R,G,B per entry */
-    if (bi_bpp == 8 || bi_bpp == 4) {
-        unsigned cnt = ncol > 256 ? 256 : ncol;
-        for (unsigned i = 0; i < cnt; i++) {
-            if (usage == 0) {   /* RGBQUAD: B,G,R,0 */
-                pal[i*3+0] = mem_read8(cpu, biseg, (uint16_t)(paloff + i*4 + 2));
-                pal[i*3+1] = mem_read8(cpu, biseg, (uint16_t)(paloff + i*4 + 1));
-                pal[i*3+2] = mem_read8(cpu, biseg, (uint16_t)(paloff + i*4 + 0));
-            } else {            /* DIB_PAL_COLORS: index into g_pal */
-                uint16_t pi = mem_read16(cpu, biseg, (uint16_t)(paloff + i*2));
-                pal[i*3+0] = g_pal[pi*4+2]; pal[i*3+1] = g_pal[pi*4+1]; pal[i*3+2] = g_pal[pi*4+0];
-            }
-        }
-    }
-
-    int rows = src_h;
-    int dst_x0 = dx, dst_y0 = dy;
-    /* the caller's srcX/srcY subset: map row r of [sy, sy+rows) */
-    for (int r = 0; r < (int)dh && (dy + r) < D.h; r++) {
-        int srow = sy + r;
-        if (srow < 0 || srow >= rows) continue;
-        int drow = dy + r;
-        if (drow < 0) continue;
-        int dyr = bottom_up ? (rows - 1 - srow) : srow;
-        uint32_t row_off = (uint32_t)((bottom_up ? (rows - 1 - srow) : srow)
-                           * ((bi_w * bi_bpp + 31u) / 32u * 4u));
-        for (int c = 0; c < (int)dw && (dx + c) < D.w; c++) {
-            int scol = sx + c;
-            if (scol < 0 || scol >= (int)bi_w) continue;
-            int dcol = dx + c;
-            if (dcol < 0) continue;
-            uint8_t out;
-            if (bi_bpp == 8) {
-                out = mem_read8(cpu, bfseg, (uint16_t)(row_off + scol));
-                (void)pal;   /* identity mapping: the indices flow through */
-            } else if (bi_bpp == 1) {
-                uint8_t byte = mem_read8(cpu, bfseg, (uint16_t)(row_off + scol / 8));
-                out = (byte >> (7 - (scol & 7))) & 1;
-            } else if (bi_bpp == 24) {
-                uint32_t o = row_off + (uint32_t)scol * 3u;
-                uint8_t B = mem_read8(cpu, bfseg, (uint16_t)o);
-                uint8_t G = mem_read8(cpu, bfseg, (uint16_t)(o + 1));
-                uint8_t R = mem_read8(cpu, bfseg, (uint16_t)(o + 2));
-                out = 0; unsigned best = 0xFFFFFFFFu;
-                for (unsigned i = 0; i < 256 && ncol; i++) {
-                    unsigned dr = (unsigned)((int)pal[i*3+0] - (int)R);
-                    unsigned dg = (unsigned)((int)pal[i*3+1] - (int)G);
-                    unsigned db = (unsigned)((int)pal[i*3+2] - (int)B);
-                    unsigned d = dr*dr + dg*dg + db*db;
-                    if (d < best) { best = d; out = (uint8_t)i; }
-                }
-            } else {
-                out = 0;
-            }
-            D.px[(size_t)dyr * D.w + dcol] = out;
-        }
-    }
-    (void)dst_x0; (void)dst_y0; (void)paloff;
-    ret(cpu, 32);  /* returns the drawn height (in DX:AX via ret32 convention) */
-    cpu->ax = (uint16_t)dh; cpu->dx = 0;
+        fprintf(stderr, "[gdi16] StretchDIBits %dx%d bpp=%d -> dst %04X @%d,%d %dx%d\n",
+                S.w, S.h, S.bpp, hdc, dx, dy, dw, dh); }
+    int rows = dib_blit(&D, dx, dy, dw, dh, &S, bits, sx, sy);
+    ret(cpu, 32);
+    cpu->ax = (uint16_t)rows; cpu->dx = 0;
 }
 
 /* ── Safe defaults for the rest ── */
-void GDI_SETDIBITS(CPU *cpu) { ret16(cpu, 1, 18); }
-void GDI_SETDIBITSTODEVICE(CPU *cpu) { ret16(cpu, 1, 28); }
-void GDI_GETDIBITS(CPU *cpu) { ret16(cpu, 0, 18); }
-void GDI_CREATEDIBITMAP(CPU *cpu) { ret16(cpu, 0, 20); }
+/* SetDIBits(hDC@16, hBitmap@14, uStartScan@12, cScanLines@10, lpBits@8/6,
+ * lpInfo@4/2, uUsage@0) — purge 18. Decode the DIB into the bitmap's
+ * surface (the boot's sprite fills come through here). */
+void GDI_SETDIBITS(CPU *cpu) {
+    uint16_t hbm = a16(cpu, 14);
+    uint16_t start = a16(cpu, 12), lines = a16(cpu, 10);
+    uint16_t bfseg = a16(cpu, 8), bfoff = a16(cpu, 6);
+    uint16_t biseg = a16(cpu, 4), bioff = a16(cpu, 2);
+    struct gdib S;
+    if (dib_decode_header(cpu, biseg, bioff, &S) != 0) { ret16(cpu, 0, 18); return; }
+    uint8_t *bits = gflat(cpu, bfseg, bfoff);
+    int bi = (int)(hbm & 0xFFu) - 1;
+    if ((hbm & 0xFF00u) != 0x0100u || bi < 0 || bi >= MAXOBJ || !g_bmps[bi].used) {
+        ret16(cpu, 0, 18); return;
+    }
+    struct gsurf B = { g_bmps[bi].bits, g_bmps[bi].w, g_bmps[bi].h };
+    int rows = (lines && lines <= S.h) ? lines : S.h;
+    int drawn = dib_blit(&B, 0, start, S.w, rows, &S, bits, 0, start);
+    ret16(cpu, (uint16_t)drawn, 18);
+}
+
+/* SetDIBitsToDevice(hdc@26, xdst@24, ydst@22, ... 1:1 blit, purge 28) —
+ * same decode, straight onto the DC surface (law: the stock reads
+ * ghdc=a16(26)). */
+void GDI_SETDIBITSTODEVICE(CPU *cpu) {
+    uint16_t hdc = a16(cpu, 26);
+    int dx = (int16_t)a16(cpu, 24), dy = (int16_t)a16(cpu, 22);
+    int sw = (int16_t)a16(cpu, 20), sh = (int16_t)a16(cpu, 18);
+    int sx = (int16_t)a16(cpu, 16), sy = (int16_t)a16(cpu, 14);
+    uint16_t bfseg = a16(cpu, 8), bfoff = a16(cpu, 6);
+    uint16_t biseg = a16(cpu, 4), bioff = a16(cpu, 2);
+    struct gsurf D = dc_surface(hdc);
+    struct gdib S;
+    if (dib_decode_header(cpu, biseg, bioff, &S) != 0) { ret16(cpu, 0, 28); return; }
+    uint8_t *bits = gflat(cpu, bfseg, bfoff);
+    int rows = dib_blit(&D, dx, dy, sw, sh, &S, bits, sx, sy);
+    ret16(cpu, (uint16_t)rows, 28);
+}
+
+/* GetDIBits(hDC@16, hBitmap@14, start@12, lines@10, lpBits@8/6, lpInfo@4/2,
+ * usage@0) — purge 18. With lpBits==0: fill only the header (+ palette).
+ * Else write the pixel rows (bottom-up like the DIB). */
+void GDI_GETDIBITS(CPU *cpu) {
+    uint16_t hbm = a16(cpu, 14);
+    uint16_t start = a16(cpu, 12), lines = a16(cpu, 10);
+    uint16_t bfseg = a16(cpu, 8), bfoff = a16(cpu, 6);
+    uint16_t biseg = a16(cpu, 4), bioff = a16(cpu, 2);
+    int bi = (int)(hbm & 0xFFu) - 1;
+    if ((hbm & 0xFF00u) != 0x0100u || bi < 0 || bi >= MAXOBJ || !g_bmps[bi].used
+        || !g_bmps[bi].bits) { ret16(cpu, 0, 18); return; }
+    /* header: BITMAPINFOHEADER 40 bytes + an 8-bpp palette of 256 */
+    uint8_t *h = gflat(cpu, biseg, bioff);
+    if (h) {
+        int32_t w = g_bmps[bi].w, hh = g_bmps[bi].h;
+        memset(h, 0, 40);
+        h[0] = 40;
+        h[4] = w & 0xFF; h[5] = (w >> 8) & 0xFF;
+        h[8] = hh & 0xFF; h[9] = (hh >> 8) & 0xFF;
+        h[12] = 1; h[14] = 8;
+        uint8_t *pal = h + 40;
+        extern uint8_t g_pal[256 * 4];
+        for (unsigned i = 0; i < 256; i++) {
+            pal[i*4+0] = g_pal[i*4+0]; pal[i*4+1] = g_pal[i*4+1];
+            pal[i*4+2] = g_pal[i*4+2]; pal[i*4+3] = 0;
+        }
+    }
+    uint8_t *out = bfseg ? gflat(cpu, bfseg, bfoff) : NULL;
+    if (out && g_bmps[bi].bits) {
+        int rows = lines ? lines : g_bmps[bi].h;
+        int stride = (g_bmps[bi].w + 3) / 4 * 4;
+        for (int r = 0; r < rows; r++) {
+            int srow = start + r;                       /* the DIB scanline */
+            int mrow = g_bmps[bi].h - 1 - srow;         /* bottom-up DIB */
+            if (mrow < 0 || mrow >= g_bmps[bi].h) continue;
+            for (int x = 0; x < g_bmps[bi].w; x++)
+                out[(size_t)r * stride + x] = g_bmps[bi].bits[(size_t)mrow * g_bmps[bi].w + x];
+        }
+    }
+    ret16(cpu, 1, 18);
+}
+
+/* CreateDIBitmap(hDC@18, lpInfo@16/14, dwInit@12:10, lpBits@8/6,
+ * lpPalette@4/2, usage@0) — purge 20. Create a bitmap; with CBM_INIT (4)
+ * decode the DIB into it. The boot's sprite objects come through here. */
+void GDI_CREATEDIBITMAP(CPU *cpu) {
+    uint16_t hdc = a16(cpu, 18);
+    uint16_t bioff = a16(cpu, 16), biseg = a16(cpu, 14);
+    uint16_t init_lo = a16(cpu, 12), init_hi = a16(cpu, 10);
+    uint16_t bfseg = a16(cpu, 8), bfoff = a16(cpu, 6);
+    (void)hdc; (void)init_hi;
+    struct gdib S;
+    if (dib_decode_header(cpu, biseg, bioff, &S) != 0) { ret16(cpu, 0, 20); return; }
+    int idx = obj_alloc(g_bmps, sizeof g_bmps[0], MAXOBJ);
+    if (!idx) { fprintf(stderr, "[gdi16] CreateDIBitmap EXHAUSTED\n"); ret16(cpu, 0, 20); return; }
+    g_bmps[idx-1].w = S.w; g_bmps[idx-1].h = S.h; g_bmps[idx-1].bpp = 8;
+    g_bmps[idx-1].bits = calloc((size_t)S.w * S.h, 1);
+    g_bmps[idx-1].pal = NULL;
+    if (init_lo & 4 /* CBM_INIT */) {
+        uint8_t *bits = gflat(cpu, bfseg, bfoff);
+        struct gsurf B = { g_bmps[idx-1].bits, S.w, S.h };
+        dib_blit(&B, 0, 0, S.w, S.h, &S, bits, 0, 0);
+    }
+    ret16(cpu, HBMP(idx), 20);
+}
 void GDI_GETBITMAPBITS(CPU *cpu) { ret16(cpu, 0, 10); }
 void GDI_GETOBJECT(CPU *cpu) { ret16(cpu, 0, 8); }
 void GDI_CREATEFONTINDIRECT(CPU *cpu) { ret16(cpu, 1, 4); }
