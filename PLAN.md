@@ -3233,3 +3233,31 @@ The abort CAUSE stands (ledgered): seg058's init dispatches through the
 class-registry object and lands on MAIN16's termination entry
 (seg6:0x49) → the C0 per-type shutdown → the error box.
 Keep the probe (small, bounded); it will show when the aliasing clears.
+
+### The abort = abort()/raise(SIGABRT) via the engine's own fatal-error callback
+
+The [disp] full trace (RECOMP_LOG_DISPATCH=1, env-gated hook in
+dispatch_far) captured the death sequence:
+_lopen("cannot be run with multiple processes") fails (0xFFFF — CORRECT,
+the mapper just reports the candidate; no bogus file exists) → the RTL
+multi-instance/error path → far 0060:01FD → 0009:17E5 → 003A:2839 →
+0047:1AC5 (ax=F9E2) → the box → INT21/4C code 3. fn-ring tail: 4BFF,
+4C08, 4D8A, 4DA6, 4DBD — the type scan FOUND 0x16 (it IS registered by
+then), 4D8A read its active state, 4DA6 → 4DBD → 4CEE(0x16) = **raise
+(SIGABRT; Borland signal 22; cs:0x4D55 = the 6-entry signal table,
+4D16 = the default SIGABRT handler)** — the advisory's reading.
+The thrower chain (under 48A6, from bt 60 at 48A6): the seg65 RF-manager
+OPEN (seg065_15FE→1618→17AD — the activity's RF access!) → seg068 →
+seg077_061D → dispatch_far(seg26, 0x301) → seg026 (animation) →
+seg026_066D → seg023 (sprite) → seg009_097D (scene init) → seg058_18C9
+(the config class) → its failure path (0176) → the registered fatal
+callback = MAIN16's termination (seg6:0x49) → 48A6 → raise(SIGABRT).
+So the ROOT = a failing seg058/seg059 config operation inside the
+scene-init config query (the negative codes -58/-28/-130 measured) whose
+class dispatches the fatal callback. The 0x4ADE type table + 4CEE =
+raise() machinery — not the root.
+Retracted: the 37EA mis-lift (MAIN16 seg1:0x37EA = `inc bp`, the lift is
+faithful) and the probe-2 "args" (4D16 pushes its own 3/ds/0x4B8F).
+NEXT: instrument seg058_18C9's query entry (the key/id args) and the
+point where the negative code first appears (0106/0107/1F42) — the
+config key it fails on is the content gap.
