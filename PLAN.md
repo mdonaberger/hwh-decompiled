@@ -1604,3 +1604,35 @@ and GlobalLock to return a far pointer into the flat arena (using the
 DGROUP selector). The kernel16_mac.c has a partial-edit syntax error.
 Next session: fix kernel16_mac.c (remove the \n literal, implement the
 HANDLE model properly matching the stock host), rebuild, and test.
+
+### NATIVE ARM64 BOOT — HAL CONTRACTS ALIGNED (session 4)
+
+Fixed, verified against the stock host (pcrecomp runtime/win16/host):
+1. hal_boot_modules + main_arm64.c entry contract (main.c:471-510 law):
+   DS/ES=DGROUP, DI=hInstance(=DGROUP sel), CX=NE heap, SI=0, per phase.
+   (Before: DI/CX/SI unset — UNMAIN16's C0 ran garbage paths.)
+2. Selector table seeding (cpu.h cpu_alloc_mem law): guard default,
+   static 0..NUM_SEG mapped, heap past image, next_sel=0x4000. (Before:
+   next_sel=RECOMP_NUM_SEG+1 — GlobalAlloc handed out selectors that
+   collided with the static range.)
+3. GlobalAlloc/Lock/Free (win16_impl.c law): handle==selector, ZEROINIT,
+   CF flag, GlobalLock DX:AX=handle:0000, GlobalFree AX=0.
+4. KERNEL_LOCALINIT: returned 0/purge 0 (broke LibMain's jcxz local-heap
+   path — seg001_0010 xchg/jcxz failed) → now AX=1, purge 6.
+5. KERNEL_GETDOSENVIRONMENT: returned DX:AX garbage → the discard callback
+   seg001_24D1's env scan wandered guard memory → now a real zeroed
+   16-byte env block (win16_impl.c:3021 law).
+
+Boot now: UNMAIN16 C0 → LOCALINIT → walk (discards at 0xF82/0xF8E,
+callbacks 24D0/2476 fire) → 251E → 33C8. SPIN after 33C8's subtree:
+si/di/es clobbered to 3/0x6E/0 and the discard walk (0117) re-entered
+with those bounds — (di-si)%6 != 0 → exit `cmp bx,di` unreachable →
+infinite 64K scan. The 3/0x6E pair looks like DGROUP:0x6E (0x6E is the
+return offset 005E pushes for its own 0117 call) — a far pointer whose
+halves leaked into si/di. NEXT: find what populates ds:[0xBF4] and the
+C0 re-entry registers (n seg1:0000 arrives with DI=0x6E, CX=0x20) on
+the stock host vs ours.
+
+Trace tooling: RECOMP_TRACE=1 now dumps full registers per dispatch.
+RECOMP_IRQ + recomp_tick: tripwire only (no mmtimer — HH16 imports no
+timeSetEvent; queue stripped from mmsystem_mac.c).

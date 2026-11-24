@@ -22,6 +22,7 @@
 
 /* ── The CPU instance ── */
 static CPU g_cpu;
+CPU *g_cpup = &g_cpu; /* debug: lldb-visible handle */
 CPU *g_cpu_ptr = &g_cpu;
 
 /* ── The memory image ── */
@@ -47,34 +48,40 @@ int hal_load_image(const char *path) {
         return -1;
     }
 
-    /* Selector table: segments 1..RECOMP_NUM_SEG map to their image bases.
-     * Dynamically allocated selectors (guest heap) start after the static
-     * segments and get their own arena. */
-    g_cpu.sel_base = calloc(65536, sizeof(uint32_t));
+    /* Selector table — law: pcrecomp runtime/win16/cpu.h:845-860 cpu_alloc_mem.
+     * Default every selector to the guard region, map static segments
+     * (0..NUM_SEG) to their flat bases; the dynamic heap lives past the
+     * loaded image and selectors start well above the NE range (0x4000)
+     * to avoid colliding with raw/hardcoded selectors. */
+    g_cpu.sel_base = malloc(65536u * sizeof(uint32_t));
     if (!g_cpu.sel_base) return -1;
+    for (uint32_t s = 0; s < 65536u; s++)
+        g_cpu.sel_base[s] = RECOMP_GUARD_BASE;
     for (int i = 0; i <= RECOMP_NUM_SEG; i++)
         g_cpu.sel_base[i] = SEG_SEGMENT_BASE[i];
-    g_cpu.next_sel = RECOMP_NUM_SEG + 1;
-    g_cpu.heap_next = RECOMP_IMAGE_SIZE;
+    g_cpu.heap_next = (RECOMP_IMAGE_SIZE + 0xFu) & ~0xFu;
     g_cpu.heap_end = g_cpu.mem_size;
+    g_cpu.next_sel = 0x4000;
     g_cpu.sel_step = 1;
-
-    /* Guard: selectors beyond the static image + heap are invalid. */
-    for (int i = RECOMP_NUM_SEG + 1; i < 65536; i++)
-        g_cpu.sel_base[i] = RECOMP_GUARD_BASE;
 
     image_loaded = 1;
     return 0;
 }
 
-/* ── Module boot (matching the stock host's main.c:485-510) ──
- * Dispatch each DLL's LibMain in load order, then the EXE's startup. */
+/* ── Module boot (law: pcrecomp runtime/win16/host/main.c:471-510) ──
+ * Phase 1: each DLL's LibMain in load order, the way the Win16 loader ran
+ * them. Entry contract: DS = DGROUP, DI = hInstance (the DGROUP selector),
+ * CX = the local heap size from the NE header, ES:SI = command line (SI 0).
+ * CX left at 0 makes Borland's startup take its `jcxz` path and skip
+ * LocalInit, so the DLL runs with no local heap at all.
+ * Phase 2: the host EXE's startup (Borland C0 -> InitTask -> WinMain). */
 int hal_boot_modules(void) {
     if (!image_loaded) return -1;
 
+    /* Phase 1: DLLs */
     for (int mi = 0; mi < RECOMP_NUM_MODULES; mi++) {
         const RecompModule *mod = &RECOMP_MODULES[mi];
-        if (!mod->cs) continue;    /* DLL with no entry = no LibMain */
+        if (!mod->is_dll || !mod->cs) continue;
 
         g_cpu.cs = mod->cs;
         g_cpu.ip = mod->ip;
@@ -82,14 +89,24 @@ int hal_boot_modules(void) {
         g_cpu.es = mod->dgroup;
         g_cpu.ss = RECOMP_STACK_SEG;
         g_cpu.sp = RECOMP_STACK_SP ? RECOMP_STACK_SP : 0xFFFE;
+        g_cpu.di = mod->dgroup;    /* hInstance == DGROUP selector */
+        g_cpu.cx = mod->heap;      /* NE local heap size */
+        g_cpu.si = 0;              /* ES:SI = command line (empty) */
 
+        fprintf(stderr, "[boot] module %d/%d %s cs=%u dgroup=%u heap=%04X\n",
+                mi + 1, RECOMP_NUM_MODULES, mod->name, mod->cs,
+                mod->dgroup, mod->heap);
+        fflush(stderr);
         if (!recomp_dispatch_lookup(&g_cpu, mod->cs, mod->ip)) {
-            fprintf(stderr, "%s: entry seg%u:%04X was never lifted\n",
+            fprintf(stderr, "%s: LibMain seg%u:%04X was never lifted\n",
                     mod->name, mod->cs, mod->ip);
             return -1;
         }
         fprintf(stderr, "%s init returned (ax=%04X)\n", mod->name, g_cpu.ax);
     }
+
+    /* Phase 2: the host EXE's startup runs from main_arm64.c (it needs the
+     * returned cpu state for the message loop), so nothing more here. */
     return 0;
 }
 
@@ -100,14 +117,54 @@ int hal_boot_modules(void) {
  * the dispatch, and the lifted function manages its own frame. */
 int recomp_dispatch_lookup(CPU *cpu, uint16_t seg, uint16_t off);  /* _dispatch.c */
 
+/* ── Interrupt-time tick (RECOMP_IRQ) ──
+ * The lifted code ticks at function entries and loop back-edges. When the
+ * budget drains, recomp_tick runs the timer/scheduler work that real
+ * hardware would deliver as an interrupt: the multimedia-timer callbacks
+ * and the guest's pending WM_TIMER work. cpu.h documents the mechanism
+ * ("a wait for a timer-driven counter then waits forever" without it). */
+int g_recomp_tick_budget = 1 << 20;   /* ~1M function entries per tick */
+
+/* Tripwire: the budget drained without a dispatch — a loop is spinning.
+ * Dump the registers once (bring-up evidence), then keep going. */
+void recomp_tick(CPU *cpu) {
+    g_recomp_tick_budget = 1 << 20;
+    static int shown;
+    if (shown++ < 8)
+        fprintf(stderr,
+            "[tick %d] cs=%u ip=%04X ax=%04X bx=%04X cx=%04X dx=%04X "
+            "si=%04X di=%04X es=%04X ds=%04X\n",
+            shown, cpu->cs, cpu->ip, cpu->ax, cpu->bx, cpu->cx, cpu->dx,
+            cpu->si, cpu->di, cpu->es, cpu->ds);
+}
+
+/* RECOMP_TRACE=1 gates a per-call trace (bring-up only). */
+static int g_trace = -1;
+static unsigned g_calls;
+static void trace_call(CPU *cpu, char kind, uint16_t seg, uint16_t off) {
+    if (g_trace < 0) g_trace = getenv("RECOMP_TRACE") ? 1 : 0;
+    if (++g_calls % 100000 == 0)
+        fprintf(stderr, "[trace] %u calls so far (last %c seg%u:%04X)\n",
+                g_calls, kind, seg, off);
+    if (g_trace)
+        fprintf(stderr,
+            "[trace] %c seg%u:%04X ax=%04X bx=%04X cx=%04X dx=%04X "
+            "si=%04X di=%04X es=%04X ds=%04X\n",
+            kind, seg, off, cpu->ax, cpu->bx, cpu->cx, cpu->dx,
+            cpu->si, cpu->di, cpu->es, cpu->ds);
+}
+
 void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
+    trace_call(cpu, 'f', seg, off);
     if (!recomp_dispatch_lookup(cpu, seg, off)) {
-        fprintf(stderr, "[dispatch] far MISS seg=%u off=%04X\n", seg, off);
+        fprintf(stderr, "[dispatch] far MISS seg=%u off=%04X (caller ret %p)\n",
+                seg, off, __builtin_return_address(0));
         cpu->sp = (uint16_t)(cpu->sp + 4);  /* pop the far retaddr */
     }
 }
 
 void dispatch_near(CPU *cpu, uint16_t seg, uint16_t off) {
+    trace_call(cpu, 'n', seg, off);
     if (!recomp_dispatch_lookup(cpu, seg, off)) {
         fprintf(stderr, "[dispatch] near MISS seg=%u off=%04X\n", seg, off);
         cpu->sp = (uint16_t)(cpu->sp + 2);  /* pop the near retaddr */

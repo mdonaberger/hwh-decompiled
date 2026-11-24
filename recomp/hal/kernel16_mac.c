@@ -61,34 +61,36 @@ static struct { uint32_t base, size; uint16_t sel; int locked; } g_heap[MAXHEAP]
 static int g_nheap;
 static uint16_t g_next_sel;
 
-void KERNEL_GLOBALALLOC(CPU *cpu) {          /* (wFlags@4, dwBytes@0) → selector */
-    uint32_t nbytes = a32(cpu, 0);
+/* GlobalAlloc — law: pcrecomp runtime/win16/host/win16_impl.c:120-176.
+ * Bump-allocate from the flat heap, bind a fresh selector (handle == sel),
+ * zero on GMEM_ZEROINIT, clear CF on success / set CF on failure. */
+void KERNEL_GLOBALALLOC(CPU *cpu) {
+    uint16_t wflags = a16(cpu, 4);
+    uint32_t bytes = a32(cpu, 0);
     CPU *c = hal_cpu();
-    if (g_nheap >= MAXHEAP || c->heap_next + nbytes > c->heap_end) {
-        ret16(cpu, 0, 6); return;
+    uint32_t base = (c->heap_next + 0xFu) & ~0xFu;
+    if (bytes == 0) bytes = 16;
+    uint16_t sel = 0;
+    if (base + bytes <= c->heap_end && c->next_sel != 0) {
+        c->heap_next = base + bytes;
+        sel = c->next_sel++;
+        c->sel_base[sel] = base;
+        if (g_nheap < MAXHEAP) {
+            g_heap[g_nheap].base = base;
+            g_heap[g_nheap].size = bytes;
+            g_heap[g_nheap].sel = sel;
+            g_nheap++;
+        }
+        if (wflags & 0x20 /* GMEM_ZEROINIT */) memset(c->mem + base, 0, bytes);
     }
-    /* Assign a REAL selector (from the next_sel pool) pointing to guest
-     * heap memory. The engine can then use this selector for far calls
-     * into the block — matching Win16 semantics. */
-    uint16_t sel = c->next_sel++;
-    c->sel_base[sel] = c->heap_next;
-    g_heap[g_nheap].base = c->heap_next;
-    g_heap[g_nheap].size = nbytes;
-    g_heap[g_nheap].sel = sel;
-    c->heap_next += (nbytes + 15) & ~15;
-    g_nheap++;
-    ret16(cpu, sel, 6);
+    cpu->ax = sel;
+    if (sel) cpu->flags &= ~FLAG_CF; else cpu->flags |= FLAG_CF;
+    ret(cpu, 6);
 }
-void KERNEL_GLOBALFREE(CPU *cpu) { ret16(cpu, 0, 2); }
-void KERNEL_GLOBALLOCK(CPU *cpu) {
+void KERNEL_GLOBALFREE(CPU *cpu) { cpu->ax = 0; ret(cpu, 2); }
+void KERNEL_GLOBALLOCK(CPU *cpu) {          /* -> far ptr DX:AX = handle:0000 */
     uint16_t h = a16(cpu, 0);
-    if (h >= 1 && h <= (uint16_t)g_nheap) {
-        g_heap[h - 1].locked++;
-        cpu->dx = g_heap[h - 1].sel;
-        cpu->ax = 0;
-        ret(cpu, 2); return;
-    }
-    cpu->ax = cpu->dx = 0;
+    cpu->dx = h; cpu->ax = 0;
     ret(cpu, 2);
 }
 void KERNEL_GLOBALSIZE(CPU *cpu) {           /* (hMem@0) */
@@ -276,7 +278,24 @@ void KERNEL_GETWINFLAGS(CPU *cpu) {
 }
 
 /* ── Misc (safe defaults) ── */
-void KERNEL_GETDOSENVIRONMENT(CPU *cpu) { ret(cpu, 0); }
+/* GETDOSENVIRONMENT -> DX:AX = a zeroed 16-byte "empty environment" block.
+ * law: pcrecomp runtime/win16/host/win16_impl.c:3021-3026. The discard
+ * callback (seg001_24D1) scans this as a string table — a null DX:AX sent
+ * its scan through guard memory and the LibMain walk never terminated. */
+void KERNEL_GETDOSENVIRONMENT(CPU *cpu) {
+    static uint16_t env;
+    CPU *c = hal_cpu();
+    if (!env) {
+        uint32_t base = (c->heap_next + 0xFu) & ~0xFu;
+        if (base + 16 <= c->heap_end && c->next_sel != 0) {
+            c->heap_next = base + 16;
+            env = c->next_sel++;
+            c->sel_base[env] = base;   /* memory is already zeroed */
+        }
+    }
+    cpu->dx = env; cpu->ax = 0;
+    ret(cpu, 0);
+}
 void KERNEL_GETFREESPACE(CPU *cpu) { cpu->ax = 0xFFFE; cpu->dx = 0xFF; ret(cpu, 2); }
 void KERNEL_DEBUGBREAK(CPU *cpu) { ret(cpu, 0); }
 void KERNEL_FATALAPPEXIT(CPU *cpu) { fprintf(stderr, "[kernel16] FatalAppExit\n"); ret(cpu, 6); }
@@ -297,7 +316,10 @@ void KERNEL_SETERRORMODE(CPU *cpu) { ret16(cpu, 0, 2); }
 
 
 /* KERNEL.91 LOCALINIT (from the stock host — the local heap init) */
-void KERNEL_LOCALINIT(CPU *cpu) { ret16(cpu, 0, 0); }
+void KERNEL_LOCALINIT(CPU *cpu) {           /* -> TRUE; the DLL runs its local heap */
+    cpu->ax = 1;
+    ret(cpu, 6);
+}
 
 /* KERNEL.63 LOADRESOURCE(hInst@4, hResInfo@0) → HGLOBAL */
 void KERNEL_LOADRESOURCE(CPU *cpu) { ret16(cpu, 1, 4); }

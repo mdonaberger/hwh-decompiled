@@ -19,6 +19,7 @@
 extern void hal_set_tick(uint32_t t);
 extern uint32_t hal_get_tick(void);
 extern uint32_t hal_timegettime_ms(void);
+extern CPU *hal_cpu(void);
 
 static uint16_t a16(CPU *cpu, int off) {
     return mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4 + off));
@@ -41,11 +42,13 @@ void MMSYSTEM_WAVEOUTOPEN(CPU *cpu) {
     fprintf(stderr, "[mmac] waveOutOpen (silent device)\n");
     ret16(cpu, 0, 22);  /* MMSYSERR_NOERROR */
 }
+
 void MMSYSTEM_WAVEOUTCLOSE(CPU *cpu) { ret16(cpu, 0, 2); }
 void MMSYSTEM_WAVEOUTPREPAREHEADER(CPU *cpu) { ret16(cpu, 0, 8); }
 void MMSYSTEM_WAVEOUTUNPREPAREHEADER(CPU *cpu) { ret16(cpu, 0, 8); }
 void MMSYSTEM_WAVEOUTWRITE(CPU *cpu) { ret16(cpu, 0, 8); }
 void MMSYSTEM_WAVEOUTRESET(CPU *cpu) { ret16(cpu, 0, 2); }
+
 void MMSYSTEM_WAVEOUTGETPOSITION(CPU *cpu) {
     /* Return the current position (advancing, matching the tick clock) */
     uint32_t pos = hal_timegettime_ms();
