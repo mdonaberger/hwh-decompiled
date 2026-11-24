@@ -3614,3 +3614,25 @@ built path vs the codec resource the RFs actually contain. The RF open
 failure = either the codec resource is genuinely absent (the stock
 handled it non-fatally — find the branch) or our RF dir walk serves the
 wrong entry.
+
+### The -43 error resolved: MAIN16 dgroup 0x4A06 = the Borland RTL error-message table
+
+seg059 = the RTL error/exception subsystem; seg059_00E8 = the error
+raise (the EH registration 3CDD + the record alloc + the walk). The
+-43 (0xFFD5) = the RTL error code flowing through it — produced inside
+seg059_0116's walk (the class-registry dispatch, seg004_14DB's lookup).
+The registry lookup (14DB) for the query resolves to MAIN16's
+termination entry (seg6:0x49) — the registry slot holds the termination
+callback where the expected handler should be.
+The cascade measured: 106 × seg86:141C registrations — per-OBJECT
+entries (106 proxy objects, plausibly legit), not over-registration.
+The lookup key matches the wrong object → the wrong callback.
+The seg058/seg059 chain = the RTL error machinery itself: 0106/0107 =
+the raise/EH-search (3CDD = the EH registration; 2839 = the registered
+handler per the advisory), 0176 = the dispatch. The earlier
+"exception-prolog helper" reading of 3CDD confirmed.
+NEXT: instrument seg004_14DB (the registry lookup) — the lookup key
+args, the walked chain, and the found object's method pointers. The
+registry = ds:[0x6C64] (the head, 0xAE4:4008 measured) — the objects =
+{next@0, root@4, magic@8 ("ANIM"), ...vtable+0x60}. The lookup compares
+the query key vs the objects' keys — dump both at 14DB's match point.
