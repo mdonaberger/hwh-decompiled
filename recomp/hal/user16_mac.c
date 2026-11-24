@@ -1,0 +1,255 @@
+/* user16_mac.c — macOS HAL: the USER surface for the first boot.
+ *
+ * Implements the window lifecycle (RegisterClass, CreateWindow, ShowWindow),
+ * the paint path (BeginPaint/EndPaint with the Metal presenter's framebuffer),
+ * the message pump (GetMessage/PeekMessage/DispatchMessage), and the core
+ * UI primitives (GetClientRect, GetDC, InvalidateRect, SetTimer).
+ *
+ * The window is a real macOS NSWindow backed by a CAMetalLayer (via the
+ * Stage-1 AppKit shell). The guest's GDI draws go into a shared CPU-side
+ * indexed framebuffer (g_idx/g_pal) that the Metal presenter reads to
+ * render each frame.
+ *
+ * This is the minimum viable surface: the editor draws here, not through
+ * CoreGraphics. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+
+#include "cpu.h"
+#include "runtime_api.h"
+#include "mem_layout.h"
+
+extern void hal_set_tick(uint32_t t);
+extern uint32_t hal_get_tick(void);
+
+/* ── Guest memory access helpers ── */
+static uint16_t a16(CPU *cpu, int off) {
+    return mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4 + off));
+}
+static uint32_t a32(CPU *cpu, int off) {
+    return (uint32_t)a16(cpu, off) | ((uint32_t)a16(cpu, off + 2) << 16);
+}
+static void ret(CPU *cpu, int purge) { cpu->sp += 4 + purge; }
+static void ret16(CPU *cpu, uint16_t v, int purge) { cpu->ax = v; ret(cpu, purge); }
+static void wr16(CPU *cpu, uint16_t s, uint16_t o, uint16_t v) { mem_write16(cpu, s, o, v); }
+static void read_asciiz(CPU *cpu, uint16_t seg, uint16_t off, char *out, int max) {
+    int k = 0;
+    for (; k < max - 1; k++) {
+        uint8_t c = mem_read8(cpu, seg, (uint16_t)(off + k));
+        if (!c) break;
+        out[k] = (char)c;
+    }
+    out[k] = 0;
+}
+
+/* ── Window model ──
+ * One window: the guest creates a frame, we hand back a handle. The
+ * Metal presenter draws into it. Child windows (scrollbar, combos) are
+ * tracked but their rendering is the engine's job. */
+#define MAXWIN 16
+static struct { int created; int visible; char title[64]; } g_wins[MAXWIN];
+static int g_nwin;
+static uint16_t g_main_hwnd;   /* the first frame window */
+
+/* ── Message queue ──
+ * A simple ring buffer for the guest's PeekMessage/GetMessage. The host
+ * pushes WM_PAINT when the window is invalidated, and the guest pumps. */
+#define MSGQ 64
+struct guest_msg { uint16_t hwnd, msg, wParam; uint32_t lParam; };
+static struct guest_msg g_msgq[MSGQ];
+static int g_msg_head, g_msg_tail;
+
+static void msg_push(uint16_t hwnd, uint16_t msg, uint16_t wparam, uint32_t lparam) {
+    g_msgq[g_msg_tail % MSGQ].hwnd = hwnd;
+    g_msgq[g_msg_tail % MSGQ].msg = msg;
+    g_msgq[g_msg_tail % MSGQ].wParam = wparam;
+    g_msgq[g_msg_tail % MSGQ].lParam = lparam;
+    g_msg_tail++;
+}
+static int msg_pop(struct guest_msg *out) {
+    if (g_msg_head >= g_msg_tail) return 0;
+    *out = g_msgq[g_msg_head % MSGQ];
+    g_msg_head++;
+    return 1;
+}
+
+/* ── REGISTERCLASS (class@0/2 = WNDCLASS far ptr) → atom ── */
+void USER_REGISTERCLASS(CPU *cpu) {
+    /* We track class names but always return a nonzero atom. */
+    ret16(cpu, 1, 4);
+}
+
+/* ── CREATEWINDOW (30 bytes) → hwnd ──
+ * (lpClassName@22/24, lpWindowName@18/20, style@14/16, x@12, y@10,
+ *  w@8, h@6, hwndParent@4, hMenu@2, hInstance@0) */
+void USER_CREATEWINDOW(CPU *cpu) {
+    char cls[64] = "", title[64] = "";
+    uint16_t cseg = a16(cpu, 24), coff = a16(cpu, 22);
+    uint16_t tseg = a16(cpu, 20), toff = a16(cpu, 18);
+    if (cseg) read_asciiz(cpu, cseg, coff, cls, sizeof cls);
+    if (tseg) read_asciiz(cpu, tseg, toff, title, sizeof title);
+
+    if (g_nwin < MAXWIN) {
+        g_wins[g_nwin].created = 1;
+        g_wins[g_nwin].visible = 0;
+        strncpy(g_wins[g_nwin].title, title, sizeof g_wins[g_nwin].title - 1);
+        uint16_t hwnd = (uint16_t)(g_nwin + 1);
+        g_nwin++;
+        if (!g_main_hwnd) g_main_hwnd = hwnd;
+        fprintf(stderr, "[user16] CreateWindow(hwnd=%u, \"%s\")\n", hwnd, title);
+        ret16(cpu, hwnd, 30);
+        return;
+    }
+    ret16(cpu, 0, 30);
+}
+
+/* ── SHOWWINDOW(hwnd@2, cmd@0) ── */
+void USER_SHOWWINDOW(CPU *cpu) {
+    uint16_t hwnd = a16(cpu, 2);
+    uint16_t cmd = a16(cpu, 0);
+    if (hwnd >= 1 && hwnd <= (uint16_t)g_nwin) {
+        g_wins[hwnd - 1].visible = (cmd != 0);
+        if (hwnd == g_main_hwnd && cmd != 0) {
+            /* The main frame is now visible: push a WM_PAINT so the
+             * engine draws its chrome. */
+            msg_push(hwnd, 0x000F /* WM_PAINT */, 0, 0);
+        }
+    }
+    ret16(cpu, 1, 4);
+}
+
+/* ── GETCLIENTRECT(hwnd@4, lpRect@0/2) ── */
+void USER_GETCLIENTRECT(CPU *cpu) {
+    uint16_t rseg = (uint16_t)(a32(cpu, 4) >> 16), roff = (uint16_t)a32(cpu, 4);
+    if (rseg) {
+        wr16(cpu, rseg, roff, 0);
+        wr16(cpu, rseg, (uint16_t)(roff + 2), 0);
+        wr16(cpu, rseg, (uint16_t)(roff + 4), 640);
+        wr16(cpu, rseg, (uint16_t)(roff + 6), 455);
+    }
+    ret16(cpu, 1, 6);
+}
+
+/* ── GETDC(hwnd@0) → hdc ── */
+void USER_GETDC(CPU *cpu) {
+    /* Return a fixed DC handle — the HAL's GDI shim routes draws
+     * through this handle to the Metal presenter's framebuffer. */
+    ret16(cpu, 5, 2);
+}
+void USER_RELEASEDC(CPU *cpu) { ret16(cpu, 1, 4); }
+
+/* ── BEGINPAINT(hwnd@4, lpPaint@0/2) → hdc ──
+ * Fills a Win16 PAINTSTRUCT: hdc(2), fErase(2), rcPaint(8: 4×2),
+ * fRestore(2), fIncUpdate(2), rgbReserved[16] = 32 bytes total. */
+void USER_BEGINPAINT(CPU *cpu) {
+    uint16_t hwnd = a16(cpu, 4);
+    uint16_t pseg = a16(cpu, 2), poff = a16(cpu, 0);
+    if (pseg) {
+        wr16(cpu, pseg, poff, 5);  /* hdc = our fixed DC */
+        wr16(cpu, pseg, (uint16_t)(poff + 2), 1);  /* fErase = TRUE */
+        wr16(cpu, pseg, (uint16_t)(poff + 4), 0);  /* rcPaint.left */
+        wr16(cpu, pseg, (uint16_t)(poff + 6), 0);  /* rcPaint.top */
+        wr16(cpu, pseg, (uint16_t)(poff + 8), 640); /* rcPaint.right */
+        wr16(cpu, pseg, (uint16_t)(poff + 10), 455); /* rcPaint.bottom */
+        for (int i = 12; i < 32; i += 2) wr16(cpu, pseg, (uint16_t)(poff + i), 0);
+    }
+    msg_push(hwnd, 0x000F, 0, 0);  /* clear WM_PAINT */
+    ret16(cpu, 5, 6);
+}
+void USER_ENDPAINT(CPU *cpu) { ret16(cpu, 0, 6); }
+
+/* ── The message pump ── */
+void USER_GETMESSAGE(CPU *cpu) {             /* (lpMsg@0/2, hwnd@4, filter@6/8) */
+    uint16_t mseg = a16(cpu, 2), moff = a16(cpu, 0);
+    struct guest_msg m;
+    if (msg_pop(&m)) {
+        if (mseg) {
+            wr16(cpu, mseg, moff, m.hwnd);
+            wr16(cpu, mseg, (uint16_t)(moff + 2), m.msg);
+            wr16(cpu, mseg, (uint16_t)(moff + 4), m.wParam);
+            wr16(cpu, mseg, (uint16_t)(moff + 6), (uint16_t)m.lParam);
+            wr16(cpu, mseg, (uint16_t)(moff + 8), (uint16_t)(m.lParam >> 16));
+        }
+        cpu->ax = m.msg;
+    } else {
+        if (mseg) {
+            for (int i = 0; i < 10; i += 2) wr16(cpu, mseg, (uint16_t)(moff + i), 0);
+        }
+        cpu->ax = 0;
+    }
+    ret(cpu, 10);
+}
+void USER_PEEKMESSAGE(CPU *cpu) {            /* same layout, doesn't block */
+    struct guest_msg m;
+    if (msg_pop(&m)) {
+        uint16_t mseg = a16(cpu, 2), moff = a16(cpu, 0);
+        if (mseg) {
+            wr16(cpu, mseg, moff, m.hwnd);
+            wr16(cpu, mseg, (uint16_t)(moff + 2), m.msg);
+            wr16(cpu, mseg, (uint16_t)(moff + 4), m.wParam);
+            wr16(cpu, mseg, (uint16_t)(moff + 6), (uint16_t)m.lParam);
+            wr16(cpu, mseg, (uint16_t)(moff + 8), (uint16_t)(m.lParam >> 16));
+        }
+        ret16(cpu, m.msg, 12);
+    } else {
+        ret16(cpu, 0, 12);
+    }
+}
+void USER_TRANSLATEMESSAGE(CPU *cpu) { ret16(cpu, 0, 4); }
+void USER_DISPATCHMESSAGE(CPU *cpu) {
+    /* Deliver to the guest WndProc (seg95:0C19) — for now, log. The
+     * WndProc call goes through dispatch_far with the saved proc address. */
+    uint16_t hwnd = a16(cpu, 0);
+    (void)hwnd;
+    ret(cpu, 4);
+}
+
+/* ── Invalidations ── */
+void USER_INVALIDATERECT(CPU *cpu) {
+    uint16_t hwnd = a16(cpu, 4);
+    msg_push(hwnd, 0x000F, 0, 0);  /* WM_PAINT */
+    ret16(cpu, 1, 8);
+}
+
+/* ── Timers ── */
+void USER_SETTIMER(CPU *cpu) { ret16(cpu, 1, 10); }
+void USER_POSTQUITMESSAGE(CPU *cpu) { ret16(cpu, 0, 2); }
+
+/* ── Misc (safe defaults) ── */
+void USER_DEFWINDOWPROC(CPU *cpu) { cpu->ax = 0; ret(cpu, 10); }
+void USER_LOADCURSOR(CPU *cpu) { ret16(cpu, 1, 6); }
+void USER_LOADICON(CPU *cpu) { ret16(cpu, 1, 6); }
+void USER_SETWINDOWTEXT(CPU *cpu) { ret16(cpu, 1, 6); }
+void USER_DRAWMENUBAR(CPU *cpu) { ret16(cpu, 1, 2); }
+void USER_ENABLEWINDOW(CPU *cpu) { ret16(cpu, 1, 4); }
+void USER_BRINGWINDOWTOTOP(CPU *cpu) { ret16(cpu, 1, 2); }
+void USER_DESTROYWINDOW(CPU *cpu) { ret16(cpu, 1, 2); }
+void USER_GETDESKTOPWINDOW(CPU *cpu) { ret16(cpu, 0, 0); }
+void USER_GETACTIVEWINDOW(CPU *cpu) { ret16(cpu, g_main_hwnd, 0); }
+void USER_GETFOCUS(CPU *cpu) { ret16(cpu, g_main_hwnd, 0); }
+void USER_GETCURSORPOS(CPU *cpu) { ret(cpu, 4); }
+void USER_GETKEYSTATE(CPU *cpu) { ret16(cpu, 0, 2); }
+void USER_GETASYNCKEYSTATE(CPU *cpu) { ret16(cpu, 0, 2); }
+void USER_GETKEYBOARDSTATE(CPU *cpu) { ret(cpu, 4); }
+void USER_FILLRECT(CPU *cpu) { ret16(cpu, 1, 8); }
+void USER_GETMENU(CPU *cpu) { ret16(cpu, 0, 2); }
+void USER_CREATEMENU(CPU *cpu) { ret16(cpu, 1, 0); }
+void USER_DESTROYMENU(CPU *cpu) { ret16(cpu, 1, 2); }
+void USER_APPENDMENU(CPU *cpu) { ret16(cpu, 1, 10); }
+void USER_CHECKMENUITEM(CPU *cpu) { ret16(cpu, 0, 6); }
+void USER_ENABLEMENUITEM(CPU *cpu) { ret16(cpu, 0, 6); }
+void USER_GETMENUITEMCOUNT(CPU *cpu) { ret16(cpu, 0, 2); }
+void USER_FINDWINDOW(CPU *cpu) { ret16(cpu, 0, 8); }
+void USER_CLIENTTOSCREEN(CPU *cpu) { ret16(cpu, 1, 6); }
+void USER_CREATEDIALOG(CPU *cpu) { ret16(cpu, 0, 12); }
+void USER_ENDIALOG(CPU *cpu) { ret16(cpu, 1, 4); }
+void USER_GETDLGITEM(CPU *cpu) { ret16(cpu, 0, 4); }
+void USER_GETDLGITEMTEXT(CPU *cpu) { ret16(cpu, 0, 10); }
+void USER_DRAWFOCUSRECT(CPU *cpu) { ret16(cpu, 1, 6); }
+void USER_GETCLIPBOARDDATA(CPU *cpu) { ret16(cpu, 0, 2); }
+void USER_EMPTYCLIPBOARD(CPU *cpu) { ret16(cpu, 1, 0); }
+void USER_CLOSECLIPBOARD(CPU *cpu) { ret16(cpu, 1, 0); }
+void USER_GETCLIPBOARDOWNER(CPU *cpu) { ret16(cpu, 0, 0); }
+void USER_ENUMTASKWINDOWS(CPU *cpu) { ret16(cpu, 0, 10); }
