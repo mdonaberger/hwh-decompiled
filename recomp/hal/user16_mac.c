@@ -287,11 +287,17 @@ void USER_DISPATCHMESSAGE(CPU *cpu) {
 
 /* ── Invalidations ── */
 void USER_INVALIDATERECT(CPU *cpu) {
-    /* The engine uses Invalidate→GetDC→Draw→Validate as a DIRECT paint
-     * cycle. It does NOT need WM_PAINT — pushing one here makes the
-     * message pump compete with the engine's own pattern (the
-     * ValidateRect cancels it before GetMessage dispatches it).
-     * law: seg080_1064/10C1 = the guest-side Invalidate/Validate. */
+    /* REVERTED the no-push change: without this push NOTHING ever posts
+     * WM_PAINT (the guest never calls UpdateWindow on this path), the
+     * wndproc never runs BeginPaint, the guest never gets the screen
+     * DC, and the final memory-DC → screen blit never happens (paint=0
+     * for the whole 5-min run). With the push, the user saw the intro
+     * flash (38400 non-zero px). The engine's Invalidate→draw→Validate
+     * cycle completes synchronously inside one guest call chain — the
+     * queued WM_PAINT is dispatched LATER by the message loop.
+     * law: seg080_1064 = the guest-side InvalidateRect. */
+    uint16_t hwnd = a16(cpu, 4);
+    msg_push(hwnd, 0x000F, 0, 0);  /* WM_PAINT */
     ret16(cpu, 1, 8);
 }
 
@@ -386,8 +392,16 @@ void USER_UPDATEWINDOW(CPU *cpu) {
 }
 
 void USER_VALIDATERECT(CPU *cpu) {
+    /* RESTORED: the InvalidateRect push and this removal are a PAIR.
+     * push-without-remove = the WM_PAINT handler re-invalidates → the
+     * message loop re-dispatches → ObjectWindows event recursion → the
+     * guest drains its 64K stack → "Runtime Error: Stack Overflow".
+     * remove-without-push (the earlier state) = no WM_PAINT ever → the
+     * guest never gets the screen DC → paint=0 forever. The engine's
+     * cycle (Invalidate→draw→Validate) NEEDS the queue to hold the
+     * paint between the cycle and the next loop iteration. */
     uint16_t hwnd = a16(cpu, 0);
-    msg_remove_paint(hwnd);  /* ValidateRect validates the update region */
+    msg_remove_paint(hwnd);
     ret16(cpu, 0, 6);
 }
 
@@ -460,9 +474,15 @@ void USER_SENDMESSAGE(CPU *cpu) {
     uint16_t lp_lo = a16(cpu, 0), lp_hi = a16(cpu, 2);
     uint16_t wp = a16(cpu, 4), msg = a16(cpu, 6);
     uint16_t hwnd = a16(cpu, 8);
-    /* DROPPED: the synchronous dispatch recursed into a Stack Overflow.
-     * The wndproc (seg95:0C19) processes WM_SETFONT and re-enters
-     * SendMessage. Re-enable after the EH/stack machinery is stable.
-     * The stock handles this via the real Win32 SendMessageA. */
+    (void)lp_lo; (void)lp_hi; (void)wp; (void)msg; (void)hwnd;
+    /* The synchronous wndproc dispatch is DROPPED for now (the wndproc
+     * re-enters SendMessage for WM_SETFONT; revisit once the paint path
+     * is stable). The call itself MUST still emulate `retf 10`: the
+     * lifted callers (seg085/094/095) depend on the callee popping the
+     * return address plus the 10 argument bytes. Missing the ret leaves
+     * retaddr+args on the guest stack → the caller returns into itself
+     * → the guest drains its 64K stack → "Runtime Error: Stack
+     * Overflow" at MAIN16.DLL. law: win16_impl.c SendMessageA. */
     cpu->ax = 0;
+    ret16(cpu, 0, 10);
 }

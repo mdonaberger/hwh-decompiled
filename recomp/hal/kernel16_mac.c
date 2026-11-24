@@ -88,6 +88,12 @@ static uint16_t g_next_sel;
 void KERNEL_GLOBALALLOC(CPU *cpu) {
     uint16_t wflags = a16(cpu, 4);
     uint32_t bytes = a32(cpu, 0);
+    /* [VERIFY] throwaway probe: flag allocations >= 1 MB (the stack-overflow
+     * run showed a GlobalAlloc-sized BlockMove storm). */
+    if (bytes >= 0x100000u)
+        fprintf(stderr, "[bigalloc] %u bytes flags=%04X caller=%04X:%04X\n",
+                bytes, wflags, mem_read16(cpu, cpu->ss, cpu->sp + 2),
+                mem_read16(cpu, cpu->ss, cpu->sp));
     CPU *c = hal_cpu();
     uint32_t base = (c->heap_next + 0xFu) & ~0xFu;
     if (bytes == 0) bytes = 16;
