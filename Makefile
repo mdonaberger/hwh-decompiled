@@ -147,3 +147,44 @@ run-host: $(HB)/hwh16.exe stage-game
 	"$${CX:-/Applications/CrossOver.app/Contents/SharedSupport/CrossOver}/bin/wine" \
 	  --bottle "$$BOTTLE" ./work/hostbuild/hwh16.exe work/recomp/mem_image.bin \
 	  2>&1 | tee work/hostboot.log | tail -40
+
+# ---- Stage-3 arm64-native: the lifted engine + macOS HAL in one binary ----
+# The key difference from stock-host: ALL source files (lifted + HAL + presenter)
+# compile in ONE clang invocation, so the compiler can inline across TUs (the
+# static-inline runtime functions in cpu.h need this). The CrossOver host
+# uses a separate mingw cross-compile; this target uses Apple clang natively.
+AB      = work/arm64build
+ARMOBJS = $(patsubst work/recomp/src/%.c,$(AB)/%.o,$(wildcard work/recomp/src/*.c)) \
+          $(patsubst recomp/hal/%.c,$(AB)/%.o,$(wildcard recomp/hal/*.c)) \
+          $(AB)/main_arm64.o \
+          $(AB)/metal_present.o $(AB)/app_shell.o \
+          $(AB)/game.o
+
+$(AB):
+	mkdir -p $(AB)
+
+$(AB)/%.o: work/recomp/src/%.c | $(AB)
+	$(CC) $(BASE) -c -Iwork/recomp/runtime -I$(PC)/runtime/win16 -I$(PC)/runtime/win16/host $< -o $@
+
+$(AB)/%.o: recomp/hal/%.c | $(AB)
+	$(CC) $(BASE) -c -Iwork/recomp/runtime -I$(PC)/runtime/win16 -I$(PC)/runtime/win16/host $< -o $@
+
+$(AB)/main_arm64.o: recomp/app/main_arm64.c | $(AB)
+	$(CC) $(BASE) -c -Irecomp/hal -Iwork/recomp/runtime -I$(PC)/runtime/win16 -I$(PC)/runtime/win16/host $< -o $@
+
+$(AB)/metal_present.o: recomp/present/metal_present.mm | $(AB)
+	$(CC) $(MMFLAGS) -c -Irecomp/present $< -o $@
+
+$(AB)/app_shell.o: recomp/app/app_shell.mm | $(AB)
+	$(CC) $(MMFLAGS) -c -Irecomp/app $< -o $@
+
+$(AB)/game.o: recomp/game.c | $(AB)
+	$(CC) $(BASE) -c -Iwork/recomp/runtime -I$(PC)/runtime/win16 -I$(PC)/runtime/win16/host $< -o $@
+
+.PHONY: arm64-native
+arm64-native: $(ARMOBJS)
+	$(CC) -o $(AB)/hwh16 $(ARMOBJS) \
+	  -framework Metal -framework AppKit -framework Foundation -framework QuartzCore \
+	  -framework CoreGraphics -framework AudioToolbox -framework CoreAudio \
+	  -lz
+	@echo "built $(AB)/hwh16 (arm64 native: $$(du -h $(AB)/hwh16 | cut -f1))"

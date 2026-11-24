@@ -302,33 +302,20 @@ void KERNEL_CATCH(CPU *cpu) { ret16(cpu, 0, 4); }
 
 void KERNEL_SETERRORMODE(CPU *cpu) { ret16(cpu, 0, 2); }
 
-/* ── The GDI shims that the arm64 native link needs (from the CrossOver
- *    host's gdi16_mac.c + kernel16.c, which include windows.h and can't
- *    compile natively on macOS). These go here until gdi16_mac.c grows
- *    them natively. ── */
 
-/* GDI.65 CreateRectRgnIndirect(const RECT FAR* lprc) — purge 4 */
-void GDI_CREATERECTRGNINDIRECT(CPU *cpu) { ret16(cpu, 1, 4); }
+/* KERNEL.91 LOCALINIT (from the stock host — the local heap init) */
+void KERNEL_LOCALINIT(CPU *cpu) { ret16(cpu, 0, 0); }
 
-/* GDI.77 GetClipBox(hdc@4, lpRect@0/2) — purge 6 */
-void GDI_GETCLIPBOX(CPU *cpu) {
-    uint32_t rp = a32(cpu, 0);
-    uint16_t rs = (uint16_t)(rp >> 16), ro = (uint16_t)rp;
-    if (rs) {
-        wr16(cpu, rs, ro, 0);
-        wr16(cpu, rs, (uint16_t)(ro + 2), 0);
-        wr16(cpu, rs, (uint16_t)(ro + 4), 640);
-        wr16(cpu, rs, (uint16_t)(ro + 6), 455);
-    }
-    ret16(cpu, 1, 6);  /* SIMPLEREGION */
-}
+/* KERNEL.63 LOADRESOURCE(hInst@4, hResInfo@0) → HGLOBAL */
+void KERNEL_LOADRESOURCE(CPU *cpu) { ret16(cpu, 1, 4); }
+void KERNEL_LOCKRESOURCE(CPU *cpu) { ret16(cpu, 1, 2); }
 
-/* GDI.35 StretchBlt — silent blit (the offscreen buffer is empty pre-activity) */
-void GDI_STRETCHBLT(CPU *cpu) { ret16(cpu, 1, 24); }
+void KERNEL_GETTEMPFILENAME(CPU *cpu) { ret16(cpu, 0, 12); }
+void KERNEL_LSTRCPY(CPU *cpu) { ret16(cpu, 0, 4); }
+void KERNEL_MAKEPROCINSTANCE(CPU *cpu) { ret16(cpu, 0, 6); }
 
-/* KERNEL.16 GlobalRealloc(hMem@4, dwBytes@0) — purge 8 */
-void KERNEL_GLOBALREALLOC(CPU *cpu) {
-    /* In our bump-allocator model, realloc = the same block (never moves).
-     * The guest just needs the size updated. */
-    ret16(cpu, a16(cpu, 4), 8);  /* return the same handle */
-}
+void KERNEL_SIZEOFRESOURCE(CPU *cpu) { ret16(cpu, 0, 6); }
+void KERNEL_UNLOCKSEGMENT(CPU *cpu) { ret16(cpu, 0, 2); }
+
+void KERNEL_WAITEVENT(CPU *cpu) { ret16(cpu, 0, 4); }
+void KERNEL_WINEXEC(CPU *cpu) { ret16(cpu, 0, 6); }

@@ -333,3 +333,6 @@ void GDI_GETCLIPBOX(CPU *cpu) {
 
 /* GDI.35 StretchBlt — silent (the offscreen buffer is empty pre-activity) */
 void GDI_STRETCHBLT(CPU *cpu) { ret16(cpu, 1, 24); }
+
+/* KERNEL.16 GlobalRealloc — same handle (bump allocator never moves blocks) */
+void KERNEL_GLOBALREALLOC(CPU *cpu) { ret16(cpu, a16(cpu, 4), 8); }

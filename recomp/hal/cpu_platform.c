@@ -121,3 +121,48 @@ void hal_cleanup(void) {
     free(g_cpu.sel_base);
     free(g_cpu.mem);
 }
+
+/* ── Runtime symbols that cpu.h declares as extern ── */
+const char *g_fn_ring[4096];
+unsigned g_fn_ring_pos = 0;
+int g_fncount = 0;
+int g_watch_ds = 0;
+uint16_t g_wsel = 0;
+void dump_fn_ring(int n) { (void)n; }
+void recomp_sp_check(const char *nm) { (void)nm; }
+void recomp_unreachable(const char *seg, unsigned off) {
+    fprintf(stderr, "[UNLIFTED] branch into seg%s:%04X\n", seg, off);
+}
+void recomp_div0(const char *op) {
+    fprintf(stderr, "[DIV0] %s\n", op);
+}
+
+/* ── The framebuffer (shared with the Metal presenter) ── */
+uint8_t g_idx[640 * 455];
+uint8_t g_pal[256 * 4];
+
+void recomp_fn_hit(const char *nm) { (void)nm; }
+void recomp_sel_write(uint16_t seg, uint16_t off, uint16_t val) { (void)seg; (void)off; (void)val; }
+
+/* ── INT dispatch (from _win16_stubs.c's references) ── */
+void win16_int_default(CPU *cpu, int vec) { (void)cpu; (void)vec; }
+
+/* ── Host thunk table (matching stock host main.c:600-610) ── */
+#define RECOMP_HOST_SEG 0xFFF0u
+static struct { void (*fn)(CPU *, uint16_t); uint16_t arg; } g_thunks[256];
+static int g_nthunks;
+
+uint32_t recomp_host_thunk(void (*fn)(CPU *cpu, uint16_t arg), uint16_t arg) {
+    for (int i = 0; i < g_nthunks; i++)
+        if (g_thunks[i].fn == fn && g_thunks[i].arg == arg)
+            return (RECOMP_HOST_SEG << 16) | (uint32_t)i;
+    if (g_nthunks == 256) return 0;
+    g_thunks[g_nthunks].fn = fn;
+    g_thunks[g_nthunks].arg = arg;
+    return (RECOMP_HOST_SEG << 16) | (uint32_t)g_nthunks++;
+}
+
+/* ── INT handler (referenced by _win16_stubs.c and the lifted code) ── */
+void int_handler(CPU *cpu, int vec) { (void)cpu; (void)vec; }
+void bios_int10(CPU *cpu) { int_handler(cpu, 0x10); }
+void bios_int16(CPU *cpu) { int_handler(cpu, 0x16); }
