@@ -5352,3 +5352,21 @@ seg099_020E — the store question is INSIDE the filter's handling now.
 Next: trace seg099_0832 for hwnd=216 (which branch takes msg=0xF with
 TWindow*=0, and what msg=1 does), then decide where the OWL thunk's
 initial store belongs.
+
+### The last unexplained hop: the MSG struct changes between Peek and Dispatch
+
+With the frame fixed, di=the msg id is proven (4009/0030/0413/0403/040E
+route correctly to the switch with the right hwnds). But the dequeued
+0x0F (1×, hwnd=216) and D950 (7×) never reach the switch, and the new
+[dm] probe shows why-shaped-but-not-why-caused: USER_DISPATCHMESSAGE
+reads lpMsg=0067:FDB6 with hwnd=0005 msg=0000 — while the last
+PeekMessage-dequeued values were (216, 0x000F). The struct is rewritten
+between the peek and the dispatch (a later filtered PeekMessage pop
+overwrites the shared struct — PeekMessage logs show rem=1 pops of
+other messages — or the queue pop itself returns wrong entries). Our
+PeekMessage writes the struct only when a message is found; the
+emptied-pop path returns 0 without writing, per Win16. Next session:
+log every msg_pop (what the queue hands out) against every PeekMessage
+struct write and every [dm] read — the divergence point names it.
+(Also to check: whether the guest peeks with PM_NOREMOVE first and our
+write-then-return behavior differs.)

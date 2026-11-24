@@ -356,6 +356,13 @@ void USER_PEEKMESSAGE(CPU *cpu) {            /* (lpMsg@0/2, hwnd@4, min@6, max@8
 void USER_TRANSLATEMESSAGE(CPU *cpu) { ret16(cpu, 0, 4); }
 extern void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off);
 void USER_DISPATCHMESSAGE(CPU *cpu) {
+    { /* [VERIFY] throwaway: does the dequeued 0x0F/D950 reach dispatch? */
+      static int dn; if (dn++ < 24) {
+        uint16_t moff = a16(cpu, 0), mseg = a16(cpu, 2);
+        uint16_t mh = mem_read16(cpu, mseg, moff);
+        uint16_t mm = mem_read16(cpu, mseg, (uint16_t)(moff + 2));
+        fprintf(stderr, "[dm] lpMsg=%04X:%04X hwnd=%04X msg=%04X\n",
+                mseg, moff, mh, mm); } }
     /* lpMsg@0/2: (hwnd@0, msg@2, wParam@4, lParam@6/8). Dispatch into the
      * guest WndProc with a Borland far-pascal frame: lParam, wParam, msg,
      * hwnd pushed in reverse so hwnd lands at [bp+6] (law: the stock's
