@@ -2102,3 +2102,22 @@ d. Compare each against the stock CrossOver boot (work/hostbuild/
    hwh16.exe runs the same lifted code — the same lldb layout).
 The PLAN history above each entry is evidence-backed; the removed
 si/41CB/ss entries are superseded (do not redo them).
+
+### SESSION 11: FATALAPPEXIT terminal — the real first fatal is "ExitToShell"
+
+KERNEL_FATALAPPEXIT now terminates (Win16 semantics): the -108 storm and
+the downstream sound box are gone from the log; the log ends at the REAL
+first fatal: `FatalAppExit: "ExitToShell"` — the engine's own normal-exit
+procedure (seg097_15B9, called from the C0's atexit walk seg61:1D0), with
+the wave format QUERY having PASSED right before it.
+Also landed: KERNEL_GLOBALHANDLE sets DX=AX=sel (stock win16_impl.c:203).
+
+The verified divergence: after the wave QUERY passes (al=1 → 08FF's
+success path → 0930), the flow exits via ExitToShell instead of
+continuing to CreateWindow (the stock's next logged step).
+[Inference] 0930 returns ds:[0x2016], nonzero only if the REAL open
+(2463, flag=0) ran — our log has one waveOutOpen line = the QUERY only
+(the caller passes flag=1 = query-only on purpose at seg089:2256).
+NEXT: break seg089_0930 — read ds:[0x2016] and the flag checked right
+after 08FF returns al=1; walk the caller (08D2/08B2/08AE chain) to the
+branch that chooses ExitToShell. Compare each against the stock boot.
