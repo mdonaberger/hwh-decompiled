@@ -2139,3 +2139,23 @@ payload reads from the extracted/HOLLYWD/* files (the host-glue the stock
 has in its RF layer), or the boot needs the ORIGINAL full RF container
 from the ISO image (check iso_extract for the raw ISO and whether the RF
 inside it is larger than the extracted copy).
+
+### SESSION 12: GetFreeSpace fixed → 0766 no longer fires; the exit is now a
+### NORMAL WinMain return into the atexit walk
+
+GetFreeSpace → the stock's 0x0100:0000 moved the flow past the old 0766
+bail (it never fires now). The boot's new shape: the 0666 chain runs —
+LoadAccelerators ✓, 082_0080 ✓ (the 9 MB arena alloc + the seg097/seg068/
+seg071 registrations all succeed) — then WinMain returns normally and the
+C0's atexit walk runs seg097_15B9 ("ExitToShell" — the engine's own normal
+exit proc, the C0's registered exit proc) → exit(1).
+WinMain never reached its MESSAGE LOOP. The continuation after the memory
+init: seg095_0666 calls 071_19BA (the stack check), then tail-calls
+seg095_0666 itself (the 0x0670 site — the original's second phase), which
+runs the message loop. The trace stops there.
+NEXT: read seg095_0666's own body past the 071_19BA call site (the tail
+call at 0x0670) — the second-phase function — and find what it waits on
+(the message loop needs the window created; the window creation happens in
+the 0666/0670 chain — check whether USER_CREATEWINDOW ever fires — it does
+NOT in the logs — so the window creation step is being skipped or failed
+silently BEFORE the message loop).
