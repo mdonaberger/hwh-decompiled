@@ -1758,3 +1758,27 @@ Verified dead ends (don't redo):
   ([bp+4]=E400 [bp+6]=67FF, odd bp) — MAIN16's C0 stack is corrupted before
   the allocator; and the C0 post-WinMain checks exit(1) with [bp+4]=1
   (nCmdShow's value in the hInstance slot — one-word arg shift).
+
+### SESSION 5c: the C0 pointer-table finding (the precise next lead)
+
+lldb at seg061_49DF (post-WinMain check): [bp+4]=1, [bp+6]=0, [bp+8]=0,
+[bp+10]=4E98 — both checks FALL THROUGH (jne not taken) — the C0 then
+far-calls ds:[0x4C36] and ds:[0x4C3A] (retaddrs 0x49F9/0x49FD) and
+UNCONDITIONALLY falls into 49FD -> exit(1). The image's pointer table
+ds:[0x4C30..0x4C3C] is a uniform 0x4986:0x003D fill = the do-nothing retf
+stub — the "next stage" callbacks after WinMain resolve to stubs.
+
+KEY: the C0 RUNTIME-writes ds:[0x4C32/34] = seg61:3530 (the lifted
+seg061_13671 writes it — the mem_layout comment confirms), so WinMain's
+pointer is patched in code. ds:[0x4C36]/[0x4C3A] keep image stubs on OUR
+run — either their writers never ran (an earlier stage failed silently)
+or the stock patches them from host glue. Find the lifted writer of
+ds:[0x4C36]/[0x4C3A] (grep seg061.c for 0x4C36/0x4C3A writes) and what
+stage writes them; that stage is where our flow stops short.
+
+Also corrected this session: MAIN16's walk entries [0]/[1] are LEGITIMATE
+near callbacks (seg4:1626 a secondary code entry, seg4:369E decodes as
+code), both balanced (-2). No drift. The walk is clean.
+Bring-up probes left in the HAL (trim when the boot passes them):
+LOCALINIT 2nd-call table dump, GetProcAddress(GlobalAlloc) pre-registration
+dump, SetMessageQueue dump, GetFreeSpace log + full ring dump, InitApp log.
