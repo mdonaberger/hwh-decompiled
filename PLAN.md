@@ -4419,3 +4419,35 @@ caller-supplied far-ptr (push ds; push 0x8B4E; call seg061_156C). Who
 calls seg095_022A and with what source pointer — that caller is the
 origin of the error text in the buffer. One lldb run: break seg095_022A,
 print [ss:bp-4]/[ss:bp-6], bt 20.
+
+### Watchpoint result: the writer is the seg077_0914 → 00D6/00DA stamp; a DGROUP-scratch overlap opened up
+
+The corrected watchpoint (flat 0xD691E = ds103:[0x8B4E]) hit at
+seg096_00DA ← seg096_00D6 ← seg077_0914 ← seg077_08C8/08C4 ← seg077_0983
+← 097F ← 0A4E ← 0A19 ← 0A15 ← seg081_14F0/1538/1557 ← … The 00DA writes
+the literal text ("cann…") into the record it is handed — the record
+pointer ds103:[0x8B4E] comes from seg077_0914, which builds the string
+via seg077_0815 (a static-string selector: args 0/1/2 pick ds:0x1383/
+0x137E/0x1383) and seg061_14B6/seg085_0EDE.
+
+The selector table is byte-verified in the image: ds:0x137E = "ing
+existing saved bits", ds:0x1383 = "xisting saved bits" — overlapping
+suffixes of one merged static string (the compiler's suffix merging).
+But the RUNTIME at ds103:0x1383 reads "…6.wmo…Alter…" (game file/
+configuration strings) — the DGROUP static string region has been
+overwritten by runtime data by the time the selector runs. That
+DGROUP-scratch overlap is the newly opened thread: some path-build or
+scratch write lands inside HH16's static string area in our lift.
+
+Also this round: seg095_022A never fires in the failing boot (not the
+writer); the [rfopen-fail] hook now measures the real fields (len=1,
+id=0000, name6="%cannot be run…"; len=1 is the caller's own value —
+the original pushes 1 too, byte-verified); the watchpoint technique
+(watchpoint set expression -w write on the flat address) works.
+
+State: the stale name is written into ds103:[0x8B4E] by the seg077_0914
+→ 00D6/00DA stamp, whose string content came through the 0815 selector
+reading a DGROUP region that has been overwritten by runtime scratch.
+The scratch writer is the next target: a watchpoint on ds103:0x1383
+(flat 0xCDE50+0x1383 = 0xCF1D3) at the same point will catch who
+overwrote the static strings.
