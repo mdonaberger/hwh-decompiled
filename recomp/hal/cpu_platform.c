@@ -75,6 +75,22 @@ int hal_load_image(const char *path) {
  * CX left at 0 makes Borland's startup take its `jcxz` path and skip
  * LocalInit, so the DLL runs with no local heap at all.
  * Phase 2: the host EXE's startup (Borland C0 -> InitTask -> WinMain). */
+/* Zero the guest stack working area below SP. The C0 reads stack words as
+ * its LibMain args (the register contract's prologue is unlifted), and any
+ * residue from an earlier module's shim pushes becomes garbage arguments —
+ * MAIN16's C0 then aborts ("cannot be run with multiple processes" /
+ * "Program Aborted"). The stock's image ships a zeroed stack; this build's
+ * stack carries residue, so scrub it the way the loader would have. */
+void hal_zero_stack(void) {
+    uint32_t base = g_cpu.sel_base[g_cpu.ss];
+    uint32_t sp = g_cpu.sp;
+    if (base == 0 || base >= g_cpu.mem_size) return;
+    uint32_t span = 0x2000u;                       /* the working window */
+    if (sp < span) span = sp;
+    if (base + sp - span < g_cpu.mem_size)
+        memset(g_cpu.mem + base + sp - span, 0, span);
+}
+
 int hal_boot_modules(void) {
     if (!image_loaded) return -1;
 
@@ -92,6 +108,7 @@ int hal_boot_modules(void) {
         g_cpu.di = mod->dgroup;    /* hInstance == DGROUP selector */
         g_cpu.cx = mod->heap;      /* NE local heap size (stock main.c:477) */
         g_cpu.si = 0;              /* ES:SI = command line (empty) */
+        hal_zero_stack();          /* the C0 reads stack words as args */
 
         fprintf(stderr, "[boot] module %d/%d %s cs=%u dgroup=%u heap=%04X\n",
                 mi + 1, RECOMP_NUM_MODULES, mod->name, mod->cs,

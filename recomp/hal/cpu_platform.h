@@ -8,6 +8,7 @@
 
 int  hal_load_image(const char *path);
 int  hal_boot_modules(void);
+void hal_zero_stack(void);   /* scrub the guest stack below SP (see cpu_platform.c) */
 void hal_cleanup(void);
 CPU *hal_cpu(void);
 

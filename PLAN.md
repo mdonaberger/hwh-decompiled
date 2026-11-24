@@ -3084,3 +3084,23 @@ runtime abort path) — the next shim gap to trace.
 "Game runs / scheduler drains" claims re-verified: the 19K/s seg78 spin
 was the wait loop; with a real clock the boot moves through module init
 instead.
+
+### Round result: LibMain now reaches its init-table walk; the C0 aborts inside it
+
+With the clock advancing + the stack scrub (hal_zero_stack before every
+module/EXE dispatch — the C0 reads stack words as LibMain args and any
+residue from an earlier module's shims became garbage arguments), the
+boot now: opens ALL RFs in the stock's order, opens Hob_Logo.wmo (both
+C:\HHW\ and E:\ variants), and gets into MAIN16's LibMain init walk
+(seg004_5031 → 4F97 → 4F98 → 0D88). The walk hits a failing step and
+MAIN16's C0 aborts: MessageBox("MAIN16.DLL", "Program Aborted"),
+exit code 3, exit path seg004_00C7 (int21 4Ch) via
+4FCF→0D88!=0→4FCC→...→4944→4961→00B3→00C7.
+The walk table: [walk] seg4:0x117, 9 entries, cbs seg4:376C (lifts
+empty), 4A9A, 4A40, 4AE8, 3FEC, 5D1C, 37EA. Which step fails is the
+next probe (break 4FCF, read the walk index; instrument the per-cb
+returns). The "cannot be run with multiple processes" string passed to
+OpenFile just before the box is the C0's error text being misrouted
+through a file shim — cosmetic, same root.
+NEXT (ordered): (1) identify the failing init-table step; (2) the
+sprite/DIB decode (content gap); (3) golden-master comparison.

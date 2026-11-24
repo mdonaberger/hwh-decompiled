@@ -87,6 +87,7 @@ int main(int argc, char *argv[]) {
     cpu->di = host->dgroup;    /* hInstance == DGROUP selector */
     cpu->cx = host->heap;      /* NE local heap size (stock main.c:508) */
     cpu->si = 0;               /* ES:SI = command line (empty) */
+    hal_zero_stack();          /* the C0 reads stack words as args */
     if (!recomp_dispatch_lookup(cpu, host->cs, host->ip)) {
         fprintf(stderr, "%s: entry seg%u:%04X was never lifted\n",
                 host->name, host->cs, host->ip);
