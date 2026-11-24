@@ -5321,3 +5321,34 @@ thunk's direct extra bytes) before implementing.
 Also fixed: USER_DEFWINDOWPROC now returns TRUE for WM_NCCREATE (the
 creation-failure contract). WM_CREATE's case → 117A confirmed in the
 lift; WM_PAINT's → 0CA5 unconfirmed-reachable for the same di reason.
+
+### THE deepest bug of the boot: the wndproc frame was mirrored (fixed)
+
+All three dispatch sites (DispatchMessage, SendMessage, the creation
+dispatch) pushed lp_hi first and hwnd last — the wndproc (seg095_0C1D
+reads si=[bp+0xE] as hwnd, di=[bp+0xC] as msg; 0C63 switches on di)
+therefore received hwnd=lParam.hi and msg=lParam.lo on EVERY message
+since the beginning of the port. This explains, at once:
+- the old lldb "msg id = 0x0000" probes (WM_PAINT: lp=0 → di=0),
+- the qwave id never matching 1311's cmp di,ds:[0x2016] (di=lp.lo=0),
+  so seg089_09BE (the scheduler step) never ran,
+- WM_SETFONT/0x403/0x413 arriving as garbage,
+- the "[msgsw] di" readings (FDFC = cs_sp for the creation messages;
+  the 0x413 burst's di values were lParam pointers, not handler links).
+The stock frame = win32_backend.c:212-216: push hwnd, msg, wp, lp>>16,
+lp — hwnd at [bp+0xE], msg at [bp+0xC]. All three sites fixed.
+
+Measured after the fix: WM_SETFONT (0x30) for the children (hwnd 3/4)
+now routes correctly through 0CA5 → 0CBF (2 entries, bx=0x30, si=3/4).
+seg089_09BE (scheduler step) = 0 — check the qwave hop next.
+
+Remaining, precisely: WM_PAINT dequeued for hwnd=216 still dies in the
+classlib filter (seg099_0832) — it gates on the TWindow*
+(GetWindowLong(216,0)=0, never stored) BEFORE the app switch, so 0ECC
+(BeginPaint) never runs for the frame; the engine's own present service
+(seg096→081→079→080) runs instead (the fn-ring right after the
+dispatch). The filter's WM_CREATE case (per the lift) routes to
+seg099_020E — the store question is INSIDE the filter's handling now.
+Next: trace seg099_0832 for hwnd=216 (which branch takes msg=0xF with
+TWindow*=0, and what msg=1 does), then decide where the OWL thunk's
+initial store belongs.

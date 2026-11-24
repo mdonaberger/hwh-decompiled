@@ -219,11 +219,11 @@ void USER_CREATEWINDOW(CPU *cpu) {
             mem_write16(cpu, cpu->ss, (uint16_t)(cs_sp + 30), 0); /* dwExStyle */
             mem_write16(cpu, cpu->ss, (uint16_t)(cs_sp + 32), 0);
             for (int mi = 0; mi < 2; mi++) {
-                push16(cpu, cpu->ss);                    /* lParam seg */
-                push16(cpu, cs_sp);                      /* lParam off */
-                push16(cpu, 0x0000);                     /* wParam */
+                push16(cpu, hwnd);                       /* stock frame order */
                 push16(cpu, msgs[mi].msg);
-                push16(cpu, hwnd);
+                push16(cpu, 0x0000);                     /* wParam */
+                push16(cpu, cpu->ss);                    /* lParam: CS block */
+                push16(cpu, cs_sp);
                 push16(cpu, cpu->cs);
                 push16(cpu, 0x0000);
                 dispatch_far(cpu, g_wndproc_seg, g_wndproc_off);
@@ -608,11 +608,11 @@ void USER_SENDMESSAGE(CPU *cpu) {
         fprintf(stderr, "[msg] SendMessage(hwnd=%u msg=%04X wp=%04X) -> dispatch\n",
                 hwnd, msg, wp);
     if (!g_wndproc_seg || !hwnd) { cpu->ax = 0; ret(cpu, 10); return; }
+    push16(cpu, hwnd);
+    push16(cpu, msg);
+    push16(cpu, wp);
     push16(cpu, lp_hi);
     push16(cpu, lp_lo);
-    push16(cpu, wp);
-    push16(cpu, msg);
-    push16(cpu, hwnd);
     push16(cpu, cpu->cs);
     push16(cpu, 0x0000);
     dispatch_far(cpu, g_wndproc_seg, g_wndproc_off);
