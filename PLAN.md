@@ -742,6 +742,21 @@ Dependencies flow downward; each stage has an observable done-criterion.
      receives ShowWindow, (c) what the activity script's next step
      after movie-complete is. All are traceable with the winpos/GDI
      instrumentation now in place.
+   - **EDITOR REVEALED (hostboot52, SetWindowText trace):** with
+     RECOMP_SKIP_LOGO=1 the engine renames the shown play-surface window
+     three times: "New Window" → "Hollywood High" → **"Hollywood High -
+     Untitled"** — the exact Mac-original flow (launch → editor with
+     "Untitled" open). The window EXISTS as a real macOS window (CGWindow
+     77004, owner hwh16.exe, 500×500 — wine default size; the guest
+     asked 642×479) titled "Hollywood High - Untitled". It paints black:
+     the WM_PAINT path validates (GetClipBox live) but the editor chrome
+     drawing (buttons/pickers/character row — GDI primitives into the
+     paint DC) has not been verified to reach the real DC. **The
+     scheduler/actor/logo gate is BEHIND us: the engine is now running
+     the editor.** Stage 3 proper = make the editor chrome visible
+     (trace which GDI primitives the paint handler calls —
+     PatBlt/TextOut/DrawIcon/SetDIBits — and whether they map to the
+     real DC), then the goldendiff seam starts scoring real frames.
    - **Pump dispatch located (hostboot31, ret-offset after prologue):**
      the state-machine pump (`seg072_01FC→0200`, ×543k ≈ once per pass)
      returns to offset **0x3D0F in the walk's own segment** — 12 lifted
