@@ -90,7 +90,7 @@ int hal_boot_modules(void) {
         g_cpu.ss = RECOMP_STACK_SEG;
         g_cpu.sp = RECOMP_STACK_SP ? RECOMP_STACK_SP : 0xFFFE;
         g_cpu.di = mod->dgroup;    /* hInstance == DGROUP selector */
-        g_cpu.cx = mod->heap;      /* NE local heap size */
+        g_cpu.cx = mod->heap;      /* NE local heap size (stock main.c:477) */
         g_cpu.si = 0;              /* ES:SI = command line (empty) */
 
         fprintf(stderr, "[boot] module %d/%d %s cs=%u dgroup=%u heap=%04X\n",

@@ -2063,3 +2063,18 @@ main_arm64.c's EXE phase (skip LocalInit entirely, matching the stock
 host's CX=0 note at main.c:471-479), reboot, and compare — if the sound
 init's pool allocs then avoid the stack slot, the boot continues past
 "requires 16 bit sound".
+
+### CX=0 experiment: neutral (reverted)
+
+CX=0 vs CX=heap both reach the same System Error -108 + sound exit. The
+stock main.c:477 passes m->heap (0x1000) — restored. The local-heap-on-
+stack overwrite (si's pushed slot at [bp+0xA] reading 16 after 41CB's
+`mov sp, ax` stack move) needs the STOCK-vs-NATIVE comparison: run the
+stock CrossOver binary under lldb (work/hostbuild/hwh16.exe) and break
+seg089_2392-equivalent — read ITS [bp+0xA] and si. If the stock reads 6,
+the divergence is in 41CB's stack-move arithmetic (sub ax,sp uses our
+sp/ss layout — check ss=DS at that point: INITTASK's ES/DS/SS=DS contract
+in 0020's `mov ds:[0x38], es` and the C0's mov es,ax / stosb — our ss
+must equal 103 through the C0, and the pool writes at ss:[0xA] suggest
+the stack segment itself is the pool area — VERIFY ss at 41CB: if ss !=
+103 the stack-move arithmetic ran on the wrong segment).
