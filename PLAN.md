@@ -2292,3 +2292,21 @@ one more frame (082_0425 reads it from its own arg [bp+6] — the config
 load's output). The registration arg chain: 082_0425 ← 03E1's result ←
 097_0D03(minMemory) ← the free-memory check that returned ≤160000 —
 the SMALL-pool tier! The small pool has no dir pointer.
+
+### SESSION 15 final: the RF-module table (ds:0x6168, 6-byte entries) is the
+### next probe surface
+
+Measured at seg077_0914: si=0 (module 0 = Hollywd.rf), the table entry =
+{hfile=3, dir_off=0, dir_seg=3} — the dir pointer word+2 = 0 → the RF open
+builds "<0:0 dir>" → the empty path → _lopen("") → ExitToShell.
+seg077 owns the table: the writes are at seg077.c:1593/1622/1642's region
+(computed `add ax, 0x6168` then es:[di] stores). The registration writes
+the dir pointer from its caller's arg — the caller passes the dir of the
+OpenFile OFSTRUCT (szPathName's dirname, "C:\HHW\" for our Hollywd.rf).
+NEXT: break seg077 at the table-write site (line 1622's region — read the
+surrounding lifted body to name the function), read the dir pointer its
+caller passes; if 0, walk up one frame to the config source (the same
+OFSTRUCT dirname extraction — OpenFile's szPathName "C:\HHW\Hollywd.rf"
+dirname = "C:\HHW\" should be there — check whether the dirname
+EXTRACTION code (the scan for the last backslash) is running on the
+OFSTRUCT copy or on a buffer that got clobbered by the 0621 chain).
