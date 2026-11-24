@@ -2159,3 +2159,21 @@ call at 0x0670) — the second-phase function — and find what it waits on
 the 0666/0670 chain — check whether USER_CREATEWINDOW ever fires — it does
 NOT in the logs — so the window creation step is being skipped or failed
 silently BEFORE the message loop).
+
+### SESSION 14: the RF reads are CORRECT — the loader needs the RF family
+
+With pos logging: _hread(h=1): pos=0 n=16 (header), pos=19590 n=1506
+(the MAP — map_offset=0x4C86 ✓), pos=260 n=2628 (the DATA fork — a
+resource's data), pos=7697700 n=9014236 (a resource beyond the fork).
+The loader seeks and reads correctly. The RF is a classic Mac resource
+fork (data_offset=0x100 len=19334; map=0x4C86 len=1506; file=21096 ✓
+complete). The resource at map-entry → data offset 7697700, size 9014236
+— beyond this fork: the entry names its FILE ("Main" strings appear in
+the dir2 read — "Hollywood High ª Preferences", "Main") — the RF family
+(Hollywd.rf → Main.rf → ...) is a LINKED resource store, and the loader
+must open MAIN.RF as directed by the entry. Our run never opens MAIN.RF.
+NEXT: find the loader's cross-file open path: break OpenFile/_lopen during
+the window after the 2628 read; if no call fires, the loader asked the
+KERNEL for MAIN.RF through an API we stub to 0 (the [shim] log between
+the 2628 read and FatalAppExit — currently empty — a shim returning 0
+= "file not found" → the loader reads from the current handle → short).

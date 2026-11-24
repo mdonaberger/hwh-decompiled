@@ -575,7 +575,8 @@ void KERNEL__HREAD(CPU *cpu) {
     uint16_t boff = a16(cpu, 4), bseg = a16(cpu, 6);
     uint16_t h    = a16(cpu, 8);
     FILE *f = file_get(h);
-    fprintf(stderr, "[kernel16] _hread(h=%u n=%u)\n", h, n);
+    long fpos = f ? ftell(f) : -1;
+    fprintf(stderr, "[kernel16] _hread(h=%u n=%u pos=%ld)\n", h, n, fpos);
     CPU *c = hal_cpu();
     uint32_t base = (bseg <= RECOMP_NUM_SEG) ? c->sel_base[bseg] : 0xFFFFFFFFu;
     base += boff;
