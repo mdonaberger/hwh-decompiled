@@ -1510,3 +1510,38 @@ The core subset for the first visible frame:
   6. GETTICKCOUNT/TIMEGETTIME — the clock
   7. GETPRIVATEPROFILESTRING — prefs.ini
   8. OPENFILE/_LOPEN/_LREAD — the RF files
+
+### Stage-3 implementation architecture (concrete)
+
+The pcrecomp runtime (cpu.h, dispatch, mem_layout.h) is portable C —
+only the Win32 host shims (win16_impl.c, win32_backend.c ≈ 8000 lines)
+need macOS equivalents. The CPU struct (seg061/cpu.h:81-147) is a flat
+memory model: `cpu->mem` is the image, `cpu->sel_base[]` maps selectors
+to flat offsets, `dispatch_far/near` routes guest calls.
+
+**The macOS HAL replaces `runtime/win16/host/` with `recomp/hal/`:**
+
+```
+recomp/hal/
+  cpu_platform.c   — memory alloc, image load, selector table, dispatch
+  kernel16_mac.c   — KERNEL.91 InitTask, HeapAlloc, files, profiles
+  user16_mac.c     — USER: AppKit windows, messages, ShowWindow, timers
+  gdi16_mac.c      — GDI: CoreGraphics DCs, blits to the Metal frame
+  mmsystem_mac.c   — waveOut → Core Audio (AudioQueue)
+  wave16.c         — (exists) the wave family
+  kernel16.c       — (exists) GetTempFileName + GetClipBox
+  main.c           — boot: load image, dispatch entries, run message loop
+```
+
+**The boot sequence (matching the stock host's main.c:480-510):**
+1. `malloc` the CPU struct + the flat arena (image size + 24 MB heap)
+2. `fread(mem_image.bin)` into `cpu->mem`
+3. Map selectors from SEG_SEGMENT_BASE[] into `cpu->sel_base[]`
+4. `cpu.cs = entry_seg; cpu.ip = entry_off` for each module in order
+5. `dispatch_far` each DLL's LibMain, then the EXE's startup
+6. Enter the guest's message loop (PeekMessage → DispatchMessage)
+7. On WM_PAINT: present via Metal
+
+**The first working milestone:** steps 1-5 complete, the engine's
+init runs, RegisterClass/CreateWindow succeed, and the window appears
+(through the AppKit shell from Stage 1).
