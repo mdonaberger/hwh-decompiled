@@ -1661,3 +1661,33 @@ froze mid-scan. NEXT: what MAIN16's walk bounds SHOULD be — the callbacks
 (seg005_1DAA..1DC8 = MAIN16's discard chain) allocate blocks; check which
 shim result diverges on cycle 3, and whether seg004_005E's table globals
 (ds:[0xF76]/[0xF94] analogues) are where di=4EE8 leaks from.
+
+### MAIN16 FREEZE MAPPED (session 4 end)
+
+Tick state: cs=59 ip=085A (stale ip; the spin is a pure back-edge loop),
+si=0157 di=4EE8 es=4EB2 ds=37E0 bx=0493. Facts nailed down:
+- seg004_0063 (original bytes verified at MAIN16.DLL seg4:0x63): sets
+  es=ds, si=0x4EB2, di=0x4EE8 (54 = 9 aligned entries), calls the walk,
+  then far-calls 0000:FFFF at 0x74 with NO args pushed (verified) — the
+  lift maps it to seg005_1DAA whose exit `retf 0xA` pops 18 (also REAL:
+  seg5:0x1DCE = ca 0a 00) — +14 imbalance is genuine original data and
+  the CrossOver host completes anyway, so it is NOT the blocker.
+- The original seg5:0x1DAA loads ax=0xFFFF (the lift patched it to
+  SEG_60 and rewrote ds=ax — a lifter import-rewrite worth an audit).
+- [sp] probe order before the freeze: far 37DC:0000 MISS x4 (deep stack,
+  sp FF8B..FF77) then near 0004:0000 x2 (sp FFC8/FFDA, delta -2 each:
+  zero-table entries near-calling seg4:0000 = MAIN16's LibMain, a FAR
+  proc — retf-on-near +2 each, same pattern the advisory flagged for
+  UNMAIN16; original-behavior-on-garbage, downstream).
+- 37DC (=14300) is the SAME garbage segment as the very first native
+  boot's MISS — a constant far pointer 14300:0000 dispatched by MAIN16's
+  C0 when its far-pointer tables were never initialized.
+- ds=0x37E0 at the freeze (a heap-ish selector 0x37E0, below our 0x4000
+  GlobalAlloc pool — nothing in the HAL hands that out; suspect an
+  uninitialized image word or a shim returning an offset in a segment
+  slot, +4 from 0x37DC).
+NEXT: find MAIN16's equivalent of UNMAIN16's seg001_03C4 registration
+loop (dx=5 init at 03EB; MAIN16's would be a dx=9 init near seg4:0x4C4)
+and which shim it calls that diverges — likely the same wrong-return/
+wrong-purge class as the int21 fix. Then verify: does the stock host's
+MAIN16 table hold real callbacks at walk time (it must — 9 entries)?
