@@ -1806,3 +1806,33 @@ c. The chain head is built by the arena's init right after the GlobalAlloc —
    find the writer (grep seg061.c for the pool-init stores near 415E/41CB).
 d. Cross-check the stock hostboot log for its first CreateWindow vs our
    last ini read — the stock reaches CreateWindow with the SAME config.
+
+### SESSION 6 handoff: WinMain is seg095_05BE; the bail is right after the verdict
+
+Corrected model (the earlier "0027/[0xB8]/45AA-arena" readings were red
+herrings — [0xB8] is irrelevant, 3530 is the RTL cleanup slot, the exit
+cascade IS the normal path):
+- HH16's C0: 0027 (InitApp) → 007F/0081 (ax=1 → 0086 continue) → 009D/00A8/
+  00B7 (GetWinFlags tests) → 00B7 runs HH16's init walk (si=4E68/di=4E98)
+  and CALLS WINMAIN = seg095_05BE with five pushed words.
+- WinMain: verdict seg095_0465 returns al=1 (pass — lldb-verified
+  [bp-6]=5662310); then its caller runs 41F4→44A6→44BF→44C3→452E→470D
+  and returns 1 with NO further call. C0: cmp ds:[0x49],0 → exit-proc
+  runner (4A0C→4A0D→498B→49B8→49CF→00F2→0162→...→019B→1DA0 destructors
+  → ... → 49DF → 49FD → 0106 → INT21/4C exit(1)).
+- THE BAIL: inside 05BE's tree right after the verdict. Probe chain:
+  break seg061_41F4 → bt gives frame#1 = seg061_41FE+192 → frame#2 =
+  seg061_4264+580 (the GlobalAlloc-DX:AX wrapper 41FE → null-check
+  `or ax,di; je 42A5` → 42A5 = fail → return 1).
+- FIRST 4264 hit asks DX:AX = 0:0x200 (512 bytes) but NO 512-byte
+  GlobalAlloc appears in the alloc log — either that hit is a FREE path
+  or GlobalAlloc(512) is not reached. NEXT: break seg061_41FE AND
+  seg061_42A5 together; if 42A5 fires first, 41FE returned null → why
+  (the [0x45]&0xDFBF gate reads ds:[0x45]=0 ✓, size 512 < 64K ✓ — so
+  the divergence is inside 41FE/41F4's dispatch args), if 41FE fires,
+  read its DX:AX result.
+
+Landed this session: dos_int21 full DOS surface (4C/30/2A/2C/3D/3E/3F/
+40/42/43/44/1A/2F/4E/4F) with the guest-path mapper and DTA/FindFirst —
+the file layer HH16's RTL needs next. No int21 file call fires before the
+exit yet (the bail precedes it).

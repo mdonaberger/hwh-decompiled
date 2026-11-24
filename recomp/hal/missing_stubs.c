@@ -6,6 +6,11 @@
 #include "runtime_api.h"
 
 #include <time.h>
+#include <dirent.h>
+#include <ctype.h>
+
+void read_asciiz(CPU *cpu, uint16_t seg, uint16_t off, char *out, int max);
+int map_guest_path(const char *g, char *host, int hostsz);
 
 static uint16_t a16(CPU *cpu, int off) {
     return mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4 + off));
@@ -19,13 +24,31 @@ static void ret16(CPU *cpu, uint16_t v, int purge) { cpu->ax = v; ret(cpu, purge
  * guest stack upward through UNMAIN16's C0 (two calls in its init chain)
  * and corrupted the discard-walk bounds. law: pcrecomp runtime/win16/host/
  * win16_impl.c:2370 (0x4C exit, 0x30 version, 0x2A/0x2C date-time). */
+/* int 21h — bare INT-instruction call: must NOT touch cpu->sp.
+ * Ported from the stock host (runtime/win16/host/win16_impl.c:2370+):
+ * 4C terminate, 30 DOS 5.00, 2A/2C real date-time, 3D open, 3E close,
+ * 3F read, 40 write, 42 lseek, 43 get-attributes (existence check via
+ * the mapped path — WinMain's stream helper needs it to see the
+ * alternate directory), 44 ioctl-device-info, 1A/2F DTA, 4E/4F FindFirst/
+ * FindNext with the DTA the guest reads back. */
+#define DOS_MAXFILES 20
+static FILE *g_dos_files[DOS_MAXFILES];
+static uint16_t g_dta_seg;
+static uint16_t g_dta_off = 0x80;
+static struct { int used; DIR *d; char base[192]; } g_dos_find[8];
+
+static FILE *dos_file(uint16_t h) {
+    return (h >= 1 && h <= DOS_MAXFILES) ? g_dos_files[h - 1] : NULL;
+}
+
 void dos_int21(CPU *cpu) {
     switch (cpu->ah) {
-    case 0x4C:                              /* terminate process */
+    case 0x4C: {                            /* terminate process */
         fprintf(stderr, "[INT21/4C] program exit, code=%u\n", cpu->al);
         dump_fn_ring(40);                   /* what ran just before the exit */
         fflush(stderr);
         exit(cpu->al);
+    }
     case 0x30:                              /* DOS version -> 5.00 */
         cpu->al = 5; cpu->ah = 0;
         cpu->flags &= ~FLAG_CF;
@@ -48,6 +71,167 @@ void dos_int21(CPU *cpu) {
         cpu->cl = (uint8_t)st->tm_min;
         cpu->dh = (uint8_t)st->tm_sec;
         cpu->dl = 0;
+        cpu->flags &= ~FLAG_CF;
+        break;
+    }
+    case 0x3D: {                            /* open file: DS:DX name, AL mode */
+        char g[256], host[512];
+        read_asciiz(cpu, cpu->ds, cpu->dx, g, sizeof g);
+        const char *mode = (cpu->al & 0x02) ? "r+b" : "rb";
+        if (!map_guest_path(g, host, sizeof host)) { cpu->ax = 2; cpu->flags |= FLAG_CF; break; }
+        FILE *f = fopen(host, mode);
+        if (!f) { cpu->ax = 2; cpu->flags |= FLAG_CF; break; }
+        uint16_t h = 0;
+        for (int i = 0; i < DOS_MAXFILES; i++)
+            if (!g_dos_files[i]) { g_dos_files[i] = f; h = (uint16_t)(i + 1); break; }
+        if (!h) { fclose(f); cpu->ax = 4; cpu->flags |= FLAG_CF; break; }
+        cpu->ax = h; cpu->flags &= ~FLAG_CF;
+        break;
+    }
+    case 0x3E: {                            /* close: bx=handle */
+        FILE *f = dos_file(cpu->bx);
+        if (f) { fclose(f); g_dos_files[cpu->bx - 1] = NULL; cpu->flags &= ~FLAG_CF; }
+        else { cpu->ax = 6; cpu->flags |= FLAG_CF; }
+        break;
+    }
+    case 0x3F: {                            /* read: bx=handle, cx=bytes, ds:dx buf */
+        FILE *f = dos_file(cpu->bx);
+        if (!f) { cpu->ax = 6; cpu->flags |= FLAG_CF; break; }
+        static char buf[0x8000];
+        uint16_t n = cpu->cx;
+        if (n > sizeof buf) n = sizeof buf;
+        size_t got = fread(buf, 1, n, f);
+        for (size_t i = 0; i < got; i++)
+            mem_write8(cpu, cpu->ds, (uint16_t)(cpu->dx + i), (uint8_t)buf[i]);
+        cpu->ax = (uint16_t)got;
+        cpu->flags &= ~FLAG_CF;
+        break;
+    }
+    case 0x40: {                            /* write: bx=handle, cx=bytes, ds:dx buf */
+        FILE *f = dos_file(cpu->bx);
+        if (!f) { cpu->ax = 6; cpu->flags |= FLAG_CF; break; }
+        for (uint16_t i = 0; i < cpu->cx; i++)
+            fputc(mem_read8(cpu, cpu->ds, (uint16_t)(cpu->dx + i)), f);
+        cpu->ax = cpu->cx;
+        cpu->flags &= ~FLAG_CF;
+        break;
+    }
+    case 0x42: {                            /* lseek: bx=handle, cx:dx offset, AL origin */
+        FILE *f = dos_file(cpu->bx);
+        if (!f) { cpu->ax = 6; cpu->flags |= FLAG_CF; break; }
+        long off = (long)((uint32_t)cpu->cx << 16 | cpu->dx);
+        int whence = (cpu->al == 0) ? SEEK_SET : (cpu->al == 1) ? SEEK_CUR : SEEK_END;
+        if (fseek(f, off, whence)) { cpu->ax = 1; cpu->flags |= FLAG_CF; break; }
+        long pos = ftell(f);
+        cpu->ax = (uint16_t)pos; cpu->dx = (uint16_t)((uint32_t)pos >> 16);
+        cpu->flags &= ~FLAG_CF;
+        break;
+    }
+    case 0x43: {                            /* get attributes = existence check */
+        char g[256], host[512];
+        read_asciiz(cpu, cpu->ds, cpu->dx, g, sizeof g);
+        if (map_guest_path(g, host, sizeof host)) {
+            FILE *f = fopen(host, "rb");
+            if (!f) f = fopen(host, "r");     /* a directory may open read-only */
+            if (f) { fclose(f); cpu->cx = 0x10 /* _A_SUBDIR if it is one */; cpu->flags &= ~FLAG_CF; break; }
+        }
+        cpu->ax = 2; cpu->flags |= FLAG_CF;
+        break;
+    }
+    case 0x44:                              /* ioctl get-device-info -> regular disk file */
+        cpu->dx = 0; cpu->ax = 0; cpu->flags &= ~FLAG_CF;
+        break;
+    case 0x1A:                              /* set DTA = ds:dx */
+        g_dta_seg = cpu->ds; g_dta_off = cpu->dx;
+        break;
+    case 0x2F:                              /* get DTA -> es:bx */
+        cpu->es = g_dta_seg; cpu->bx = g_dta_off;
+        break;
+    case 0x4E: {                            /* FindFirst: ds:dx pattern, cx attributes */
+        char pat[192];
+        read_asciiz(cpu, cpu->ds, cpu->dx, pat, sizeof pat);
+        char dirpart[192] = ".";
+        const char *leaf = pat;
+        for (const char *q = pat; *q; q++)
+            if (*q == '\\' || *q == '/' || *q == ':') { leaf = q + 1; }
+        if (leaf != pat) {
+            size_t dl = (size_t)(leaf - pat - 1);
+            if (dl >= sizeof dirpart) dl = sizeof dirpart - 1;
+            memcpy(dirpart, pat, dl); dirpart[dl] = 0;
+        }
+        char host[512];
+        if (!map_guest_path(dirpart, host, sizeof host)) { cpu->ax = 2; cpu->flags |= FLAG_CF; break; }
+        DIR *d = opendir(host);
+        if (!d) { cpu->ax = 2; cpu->flags |= FLAG_CF; break; }
+        int slot = -1;
+        for (int i = 0; i < 8; i++) if (!g_dos_find[i].used) { slot = i; break; }
+        if (slot < 0) { closedir(d); cpu->ax = 2; cpu->flags |= FLAG_CF; break; }
+        g_dos_find[slot].used = 1;
+        g_dos_find[slot].d = d;
+        snprintf(g_dos_find[slot].base, sizeof g_dos_find[slot].base, "%s/", host);
+        /* find the first entry matching the leaf pattern */
+        struct dirent *e;
+        uint8_t attrs = 0; int found = 0; char found_name[64] = "";
+        while ((e = readdir(d))) {
+            if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+            int match = 1;
+            const char *p = leaf, *q = e->d_name;
+            while (*p && match) {                       /* crude *-aware glob */
+                if (*p == '*') { while (*q && p[1] && *q != p[1]) q++; while (p[1] && *q && *q == p[1]) { p++; q++; } p++; }
+                else if (*p == '?') { if (!*q) match = 0; else { p++; q++; } }
+                else { if (toupper((unsigned char)*p) != toupper((unsigned char)*q)) match = 0; else { p++; q++; } }
+            }
+            if (match && (!*p || (p[0] == '*' && !p[1]))) {
+                snprintf(found_name, sizeof found_name, "%s", e->d_name);
+                attrs = (e->d_type == DT_DIR) ? 0x10 : 0x20;
+                found = 1;
+                break;
+            }
+        }
+        if (!found) {
+            g_dos_find[slot].used = 0; closedir(d);
+            cpu->ax = 2; cpu->flags |= FLAG_CF;
+            break;
+        }
+        /* DTA layout: 0x15 attr, 0x16 time, 0x18 date, 0x1A size(dword), 0x1E name */
+        uint16_t s = g_dta_seg, o = g_dta_off;
+        mem_write8(cpu, s, (uint16_t)(o + 0x15), attrs);
+        mem_write16(cpu, s, (uint16_t)(o + 0x16), 0);
+        mem_write16(cpu, s, (uint16_t)(o + 0x18), 0);
+        mem_write16(cpu, s, (uint16_t)(o + 0x1A), 0);
+        mem_write16(cpu, s, (uint16_t)(o + 0x1C), 0);
+        { int i = 0; for (; found_name[i] && i < 12; i++)
+            mem_write8(cpu, s, (uint16_t)(o + 0x1E + i), (uint8_t)toupper((unsigned char)found_name[i]));
+          mem_write8(cpu, s, (uint16_t)(o + 0x1E + i), 0); }
+        cpu->ax = slot + 1;                    /* find-handle */
+        cpu->flags &= ~FLAG_CF;
+        break;
+    }
+    case 0x4F: {                            /* FindNext: DTA at g_dta */
+        DIR *d = NULL;
+        for (int i = 0; i < 8; i++) if (g_dos_find[i].used) { d = g_dos_find[i].d; break; }
+        if (!d) { cpu->ax = 2; cpu->flags |= FLAG_CF; break; }
+        struct dirent *e;
+        int found = 0;
+        while ((e = readdir(d))) {
+            if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+            found = 1;
+            break;
+        }
+        if (!found) {
+            for (int i = 0; i < 8; i++) if (g_dos_find[i].used) { g_dos_find[i].used = 0; closedir(d); break; }
+            cpu->ax = 2; cpu->flags |= FLAG_CF;
+            break;
+        }
+        uint16_t s = g_dta_seg, o = g_dta_off;
+        mem_write8(cpu, s, (uint16_t)(o + 0x15), (e->d_type == DT_DIR) ? 0x10 : 0x20);
+        mem_write16(cpu, s, (uint16_t)(o + 0x16), 0);
+        mem_write16(cpu, s, (uint16_t)(o + 0x18), 0);
+        mem_write16(cpu, s, (uint16_t)(o + 0x1A), 0);
+        mem_write16(cpu, s, (uint16_t)(o + 0x1C), 0);
+        { int i = 0; for (; e->d_name[i] && i < 12; i++)
+            mem_write8(cpu, s, (uint16_t)(o + 0x1E + i), (uint8_t)toupper((unsigned char)e->d_name[i]));
+          mem_write8(cpu, s, (uint16_t)(o + 0x1E + i), 0); }
         cpu->flags &= ~FLAG_CF;
         break;
     }

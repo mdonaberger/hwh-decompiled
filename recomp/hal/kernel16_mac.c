@@ -36,7 +36,7 @@ static void wr32(CPU *cpu, uint16_t s, uint16_t o, uint32_t v) {
     mem_write16(cpu, s, o, (uint16_t)v);
     mem_write16(cpu, s, (uint16_t)(o + 2), (uint16_t)(v >> 16));
 }
-static void read_asciiz(CPU *cpu, uint16_t seg, uint16_t off, char *out, int max) {
+void read_asciiz(CPU *cpu, uint16_t seg, uint16_t off, char *out, int max) {
     int k = 0;
     for (; k < max - 1; k++) {
         uint8_t c = mem_read8(cpu, seg, (uint16_t)(off + k));
@@ -335,7 +335,7 @@ static int g_nfiles;
  * law: pcrecomp runtime/win16/host/win16_impl.c:2158 map_guest_path. */
 #define HWH_DATA_DIR "extracted"
 
-static int map_guest_path(const char *g, char *host, int hostsz) {
+int map_guest_path(const char *g, char *host, int hostsz) {
     if (!g[0]) return 0;
     const char *seg[16];
     int nseg = 0;
