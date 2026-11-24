@@ -756,7 +756,7 @@ void KERNEL_FATALAPPEXIT(CPU *cpu) {
     uint16_t mseg = a16(cpu, 2), moff = a16(cpu, 0);
     if (mseg) read_asciiz(cpu, mseg, moff, msg, sizeof msg);
     fprintf(stderr, "[kernel16] FatalAppExit: \"%s\"\n", msg);
-    dump_fn_ring(40);   /* the bail trail: the last 40 lifted entries */
+    dump_fn_ring(2793);   /* the ENTIRE boot trace */
     fflush(stderr);
     exit(1);            /* Win16 FatalAppExit is terminal */
 }
