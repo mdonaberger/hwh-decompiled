@@ -267,9 +267,56 @@ void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
     if (log_disp)
         fprintf(stderr, "[disp] far %04X:%04X (entry)\n", seg, off);
     /* bring-up probes at ENTRY (the aborting calls never return) */
+    if (seg == 4 && off == 0x4C33)
+        fprintf(stderr, "[type-state] set idx=%04X val=%04X:%04X\n",
+                mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4 + 2)),
+                mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4 + 8)),
+                mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4 + 6)));
+    if (seg == 4 && off == 0x4BE6)
+        fprintf(stderr, "[type-scan] want=%04X (entry)\n",
+                mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4)));
     if (seg == 0x1A && off == 0x301)
         fprintf(stderr, "[cmd26] cmd=%04X (entry)\n",
                 mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4)));
+    if (seg == 0x60 && off == 0x0201) {
+        uint16_t roff = mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4));
+        uint16_t rseg = mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 6));
+        unsigned len = mem_read8(cpu, rseg, roff) | (mem_read8(cpu, rseg, (uint16_t)(roff+1)) << 8);
+        char nm[33]; int nn = 0;
+        for (int i = 0; i < 32; i++) {
+            char c = (char)mem_read8(cpu, rseg, (uint16_t)(roff + 6 + i));
+            if (!c) break; nm[nn++] = c;
+        }
+        nm[nn] = 0;
+        fprintf(stderr, "[rfopen] rec=%04X:%04X len=%u name6=\"%s\"\n",
+                rseg, roff, len, nm);
+    }
+    if (seg == 0x60 && off == 0x00DA) {
+        /* seg096_00DA stamps the request record {len, id, name@6}; the
+         * path builder 009E copies len chars from rec+6 — len==0 leaves
+         * the stale formatter text in the path buffer (the advisory) */
+        unsigned len = mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4));
+        uint16_t roff = mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 14));
+        uint16_t rseg = mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 16));
+        char hdr[33]; int k = 0;
+        for (int i = 0; i < 16; i++) {
+            unsigned char c = mem_read8(cpu, rseg, (uint16_t)(roff + i));
+            hdr[k++] = (c >= 0x20 && c < 0x7F) ? c : '.';
+            hdr[k++] = 0;
+            k--;   /* keep packing; use the hex pair instead */
+            hdr[k++] = 0; k--;
+            hdr[k] = (char)c; k++;
+        }
+        hdr[k] = 0;
+        char nm[49]; int nn = 0;
+        for (int i = 0; i < 48; i++) {
+            char c = (char)mem_read8(cpu, rseg, (uint16_t)(roff + 6 + i));
+            if (!c) break; nm[nn++] = c;
+        }
+        nm[nn] = 0;
+        fprintf(stderr, "[00DA] len=%u rec=%04X:%04X rec16=%s name6=\"%s\"\n",
+                len, rseg, roff, hdr, nm);
+    }
     if (seg == 0x60 && off == 0x01FD) {
         uint16_t roff = mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4));
         uint16_t rseg = mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 6));
