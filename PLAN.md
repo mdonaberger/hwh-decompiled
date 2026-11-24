@@ -3453,3 +3453,29 @@ NEXT: dump the RF map in guest memory at seg097_1040's entry (the name
 list walk state) and the name offset it computed vs the real "Projector"
 offset in the map. The map name-list parse (the offset at map+26) is
 the suspect — our dir decode may have walked it with a wrong base.
+
+### Round findings: the command codes are valid; the failing query id = 0x14F
+
+The entry-logged [cmd26] commands: 0002, 0003, 0004 — all valid handlers
+(my earlier 0x100 read = the wrong stack slot, pre-fix). The rfopen-fail
+probes: cmd=0003/0001 with the name record = MAIN16 dgroup:0x4F5D — the
+record's 0x25 (37) = the length of "cannot be run with multiple
+processes" = the fallback TEXT used as the resource name (a config
+lookup failed → the default message → treated as a name → the open
+fails → the throw).
+The throwing query: seg009_097D (the scene init's config query) with
+args (0x14F, 0xF3FF=-4609, ctx=0x67:0xFC91, 0x19C1...) — the caller
+(seg009_090A) passed the error ALREADY (0xF3FF), so the failure is
+UPSTREAM: the seg023_0DC9 sprite-decode step (args 0x45CE/0x3D/0x2A)
+called seg009 (the scene init) as a sub-step and the scene init's
+config query id 0x14F (=335) found NO handler in the subsystem chain
+(the walk 1518→…→0176 → the terminate seg6:0x49 → raise(SIGABRT)).
+The minimal 54-byte skip-logo MOVI's single entry (30 ticks / BE id 60)
+— the stock booted FINE with the same stub, so id-335's unhandled query
+= OUR subsystem-chain gap, not the stub's content.
+NEXT: trace the query id 0x14F through the chain (1518 → 167D → 180C →
+1821 → 1869 → 1ADF → 1B08 → 1C05 → 1C44 → 1D13 → 1D2B → 1D5F → 1D70 →
+1DB9 → 1F42 → 0106 → 0107): which subsystem should own id 0x14F (=335)
+and why its slot didn't. The registered slots: 0x504 (seg009), 0x554
+(seg032), 0x558 (seg058) measured; the full slot map (the g_app vt
+0x4F0C object) vs the id → the missing registration.
