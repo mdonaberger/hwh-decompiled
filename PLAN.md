@@ -4325,3 +4325,29 @@ Next session: read the four seg095.c sites passing &0x8B4E (472, 1229,
 and what it writes. At seg095_00DB entry, dump the runtime bytes at
 103:0x8B4E (mem_read32 ×8) before the strcpy. Only if a raise is shown
 to occur before that, bt 30 at seg058_2839.
+
+### The name-source resolver decoded to the object layer
+
+seg072_0200/0231 resolve the name through a classlib object:
+- flag ds:[0x1313]=0 at our boot → the ds:[0x6350/2] branch → far-ptr
+  {4008:0x12} (the other branch = ds:[0x62D6/8], unused).
+- the block @4008:0x12 = a classlib object: {type-byte @+0, vt far-ptr
+  @+1 = {seg81:0x1351} — an unaligned packed far-ptr; seg81's data at
+  0x1351 is a TABLE OF FAR POINTERS {off, sel=0x4E} = a vtable (seg78
+  methods 0105/013E/01E6/03FD/0448/04A4/04B9/045D/04CE/051E/16A1/16D8…).
+- seg072_0243 = the method dispatch on that object (not a string load).
+- the measured result: [103:0x8B4E] fills with "cannot be run…" and the
+  gate ds:[0x3420] becomes 0x0101 (set) — the object's method filled the
+  name buffer with the error text.
+
+So the error text enters via the classlib object method dispatched in
+seg072_0243 (the object = the same 4008-block family as the +0x5A8
+instance). The remaining question for the next session: WHICH seg78
+method runs for this call and what it reads to build the name — the
+vtable index used by seg072_0243's body pins it. Read seg072_0243's body
+(the dispatch index and args) and the corresponding seg78 method; the
+method presumably resolves the CURRENT scene/item name, and in our boot
+resolves to the RTL error string because the item was never set (the
+multi-instance check consumed the setup, or the setup never ran — the
+0x1313=0 flag says which branch, and its setter is the next marker to
+instrument).
