@@ -4855,3 +4855,21 @@ screen memory offset and point g_idx at it.
 Also: the guest's message loop dispatches WM_TIMER through
 hal_pump_timers (measured: hal_pump_timers is called from
 hwh_host_frame_pump). The comment in recomp_tick was corrected.
+
+### Paint monitor result: the framebuffer is empty; the blits are offscreen-only
+
+The corrected paint monitor (sizeof g_idx = 291200, not 640×480) reports
+0/291200 non-zero. The 4 BitBlts target DCs 3/4/6/7 — all offscreen
+compositing (SRCCOPY, AND, XOR blends), none to DC 5 (the screen, mapped
+to g_idx at gdi16_mac.c). The game composites offscreen but hasn't
+reached the screen blit — expected for the idle/menu state within a
+30-second window.
+
+Also: the stale TODO deleted from main_arm64.c (g_idx IS the guest's
+framebuffer — gdi16_mac.c maps screen DC 5 to it; the test-pattern
+buffer was the Stage-1 harness's). And the duplicate g_idx definition
+(cpu_platform.c:338 + main_arm64.c:32) noted for an extern cleanup.
+
+Stage-4 next: a longer run (the game needs time to reach the screen
+blit), or a user-input event to trigger the first scene, or a trace of
+the code path that should blit to DC 5.

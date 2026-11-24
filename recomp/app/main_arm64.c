@@ -39,7 +39,6 @@ uint8_t g_pal[256 * 4];
 #include <time.h>
 static uint32_t g_last_present_ms;
 static int g_surface_ready;
-static int g_first_present;
 
 void hwh_host_frame_pump(void) {
     extern void hal_pump_timers(void);
@@ -52,13 +51,20 @@ void hwh_host_frame_pump(void) {
     g_last_present_ms = now;
     hwh_metal_set_palette(g_pal);
     hwh_metal_present(g_idx);
-    if (!g_first_present) {
-        g_first_present = 1;
+    /* paint monitor: count non-zero indices every present, report when
+       the count changes (the game writes pixels via its GDI shim) */
+    {
         unsigned nonzero = 0;
-        for (unsigned i = 0; i < 640u * 480u; i++)
+        for (unsigned i = 0; i < sizeof g_idx; i++)
             if (g_idx[i]) nonzero++;
-        fprintf(stderr, "[surface] first present: %u non-zero indices / %u total\n",
-                nonzero, 640u * 480u);
+        static unsigned last_nonzero;
+        static int first;
+        if (!first || nonzero != last_nonzero) {
+            first = 1;
+            fprintf(stderr, "[paint] %u / %lu non-zero\n",
+                    nonzero, sizeof g_idx);
+            last_nonzero = nonzero;
+        }
     }
     hwh_app_pump(0.0008);   /* keep the NSWindow responsive */
 }
@@ -108,10 +114,7 @@ int main(int argc, char *argv[]) {
     printf("%s returned (ax=%04X)\n", host->name, cpu->ax);
 
     /* 4) The engine is now in its message loop. Present via Metal. */
-    /* TODO: the Metal presenter + AppKit shell integration.
-     * The Stage-1 presenter is verified (pixel-exact, 120 frames).
-     * It needs to read from the guest's framebuffer (cpu->mem at the
-     * screen offset) instead of the Stage-1 test-pattern buffer. */
+
     fprintf(stderr, "  message loop entered — Metal presentation pending\n");
 
     hal_cleanup();
