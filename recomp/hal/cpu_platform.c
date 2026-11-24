@@ -221,7 +221,7 @@ void recomp_tick(CPU *cpu) {
             "si=%04X di=%04X es=%04X ds=%04X\n",
             shown, cpu->cs, cpu->ip, cpu->ax, cpu->bx, cpu->cx, cpu->dx,
             cpu->si, cpu->di, cpu->es, cpu->ds);
-    if (shown == 3) dump_fn_ring(32);   /* the cycling functions */
+    if (shown == 3) dump_fn_ring(200);  /* the cycling functions */
     if (shown == 20) {
         /* Histogram the last 4096 fn entries BY NAME — a real
          * 4096-sample window, no address mapping needed. */

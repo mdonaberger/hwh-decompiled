@@ -46,7 +46,7 @@ void dos_int21(CPU *cpu) {
     switch (cpu->ah) {
     case 0x4C: {                            /* terminate process */
         fprintf(stderr, "[INT21/4C] program exit, code=%u\n", cpu->al);
-        dump_fn_ring(40);                   /* what ran just before the exit */
+        dump_fn_ring(2793);                 /* what ran just before the exit */
         fflush(stderr);
         exit(cpu->al);
     }

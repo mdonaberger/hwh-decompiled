@@ -5690,3 +5690,25 @@ table stands as a correctness fix regardless.
 NEXT: log the walk's object pointers at seg078_09E4 (the es:bx +
 the +0x20 target it far-calls) for the kick run — the repeating
 (seg:off) node pair names the self-link and which creation seeded it.
+
+### The kick recursion is a 2-node object cycle: 4E:71C2 ↔ 4E:208A (table 4E:4051)
+
+[w7DD] probe (seg078_07DD, the paint-walk's far-target caller: args =
+base farptr, parent-off di, mode si; table entries at base+0x10, 12 B,
+target farptr at entry+0x10/0x12 — the walk is a 0x0F-entry TOOL TABLE
+cascade): the first 40 calls walk a normal tree (parents 4053/4060/
+401D/401B/4069/406B, ~15 distinct children), then #39 re-enters
+4E:71C2 with the SAME table (di=4051) it walked at #1 — from 208A's
+step. The cycle: table 4E:4051 holds entries {→71C2, →208A}; 71C2's
+paint cascades into the table, 208A's paint cascades back = infinite
+depth-first paint. Ring autocorrelation confirms period 853 entries/
+level; the exit ring (2793-deep) shows the leaf chain
+seg078_09E4→0FAA→seg096_0D02 (rect offset) per level.
+
+NEXT: dump 4E:4051 raw (16 words: header @0..0xF, entries from +0x10:
+each 12 B with the far target at +0x10/+0x12 absolute) and find the
+creation site that stored the back-link (grep the lift for stores of
+0x71C2/0x208A offsets into objects — the resource loader [INFERENCE]
+seeds tool→subtool lists; one entry's list-head field points at its
+own parent table). Fixing the cycle (or making the shim's paint
+ValidateRect-converge) should turn the kick into a real repaint.
