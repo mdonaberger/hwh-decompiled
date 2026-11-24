@@ -197,6 +197,15 @@ void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
     int hit = (seg == 0xFFF0)
         ? dispatch_kernel_export(cpu, off)
         : recomp_dispatch_lookup(cpu, seg, off);
+    /* bring-up: MAIN16's C0 init-table callbacks — which step fails?
+     * the walk dispatches these seven far and aborts when one is nonzero. */
+    if (seg == 4) {
+        static const uint16_t cbs[] = { 0x376C, 0x37EA, 0x3FEC, 0x4A40,
+                                        0x4A9A, 0x4AE8, 0x5D1C };
+        for (unsigned k = 0; k < sizeof cbs / sizeof cbs[0]; k++)
+            if (off == cbs[k])
+                fprintf(stderr, "[walk-cb] seg4:%04X -> ax=%04X\n", off, cpu->ax);
+    }
     uint16_t delta = (uint16_t)(sp0 - cpu->sp);
     static int far_dbg;
     if (far_dbg++ < 24)
