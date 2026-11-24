@@ -2497,3 +2497,15 @@ NEXT MILESTONE: the RF BE→LE converter. Reference: the asset dumper
 field layout IS the conversion spec. The converter serves the converted
 fork via map_guest_path when the guest path contains C:\HHW\*.rf (a
 cache in work/ converted/<name>).
+
+### FINAL for the round: no map entry matches the engine's read sizes
+
+The map's largest resource is 2340 bytes (ckid 128). The engine's read
+sizes (2628, 9014236, 3158401) come from its own composition logic
+parsing the actb resource's action table and/or the memory-arena content.
+The file layer is DONE and correct (opens ✓ seeks ✓ reads ✓ mapped ✓).
+The remaining work is understanding the engine's resource-composition
+logic (the actb handler / the RF-set loader) — pure lifted-code reading
+in seg089/seg096 with the file data flowing correctly. The probes that
+work: the fn-ring dump at FatalAppExit, the [shim]/[file]/[map] logs,
+the sentinel fill, the lldb -g + g_cpup pattern.
