@@ -4486,3 +4486,37 @@ Next: find the setup that writes the object's name field — instrument
 the resolver's two branches (ds:[0x1313] setter, and what writes the
 block at {4008:0x12}) or trace where the error text itself came from
 (the raise whose handler formatted it into the request buffer's tail).
+
+### Corrected watchpoint + the rec+6 residue finding
+
+- The earlier watchpoints were set on HOST-absolute addresses (invalid:
+  the guest arena is malloc'd). The corrected watchpoint (flat 0xD69FE =
+  ds103:[0x8B4E]) fired exactly ONCE with new-value = eight zero bytes —
+  the buffer is ZEROED early in the boot and never text-filled
+  afterwards. "0x8B4E holds the error text" is retracted; the OpenFile
+  name does NOT come from there.
+- The failing open's name pointer = 103:FC6E (the RF-open's own frame
+  local ss:[bp-0x104], linear 0xDDA3E) — filled by the builder
+  seg096_009E from the request record. The probe's hardcoded ds103 read
+  was the wrong segment; the record lives at 60:0x4F5D and its measured
+  content = {len=1, id=0, name="%cannot be run with multiple
+  processes"} (rec+6, 37 bytes + the '%' prefix byte = the
+  length-prefixed string header the builder consumes: 0x25 = 37 =
+  strlen of the text after it — consistent).
+- seg096_00D6/00DA writes ONLY rec[0]=1 and rec[2..5]=0 (the dword arg
+  = 0). The name bytes at rec+6 are NOT written by the stamp — they are
+  RESIDUE from a previous fill of the reused record slot 60:0x4F5D.
+- Therefore: the divergence is that the record's real stamping (which
+  should write a proper len + name at rec+6) never happened for this
+  request, leaving len=1 + the residue from an earlier use of the slot.
+  The earlier use = the LibMain-time multi-instance check (which wrote
+  the same error text into this slot — the hal_zero_stack comment's
+  abort). In the original, the scene-load request re-stamps the record
+  with the real name before the open.
+
+Next session: find the scene-load's record-stamp call (who should write
+the real name+len at rec+6 of slot 60:0x4F5D before seg096_0100's
+OpenFile) — candidates: a seg023/seg037 step between seg023_12CD's
+try-install and the seg096_0100 call, or a seg096_00D6/00DA call with
+the real args that we skip. Instrument seg096_00D6 (print all args +
+the record ptr) and count its calls in the baseline.
