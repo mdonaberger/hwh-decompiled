@@ -5438,15 +5438,30 @@ stock maintains a host clock word: the guest calls timeGetTime itself
 ms clock. The engine's own timers = the three SetTimer sites
 (seg062.c:2736, seg094.c:1809, :4474) — none reached yet.
 
-### Session close — next session's FIRST experiment
+### Session close — two NAMED experiments + one check (kept separate)
 
-1. The synthetic click: make the silent waveOut complete one buffer
-   (deliver MM_WOM_DONE = 0x3BD into the 0x3BB..0x3BD peek range via
-   msg_push or a host-side queue entry) — one pass' worth — and watch
-   what the completion callback enqueues. The stock had no real waveOut
-   either, so its choice (mmsystem.c) is the reference.
-2. Under the fixed Peek map, count [paintbegin] and 0ECC entries (both
-   probes are in place, first-N gated) — has any WM_PAINT reached the
-   frame handler yet?
-3. The three SetTimer sites: which engine paths arm timers, and does
-   hal_pump_timers' WM_TIMER delivery reach them once armed?
+Experiment A — the synthetic CLICK (mouse input, not sound): the Mac
+original opens straight into the editor, so the engine may simply be
+waiting for the user. Post WM_MOUSEMOVE (0x200), WM_LBUTTONDOWN (0x201),
+WM_LBUTTONDOWN/UP (0x202) via hal_msg_push a couple of seconds in,
+aimed at hwnd 216 (or the child under the point), and watch whether the
+qwave pop count moves off seven. No guest-side invention.
+
+Experiment B — the WAVE-OUT completion (separate from A): deliver one
+MM_WOM_DONE (0x3BD) into the 0x3BB..0x3BD peek range the pump consumes
+first, and watch what the completion callback enqueues. The stock had
+no real waveOut either (mmsystem.c), so its behavior there is the
+reference for whether this path matters.
+
+Check C — under the fixed Peek map: [paintbegin]/0ECC counts (both
+probes in place, first-N gated) — has any WM_PAINT reached the frame
+handler? Also the three SetTimer sites (seg062.c:2736, seg094.c:1809,
+:4474): no "[shim] SetTimer" line has ever printed, so whatever arms
+them lies past the current point; hal_pump_timers already delivers
+WM_TIMER once armed.
+
+Note: the audio mixer's 8 channel timelines (PLAN.md:697, 0x6C stride)
+are initialized-but-empty and hold nothing to enqueue with the logo
+stubbed — do not build a task queue on them. There is no stock pump to
+mirror either: PLAN.md:3849 records that the current pcrecomp runtime
+has no pump (the [q]/[svc] logs came from the pre-attempt2 runtime).
