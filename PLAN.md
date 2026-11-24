@@ -3961,3 +3961,41 @@ sizes in SEG_SEGMENT_BASE — seg 60's span is only 0xC40 bytes, far smaller
 than the code's ds:[0x5196] references, which suggests the near-heap
 model needs a proper audit), and/or service the slot at a shallower stack
 point; capture 0C7A's insert path for the register's alloc size.
+
+### The continuous pump exposed the root: the classlib EH/raise machinery never catches
+
+Pump reworked to the original's semantics (service the slot at EVERY
+dispatch_far entry, gated RECOMP_PUMP_SLOT=1, CPU saved/restored, sp
+untouched — the earlier sp=0xFFFE variant was reverted as destructive:
+the stack grows down from 0xFFFE, so sp=FEFC had ~7.9 KB free and the
+CPU save/restore does not restore memory).
+
+Result (boot_pump20): the FIFO works — {4:3700} (the subsystem init)
+dispatches FIRST, before 0187's overwrite. Its own subtree then runs
+seg004_48A6 (the multi-instance check) → the scan (4BE6) → state=0 →
+the raise → seg058_2839 invoked 4× → SIGABRT, exit 3, only ~55 trace
+lines past the dispatch. The pump's bare dispatch has no catch frame
+(the walk-time raise was recovered by the walker's longjmp frame; the
+pump has none).
+
+This isolates the central lift bug: **the Borland classlib exception
+machinery never catches.** seg058_3CDD builds the frame correctly
+({seg58:2839} handler, context, saved sp — verified earlier), and the
+raise walks (2839 invoked 4×, returning ax=1 "not-mine" repeatedly),
+then seg006_0049 terminate → the box/abort. The frame-to-raise MATCH is
+broken: the handler never claims the exception. Every EH-protected task
+(the walk's 37EA via the walker's frame — recovered; the slot tasks via
+a bare dispatch — aborted) depends on this machinery.
+
+Also retracted this round: the "seg60 span anomaly" (my row-indexing
+error — [60]=443520=0x6C480 exactly, span 0x61A0 ≥ 0x5196; the earlier
+0x6C400 conversion was wrong), and "SP-depth confirmed" (sp=FEFC means
+258 bytes USED with ~7.9 KB free below; the sp=0xFFFE pump variant was
+destructive and reverted; the stack-top variant produced the identical
+OOM, so SP-depth was a candidate ruled out, not a mechanism).
+
+Next round: trace seg058's raise/frame-walk against a 3CDD-built frame
+(the raise's walk order, the handler-match condition, the frame-chain
+link fields 3CB6/3CC9) to find why seg58:2839 never claims the
+exception. That is the upstream fix; the pump stays gated until the EH
+machinery catches.

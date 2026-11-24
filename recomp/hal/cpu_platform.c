@@ -284,31 +284,27 @@ void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
     if (seg == 0x1A && off == 0x301)
         fprintf(stderr, "[cmd26] cmd=%04X (entry)\n",
                 mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4)));
-    /* MAIN16 pending-slot pump. seg006_01BE queues {seg6:0x0000} (the
-     * classlib kernel init) into ds:[0x50B8/BA] as the tail of seg006_01AC,
-     * right after the +0x5A8 vt dispatch (far 0040:1800) returns. The init
-     * must run before MAIN16's 4 KB local heap is consumed by the rest of
-     * the pre-scene init: fired late (at cmd=0002), seg097_0DDD's node
-     * alloc fails and the guest puts up "Out of memory." (measured,
-     * boot_pump5: far 0040:1842 fires, returns 0, the box follows with no
-     * intervening dispatch). Here: arm at the 1800 dispatch entry (its
-     * subtree contains no further far dispatches — entry and return are
-     * adjacent in every trace), fire at the NEXT dispatch_far entry, by
-     * which point 01BE's queue has landed.
-     * DEFAULT OFF (RECOMP_PUMP_SLOT=1). One-shot; CPU state saved and
-     * restored around the transparent side-dispatch. [INFERENCE: the
-     * original service point is the classlib task pump the stock
-     * runtime had.] */
+    /* MAIN16 pending-slot pump. seg006_01BE queues ONE far-ptr task into
+     * ds:[0x50B8/BA] (one-shot, last-writer-wins): the C0 walk queues
+     * {4:3700} (the subsystem init), then seg026_069E→seg006_0187 stores
+     * the +0x5A8 instance pair into [0x4F14/16] and OVERWRITES the slot
+     * with {6:0} (the classlib kernel init → 0073 → the +0x5B0 register).
+     * Servicing only the final content loses {4:3700}: the register's
+     * class lookup (seg097_06ED) then finds no class → the instance is
+     * not registered → seg004_48A6's scan still fails → an unrecovered
+     * raise → SIGABRT (measured, boot_pump13..18). The original's host
+     * pump services the slot CONTINUOUSLY, so both tasks run in order.
+     * Here: at every dispatch_far entry, service whatever the slot holds
+     * (transparent side-call, CPU saved/restored, slot cleared first so a
+     * re-queue through seg006_3FBE advances; bounded per call).
+     * DEFAULT OFF (RECOMP_PUMP_SLOT=1). [INFERENCE: mirrors the stock
+     * runtime's [svc] task pump; the exact original service points are
+     * unmeasured.] */
     {
-        static int pump_state = -1;   /* -1 uninit, 0 off, 1 armed, 2 done */
-        static int armed = 0;
-        if (pump_state < 0)
-            pump_state = getenv("RECOMP_PUMP_SLOT") ? 1 : 0;
-        if (pump_state == 1 && !armed && seg == 0x40 && off == 0x1800)
-            armed = 1;
-        if (pump_state == 1 && armed && !(seg == 0x40 && off == 0x1800)) {
-            armed = 0;
-            pump_state = 2;
+        static int pump_enabled = -1;
+        if (pump_enabled < 0)
+            pump_enabled = getenv("RECOMP_PUMP_SLOT") ? 1 : 0;
+        if (pump_enabled && s_main16_ds) {
             for (int guard = 0; guard < 4; guard++) {
                 uint16_t po = mem_read16(cpu, s_main16_ds, 0x50B8);
                 uint16_t ps = mem_read16(cpu, s_main16_ds, 0x50BA);
@@ -317,26 +313,14 @@ void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
                 mem_write16(cpu, s_main16_ds, 0x50BA, 0);
                 fprintf(stderr, "[pump] MAIN16 pending slot: dispatch seg%u:%04X\n", ps, po);
                 fflush(stderr);
-                /* the validator does ds = ss, so the compare reads
-                 * ss:[0x3BF0/2] = sel 103 (HH16's DGROUP) — not sel 60 */
-                fprintf(stderr, "[pump] pair=[0x4F16]=%04X [0x4F14]=%04X ss=%04X sp=%04X\n",
-                        mem_read16(cpu, s_main16_ds, 0x4F16),
-                        mem_read16(cpu, s_main16_ds, 0x4F14),
-                        cpu->ss, cpu->sp);
-                fprintf(stderr, "[pump] id@103 pre :[0x3BF0]=%04X [0x3BF2]=%04X\n",
-                        mem_read16(cpu, RECOMP_STACK_SEG, 0x3BF0),
-                        mem_read16(cpu, RECOMP_STACK_SEG, 0x3BF2));
                 /* transparent side-call: the init trashes the guest register
                  * file (foreign-DS dances); the in-flight dispatch needs its
-                 * caller state intact. (RECOMP_STACK_SEG is already 103 =
-                 * HH16's DGROUP, so the classlib's `mov ax,ss / mov ds,ax`
-                 * prologs resolve correctly; no ss switch needed here.) */
+                 * caller state intact. NOTE: do NOT move sp — the stack
+                 * grows down from 0xFFFE; resetting sp would push over the
+                 * live frames of the in-flight chain (the CPU save/restore
+                 * does not restore memory). */
                 CPU save = *cpu;
                 int hit = recomp_dispatch_lookup(cpu, ps, po);
-                fprintf(stderr, "[pump] id@103 post:[0x3BF0]=%04X [0x3BF2]=%04X ax=%04X\n",
-                        mem_read16(cpu, RECOMP_STACK_SEG, 0x3BF0),
-                        mem_read16(cpu, RECOMP_STACK_SEG, 0x3BF2),
-                        cpu->ax);
                 *cpu = save;
                 if (!hit) {
                     fprintf(stderr, "[pump] seg%u:%04X never lifted\n", ps, po);
