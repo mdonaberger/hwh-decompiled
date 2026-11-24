@@ -3815,3 +3815,47 @@ Consequences:
   runner family in the original binary. The queued {4,3700} is not the
   type-0x16 producer; the producer runs before the 37EA type-scan via
   runtime-built far-ptrs or an earlier walk cb's own path.
+
+### The walk is fully functional; near-dispatch visibility; the real gap = queue service
+
+Decisive executor reading (seg004_013B): the marker byte = the CALL MODE.
+marker=01 → dispatch_far(off@+2, sel@+4); marker=00 → **dispatch_near(4,
+off@+2)** — the sel word is unused for near entries by design. The walk's
+first two entries ({1626,369E}, marker=00) are NEAR-called in seg4 and were
+invisible to every far-only trace: `near 0004:369E` @log:35 and `near
+0004:1626` @log:41 fired all along. Consequences:
+- The walk executes completely in our boot; the task-system init (1626:
+  clears ds:[0x43FE..], marks 20-byte task records at ds:[dx*0x14+0x4018],
+  calls 17F2) and the Win87EM load (369E) both run.
+- The image sel words on marker=00 entries are cosmetic; the sel patch was
+  reverted (image restored to the pre-patch bytes).
+- The static "walk table @4EB2" = a mid-entry misread: the true source
+  list starts at ds:0x4EA4 ({1626},{369E},{376C},…,{5D1C}, tail {16C4},
+  {3685}); the C0 pre-walk code repacks it into the working table at
+  si=0x4EB2..di=0x4EE8 (exactly the 9 live entries).
+
+Chain status (all measured):
+- seg006_01AC RAN: the +0x5A8 vt dispatch fired (far 0040:1800, boot:881)
+  and ds:[0x4F14]=0x2E8 was stored — so seg006_01BE also ran and OVERWROTE
+  the pending slot ds:[0x50B8/BA] with {seg6:0x0000} (the classlib kernel
+  init; seg006_0000→0003→0004→0073→0077→008A→0096 = the registration).
+- That {6:0} task is never serviced: no dispatch_far(6,0) in any trace
+  (only 0006:0049 = the terminate at the abort).
+- The seg6-init task and MAIN16's pending-slot queue need a SERVICE PUMP:
+  the stock runtime had one (its [q]/[svc] log = a host-side timer-queue
+  pump walking guest nodes and dispatching cbs: "[svc] #1 node=401DB956
+  cb=4009:05A8" serviced mid-init, 100 svc passes before the scene load).
+  The current shim (pcrecomp runtime) has no pump: no SetTimer call in any
+  boot, no [q]/[svc] emitter in the current sources.
+- The EXE-side classlib instance (seg061's engine) services its own queue
+  and drove the scene-load task (seg061_14E7→14EE) — the pump gap is
+  MAIN16-side only.
+
+Next implementation: a minimal host-side service pump in the HAL that
+during the boot window walks MAIN16's pending slot (dispatch_far over
+ds:[0x50B8/BA]) and the 1626 task table (ds:[0x4018+dx*0x14] records vs
+ds:[0x43FC]), triggered the way the stock pumped (clock-driven: on guest
+GetTickCount/timeGetTime calls and/or between boot phases), with a guard
+and logging. Expected effect: {6:0} runs → the +0x5B0 registration → the
+type-0x16 instance exists → the 37EA scan passes → no raise → no record
+clobber → the scene-load query succeeds.
