@@ -4520,3 +4520,45 @@ OpenFile) — candidates: a seg023/seg037 step between seg023_12CD's
 try-install and the seg096_0100 call, or a seg096_00D6/00DA call with
 the real args that we skip. Instrument seg096_00D6 (print all args +
 the record ptr) and count its calls in the baseline.
+
+### The stamp system is a real record API: measured args and content
+
+First seg096_00DA hit in the baseline: args = (7, dword=0, src={103:FE94},
+dst={103:FEB4}). The source @103:FE94 = the length-prefixed string
+`\x09prefs.ini` — the PREFERENCES-FILE REQUEST. Second hit: args =
+(3, src={103:FE2C}) — another request. The stamps write rec[0]=the first
+arg (7, then 3...), rec[2..5]=the dword, and seg096_0100 follows
+immediately. These are real request records: {type/count, ptr-to-name},
+with the name = a length-prefixed string elsewhere in the frame.
+
+So the machinery is: the caller builds a length-prefixed name in its
+frame, calls seg096_00D6/00DA(rec-ptr=dst, name-ptr=src, count, type)
+which stamps rec[0]=count, rec[2..5]=the far ptr, then seg096_0100 opens
+it. The record is NOT supposed to hold the name inline — the ptr is.
+
+Re-derived the failing open's record: rec[0]=1, rec[2..5]=0 (the dword
+arg from seg095_0115 = push dword 1?? no — push32(0x1) per the original
+bytes `66 6a 01` — the value 1), rec+6 = the residue. The count=1 with
+the ptr... hmm: seg095_0115's args = (dst=[bp-0x108], src=[bp-0x208], 0,
+1) — but wait: the 0115's original pushes = `push dword 0; push 1;
+push ss; push [bp-0x208]; push ss; push [bp-0x108]; call far` (from the
+HH16 s35 raw: `66 6a 00 6a 01 16 8d 86 f8 fd 50 16 8d 86 f8 fe 50 9a`)
+— so the args right-to-left: first=1, second=dword 0, third={ss,
+bp-0x208}, fourth={ss, bp-0x108}. The 00DA mapping: [bp+6]=1 (rec[0]),
+[bp+8/0xA]=0 (rec[2..5]), [bp+0xC/0xE]=src={103:FE2C}, [bp+0x10/12]=dst
+={103:FE94??} — hmm, measured [sp+10/12]={FE94, 67}: src={103:FE94} = the
+prefs.ini string. So the seg095_0115 stamp = a REAL request: type=1,
+src="prefs.ini", dst=the local record — the classlib is filling the
+record with a real name pointer.
+
+The OPEN then runs on this record via 0100. The question reduces to:
+what does seg096_009E/seg096_0000 (the path builder, called with
+rec+6/src/len-ptr/0/0) actually copy — and does it follow the far ptr in
+rec[2..5] (the seg085_0D2E call right before it in 0100)? Read
+seg085_0D2E (the fn between the record and the builder) and
+seg096_0000's copy loop with the real len source. The FFD5 then means
+the built path = wrong for this request — possibly correct behavior for
+a MISSING prefs.ini (the first-boot case!) — cross-check: does the
+original create prefs.ini on first run? The stage-game rule copies
+prefs.ini into the game dir — check whether the failing open's path
+resolves to a file that exists in our staging.
