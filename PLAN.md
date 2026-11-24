@@ -5118,42 +5118,47 @@ Notes:
 - Measured: composites now 640x102 (real dims); paint 0 → 65280 (logo
   sprite reaches g_idx) → 0 (menu background clear).
 - The SetDIBits arg slots verified correct against seg080_3042's push
-  order; the mono masks ARE filled (silently).
+  order — but the masks are NOT filled: the calling chain never runs
+  (see the mask-path note below).
 
-### Next session: the menu path (seg095_08E7)
+### Next session: TEXT RASTERIZATION (the actual content gap)
 
-The per-message dispatcher branches on the dialog-mode flag ds:[0x3306]:
-- 0x3306 != 0 (current): IsDialogMessage → TranslateMessage →
-  DispatchMessage. TranslateAccelerator NEVER runs.
-- 0x3306 == 0: msg==0x12 check (0926) → seg066_00B9 → seg095_088A →
-  088E (the accelerator gate: ds:[0x8B4C] + dword ds:[0x62CE] +
-  seg098_0F01(ptr)) → TranslateAccelerator.
+Corrections to the previous handoff (all measured this session):
 
-The flash run passed through the accelerator path once (wwdiag:601) and
-immediately after loaded the 296336-byte menu resource and composited
-640x61 with the 38400-px present. Who sets ds:[0x3306], and what should
-clear it after menu init, is the next question — with the scheduler now
-alive (the qwave fix), the classlib init (seg081) should progress
-further; watch ds:[0x62CE] (written at seg081_3251 after the
-seg098_0D24(0xC9,0,-1) thunk call).
+- ds:[0x3306] is an HWND, not a dialog-mode flag: seg094.c:1804/4463/4469
+  push it as an argument, seg094.c:2828 stores ax into it. seg095_08E7
+  tests it BEFORE IsDialogMessage — zero means "no main window yet" and
+  only then does the 0926 → 0937 → 088A accelerator branch run. With the
+  window up (our steady state), messages take
+  IsDialogMessage → TranslateMessage → DispatchMessage. Translate-
+  Accelerator's absence is EXPECTED, not a gap. The flash run's single
+  TranslateAccelerator (wwdiag:601) = that run was still pre-window at
+  line 601 (it predates the arg-slot/dispatch fixes) — an anomaly, not
+  a state to reproduce.
+- The prefs chain works: GetPrivateProfileString logs under "[ini]"
+  (NOT "[shim] KERNEL_…"): `[configuration] Main Activity → "main"`
+  (boot_layout.log:202) via seg054_06BE (site seg054.c:1243). 
+- seg081_10D2 (the ~0x1121-0x1148 routine holding the ds:[0x62CE]
+  write) RUNS — probed at entry (ax=DGROUP, dx=seg81). The "activity
+  object never created" reading stays [INFERENCE]/unverified; it is no
+  longer load-bearing.
 
-Correction + sharper lead on 0x62CE: it is a "current activity" NAME
-far-pointer, written by the seg081 routine at ~0x1121-0x1148 — it
-copies a name string (seg097_103C) and calls seg098_0D24(0xC9, 0, -1),
-storing the returned far pointer at ds:[0x62CE]. BOTH gate outcomes
-(failed checks and TranslateAccelerator returning 0) jump to the same
-08DC, so TranslateAccelerator's absence is only a symptom: the ACTIVITY
-OBJECT was never created. Chase what should invoke that seg081 routine
-and with which name — the early-boot name-lookups probed EMPTY-string
-keys (boot_lookup4.log:190-195, before prefs "Main Activity=main" is
-read) — rather than forcing the gate open.
+THE REAL GAP — pixels, not state:
+1. GDI_TEXTOUT only logs; it never rasterizes. The stock delegated text
+   to the host OS GDI (win32_backend.c:1051 calls TextOutA under
+   CrossOver) — our arm64 HAL has no OS GDI, so the "Character"/
+   "Narrator" labels (and all menu text) never land in DC3, and DC3 is
+   all zeros at the final 640x460 present. Needed: a real TextOut
+   rasterizer into the DC's indexed surface with SetTextColor/GetText-
+   Extent support. Font source decision = next session's first question
+   (candidate: the guest's own embedded font resources in the RFs —
+   the ~2.3KB reads during boot; see port/docs/FONT-LAW for the port's
+   font rules).
+2. The sprite-mask builder chain (far 0x0050:306D → 3071 → 2FFF → 3003
+   → GDI_SETDIBITS) is never entered — nothing dispatches 0x0050:306D —
+   so the 448x102 mono masks stay zero and SRCAND composites over
+   zeros. Find the intended invoker. The [setdibits] first-8 log in
+   gdi16_mac.c will confirm the fill once the chain runs.
 
-Mask path measured: the sprite-mask builder chain (far 0x0050:306D →
-3071 → 2FFF → 3003 → GDI_SETDIBITS) is NEVER entered — no caller
-dispatches 0x0050:306D in the current run, so the 448x102 mono masks
-stay zero-filled and the SRCAND composite stage works on zeros (the
-logo's opaque pixels still present via SRCPAINT). The [setdibits]
-first-8 log in gdi16_mac.c will confirm the fill if the chain ever
-runs. seg080_1064/10C1's Invalidate/Validate role stays [VERIFY] — the
-verified call sites are seg094_2796/seg080_10B6 (they push the
-INVALIDATERECT frame directly).
+Useful probes that stay: [blit5] per-DC5-blit (srcnz counts), [msg]
+(RECOMP_LOG_MSG), RECOMP_LOG_WW window-words, [paint] change monitor.
