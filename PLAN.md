@@ -1723,3 +1723,38 @@ drift the guest stack +2 each and corrupt MAIN16's C0 frame before the
 allocator runs — same class as the pre-int21-fix UNMAIN16 failure. The
 stock's table had real callbacks where ours has zero — compare entry
 contents at ds:[0x4EB2..0x4EE8] with the stock's registration order next.
+
+### SESSION 5b: huge-block tiling + more stock-exact shims; MAIN16 walk entries identified
+
+Landed:
+1. KERNEL_GLOBALSIZE returns DX:AX (stock win16_impl.c:196) — was AX-truncated.
+2. KERNEL_GLOBALALLOC maps 64KB tiles for >64K blocks (cpu_tile_selectors law,
+   cpu.h:845): tile k = sel+k, intermediate selectors alias the tile below,
+   next_sel advances past them. (No huge block hit yet in this boot, but the
+   engine's frame-window/future surface paths need it.)
+3. ini_find returns a line-bounded copy stripped of \r (was a raw file pointer
+   that ran past the newline — "Hollywd"/"E:\" trailed into the next lines).
+4. KERNEL_GETMODULEHANDLE ported (win16_impl.c:2995): name → lifted module
+   dgroup (UNMAIN16→3, MAIN16→60, HH16→103); KERNEL/USER/GDI → 0x00F0+letter
+   (KERNEL=0x13B, matching the stock log); an arg already a handle is identity.
+   The engine now passes h=013B like stock.
+
+Verified dead ends (don't redo):
+- The memory check PASSES: lldb shows [bp-6]=5662310 exactly; verdict
+  seg095_0465 takes jae → 04A7 (al=1). The "memory check" code (3D10..3D80,
+  095_0465) runs INSIDE the C0 exit cascade as a destructor — the exit
+  decision happens before it.
+- MAIN16's discard table is fully populated (9 entries: [0]/[1] near-callbacks
+  seg4:1626 (mid-code entry) and seg4:369E (DATA!), [2..8] far callbacks
+  seg4:376C/37EA/3FEC/4A40/4A9A/4AE8/5D1C). The walk dispatched all of them.
+- seg4:369E is a DATA address — near-calling it executes table bytes as code.
+  The stock's table registration must mark/set these two entries differently
+  (marker or content) so the walk does NOT near-call into mid-code/data.
+  NEXT: dump the entries at walk ENTRY (before the first discard) on our run
+  (hook dump_walk_table earlier — at KERNEL_GETPROCADDRESS's first KERNEL
+  lookup during MAIN16's LibMain, not at SetMessageQueue), and read the stock
+  registration loop (seg004's dx=9 init — the analog of UNMAIN16's 03EB).
+- Current failure shape: seg004_402B (MAIN16 local alloc) reads garbage args
+  ([bp+4]=E400 [bp+6]=67FF, odd bp) — MAIN16's C0 stack is corrupted before
+  the allocator; and the C0 post-WinMain checks exit(1) with [bp+4]=1
+  (nCmdShow's value in the hInstance slot — one-word arg shift).
