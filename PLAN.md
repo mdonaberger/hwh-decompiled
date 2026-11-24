@@ -5516,3 +5516,31 @@ state). The click handler with a valid pt may have hit UI state the
 across the editor UI's known geometry (the labels sit at (14,270) and
 (17,289); the widget column near x=45-47, y=67-173 per the [blit3]
 frames) and watch for paint/0ECC/paintbegin changes per point.
+
+### Click sweep + the GetMessageTime/Pos fixes; the click-advanced idle decoded
+
+USER_GETMESSAGETIME/POS no longer return 0: they return the last
+MSG's time (DX:AX) and pt (AX=x, DX=y) via the msg_write_full stash.
+Click sweep at (45,67) and (160,120): identical results — paint
+0→65280 (NO final erase present), one capture, settle in seg78:1675.
+The seg78:1675 mystery resolved: it's a trivial "query" stub
+(returning al=0) reached via vtable dispatch 0x004E:1675; the idle loop
+far-calls it repeatedly (al=0 = "nothing to do") and the fn-ring shows
+the rest of the cycle = seg069_161F→16E2→1704→05E9 — the RF directory
+scan from the earlier [lookup] probes. So the click-advanced state =
+an idle that POLLS: "any tasks?" (1675 → no) + a directory scan.
+
+The engine accepted the click (capture, valid time/pt) and moved from
+the passive spin (seg78:04CE) to this active poll loop. It still waits
+for something to ENQUEUE a task. The enqueue driver remains the open
+question: the wave-out completion (experiment B, not yet run) or a
+click landing on an actual widget (the sweep coordinates hit nothing —
+the editor's interactive widgets may live elsewhere; the [blit3]
+frames' 428×102 sprites at (45,67) are logo-movie frames, not UI).
+
+Session close. Standing tools: RECOMP_SYNTH_CLICK (+X/Y) — the working
+mouse-input path; [blit3]/[blit5]+ring/[msg]/[pop]/[paintbegin]/
+[setdibits] diagnostics; RECOMP_SEND_CREATE (default off) — the
+creation-message dispatch. Standing gaps: the TWindow* virtual dispatch
+(gap a), the enqueue driver (the former gap b, now "what enqueues at
+run time"), experiment B unrun.

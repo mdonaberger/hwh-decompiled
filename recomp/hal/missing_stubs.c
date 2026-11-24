@@ -312,10 +312,23 @@ void USER_DIALOGBOX(CPU *cpu)
     { fprintf(stderr, "[shim] USER_DIALOGBOX\n"); ret16(cpu, 0, 12); }
 void USER_ENDDIALOG(CPU *cpu)
     { fprintf(stderr, "[shim] USER_ENDDIALOG\n"); ret16(cpu, 0, 4); }
-void USER_GETMESSAGEPOS(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_GETMESSAGEPOS\n"); ret16(cpu, 0, 0); }
-void USER_GETMESSAGETIME(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_GETMESSAGETIME\n"); ret16(cpu, 0, 0); }
+void USER_GETMESSAGEPOS(CPU *cpu) {
+    /* GetMessagePos: AX = pt.x, DX = pt.y of the last message dequeued
+     * (msg_write_full's pt). Returning 0 told the press handler the
+     * click came from (0,0) — a press rejection shape. */
+    extern uint16_t hal_last_msg_pt_x(void), hal_last_msg_pt_y(void);
+    cpu->ax = hal_last_msg_pt_x();
+    cpu->dx = hal_last_msg_pt_y();
+    ret(cpu, 0);
+}
+void USER_GETMESSAGETIME(CPU *cpu) {
+    /* GetMessageTime: DX:AX = the last message's time (msg_write_full). */
+    extern uint32_t hal_last_msg_time(void);
+    uint32_t t = hal_last_msg_time();
+    cpu->ax = (uint16_t)t;
+    cpu->dx = (uint16_t)(t >> 16);
+    ret(cpu, 0);
+}
 void USER_GETPARENT(CPU *cpu)
     { fprintf(stderr, "[shim] USER_GETPARENT\n"); ret16(cpu, 0, 2); }
 void USER_GETSCROLLPOS(CPU *cpu)

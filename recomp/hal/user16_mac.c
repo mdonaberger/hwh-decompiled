@@ -321,8 +321,13 @@ void USER_ENDPAINT(CPU *cpu) { ret16(cpu, 0, 6); }
  * lp@6/8, time@10/12, pt@14/16) — the stock layout
  * (win32_backend.c:2040-2051). The click handler's USER_GETMESSAGETIME
  * reads msg.time: without it the handler reads stale stack. */
+static uint32_t g_last_msg_time;   /* for USER_GETMESSAGETIME/POS */
+static uint16_t g_last_msg_pt_x, g_last_msg_pt_y;
 static void msg_write_full(CPU *cpu, uint16_t mseg, uint16_t moff,
                            const struct guest_msg *m, uint32_t now) {
+    g_last_msg_time = now;
+    g_last_msg_pt_x = (uint16_t)(m->lParam & 0xFFFF);
+    g_last_msg_pt_y = (uint16_t)((m->lParam >> 16) & 0xFFFF);
     wr16(cpu, mseg, moff, m->hwnd);
     wr16(cpu, mseg, (uint16_t)(moff + 2), m->msg);
     wr16(cpu, mseg, (uint16_t)(moff + 4), m->wParam);
@@ -462,11 +467,15 @@ void hal_pump_timers(void) {
     if (getenv("RECOMP_SYNTH_CLICK") && !g_synth_click_done
         && g_d950_pops >= 7 && now - g_last_d950_ms > 3000 && g_main_hwnd) {
         g_synth_click_done = 1;
+        uint16_t cx = 160, cy = 120;
+        const char *xs = getenv("RECOMP_CLICK_X"), *ys = getenv("RECOMP_CLICK_Y");
+        if (xs) cx = (uint16_t)atoi(xs);
+        if (ys) cy = (uint16_t)atoi(ys);
         uint16_t hw = g_main_hwnd;
-        msg_push(hw, 0x0200 /* WM_MOUSEMOVE */, 0, ((uint32_t)120 << 16) | 160);
-        msg_push(hw, 0x0201 /* WM_LBUTTONDOWN */, 1 /* MK_LBUTTON */, ((uint32_t)120 << 16) | 160);
-        msg_push(hw, 0x0202 /* WM_LBUTTONUP */, 0, ((uint32_t)120 << 16) | 160);
-        fprintf(stderr, "[click] synthetic click posted to hwnd=%u at 160,120\n", hw);
+        msg_push(hw, 0x0200 /* WM_MOUSEMOVE */, 0, ((uint32_t)cy << 16) | cx);
+        msg_push(hw, 0x0201 /* WM_LBUTTONDOWN */, 1 /* MK_LBUTTON */, ((uint32_t)cy << 16) | cx);
+        msg_push(hw, 0x0202 /* WM_LBUTTONUP */, 0, ((uint32_t)cy << 16) | cx);
+        fprintf(stderr, "[click] synthetic click posted to hwnd=%u at %u,%u\n", hw, cx, cy);
     }
     if (now == g_last_tick_ms) return;   /* 1 ms resolution gate */
     g_last_tick_ms = now;
@@ -669,3 +678,9 @@ void USER_SENDMESSAGE(CPU *cpu) {
     dispatch_far(cpu, g_wndproc_seg, g_wndproc_off);
     ret(cpu, 10);
 }
+
+/* The last-dequeued MSG's time/pt (msg_write_full), for the no-arg
+ * Win16 GetMessageTime/GetMessagePos. */
+uint32_t hal_last_msg_time(void) { return g_last_msg_time; }
+uint16_t hal_last_msg_pt_x(void) { return g_last_msg_pt_x; }
+uint16_t hal_last_msg_pt_y(void) { return g_last_msg_pt_y; }
