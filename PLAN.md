@@ -4244,3 +4244,38 @@ format write) and the formatter call that should follow — to find why the
 format step is skipped or broken. This is upstream of everything: the
 record, the RF-open, the FFD5, the raise, and the abort are all
 consequences of the never-formatted request name.
+
+### Origin found: the request name is copied from the shared raise-message buffer
+
+seg095_00DB's source arg = {103:0x8B4E} — HH16's DGROUP BSS (zeros in the
+image). At runtime that address holds "cannot be run with multiple
+processes" because it is the SHARED MESSAGE BUFFER the raise handler
+writes during the walk-time raise. seg095_00DB strcpy's it into the
+frame buffer, seg096_00D6 stamps the record from it, and the whole
+stale-name chain follows.
+
+Full measured chain:
+  seg061_009D (the wndproc dispatch) → seg095_05BE → ... → seg095_0974 →
+  seg085_0F32/0F36 → seg095_0974 → seg095_0ABA → seg095_00D7 → seg095_00DB
+  (strcpy from the message buffer 103:0x8B4E into [bp-0x208]) →
+  seg085_0EDE/0F09 (the strcpy) → seg096_00D6 (stamp the record
+  [bp-0x108] with len=1, id=0) → seg095_0130 → seg077_00C4 (the object at
+  ds103:[0x1938], vt[+0x18]) → seg026_0872 (copy 0x106 bytes into the
+  record 60:0x4F5D) → seg096_0100 (OpenFile with the uninitialized frame
+  buffer, len=0) → 0xFFD5 → raise.
+
+Design intent now visible: the config-open failure was supposed to be
+CAUGHT by the classlib try-block installed in seg023_12CD (handler
+seg23:12AF) and routed to the badnews script ("script\badnews.cp" is
+pushed by seg006_00BA's tail — the error-handling script). The walk-time
+raise and its handler write are part of the designed multi-instance
+check flow; the recovered state is normal.
+
+THE ROOT (final): the classlib try-block throw/catch (seg58_0000/0026
+install, frame head at ss:[0x14], handler seg58:2839) does not catch in
+our lift. The C0 frame chain (3CDD/3CB6/3CC9 — the walk recovery) DOES
+work, so the bug is specific to the classlib try-block path: either the
+throw does not walk the ss:[0x14] chain, or the handler-match condition
+fails. Next round: instrument seg58_0000 (the install: print bx, the
+head ss:[0x14] before/after), the throw entry, and seg58_2839 (print the
+walked frames and the match decision) — in the failing scene-load boot.
