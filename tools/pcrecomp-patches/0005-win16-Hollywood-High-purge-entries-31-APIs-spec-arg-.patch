@@ -1,0 +1,68 @@
+From da3f7185ca4344cc7a6964efa3124767dff5981d Mon Sep 17 00:00:00 2001
+From: Mitch Effendi <windowsxp@gmail.com>
+Date: Mon, 23 Nov 2026 16:31:12 -0500
+Subject: [PATCH 05/10] win16: Hollywood High purge entries (31 APIs,
+ spec-arg-list derived)
+
+First seen in Theatrix's Hollywood High (1996): the DDEML surface, the
+GDI region/printing/EX-viewport family, KERNEL Catch/Throw/IsBadWritePtr,
+and the USER atoms/scroll/placement family. Derived from Wine's 16-bit
+.spec arg lists (word=2, ptr/str/segptr/long=4); each entry quotes its
+arg list. gen_win16_stubs.py refuses the lift without these, and the
+wrong purge silently shifts the caller's frame - hence readable
+prototypes, not bare integers.
+---
+ tools/ne/win16.py | 37 +++++++++++++++++++++++++++++++++++++
+ 1 file changed, 37 insertions(+)
+
+diff --git a/tools/ne/win16.py b/tools/ne/win16.py
+index c57e1a2..ff0ba34 100644
+--- a/tools/ne/win16.py
++++ b/tools/ne/win16.py
+@@ -903,6 +903,43 @@ _PROTO = {
+ 
+     # Corrects an existing entry: seven arguments, not six. See the note above.
+     'USER.TRACKPOPUPMENU': [_W,_W,_W,_W,_W,_W,_D],
++
++    # ---- first seen in Hollywood High (Theatrix, 1996) ----
++    # Derived from Wine's 16-bit .spec arg lists
++    # (dlls/{ddeml.dll16,gdi.exe16,krnl386.exe16,user.exe16}, wine-mirror
++    # master, 2026-11-23); word/s_word = 2 bytes, ptr/str/segptr/long = 4.
++    # Each entry quotes its spec arg list.
++    'DDEML.DDECREATESTRINGHANDLE': [_D,_D,_W],         # long str s_word
++    'DDEML.DDEFREESTRINGHANDLE': [_D,_D],              # long long
++    'DDEML.DDEGETDATA': [_D,_D,_D,_D],                 # long ptr long long
++    'DDEML.DDEINITIALIZE': [_D,_D,_D,_D],              # ptr segptr long long
++    'DDEML.DDENAMESERVICE': [_D,_D,_D,_W],             # long long long word
++    'DDEML.DDEUNINITIALIZE': [_D],                     # long
++    'GDI.CREATERECTRGNINDIRECT': [_D],                 # ptr
++    'GDI.ENDDOC': [_W],
++    'GDI.ENDPAGE': [_W],
++    'GDI.EQUALRGN': [_W,_W],
++    'GDI.FILLRGN': [_W,_W,_W],
++    'GDI.FRAMERGN': [_W,_W,_W,_W,_W],                  # hdc rgn brush x y
++    'GDI.GETRGNBOX': [_W,_D],                          # rgn, RECT FAR*
++    'GDI.GETVIEWPORTORGEX': [_W,_D],                   # hdc, POINT FAR*
++    'GDI.GETWINDOWORGEX': [_W,_D],                     # hdc, POINT FAR*
++    'GDI.OFFSETCLIPRGN': [_W,_W,_W],
++    'GDI.OFFSETRGN': [_W,_W,_W],
++    'GDI.RECTINREGIONOLD': [_W,_D],                    # rgn, RECT FAR*
++    'GDI.SETABORTPROC': [_W,_D],                       # hdc, ABORTPROC segptr
++    'GDI.SETWINDOWORGEX': [_W,_W,_W,_D],               # hdc x y POINT FAR*
++    'GDI.STARTDOC': [_W,_D],                           # hdc, DOCINFO FAR*
++    'GDI.STARTPAGE': [_W],
++    'KERNEL.CATCH': [_D],                              # ptr (jump buffer FAR*)
++    'KERNEL.ISBADWRITEPTR': [_D,_W],                   # segptr word
++    'KERNEL.THROW': [_D,_W],                           # ptr word
++    'USER.GETCLIPBOARDOWNER': [],
++    'USER.GETMESSAGEPOS': [],
++    'USER.GETMESSAGETIME': [],
++    'USER.POSTAPPMESSAGE': [_W,_W,_W,_D],              # hwnd msg wParam lParam
++    'USER.SCROLLDC': [_W,_W,_W,_D,_D,_W,_D],           # hdc dx dy clip updt rgn rect
++    'USER.SETWINDOWPLACEMENT': [_W,_D],                # hwnd, PLACEMENT FAR*
+ }
+ 
+ PURGE.update({tuple(k.split('.', 1)): sum(v) for k, v in _PROTO.items()})
+-- 
+2.52.0
+

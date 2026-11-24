@@ -1,0 +1,43 @@
+From 2bf7172b338d40fbebdbc1acc73a0ea23795b2db Mon Sep 17 00:00:00 2001
+From: Mitch Effendi <windowsxp@gmail.com>
+Date: Mon, 23 Nov 2026 16:43:52 -0500
+Subject: [PATCH 06/10] seed_misses: also parse the [UNLIFTED] branch miss
+ class
+
+A lifted function branching into an unlifted address prints
+'[UNLIFTED] branch into seg061:41F4 has no lifted code' (main.c) --
+the same closure problem as a dispatch MISS, so feed it to the same
+seed loop. First seen in Hollywood High's HH16.EXE startup.
+---
+ tools/ne/seed_misses.py | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/tools/ne/seed_misses.py b/tools/ne/seed_misses.py
+index 15379ef..624de89 100644
+--- a/tools/ne/seed_misses.py
++++ b/tools/ne/seed_misses.py
+@@ -30,6 +30,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+ from ne_parse import parse_ne
+ 
+ MISS_RE = re.compile(r'(?:dispatch_)?(?:far|near) MISS seg=(\d+) off=([0-9A-Fa-f]+)')
++# The other miss class: a LIFTED function branched (direct far call/jump or a
++# function pointer the lifter pre-seeded) into an address nothing made a
++# function: `[UNLIFTED] branch into seg061:41F4 has no lifted code` (main.c).
++UNLIFTED_RE = re.compile(r'\[UNLIFTED\] branch into seg(\d+):([0-9A-Fa-f]{4}) has no lifted code')
+ 
+ 
+ def main():
+@@ -50,7 +54,9 @@ def main():
+         seeds = json.load(open(args.seeds, encoding='utf-8'))
+     text = open(args.log, encoding='utf-8', errors='replace').read()
+     added = 0
+-    for seg, off in sorted({(int(a), int(b, 16)) for a, b in MISS_RE.findall(text)}):
++    hits = {(int(a), int(b, 16)) for a, b in MISS_RE.findall(text)}
++    hits |= {(int(a), int(b, 16)) for a, b in UNLIFTED_RE.findall(text)}
++    for seg, off in sorted(hits):
+         mod = next(((m, seg - lo) for lo, hi, m in ranges if lo < seg <= hi), None)
+         if mod is None:
+             print(f'  seg{seg}:{off:04X} is in no module, skipped')
+-- 
+2.52.0
+

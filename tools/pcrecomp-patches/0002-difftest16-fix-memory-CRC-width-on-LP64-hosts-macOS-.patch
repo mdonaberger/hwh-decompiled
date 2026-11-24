@@ -1,0 +1,41 @@
+From 06d7117c983bc373254b781e08e6d56abc5a1fe2 Mon Sep 17 00:00:00 2001
+From: Mitch Effendi <windowsxp@gmail.com>
+Date: Mon, 23 Nov 2026 15:19:46 -0500
+Subject: [PATCH 02/10] difftest16: fix memory-CRC width on LP64 hosts
+ (macOS/Linux)
+
+The generated harness accumulated the memory CRC in unsigned long (64-bit
+on LP64) while the Python reference masks to 32 bits per step, so every
+instruction reported 'memory differs' on macOS. Use uint32_t + %08X to
+match the reference exactly.
+---
+ tools/lift/difftest16.py | 11 +++++++----
+ 1 file changed, 7 insertions(+), 4 deletions(-)
+
+diff --git a/tools/lift/difftest16.py b/tools/lift/difftest16.py
+index a54921f..81d5268 100644
+--- a/tools/lift/difftest16.py
++++ b/tools/lift/difftest16.py
+@@ -405,12 +405,15 @@ int main(int argc, char **argv)
+             for (unsigned i = 0; i < DT_MEM; i++)
+                 g_mem[i] = (unsigned char)((i*7+13) & 0xFF);
+             TESTS[t](&cpu);
+-            unsigned long crc = 0;
++            /* uint32_t, not unsigned long: the Python reference masks the CRC to
++             * 32 bits per step, and on LP64 hosts (macOS/Linux) unsigned long is
++             * 64-bit, which made every test report 'memory differs'. */
++            uint32_t crc = 0;
+             for (unsigned i = 0; i < DT_MEM; i += 4) {
+-                unsigned long w = *(uint32_t *)(g_mem + i);
+-                crc = crc * 16777619ul ^ w;
++                uint32_t w = *(uint32_t *)(g_mem + i);
++                crc = (crc * 16777619u) ^ w;
+             }
+-            printf("%u %u %04X %04X %04X %04X %04X %04X %04X %04X %u%u%u%u%u %08lX\n",
++            printf("%u %u %04X %04X %04X %04X %04X %04X %04X %04X %u%u%u%u%u %08X\n",
+                    t, v, cpu.ax, cpu.cx, cpu.dx, cpu.bx, cpu.sp, cpu.bp,
+                    cpu.si, cpu.di,
+                    (cpu.flags>>0)&1, (cpu.flags>>6)&1, (cpu.flags>>7)&1,
+-- 
+2.52.0
+

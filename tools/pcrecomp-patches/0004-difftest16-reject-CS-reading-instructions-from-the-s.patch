@@ -1,0 +1,37 @@
+From c147c3289965ddd8978c44c99156b63b50cea12f Mon Sep 17 00:00:00 2001
+From: Mitch Effendi <windowsxp@gmail.com>
+Date: Mon, 23 Nov 2026 15:44:03 -0500
+Subject: [PATCH 04/10] difftest16: reject CS-reading instructions from the
+ standalone harness
+
+An instruction that reads cpu->cs (e.g.  in the Borland
+RTL init) cannot be compared: the C side's CS is always 0 (flat SEG_OFF)
+while the Unicorn side's is CODE_AT>>4 (16-bit IP fetch requires it).
+Both are correct in their own model; the discrepancy is a property of
+the harness, not a lift defect. Add to the same rejection class as
+cs: overrides.
+---
+ tools/lift/difftest16.py | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/tools/lift/difftest16.py b/tools/lift/difftest16.py
+index 81d5268..c6128c6 100644
+--- a/tools/lift/difftest16.py
++++ b/tools/lift/difftest16.py
+@@ -120,8 +120,11 @@ def testable(stmt, text):
+     # high bits of the code address (16-bit IP is only 16 bits wide), while
+     # this harness resolves every selector through SEG_OFF. The two read
+     # different addresses by construction -- a property of the harness, not a
+-    # finding.
+-    if 'cs:' in text:
++    # finding. Same for any instruction that READS cpu->cs (e.g. `mov ds:[x],
++    # cs` — the RTL saving its CS): the C side's CS is 0, the Unicorn side's
++    # is CODE_AT>>4. Both are correct in their own model; they just disagree
++    # here.
++    if 'cs:' in text or re.search(r'cpu->cs\b', stmt):
+         return False
+     if text.startswith(('rep', 'movs', 'stos', 'lods', 'scas', 'cmps', 'int',
+                         'call', 'j', 'loop', 'ret', 'push', 'pop', 'lds',
+-- 
+2.52.0
+

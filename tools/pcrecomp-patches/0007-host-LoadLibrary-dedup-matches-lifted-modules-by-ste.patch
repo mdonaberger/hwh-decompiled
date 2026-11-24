@@ -1,0 +1,43 @@
+From 2d294ed5045cd3147e55241e3a4968f3c0bdc10d Mon Sep 17 00:00:00 2001
+From: Mitch Effendi <windowsxp@gmail.com>
+Date: Mon, 23 Nov 2026 16:49:36 -0500
+Subject: [PATCH 07/10] host: LoadLibrary dedup matches lifted modules by stem
+
+Hollywood High LoadLibrary's MAIN16.DLL by path; the base kept the
+extension and missed the lifted module registered as plain MAIN16, so
+the DLL was registered twice (resource copy 0xF003 vs lifted 0x003C)
+and GetProcAddress(F003, _SCRIPTMAIN) found no RecompModule - the
+game showed its 'opening activity is missing' box and exited.
+Extension-stripped matching applies only to dot-less (lifted) names,
+so Oddballz's DYNAROO.ODD/DYNAROO.ODX pair stays distinct.
+---
+ runtime/win16/host/ne_resources.c | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/runtime/win16/host/ne_resources.c b/runtime/win16/host/ne_resources.c
+index db66f91..6ebe2d8 100644
+--- a/runtime/win16/host/ne_resources.c
++++ b/runtime/win16/host/ne_resources.c
+@@ -255,6 +255,19 @@ uint16_t ne_loadlib(const char *name, const char *hostpath) {
+     }
+     for (int i = 0; i < g_nmods; i++)
+         if (strcmp(g_mods[i].name, base) == 0) return recomp_hinst_alias(g_mods[i].hinst);
++    /* Hollywood High LoadLibrary's MAIN16.DLL BY PATH, so `base` keeps the
++     * extension and misses the lifted module registered as plain "MAIN16";
++     * the DLL then lived twice (0xF003 resource copy vs 0x003C lifted) and
++     * GetProcAddress(F003, _SCRIPTMAIN) found no RecompModule -> the game's
++     * "opening activity is missing" box. Match the stem against modules whose
++     * name has no dot (i.e. lifted ones): a path-loaded pair like Oddballz's
++     * DYNAROO.ODD/DYNAROO.ODX both carry dots and stay distinct. */
++    const char *dot = strchr(base, '.');
++    size_t stem = dot ? (size_t)(dot - base) : strlen(base);
++    for (int i = 0; i < g_nmods; i++)
++        if (!strchr(g_mods[i].name, '.') && strlen(g_mods[i].name) == stem
++            && memcmp(g_mods[i].name, base, stem) == 0)
++            return recomp_hinst_alias(g_mods[i].hinst);
+     /* Only serve modules that actually ship as game NE files we can parse. */
+     if (g_nmods < (int)(sizeof g_mods / sizeof g_mods[0])) {
+         uint16_t hinst = (uint16_t)(0xF000 + g_nmods);
+-- 
+2.52.0
+
