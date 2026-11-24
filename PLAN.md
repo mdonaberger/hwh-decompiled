@@ -3550,3 +3550,26 @@ confirm the codec-name path; (2) compare seg058's chain returns (the
 divergence = the slot that returns fatal-vs-nonfatal. The seg057 key
 builder + the seg082 FA01 = also in the chain (the key pass = FA01 →
 the RF open attempt).
+
+### The String fill chain (verified): seg096_00DA stamps → seg095's buffer → the String
+
+The first write to the String object (ds:0x4F64) = seg004_47C9 (the
+memcpy) inside seg026_0876 (the setter, dispatched 001A:0872 from
+seg077_00C4 ← seg095_0130 ← seg095_0115). The copied source =
+seg095_0115's stack buffer [bp-0x108] — pre-filled by
+seg096_00D6 → seg096_00DA (the record stamper, reached via the thunk
+chain from 0115's arg-less call — 00DA reads [bp+0x10] through the
+shared thunk frame = 0115's caller's args).
+seg009_090E/097D then copies the SAME buffer (the 0x106 bytes at
+[bp+0xA/0xC]) into the exception record — the throw's record = the
+same data. si at 090E measured = 0 (NOT ≠0 — the throw condition needs
+re-checking: the advisory says 097D throws when si≠0; si=0 measured —
+the throw may be the SECOND 090E pass (the two vt[+0x504] calls: 3|1
+then 1)).
+The record content = the RTL error message = the seg096 layer's OWN
+error state (the "file not found" from the earlier RF operations)
+propagated into the stamped record. The 00DA args ([bp+6]=the id word,
+[bp+8]=the dword ptr) = the stamp SOURCE — trace the caller of 0115
+(seg095_0105 ← seg095_0102? the HH16 init) for the buffer's original
+fill. [VERIFY] — the C0 stack residue vs the seg096 layer's error
+state.
