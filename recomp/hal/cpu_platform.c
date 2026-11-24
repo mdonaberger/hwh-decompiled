@@ -266,6 +266,23 @@ void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
     if (log_disp < 0) log_disp = getenv("RECOMP_LOG_DISPATCH") ? 1 : 0;
     if (log_disp)
         fprintf(stderr, "[disp] far %04X:%04X (entry)\n", seg, off);
+    /* bring-up probes at ENTRY (the aborting calls never return) */
+    if (seg == 0x1A && off == 0x301)
+        fprintf(stderr, "[cmd26] cmd=%04X (entry)\n",
+                mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4)));
+    if (seg == 0x60 && off == 0x01FD) {
+        uint16_t roff = mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4));
+        uint16_t rseg = mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 6));
+        uint16_t cmd = mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 8));
+        char nm[49]; int nn = 0;
+        for (int i = 0; i < 48; i++) {
+            char c = (char)mem_read8(cpu, rseg, (uint16_t)(roff + 0xF + i));
+            if (!c) break; nm[nn++] = c;
+        }
+        nm[nn] = 0;
+        fprintf(stderr, "[rfopen-fail] cmd=%04X rec=%04X:%04X name=\"%s\"\n",
+                cmd, rseg, roff, nm);
+    }
     int hit = (seg == 0xFFF0)
         ? dispatch_kernel_export(cpu, off)
         : recomp_dispatch_lookup(cpu, seg, off);
@@ -274,12 +291,6 @@ void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
                 seg, off, cpu->ax, hit ? "" : " MISS");
     /* bring-up: the seg26 animation dispatcher's command code (the caller
      * pushes the command last; at entry it sits at ss:sp+4) */
-    if (seg == 0x17 && off == 0x12C9)
-        fprintf(stderr, "[anim] 12C9 arg=%08X\n",
-                mem_read32(cpu, cpu->ss, (uint16_t)(cpu->sp + 4)));
-    if (seg == 0x1A && off == 0x301)
-        fprintf(stderr, "[cmd26] cmd=%04X -> ax=%04X\n",
-                mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4)), cpu->ax);
     /* bring-up: MAIN16's C0 init-table callbacks — which step fails?
      * the walk dispatches these seven far and aborts when one is nonzero. */
     if (seg == 4) {
