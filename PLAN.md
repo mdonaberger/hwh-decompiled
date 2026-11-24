@@ -2345,3 +2345,29 @@ the lifted code for writes near 0x61E2 (or reads/writes computed via the
 0x6168 base + 2); break that writer and read what it stores.
 Also note: seg077_0D2E/0D32 is a DIFFERENT 0D2E than seg085_0D2E (both
 exist; the RF loader's path-builder is seg085_0D2E per the earlier bt).
+
+### SESSION 17: found it — the dir pointer is written at 077's 0E59-site by
+### seg085_02EC's result, gated by `cmp eax(0:0 result), 0 → 0E9E`
+
+The region at seg077.c:3180-3235 (the sound init's RF-module registration):
+1. calls seg080_0C79 / seg098_0F01 (config reads: ds:0x62CE/0x62D0/0x62D2 —
+   the sound config globals!),
+2. calls seg085_02EC with a 12-word arg block (incl. ds:[0x341C], the args
+   [bp+6..0x18], seg85:0000 as a callback),
+3. `cmp dword [bp-6](the 02EC result), 0; je 0E9E` — **FAILURE → 0E9E**
+   (skips the table fill!),
+4. success: `shl bx=si,3` (8-byte table entries at 0x61E6/0x61E8/0x61EA/
+   0x61EC!) and stores the 02EC result's DX:AX pair — the DIR POINTER.
+So the table entry is 8 bytes (not 6 — the 0914 reader used *6 — a LIFTED
+READER BUG or a different entry view; the WRITER uses *8). The entry's
+dir pointer = seg085_02EC's result. Our 02EC returned 0:0 → 0E9E → the
+table never filled → the dir pointer stays 0 → the empty path.
+seg085_02EC = the sound-config INIT (reads ds:0x62CE/62D0/62D2 = the sound
+config globals + ds:[0x341C] + the args). The 02EC result 0:0 = its init
+failed. The 02EC body is the next read: what makes it return 0:0 — likely
+the sound config globals (0x62CE..) are empty because the config-file read
+(0AFC's tree via 071_18EC → seg071_18EC → ... the file-based config reader)
+didn't fill them.
+NEXT: read seg085_02EC's body and the writers of ds:0x62CE/62D0/62D2 — the
+sound config globals' fill path (the config-file parse from engine.rf or
+prefs.ini — the same reader family as 0AFC). This is the last link.
