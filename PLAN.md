@@ -5103,3 +5103,33 @@ Notes:
 - TranslateAccelerator still never fires: its gate needs ds:[0x8B4C]
   (USER_LOADACCELERATORS stub result) AND dword ds:[0x62CE] (written by
   the classlib scheduler, seg081_3251) AND seg098_0F01(ptr) != 0.
+
+### Layout stubs filled; the menu-path gap precisely located (49e76f57)
+
+- USER_GETSYSTEMMETRICS now reads nIndex and returns 640/480 for
+  SM_CXSCREEN/SM_CYSCREEN (the lift passes 0/1 at seg080_1075/1080 and
+  seg094_280). GETWINDOWRECT writes (0,0,640,455). GETTEXTMETRICS fills
+  an 8x16 fixed TEXTMETRIC. GDI_CREATEBITMAP seeds via gflat() — the
+  old mem_read8(seg, off+i) wrapped the 16-bit offset at 65280 bytes
+  (the 640x102 sprite at boff 0xB190 read 69% wrong addresses).
+- Measured: composites now 640x102 (real dims); paint 0 → 65280 (logo
+  sprite reaches g_idx) → 0 (menu background clear).
+- The SetDIBits arg slots verified correct against seg080_3042's push
+  order; the mono masks ARE filled (silently).
+
+### Next session: the menu path (seg095_08E7)
+
+The per-message dispatcher branches on the dialog-mode flag ds:[0x3306]:
+- 0x3306 != 0 (current): IsDialogMessage → TranslateMessage →
+  DispatchMessage. TranslateAccelerator NEVER runs.
+- 0x3306 == 0: msg==0x12 check (0926) → seg066_00B9 → seg095_088A →
+  088E (the accelerator gate: ds:[0x8B4C] + dword ds:[0x62CE] +
+  seg098_0F01(ptr)) → TranslateAccelerator.
+
+The flash run passed through the accelerator path once (wwdiag:601) and
+immediately after loaded the 296336-byte menu resource and composited
+640x61 with the 38400-px present. Who sets ds:[0x3306], and what should
+clear it after menu init, is the next question — with the scheduler now
+alive (the qwave fix), the classlib init (seg081) should progress
+further; watch ds:[0x62CE] (written at seg081_3251 after the
+seg098_0D24(0xC9,0,-1) thunk call).
