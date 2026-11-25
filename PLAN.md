@@ -8708,3 +8708,32 @@ the intro silently when the file is absent. The 54-byte stub changes
 nothing observable at this frontier — keep or drop it freely; the
 stock-vs-recomp logo condition now matches (both absent). The stock's
 own missing-logo behavior awaits the interactive S3-driver run.
+
+### Control-rig status: the display-driver hunt (deterministic video garble)
+
+The window-scoped capture works (JXA: CGWindowListCopyWindowInfo ->
+castRefToObject -> deepUnwrap -> filter /dosbox/ -> window number ->
+`screencapture -x -l<N>`; no frontmost, no keystrokes, nothing of the
+user's desktop in frame; each capture deleted after reading).
+
+Tried and failed:
+- MS generic SVGA256 (Driver Library): *vddsvga -> Invalid VxD;
+  *vddvga -> "Error loading" driver failure.
+- S3 Trio64V+ 1995-96 driver (s3trio.drv + vdds3.386): display=*vdds3
+  -> "Cannot find a device file ... vdds3" (the *name form fails for
+  third-party VDDs); device=vdds3.386 -> Windows boots 386-enhanced
+  (KRNL386 active) but the video GARBLES deterministically (vertical
+  bars; identical pattern at cycles=max and cycles=50000) — the
+  1996 Trio64 driver's mode set is incompatible with DOSBox-X's S3
+  emulation.
+Remaining permutations: machine=svgatseng + an ET4000 Win31 driver,
+or the older S3 765/968-era Win31 driver (dosdays.co.uk S3 downloads),
+or DOSBox-X's video-setting variants (vesa modes / vga_model). The
+.kvm trees never had a 256-color driver (256COLOR.BMP in WINDOWS
+suggests the original owner hit the same wall).
+
+NOTE: the control questions that matter most are already answered by
+the binary itself (the open handler has no script start by design —
+read from the code, not observation). The VM adds: boot-to-editor
+behavior, the intro/missing-logo behavior, and the API-call ORDER.
+The recomp's no-stub run already matches the VM's no-logo condition.
