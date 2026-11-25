@@ -7406,3 +7406,26 @@ entry nearby in the export table). The NE export tables are in the
 ISO files (UNMAIN16.DLL's export 2 decoded earlier: 2:0x56). With the
 shim resolving them, PlayScript runs the play in the script VM — the
 whole point of the recomp.
+
+### GetProcAddress(MAIN16, _SCRIPTMAIN) RESOLVED: 0005:1E00 ran at boot
+
+The shim resolved the script-main entry — `[kernel16] GetProcAddress
+(MAIN16, _SCRIPTMAIN) -> 0005:1E00` — and the lifted **seg005_1E00**
+(MAIN16's task-init: arg1=08F4:400A) **RAN at boot** (the [1E04]
+probe, line 265 — before any play file activity). The script task WAS
+created at boot; the "Abnormal program termination" came later in the
+play-open flow.
+
+THE STATE, fully reconciled: the script engine's task exists; the
+play file opens and parses via the injected File-Open; the play's
+resources stream; the continuation enqueues — and the execution
+chain's next stage aborts with the C runtime's abort() somewhere in
+MAIN16's post-ScriptMain play-open path. The frontier is now INSIDE
+MAIN16's own code (the abort between ScriptMain and the play), not a
+missing kernel primitive.
+
+NEXT SESSION: probe the "Abnormal program termination" abort in the
+RECOMP_OPEN_FILE run — hook MAIN16's abort call site (seg004_00A3's
+region per the kernel16_mac.c note — the RTL abort at ds:[0x45]) and
+read the failing check. The play-load chain is otherwise complete
+through the stock file-dialog path.
