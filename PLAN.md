@@ -8667,3 +8667,44 @@ Setup (one-time, DONE this session):
 - The control answers, by observation: editor-without-logo boot, intro
   play, open-vs-play semantics, and (via dosbox-x's debugger) the
   RegisterClass/CreateWindow/SetTimer order.
+
+### Control-rig rules (hygiene)
+
+- NO frontmost-raising, keystroke injection, or full-screen capture
+  automation while the user is active: captures included the live
+  desktop/browser; keystrokes can land in the frontmost app. The
+  interactive VM run is a USER step (single command recorded above);
+  the automation loop never drives it. All ten /tmp/hh_stock_*.png
+  captures were deleted.
+- Driver provenance (the rig lives in gitignored .vm/, so record it):
+  256-color candidates fetched from archive.org —
+    item "Windows3.1256ColorDisplayDriver" (svga.exe, MS Driver
+    Library self-extractor; contains SVGA256.DRV, VDDSVGA.386,
+    SVGA256.3GR + FON files; LICENSE.TXT in the item) — FAILED
+    (Invalid VxD / driver-load error);
+    item "s3-trio-64v-plus-win-31-95-drivers" (7z; WIN31/S3TRIO.DRV +
+    VDDS3.386 + VDDS3764.386) — WIRED (display.drv=s3trio.drv,
+    display=*vdds3), launch UNTESTED at write time.
+
+### The logo-stub condition mismatch (before any stock-vs-recomp diff)
+
+Every recomp trace so far boots with RECOMP_SKIP_LOGO=1 serving a
+54-byte stub, which makes OpenFile(OF_EXIST, Hob_Logo.wmo) succeed and
+routes the boot into MOVI validation. The control VM has NO
+Hob_Logo.wmo — the stock will show its missing-logo behavior. Before
+comparing, run ONE recomp pass with RECOMP_SKIP_LOGO unset and diff
+the seg084/editor-phase behavior; if the stock skips the intro when
+the file is absent, the stub is a deviation to drop from the default
+harness.
+
+### The no-stub run: the logo stub is observably inert at this frontier
+
+RECOMP_SKIP_LOGO unset (no Hob_Logo.wmo anywhere, matching the control
+VM's condition): the OpenFile attempts fail (48 candidate-walk log
+lines, NO [skip-logo] serve), ZERO MessageBoxes, no crashes — and the
+engine setup completes IDENTICALLY: [0301] msg ids 2/3/4 fire, bound=1,
+engine=400B:0A3A +3E0=005E:1FA4, the same three paints. The boot skips
+the intro silently when the file is absent. The 54-byte stub changes
+nothing observable at this frontier — keep or drop it freely; the
+stock-vs-recomp logo condition now matches (both absent). The stock's
+own missing-logo behavior awaits the interactive S3-driver run.
