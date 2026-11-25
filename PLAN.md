@@ -5860,3 +5860,29 @@ Next, so log seg089_2553/2586 (the two write sites) + the prepare
 site around seg089:7714; (3) dseg 0x2044=1 (pending) is never cleared
 by the free-clock pops — find its reader (grep dseg 0x2044 stores/
 loads) — that is the most likely single gate.
+
+### Refill gate found: the per-channel slot table at ds:[0x7724]/0x7674
+
+seg089_0B47 reads the slot counter ds:[0x7582]; the refill loop scans
+the channel table: tag byte at ds:[si+0x7724] == 0x50 ('P' = playing)
+selects the channel, 32-byte channel struct at ds:[si*32+0x7674]
+holds its header queue. 8 write calls (wr2553/wr2586) across 93,122
+refill cycles (1552/s — the pump spins every step): the intro
+channel's tag left 'playing' only while its 4 headers existed; the
+oscillating 0x2044 (0CB3 clear → 0CC5 set, aliased by 251-interval
+sampling) is the per-Next heartbeat, healthy. The state dump at
+refill n=1 (pre-OPEN): 0x2024=0 handle not yet stored; 0x203C/0x2040
+= 0x44F955A2 ms = the host tick reference.
+
+CONVERGED CHAIN: boot writes 4 intro chunks → completions pump Next
+(887 pops) → data exhausted → tag cleared → scheduler idles with
+playing=1/0 oscillation → NO new channel is allocated (0x7582 stays)
+because **the shot-2 data source + channel creation is the DEMO
+SCRIPT'S cue**, not qwave state. The engine is waiting for the
+playfile's next event — in the 1996 app that is the caption/TTS cue
+(the golden frames' caption bars pair with audio; the Mac sidecar
+performs it). RustVoiceTTS slots exactly here: the caption cue is the
+missing wake. Next session: log ds:[0x7582] allocs + find the demo
+script's cue source (the .HHI playfile driver in the port tree feeds
+it in hwh-play; the recomp app loads the same playfile via its
+script VM).
