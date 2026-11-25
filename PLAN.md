@@ -9362,3 +9362,26 @@ messages, route them on the new chain (the 3E52 proc's own message
 path); (c) the frame present: the paints = 1 (the present ran once) —
 the frame pump (30 Hz) is gated on PeekMessage calls — the new chain's
 PeekMessage rate needs checking.
+
+### The tick proc spins: the movie engine's INIT prerequisite is missing
+
+The tick dispatch to seg91:3E52 (the relocation target) = the movie
+engine's tick proc — which SPINS (17.4M calls, never returning to
+seg072_0243). Inside the spin: the proc = waiting for its INIT — the
+movie file was NEVER OPENED in this run (the h=15 reads = 0! The
+earlier runs' E:\\Hob_Logo.wmo open happened via the OLD chain's flow,
+which the new dispatch pre-empts).
+
+The ordering: the OLD chain (04CE → the flow) reached the movie open;
+the new dispatch (3E52) = pre-empts the flow at the tick dispatch, so
+the engine's INIT (the movie open/parse, the engine object's movie
+fields) never runs before the ticks start.
+
+NEXT SESSION (single thread): find the movie engine's INIT — what
+seg91_3E52 (or its caller chain) expects initialized before the ticks
+(the movie file handle, the stream object, the frame-decode state).
+Two routes: (a) find the engine's INIT proc (seg91's own init or the
+caller chain's setup) and invoke it before the tick dispatch; (b)
+restore the OLD dispatch (04CE) and let the flow reach the movie open
+naturally — then swap the dispatch to 3E52 only after the open.
+Route (b) = the flow-order fix; route (a) = the init-call fix.
