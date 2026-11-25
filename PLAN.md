@@ -6624,3 +6624,33 @@ the enqueuer), and read seg077_05AF to confirm it processes task
 nodes (the executor identity). With those two facts, the minimal
 host-side nudge (arm the tick through the stock handler path) can be
 designed without forgeries.
+
+### Executor identity confirmed; enqueuer is data-dispatched (static path exhausted)
+
+seg077_05AF (the WM_TIMER handler's task chain): reads the pump
+object at ds:[0x1938] and far-dispatches ITS methods **+0x74** and
+**+0x78** (with +0x74 non-zero required — je skips when null). So the
+tick handler = "call the pump object's task-callback methods" — the
+executor of enqueued work, exactly as hypothesized. The pump object
+(0x1938) is the same object whose +0x1C the boot pump called.
+
+The enqueuer chain (2BDF→2BE3→…→2D63) has NO static callers at any
+depth — every link is reachable only via dispatch keys (0x0059:2BDF/
+2BE3, ...). The enqueuer runs through MAIN16/HH16 task-table pointers,
+so static analysis cannot name the original enqueuer; runtime probes
+([2D63store] etc.) already captured what it does (one enqueue of
+node 401D:8D12 into bucket 1, kick D950).
+
+The design for the fix is now fully constrained: the tick handler
+(0944) + pump-object methods (+0x74/+0x78) = the executor; the
+helper window + SetTimer([0x3306], 0x63, 0x6E) = the heartbeat. The
+stock path needs the helper window created (0F2B→1D55 chain from
+1FA4). The remaining unknown is ONLY: what invokes 1FA4's dispatch
+key (0x005E:1FA4 — 0 hits) in the stock boot. Candidates for next
+session: the +0x3E0 slot of the CLASS object 400B:0A3A is invoked by
+the pump object methods (+0x74/+0x78 are far ptrs stored SOMEWHERE —
+check whether any of them equals 0x005E:1FA4 by dumping the pump
+object's method table at ds:[0x1938]'s target) — if 1FA4 IS one of
+the pump object's methods, then the first tick after the pump object
+exists would fire the construction — and the pump object EXISTS
+([0x1938] dereferenced fine at boot). One dump settles it.
