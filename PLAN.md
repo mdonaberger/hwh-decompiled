@@ -7125,3 +7125,29 @@ dispatch sites (the 12 seg002 sites, probed 0-hit), which dispatch
 the registered 0x94:1FA4 construction, which creates the helper
 window and arms the script clock, which runs the executor, which
 drains bucket-1 and plays the loaded BIOCLASS.
+
+### UNMAIN16's LibMain = standard DGROUP heap init; the layers clarified
+
+UNMAIN16's LibMain (seg001_0000, ran at boot): stores hInstance at
+ds:[0x3B], runs LOCALINIT on the DGROUP heap (cx words) — standard
+DLL init, no scheduler start visible. And the import census says
+NOBODY imports UNMAIN16 — its task runner (seg002's +0x3E0 sites)
+schedules UNMAIN16's OWN objects.
+
+LAYER MAP (corrected once more): each module has its own object/task
+system — HH16 (seg076/089/094/095: the app — bucket queue at
+HH16-DGROUP ds:[0x7592], the play-type registry, the editor
+construction family, class object 400B:0A3A), MAIN16 (seg005/010/054:
+the play ENGINE — twin task-init 1E04, +0x3E0 sites at :2044/:2345),
+UNMAIN16 (seg002: another engine layer, +0x3E0 sites ×12). The
+dispatch-key census: HH16's construction (0x5E:1FA4/1869/1995/0F2B/
+1D55) = 0 hits even with the play loaded ([disp94] probes).
+
+THE FINAL QUESTION: what creates INSTANCES of the class 400B:0A3A
+(the +0x3E0 slot's owner)? An instance links to the class and the
++0x3E0 dispatch resolves through it. The instance creation = the
+constructor chain = the editor-phase trigger. Next session: find the
+class 400B:0A3A's constructor (the registration function seg076_05C4
+populated the class table; the instance ctor = a sibling method or
+the class's INIT entry), and find who allocates instances of it —
+that call is the editor-phase trigger and the last untraced link.
