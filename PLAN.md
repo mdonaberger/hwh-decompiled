@@ -7495,3 +7495,25 @@ finding the 0x005E:1FA4 dispatch's caller via the live-arena scan
 (scan the heap segments for the 0004:4E49-style pointer into the
 construction dispatch — the far ptr to 1FA4's caller or the table
 entry that holds it).
+
+### The heap scan widened — still zero; the scanning approach is exhausted
+
+The widened scan (selectors 0x4000-0x4400 step 8, offsets 0..0x30000):
+zero occurrences of 005E:1FA4 and 0004:4E49 far ptrs. The
+construction/enumeration pointers are either stored in a different
+encoding (movable-handle form, or as indices into a loader table), in
+selectors outside the scanned range, or not stored at all (the
+dispatch goes through a computed path — the tag lookup → an index →
+a different table).
+
+NEXT SESSION'S TECHNIQUE CHANGE (scanning is exhausted): hook
+dispatch_far to log ALL dispatched (seg, off) pairs in the
+play-loaded idle state (a census of everything the running engine
+dispatches — the construction dispatch, if it happens, appears in the
+census; its absence proves it never dispatches). Combined with: dump
+the class object 400B:0A3A's FULL extent (the [class] dump covered
++0..0x480 and found no 0x5E ptrs — but the +0x3E0 slot held
+005E:1FA4 after registration per [regstore]; re-dump AFTER the
+registration to see the slot's final content and the entries around
+it). The class table's neighborhood names the sibling methods and
+the vtable layout, from which the dispatcher reads.

@@ -681,6 +681,24 @@ void hal_pump_timers(void) {
                   mem_read16(g_cpup, ds_hh, 0x75A0),
                   mem_read16(g_cpup, ds_mn, 0x759E),
                   mem_read16(g_cpup, ds_mn, 0x75A0));
+          if (bqn == 4) {
+              /* scan the runtime heap selectors 0x4000..0x4200 for far
+               * ptrs into the construction (0x005E:1FA4) and the
+               * enumeration (0x0004:4E49) */
+              for (uint16_t hs = 0x4000; hs <= 0x4400; hs += 8) {
+                  for (unsigned o = 0; o < 0x30000; o += 4) {
+                      uint16_t off = mem_read16(g_cpup, hs, (uint16_t)(o));
+                      uint16_t sg = mem_read16(g_cpup, hs, (uint16_t)(o + 2));
+                      if (sg == 0x005E && off == 0x1FA4)
+                          fprintf(stderr, "[1FA4ptr] heap %04X:%04X -> "
+                                  "005E:1FA4 (the construction slot)\n", hs, o);
+                      if (sg == 0x0004 && off == 0x4E49)
+                          fprintf(stderr, "[4E49ptr] heap %04X:%04X -> "
+                                  "0004:4E49 (the enumeration slot)\n", hs, o);
+                  }
+              }
+              fprintf(stderr, "[scan] done\n");
+          }
           if (bqn == 3) {
               /* byte-scan both DGROUPs for 49 4E 04 00 (far ptr
                * 0004:4E49 — the play-list enumeration dispatch) */
