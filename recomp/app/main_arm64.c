@@ -131,6 +131,7 @@ int main(int argc, char *argv[]) {
     /* 2) Boot each DLL's LibMain in load order */
     if (hal_boot_modules() != 0) return 1;
 
+    { extern int g_fncount; g_fncount = 1; }   /* [VERIFY] the fn-hit hook */
     /* 3) Boot the EXE's startup (the last module, is_dll=0) */
     const RecompModule *host = &RECOMP_MODULES[RECOMP_NUM_MODULES - 1];
     cpu->ds = cpu->es = host->dgroup;
@@ -140,6 +141,23 @@ int main(int argc, char *argv[]) {
     cpu->di = host->dgroup;    /* hInstance == DGROUP selector */
     cpu->cx = host->heap;      /* NE local heap size (stock main.c:508) */
     cpu->si = 0;               /* ES:SI = command line (empty) */
+    { /* RECOMP_CMDLINE: the stock launches plays via the Program
+       * Manager command line; WinMain's chain (seg095_05C2 -> 0611 ->
+       * 0621) appends ES:SI's text into the ds:[0x8B4E] play-name
+       * buffer, and the shell loop's consumer calls
+       * OpenActivity(name). Place the string at stack-seg 0xC000 -
+       * outside hal_zero_stack's scrub window (sp-0x2000 = 0xDFFE). */
+      const char *cl = getenv("RECOMP_CMDLINE");
+      if (cl && *cl) {
+          uint32_t base = cpu->sel_base[RECOMP_STACK_SEG];
+          uint32_t off = 0xC000;
+          for (const char *p = cl;; p++, off++) {
+              cpu->mem[base + off] = (uint8_t)*p;
+              if (!*p) break;
+          }
+          cpu->si = (uint16_t)0xC000;
+          fprintf(stderr, "[boot] cmdline \"%s\" at %04X:C000\n", cl, RECOMP_STACK_SEG);
+      } }
     hal_zero_stack();          /* the C0 reads stack words as args */
     if (!recomp_dispatch_lookup(cpu, host->cs, host->ip)) {
         fprintf(stderr, "%s: entry seg%u:%04X was never lifted\n",
