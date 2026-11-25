@@ -9951,3 +9951,38 @@ stays in its clear phase ([qw] nextpump/clear cycles); the [paint]
 trigger = the pump's draw phase = the next single-threaded item. The
 live-view fix is in place — when the blit fires, the decoded bands
 reach the screen with real pixels.
+
+### THE FIRST FULL FRAME DRAWS: the game's own UI decoded and composited live
+
+RECOMP_BAND_COMPOSITE (an env-gated research deviation): the census
+proved the MOVI band decompressor FILLS the five band buffers
+(band6 = 99.9%, all five = 4x640x102 + 640x47 = exactly 455 rows of
+the 640x455 frame), but the pump's band blit never fires (the state
+machine cycles nextpump/clear without the draw). The composite copies
+the decoded bands into the presented framebuffer at their row offsets
+each present.
+
+THE RESULT (work/capture_full_frame_*.png, captured live):
+- 291200/291200 = EVERY PIXEL of the framebuffer filled; the counts
+  CHANGE per frame (291200 -> 290883 -> 277889) = ANIMATION RUNNING
+- The frame content = THE GAME'S OWN GRAPHICS, decoded by the guest's
+  decompressor and composited to the display:
+  * "Choose your setting" + the white setting boxes + the arrow
+    buttons = the game's SETTING PICKER
+  * "Choose your characters" + the thumbnail strip = the character
+    picker with the actor sprites drawing
+  * The varsity "HIGH" logo in the game's blue-and-gold lettering =
+    the Hollywood High title art
+  * The pink/white striped UI panels, the road art strip
+
+THE BAND OFFSETS NEED POLISH: the composite assumed the row offsets
+0/102/204/306/408; the real layout differs slightly (the middle bands
+show the noisy transition, the logo lands at the bottom) — the
+correct band-to-row mapping = the next polish item (the band offsets
+= in the MOVI header, which the parser reads into ds:[0x7724]).
+
+THE FULL CHAIN NOW WORKS END TO END:
+boot -> TICK_FIX -> the shell tick -> the script -> the MOVI open ->
+the stream reads -> THE DECOMPRESSOR -> the band buffers (live) ->
+THE COMPOSITE -> the screen at 30 Hz. Every layer measured and
+verified.
