@@ -6350,3 +6350,36 @@ populates the object, the class registration itself is the dormant
 phase; (c) 1FA4's callers outside seg094 via the full-lift grep of
 `0x1FA4` (done earlier: only seg076's store — so registration-time
 population + a still-unknown invoker).
+
+### The missing spark: the class is built, the instance is allocated, the CONSTRUCTOR never runs
+
+[regstore] probe: seg076_05C4 ran at boot and registered the method —
+object **400B:0A3A** now carries +0x3E0 = 0x005E:0x1FA4 (the
+construction method, segment 0x5E=94 ✓). The CLASS is built.
+[taskobj] probe: the kernel task pointer ds:[0xFA6] = **6167:656E**,
+whose first 16 bytes (incl. +0x3E0/+0x594) are ALL ZERO — an
+allocated-but-never-constructed instance (no VMT link at +0, no
+fields). Allocation chain verified: seg005_1C2E → seg004_4106 →
+seg001_1C3B/1C3E ran once (the block exists); ds:[0xFA6] was written
+indirectly (seg002_005A — the static writer — never ran).
+
+THE MISSING SPARK, precisely: the CONSTRUCTOR CALL on instance
+6167:656E. Borland object model: after allocation the constructor
+VMT-method must run — it stores the class pointer (400B:0A3A family)
+into the instance's first word and initializes fields. That call
+never happened; the all-zero instance then makes every +0x3E0
+dispatch a no-op-or-garbage, which is why the dispatch census is
+clean but nothing constructs.
+
+NEXT SESSION (tight, two probes):
+1. Who requested the 6167:656E allocation — callers of seg005_1C2E
+   (→ seg004_4106): log the request size + caller; the allocator's
+   caller is the constructor's caller.
+2. Dump class 400B:0A3A's VMT around the constructor slots (read
+   +0x30..+0x70 dwords) — Turbo-Pascal-style constructors sit at
+   known VMT offsets; the never-called constructor's identity falls
+   out of the table.
+With the constructor identified, ONE properly-framed dispatch (object
+6167:656E as [bp+6]/DX per the stock caller's shape — read it first)
+runs the construction chain end-to-end: helper window → script clock
+→ demo auto-play.
