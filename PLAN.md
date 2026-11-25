@@ -8316,10 +8316,10 @@ all-FF final table proves ALL EIGHT entries were processed:
    (ds:[0x47]), WIN87EM.__FPMATH x2 (emulator + error handler 3DBD)
 3. 1D02 (prio 2, near) — C0 runtime init
 4. 4AEE (prio 9, far) — allocates 0x51 bytes → ds:[0x4C60] (selector
-   4008:0BA2) = an OWL TModule object; its first field = the string
+   4008:0BA2) = an RTL program-path buffer (0x51 = MAXPATH+1) holding
    "C:\HHW\HH16.EXE"
 5. 4120 (prio 14, far) — allocates 0x40 bytes → ds:[0x8E30]
-   (4008:0B5E) = a second registry block
+   (4008:0B5E) = an RTL block next to the exit-list head (0x8E2C)
 6. 0044:1484 (prio 20, far, seg68 = NE seg 8) — DGROUP clear
    (ds:[0x572E] = 0)
 7. 004A:65C7 (prio 20, far, seg74 = NE seg 14) — DGROUP sentinels
@@ -8343,9 +8343,8 @@ them exists anywhere in mem_image.bin.
 
 ### Next session's probe
 
-The OWL class-record lookup seg061_4EFA: pushes 0x5C + the module
-object ptr (ds:[0x4C60]) → seg061_127E → far ptr result. 0x5C = the
-class-id slot. Trace: (1) does block1 (ds:[0x8E30], all-zero at walk
+seg061_4EFA is RTL: fstrrchr(path ds:[0x4C60], 0x5C='\\') — pure
+string handling, not a class lookup. Trace: (1) does block1 (ds:[0x8E30], all-zero at walk
 end) get filled during the WinMain flow — dump it at the RegisterClass
 shim instead of walk end; (2) who calls seg061_127E/4EFA with which
 class ids, and which lookups return null in our boot vs the stock.
@@ -8370,10 +8369,66 @@ Find the orchestrator that calls the sibling registration far procs
 (seg098_0841, 005E:0BBD, 003E:00E1) in the stock. Concretely: (1)
 probe dispatch_far in _dispatch.c for targets 005E:0BBD / 003E:00E1 /
 0062:0845 with a fn-ring dump at the hit; (2) find who calls
-seg061_127E (the OWL class-record lookup: args = module object
-ds:[0x4C60] + class id 0x5C) and whether its registry (block1
-ds:[0x8E30], still zero at RegisterClass time — it is the C0 EXIT
-scratch block per 4134/413F, so look elsewhere for the OWL class
-registry); (3) the seg089_093C flow (ds:[0x203A]/[0x203C] state
+the RTL path-splitting chain (fstrrchr); the 4120/4AEE allocations
+are RTL (exit scratch + MAXPATH buffer), NOT a class registry — both
+succeeded, so no allocation-failure theory); (3) the seg089_093C flow (ds:[0x203A]/[0x203C] state
 machine) is the app-layer init around the orchestrator — trace its
 guards.
+
+### CORRECTIONS (from cross-review, verified against files)
+
+- ds:[0x4C60] (0x51 bytes) is an RTL program-path buffer ("C:\HHW\
+  HH16.EXE"), consumer = fstrrchr(path, '\\') — NOT an OWL TModule.
+- 4120/4AEE are RTL allocations (exit scratch + MAXPATH buffer), both
+  SUCCEEDED — the "class registry" and "allocation failure" theories
+  are dead.
+- 005E:0BBD is NOT far-called: it is reached by a NEAR call from
+  seg094_209D (seg094.c:5016-5018, ret 0x20CB), the tail of ctor
+  seg094_1FA8 (far entry 005E:1FA4). 003E:00E1 is reached by
+  jcc/fall-through inside seg062 (chain 0061 → 008B → 00B6 → 00E1;
+  far entry 003E:0061). That is why the static far-ptr search was
+  empty.
+- seg061_44xx-470D is the RTL range (stack check 41CB, exit 4A0C).
+  WinMain = seg095_05BE, called by the C0 right after the walk
+  (seg061.c:166-168).
+- "The stock calls many more constructors" was never observed — the
+  walk is complete by construction; stop hunting there.
+
+### THE FRONTIER (verified chains, addresses)
+
+Reached in our boot:
+- C0 walk: 8 RTL inits at ds:[0x4E68..0x4E98], all run, all marked FF
+- RC98 path: seg061_470D → seg089_0930 → seg095_0742 → seg098_07BE/
+  07C2 → RegisterClass("HW\HWindow", 005F:0C19) — relocation-verified
+
+Unreached (the editor chain):
+- seg094_1FA4 (far 005E:1FA4) — installed at object slot +0x3E0 by
+  seg076.c:1349 ([regstore] probe confirms the store fires), invoked
+  via `call far es:[bx+0x3E0]` at seg002.c (ret sites 06B7/087D/0CC9/
+  0F2E/0F5F), seg010.c:682, seg054.c:2049/2355 — ALL 0 hits in our
+  boot
+- 1FA4 tail (209D) → near 0BBD → RegisterClass(helper class, name
+  ds:[0x330A], wndproc 005E:020C, atom → ds:[0x3308])
+- seg062 chain 003E:0061 → 008B → 00B6 → 00E1 → RC62 (NE seg 2 class)
+
+Dead ends (do not reopen): the 4 host-side forgery drivers (tick
+05AF, WM_TIMER interceptor, 05AF+4 stack words, nullcb hook); hwnd
+09E3 as a CreateWindow product; ctor-walk "early stop"; registry-
+alloc failure; lift bug at 0x15A (disasm == lift).
+
+OPEN QUESTION: what instantiates the object whose +0x3E0 = 1FA4 and
+makes the seg002/010/054 dispatch sites run? (The es:bx object at
+those sites must equal the [regstore] object.)
+
+ONE-NUMBER PROBE (this session): how many live hwnds have window
+word0 != 0 (the GetWindowLong(hwnd,0) object binding). If 0, every
+window is unbound — make RECOMP_SEND_CREATE unconditional and debug
+the WM_NCCREATE/WM_CREATE chain in place.
+
+STRATEGIC OPTION: the "stock" logs so far are the recomp's own host —
+no trace of the ORIGINAL binary exists. One WINEDEBUG=+relay run of
+the original HH16.EXE in the existing CrossOver/winevdm bottle gives
+the ordered RegisterClass/CreateWindow/SetTimer sequence with 16-bit
+caller CS:IP; diffing it against the shim log turns every missing
+link into a lookup. Feasibility unverified (fallback: DOSBox-X/Win9x
++ WDEB386).
