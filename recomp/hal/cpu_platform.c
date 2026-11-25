@@ -290,6 +290,7 @@ void dump_walk_table(CPU *cpu) {
  * it. The runners 4050/40BA/40BE are the RTL's error/exit drivers. */
 void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
     trace_call(cpu, 'f', seg, off);
+    if (seg == 0x59) { static unsigned m59n; if ((m59n++ % 20) == 0) fprintf(stderr, "[mov59] dispatch %04X:%04X n=%u\n", seg, off, m59n); }
     static int log_disp = -1;
     if (log_disp < 0) log_disp = getenv("RECOMP_LOG_DISPATCH") ? 1 : 0;
     if (log_disp)
@@ -316,8 +317,9 @@ void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
             cpu->sp = (uint16_t)(cpu->sp + 4);
             return;
         }
-        fprintf(stderr, "[dispatch] far MISS seg=%u off=%04X (caller ret %p)\n",
-                seg, off, __builtin_return_address(0));
+        if (!(seg == 0 && off == 0x2010))   /* the movie-mode marker misses every tick; rate-limit the spam */
+            fprintf(stderr, "[dispatch] far MISS seg=%u off=%04X (caller ret %p)\n",
+                    seg, off, __builtin_return_address(0));
         cpu->sp = (uint16_t)(cpu->sp + 4);
     }
 }

@@ -9562,3 +9562,66 @@ non-zero content, and another after each TextOut call. If the TextOut
 pixels ARE in g_idx but the present shows 0, the clear happens
 between the draw and the present. If the TextOut pixels are NOT in
 g_idx, the DC3 routing isn't working.
+
+### SESSION FINDINGS (the display chain, the dispatch revert, the cold movie segment)
+
+THE FRAMEBUFFER QUESTION ANSWERED (the checksum probes):
+- gdi_text_blit is NEVER CALLED in the current runs (0 [fb-after-text]
+  hits) — the draw path breaks BEFORE the blit, not after
+- [fb-present] samples g_idx at every present (29-3001 samples/run):
+  0 non-zero bytes ALWAYS — the framebuffer is genuinely empty
+- The one BitBlt (dst=DC3 src=DC1 640x455 SRCCOPY) fires with an
+  EMPTY source (DC1 all zeros) — it copies zeros
+- NOT a present/palette/Metal issue: the present path runs at the
+  full 30 Hz (3001 presents in 100 s)
+
+THE 0:2010 NEAR-FORM DISPATCH MUST SKIP (verified both directions):
+- Routing 0:2010 -> seg91:3E52 (the movie tick) PREEMPTS the flow:
+  the movie open attempts DROP TO ZERO (no Hob_Logo [map?] probes),
+  the engine task queue advances at ~0.1 Hz
+- The plain dispatch_far (the 0:2010 MISS skip) restores the flow:
+  the movie open attempts return (13 [map?] probes), Sound1.rf reads
+  (18), BIOCLASS.HHI opens and maps
+- The working movie run (boot_editor.log era) had 1,074,675 MISS
+  skips — THE MOVIE PLAYED THROUGH THE SKIP, not the routing
+- The 0:2010 MISS spam is now rate-limited (cpu_platform.c)
+
+NO REGRESSION CONFIRMED: the current binary behaves identically to
+the best prior state (18 Sound1.rf reads, 1 BitBlt, the same open
+attempts, the same tick spin ~1.2M calls). The "83 TextOuts" run was
+an earlier binary state, not this one.
+
+THE ATTACH CHAIN RUNS DEEP (all verified firing):
+playreq flag=01 -> the pump consumes it -> seg095_0876 -> the fork
+(ds:[0x1BBA]=01 -> the +0x2C dispatch) -> 0041:1D8D (seg065_1D8D)
+-> seg065_1A48 (returns ax=0 = the normal path, bx allocates).
+But the attach does not STICK: the pump keeps polling (al=00).
+
+THE MOVIE ENGINE SEGMENT IS COMPLETELY COLD:
+- A dispatch probe on seg==0x59 (the movie engine): ZERO dispatches
+  in every run this session (boot_revert, boot_skiplogo, boot_animskip)
+- START-28B8 (the movie start, [vtable] probe): NEVER fired in ANY
+  surviving log including the best prior state
+- The [qwp] start-28B8/close-294A probes: 0 hits everywhere
+- The whole movie player (seg89 = selector 0x59) never dispatches
+
+THE ANIM-SKIP SHIM (RECOMP_ANIM_SKIP, env-gated research deviation):
+- Implemented at seg065_1A4C's entry (the animation step wait check):
+  forces +0x31 (done) = 1, +0x1E (count) = 1, +0x3A (duration) = 0
+- Fires ONCE (record 401E:B98E) then the script still parks — the
+  blocking wait is NOT this record (or not only this record)
+- The park is UPSTREAM: the script interpreter's step loop never
+  reaches the animation step repeatedly
+
+THE SINGLE NEXT GATE: trace the script interpreter's step loop (the
+tick chain 04CE -> 1412 -> the script steps) to find WHICH step the
+interpreter parks at. The [WINR] animation record was one candidate;
+the single anim-skip hit says the park is a different record or the
+steps never loop. The movie START (28B8) dispatches FROM the script's
+play step — the whole 0x59 cold segment says the play step never
+runs.
+
+RESTORE POINT: work/recomp/src.good + work/hostbuild/obj.good (a full
+snapshot of the building, booting tree; work/recomp/src is gitignored
+and tools/ne_lift.py no longer exists — the snapshot is the ONLY
+rollback path).
