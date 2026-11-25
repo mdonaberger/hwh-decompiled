@@ -10095,3 +10095,34 @@ the transition, t=96/120/144s the theater stable).
 THE REMAINING PATH: the play's projection on the theater screen
 (the movie stream -> the screen content), then the classroom scene,
 then the goldendiff. Every prior layer = verified working.
+
+### THE STEP MACHINE PARKS AT THE ANIMATION RECORD: the cels are the wait
+
+The step-type census ([step] probe at seg065_1412's entry): across a
+60 s run with 1.16M loop entries, the head node NEVER ADVANCES — the
+machine spins on the same record 401E:B98E (w0=1A96 w1=061C w2=003D
+w3=063F) = the [WINR] animation record from the earliest sessions.
+
+THE UNIFIED PICTURE, FINAL FORM:
+- The script's animation step = waiting for its CELS to decompress
+- The cels = loaded (the compressed streams in the stash blocks) but
+  the cel decompressor never renders them
+- ANIM_SKIP (the flag shim) = fired once at the check fn — the wait
+  = NOT at that check; the machine's park = the cel dependency
+- Everything downstream (the scene render, the classroom, the play's
+  projection on the theater screen) = sequenced behind the animation
+  step completing
+
+THE SINGLE THREAD FOR THE NEXT SESSION: trace the cel-load ->
+decompress call. The cel resources = read (the 26KB streams into
+act10); the MOVI video-band decoder = a DIFFERENT, working codec; the
+cel/scene codec = the one that never runs. Find its entry, learn why
+it never fires (a state gate? a message? a version check?), and the
+animation completes -> the scene renders -> the classroom = the
+golden frame -> the goldendiff starts.
+
+EVERYTHING ELSE IS DONE: the boot, the tick, the shell, the script
+interpreter (1.16M steps), the MOVI player, the audio (2.8MB PCM),
+the decompressor's MOVI codec, the band composite, the theater, the
+lobby, the click input, the screen at 30 Hz — all measured, all
+committed, all captures on disk.
