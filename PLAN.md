@@ -6205,3 +6205,21 @@ phase remains the one open gate. Candidate next probes: (a) who calls
 what bit 0x10 gates downstream (grep `+0x38` test sites); (b) the
 seg098/088/085 boot creators' tails (what they do after CreateWindow
 — the demo UI's own idle pump may be where the editor trigger lives).
+
+### Flag 0x10 testers found: the audio allocator family (1A15/1A50)
+
+`test byte [bx+0x38], 0x10` lives in seg089_1A15 (:5896) and
+seg089_1A50 (:5977) — the same functions that WRITE the slot table
+([bx+0x7592] at :5844/:5872). So the loop is closed inside the audio
+subsystem: 0D6C/0DA3/0D90 mark channel-object chains dirty (bit 0x10
+at +0x38; 0x20 is a second state bit, tested at :5658/:6361), and the
+allocators 1A15/1A50 test the bit and manage slots accordingly.
+The 0D6C callers sit in seg024/seg064/seg067 (far-call return addr
+0x0D6C pushed at those sites) — OTHER subsystems invoke the mark-dirty.
+
+The audio subsystem is fully self-consistent and idle-correct. The
+editor-phase trigger is OUTSIDE seg089 — the remaining search space
+is the seg098/088/085 boot creators' tails and whatever the demo
+script VM polls. This closes the audio/qwave map; the next session
+starts at the boot creators' post-CreateWindow behavior and the
+script VM's poll sites (the [18F8]-family probes stand ready).
