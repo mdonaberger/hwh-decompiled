@@ -7296,3 +7296,28 @@ lifted segment. The handle→segment mapping lives in the NE loader data
 (the segment/entry tables ne_relocs.py and dis_ne.py already parse).
 Once dispatch_far resolves handle:offset keys, the play handler runs
 and the play loads on the stock path.
+
+### WITHDRAWN: the movable-handle plan and the 0402:0B08 "registered handler"
+
+The 6ae68bbc chain was wrong in its last links:
+- 0402:0B08 is NOT a registered handler or a movable handle — it is
+  the tag bytes {2, 4, 8, 11} at ds:[0x4ADE] misread as a far pointer
+  (my own play3 dump: handlers all zero — `+4AD6: 0000:0000
+  0000:0000`, then `+4ADE: 0402:0B08 160F:1500` = the TAG array).
+- handlers[5] held 0402:0B08 only in play4, after MY host write to
+  seg60:0x4ADA (reverted). No stock-path run (ofn2, full2, play3)
+  contains a far MISS. seg009_0B08/seg017_0B08 = coincidental offsets.
+- `call far es:[bx+0x294]` is not the play-type dispatch — one more
+  object-slot call inside seg026_13EA/seg048_133D.
+There is no movable-handle resolution to add to dispatch_far. The
+0x0B08 lookup is dropped; nothing added to dispatch_far.
+
+THE MEASURED DIVERGENCE (the one supported comparison):
+- Command line (play3): after the two reads it reaches 4D6E →
+  [type-state] idx=0 state=0000:0000 cx=0005 → Program Aborted
+  (handlers[5] is empty — the registration never ran).
+- Dialog (ofn2/full2): two reads, then NOTHING — no [type-state], no
+  [lookup], no [ptype]. The dialog path stalls EARLIER, silently.
+Diff play3 vs ofn2 line by line after each path's second play _hread
+until they diverge — the first differing call is the dialog path's
+stall point.
