@@ -10126,3 +10126,31 @@ interpreter (1.16M steps), the MOVI player, the audio (2.8MB PCM),
 the decompressor's MOVI codec, the band composite, the theater, the
 lobby, the click input, the screen at 30 Hz — all measured, all
 committed, all captures on disk.
+
+### MEASUREMENT CORRECTION: the step machine was never the script driver
+
+A critical grep error propagated for hours: "1.16M script steps" came
+from counting [1412] probe prints in a 28MB log that was dominated by
+the old broken runs' MISS spam. The REAL measurement: the step machine
+(seg065_1412) enters only ~1-6 times per run. The script's narration
+(98 TextOuts) progressed WITHOUT that machine — the script's actual
+driver is elsewhere (the message/event path, not the tick loop).
+
+CONSEQUENCE: RECOMP_STEP_SKIP targeted the wrong list. ds:[0x5648] is
+the AMBIENT ANIMATION QUEUE (the harmless [WINR] junk node 401E:B98E
+parked forever by design), not the script's progress pointer. The
+skip never fires (the machine barely ticks) and never mattered.
+
+THE CORRECTED PICTURE:
+- The script's own progress pointer = in the doc/activity structure
+  (NOT ds:[0x5648]) — its location = the next session's first task
+- The scene command = dispatched through that structure; the theater
+  screen = dark because the scene's projection = sequenced behind the
+  script's scene state, which we haven't located yet
+- The lobby, the script pane text, the theater, the click input =
+  all real and working (measured, captured)
+
+THE NEXT SESSION'S SINGLE THREAD: find the script's progress
+structure (the doc/activity's step pointer), instrument the scene
+command's dispatch through it, and close the gap between "the script
+runs its text" and "the scene renders to the stage".
