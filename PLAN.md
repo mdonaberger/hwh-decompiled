@@ -6065,9 +6065,8 @@ object-walk family (0D73→0D83→0D90→0DCC→0DD9→0DF7→0E91→0ED8→0EED
 0F16→0F2B) that creates CHILD WINDOWS for an object: each step checks
 an object field against 0xFFFF (+0x14, +0xE, +0x16, +0x10 — the
 "not created yet" sentinels) and only proceeds to create when unset.
-The walk never reaches 0F2B in our runs because the sentinel fields
-never read 0xFFFF — either the walk visits the wrong object or the
-fields hold stale non-sentinel values from our window shims.
+(Superseded by the later measured fact: 0D90 itself never runs —
+the walk is never entered at all; see the [walk]-probe section.)
 
 NEXT SESSION (decisive, single probe): at seg094_0D90's entry log the
 object far ptr (es:bx) and the four sentinel fields (+0xE/+0x10/
@@ -6090,13 +6089,14 @@ read (the compare chain feeding 0A24 from the proc switch head), and
 whether that msg ever arrives is the single check that explains the
 missing helper window. The [walk] probe stays in the lift at 0D90.
 
-SESSION MAP (complete, verified): engine boots, plays the intro
-stream lifecycle (28B8 start → 4 chunks → 294A close), idles in the
-object-list pump; the script clock (WM_TIMER 0x63 → seg094_0944 →
-qwave pump + task chain) is dead because its helper window was never
-created — the creation case in seg094's proc never fires. Everything
-else (input, queue, present, pacing, deferred-call drain) is proven
-working or correctly idle.
+SESSION MAP: engine boots and idles in the object-list pump. [INFERENCE
+— stitched from separate runs] the intro stream ran a start→close
+lifecycle (28B8/294A each printed once; chunk submits were not counted
+in that same run). [INFERENCE — from 0944's body] WM_TIMER 0x63 would
+drive qwave pump + task chain, but the handler never ran: its helper
+window was never created (USER_CREATEWINDOWEX stub count 0 across all
+runs). Everything else (input, queue, present, deferred-call drain)
+is proven working or correctly idle.
 
 ### Advisory-verified mechanics: 0BB5 is per-pass via 0BF6; 0D0C is the catch-up
 
@@ -6136,7 +6136,12 @@ each) — the intro/demo UI. The 0A24 creation-continuation and the
 whole 0D73..0F2B walk belong to the EDITOR's construction phase,
 which the engine has never entered.
 
-So the full picture is finally structural, not mechanical:
+[Correction: 0A24 is near-called right after CreateWindow inside the
+seg094 creation functions (3891→3925, 4025→4059), so the block is
+between 0A24 and 0D90 rather than at the proc switch — though our
+[cwin]/[create] probes show neither 1869/1995 nor 0A24 ever ran; the
+four boot windows come from the seg098/088/085 creators.] So the
+structural picture:
 1. Boot: seg098/088/085 build the intro/demo UI (splash + audio
    channels); the intro stream runs a complete open→close lifecycle.
 2. After close, the engine must transition to the EDITOR phase —
