@@ -8850,3 +8850,37 @@ THE GATE, one level up: the presenter's nested loop exit condition
 completion, a mode change, or a queue state). Next session: read the
 seg089_0D23 loop's exit paths and find which state never arrives in
 our boot. Everything measured before this point is downstream of it.
+
+### The presenter loop decoded: it is the frame loop, and it starves its own work branch
+
+seg089_0CC5 (the [qw] setsched proc) = the presenter's scheduler tick:
+  guard 0x2044 (busy) -> now = timeGetTime()
+  elapsed = now - ds:[0x2040]
+  elapsed > 100 (jg)  -> seg089_0D0C  = the WORK branch (ran ONCE at
+                        boot: the first pass had elapsed=1.2e9)
+  0 <= elapsed <= 100 -> seg089_0D23  = clear 0x2044, return
+                        (405k hits - the steady state)
+  elapsed < 0         -> the 0x62EE/0x8C4E frame-sync path, which
+                        WRITES ds:[0x2040]
+
+The [elap] trace: the first pass ran the work; from then on ref==now
+EXACTLY at every sample, elapsed==0 forever. The other writers of
+0x2040 are the refill/nextpump procs (seg089.c:3033, in the frame
+presentation scheduler) - they keep the reference fresh, so elapsed
+never exceeds 100 and the work branch never re-runs. This is a FRAME
+LOOP working as designed (presenting at its own pace), not a stuck
+loop: the [paint] frames and the 30 Hz cycle are its output.
+
+FINAL STRUCTURE (the whole boot): WinMain's outer message loop
+dispatched ONE message; its handler chain entered the presenter's
+frame loop, which presents continuously and never returns. The
+outer-loop features (the tick flag IS set - al=138 constantly; the
+play-request consumer; OpenActivity) sit in the outer loop, reachable
+only when the presenter chain returns.
+
+THE REMAINING QUESTION, final form: does the stock's presenter chain
+ever return to the outer loop (and when), or does the stock's main
+live in the presenter loop with the outer loop as a fallback? The
+stock VM observation answers it; alternatively read what the stock's
+first dispatched message IS (its handler chain) and what would make
+that chain return (a completion state the boot activity reaches).
