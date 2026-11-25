@@ -634,9 +634,9 @@ void hal_pump_timers(void) {
        * ~12 s once — the stock UI route into the play loader. */
       extern uint32_t g_first_present_ms;
       static uint32_t next_menu;
-      if (getenv("RECOMP_MENU_OPEN") && g_main_hwnd
+      if (getenv("RECOMP_MENU_OPEN") && g_main_hwnd && !next_menu
           && g_first_present_ms && now - g_first_present_ms > 15000) {
-          next_menu = 0x7FFFFFFF;   /* ~15 s after the first present */
+          next_menu = 0x7FFFFFFF;   /* fire once, ~15 s after first present */
           msg_push(g_main_hwnd, 0x0111 /* WM_COMMAND */, 0x3266, 0);
           fprintf(stderr, "[menuopen] WM_COMMAND 0x3266 posted to %u\n",
                   g_main_hwnd);
@@ -716,7 +716,25 @@ void USER_DEFWINDOWPROC(CPU *cpu) {
 }
 void USER_LOADCURSOR(CPU *cpu) { ret16(cpu, 1, 6); }
 void USER_LOADICON(CPU *cpu) { ret16(cpu, 1, 6); }
-void USER_SETWINDOWTEXT(CPU *cpu) { ret16(cpu, 1, 6); }
+void USER_SETWINDOWTEXT(CPU *cpu) {
+    { /* [VERIFY] throwaway: log the title text (the document-open names
+         * the window — the stall point names itself here) */
+      static unsigned n;
+      if (n < 8) {
+          uint16_t o = a16(cpu, 4), sg = a16(cpu, 6);
+          char buf[48]; unsigned k = 0;
+          for (; k < 44; k++) {
+              uint8_t ch = mem_read8(cpu, sg, (uint16_t)(o + k));
+              if (ch == 0 || ch < 0x20 || ch > 0x7E) break;
+              buf[k] = (char)ch;
+          }
+          buf[k] = 0;
+          fprintf(stderr, "[settext] #%u hwnd=%u text=\"%s\"\n",
+                  n, a16(cpu, 2), buf);
+      }
+    }
+    ret16(cpu, 1, 6);
+}
 void USER_DRAWMENUBAR(CPU *cpu) { ret16(cpu, 1, 2); }
 void USER_ENABLEWINDOW(CPU *cpu) { ret16(cpu, 1, 4); }
 void USER_BRINGWINDOWTOTOP(CPU *cpu) { ret16(cpu, 1, 2); }

@@ -7234,3 +7234,16 @@ code at seg004+0x1338..0x14B8). The Play command = one of the 0x13xx/
 the switch cases (seg004 code at those offsets) to find which case
 plays the script — that is the Play command id and the handler to
 reach via WM_COMMAND.
+
+### SetWindowText probe FIRED: the app sets the title to EMPTY at boot
+
+[settext] (USER_SETWINDOWTEXT's new log line): hwnd=103 (the main
+frame), text="" — 4+ calls starting right after CreateWindow(hwnd=1,
+"Untitled"). The app's title-setting path RUNS at boot with an EMPTY
+play name — the title machinery is alive; the title = the play name
+when one is loaded. The earlier "SetWindowText never called" reading
+was wrong (the stub was silent). With RECOMP_CMDLINE_PLAY the next
+run should show the play name in [settext] if the cmdline play sets
+the title — and the WM_COMMAND File-Open route should set it after
+GetOpenFileName answers. The [settext] trajectory across the play
+load = the document-open progress marker.
