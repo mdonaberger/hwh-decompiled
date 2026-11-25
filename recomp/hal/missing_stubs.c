@@ -306,8 +306,17 @@ void KERNEL__HWRITE(CPU *cpu)
     { fprintf(stderr, "[shim] KERNEL__HWRITE\n"); ret16(cpu, 0, 10); }
 void KERNEL___AHSHIFT(CPU *cpu)
     { fprintf(stderr, "[shim] KERNEL___AHSHIFT\n"); ret16(cpu, 0, 0); }
-void USER_CREATEWINDOWEX(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_CREATEWINDOWEX\n"); ret16(cpu, 0, 34); }
+/* [VERIFY] helper-window creation (seg094_0F2B → the script-clock
+ * window ds:[0x3306]). Args are a reduced CreateWindow shape pushed by
+ * 0F2B: (…, class-word ds:[0x341C], 0 dword, …). Register a real hwnd
+ * in g_wins and return it — the engine stores the return into its
+ * object and into ds:[0x3306]. */
+extern uint16_t hal_win_alloc(const char *tag);
+void USER_CREATEWINDOWEX(CPU *cpu) {
+    uint16_t hwnd = hal_win_alloc("helper");
+    fprintf(stderr, "[shim] USER_CREATEWINDOWEX -> hwnd=%u\n", hwnd);
+    ret16(cpu, hwnd, 34);
+}
 void USER_DIALOGBOX(CPU *cpu)
     { fprintf(stderr, "[shim] USER_DIALOGBOX\n"); ret16(cpu, 0, 12); }
 void USER_ENDDIALOG(CPU *cpu)
@@ -428,8 +437,21 @@ void USER_KILLTIMER(CPU *cpu)
  * law: pcrecomp runtime/win16/host/win16_impl.c (the fake-handle pattern). */
 void USER_LOADACCELERATORS(CPU *cpu)
     { fprintf(stderr, "[shim] LoadAccelerators -> 0x00F0\n"); ret16(cpu, 0x00F0, 6); }
-void USER_LOADMENU(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_LOADMENU\n"); ret16(cpu, 0, 6); }
+/* [VERIFY] LoadMenu(name@0/2 -> hmenu): dump the menu template's item
+   ids (the WM_COMMAND ids the app's File menu will send). Template:
+   POPUP entries have id 0; MENUITEM entries carry the command id. */
+void USER_LOADMENU(CPU *cpu) {
+    uint16_t noff = a16(cpu, 0), nseg = a16(cpu, 2);
+    fprintf(stderr, "[loadmenu] name=%04X:%04X\n", nseg, noff);
+    if (nseg) {
+        /* walk a few words after the name to show the template shape */
+        for (unsigned w = 0; w < 24; w += 4)
+            fprintf(stderr, "  +%02X: %04X %04X\n", w,
+                    mem_read16(cpu, nseg, (uint16_t)(noff + w)),
+                    mem_read16(cpu, nseg, (uint16_t)(noff + w + 2)));
+    }
+    ret16(cpu, 0, 6);
+}
 void USER_MESSAGEBEEP(CPU *cpu)
     { fprintf(stderr, "[shim] USER_MESSAGEBEEP\n"); ret16(cpu, 0, 2); }
 /* MessageBox(hWnd@10, lpText@6/8, lpCaption@2/4, uType@0): the engine reports

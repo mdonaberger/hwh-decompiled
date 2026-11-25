@@ -6852,3 +6852,35 @@ play file's _lopen/_hread parse — the function the engine returns
 into after reading the header). Once the handler is registered, the
 type check passes, 4D8A dispatches to the handler, and the play
 loads into the script VM — measured by bioclass-vm.perframe.
+
+### Tag table corrected + MenuBar finding: LoadMenu returns 0 — no menu, no commands
+
+Tag-table correction (the off:seg print misread): ds:[0x4ADE..0x4AE3]
+= a STATIC ascending tag table {2, 4, 8, 11, 15, 22} — initialized
+data, not runtime registration. Only the six handler slots at
+ds:[0x4AC6] are runtime state, and all six are zero. There is no
+tag/handler asymmetry: play3's cx=5 means the load asked for TAG 22
+(index 5); the missing datum is **handlers[5] for tag 22** (4C33
+writes it with cx=5). cx=F9E2 cannot come from 4BE6 (returns 0..5 or
+0xFFFF) — play3 is the reference event; the later abort signatures
+are separate events, don't merge.
+
+MenuBar finding: LoadMenu's "name" arg = 0067:3C3B = the string
+**"MenuBar"** — and the shim returns 0 (no menu support). The app's
+menu never exists, so menu WM_COMMANDs can never arrive — the UI
+route to the file dialog is dead without real menu support.
+
+NEXT SESSION (the UI-input route, now with concrete steps):
+1. Parse the MenuBar resource template OFFLINE (it lives in the EXE/RF
+   resources; the resource enumerators in the RF tools can extract it)
+   → the File-Open command id.
+2. Implement minimal menu support: LoadMenu returns a real handle;
+   (optionally DrawMenuBar); then inject WM_COMMAND(File-Open id) to
+   hwnd 1 after idle — input, same category as the golden's "CLICKED
+   PLAY".
+3. COMMDLG_GETOPENFILENAME shim returns the RECOMP_PLAY file —
+   answering a dialog is environment input too.
+4. Then 4E49 → 4C0E → 4C33 runs on the stock path (registration
+   observed live), the play loads, and bioclass-vm.perframe measures.
+Keep the RECOMP_PLAY command line only as a probe vehicle (it opened
+and parsed the file — the parse code stands).
