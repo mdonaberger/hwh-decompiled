@@ -6265,3 +6265,35 @@ around those 12 sites to identify which scheduler loop they belong
 to, then find what should drive it (the boot tasks table? the
 ds=0067 app segment's startup?). Everything below 1FA4 is ready to
 run the moment that dispatch fires.
+
+### ROOT CAUSE FOUND: seg002 (the kernel/callback segment) NEVER RUNS
+
+Census across every run log: ZERO seg002 function entries, ever. All
+12 +0x3E0 dispatch functions ([kern] probes) = 0 hits. seg002 is the
+Win16 KERNEL callback/thunk layer — its `call far es:[bx+0x3E0]`
+sites are the classic kernel→app callback thunks (object method
+tables). In a stock system the KERNEL re-enters the app through these
+(SetTimer→kernel→thunk→TimerFunc, message thunks, task callbacks).
+
+Our recomp intercepts everything at the API shim layer and drives the
+app directly, so the kernel callback layer is bypassed entirely —
+seg002 stays dormant for the whole session. Consequence chain (now
+fully mechanical): construction method 0x94:1FA4 lives in the object
+method tables only seg002 dispatches → never invoked → helper window
+never created → script clock never armed → the demo script's tick
+driver never exists → the engine idles after the intro.
+
+FIX DIRECTIONS (next session, in order):
+1. Read 1FA4's prologue FIRST (what args/object it expects — avoid a
+   second 0944-style forgery), then either
+2. host-drive seg002 the way stock KERNEL would: after the intro
+   close, invoke 0x5E:1FA4 through the same entry the kernel thunk
+   uses (proper frame: the object far ptr with the +0x3E0 slot),
+   or
+3. implement the kernel callback layer: route one API shim
+   (e.g. our SetTimer or a new KERNEL-task hook) to dispatch through
+   seg002's sites so ALL object callbacks (not just the helper) flow
+   through the stock mechanism.
+Direction 3 is the principled fix; direction 2 is the minimal
+experiment to prove the chain end-to-end (1FA4→0F2B→CREATEWINDOWEX
+[shim ready]→1D55→SetTimer [shim ready]→0944→script clock).
