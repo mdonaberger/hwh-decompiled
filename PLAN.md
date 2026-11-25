@@ -5922,3 +5922,24 @@ device was opened → stream active), WAVEOUTRESET/CLOSE clear it. Then
 0BF6 takes the state≠0 branch (no refresh), elapsed grows, 0D0C paces
 at 100 ms, 0BB5 drains, completion reaches the controller, and the
 shot-2 cue can land on a scheduler that is actually listening.
+
+### Stream-state model works: pacing is ALIVE (elapsed cycles 0→100→refill)
+
+Shim now sets guest [0x2022]=1 on waveOutOpen (non-query) and clears
+on RESET/CLOSE. Measured (90 s, boot_state.log): state2022=0001, and
+[elap] now cycles 94 → refill → refresh → 13/31/53 — the pacing gate
+0CC5→0D0C→0BB5 engages at 10 Hz exactly as designed (previously
+elapsed was pinned at 0 and refill never ran; 0CC5 count dropped
+95130→513798 with real pacing). 853 Next pops consumed, no overflow,
+paints unchanged.
+
+Remaining open: the engine's own close path 294A (waveOutReset+Close,
+which would clear the state and notify the controller) still never
+runs — its trigger (all channels' headers drained + tag cleared inside
+0BB5's scan, [0x2024] handle cleared by the engine) doesn't fire
+because the intro channel's tag cleared long ago and the handle
+stays 0xF1. Next: log 0BB5's channel-scan result (tag==0x50 hits) and
+the [0x2024] handle state to find which completion signal the engine
+expects to close the stream — likely a 'headers outstanding' counter
+in the channel struct (si*32+0x7674) that the completion handler
+([tmr]/D950 pop path) decrements to zero.

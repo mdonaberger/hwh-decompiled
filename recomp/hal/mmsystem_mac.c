@@ -98,6 +98,12 @@ void MMSYSTEM_WAVEOUTOPEN(CPU *cpu) {
     if (!query) {
         uint16_t hoff = a16(cpu, 18), hseg = a16(cpu, 20);
         if (hseg) mem_write16(cpu, hseg, hoff, 0x00F1);   /* the device handle */
+        /* [VERIFY] model the stream-active state the engine's scheduler
+         * paces on (seg089 0BF6/0D0C): a device open means a stream is
+         * live; the engine's own 294A close path clears it via
+         * WAVEOUTRESET/CLOSE below. */
+        mem_write16(cpu, cpu->ds, 0x2022, 1);
+        fprintf(stderr, "[mmac] stream state [0x2022]=1\n");
         uint16_t foff = a16(cpu, 12), fseg = a16(cpu, 14);
         if (fseg) {
             uint32_t bps = mem_read32(cpu, fseg, (uint16_t)(foff + 8));
@@ -110,7 +116,11 @@ void MMSYSTEM_WAVEOUTOPEN(CPU *cpu) {
     ret16(cpu, 0, 22);  /* MMSYSERR_NOERROR */
 }
 
-void MMSYSTEM_WAVEOUTCLOSE(CPU *cpu) { ret16(cpu, 0, 2); }
+void MMSYSTEM_WAVEOUTCLOSE(CPU *cpu) {
+    mem_write16(cpu, cpu->ds, 0x2022, 0);
+    fprintf(stderr, "[mmac] waveOutClose -> state 0\n");
+    ret16(cpu, 0, 2);
+}
 void MMSYSTEM_WAVEOUTPREPAREHEADER(CPU *cpu) { ret16(cpu, 0, 8); }
 void MMSYSTEM_WAVEOUTUNPREPAREHEADER(CPU *cpu) { ret16(cpu, 0, 8); }
 void MMSYSTEM_WAVEOUTWRITE(CPU *cpu) {
@@ -133,7 +143,11 @@ void MMSYSTEM_WAVEOUTWRITE(CPU *cpu) {
     }
     ret16(cpu, 0, 8);
 }
-void MMSYSTEM_WAVEOUTRESET(CPU *cpu) { ret16(cpu, 0, 2); }
+void MMSYSTEM_WAVEOUTRESET(CPU *cpu) {
+    mem_write16(cpu, cpu->ds, 0x2022, 0);
+    fprintf(stderr, "[mmac] waveOutReset -> state 0\n");
+    ret16(cpu, 0, 2);
+}
 
 /* waveOutGetNumDevs → 1 (a device exists; 0 = the engine's
  * "requires 16 bit sound" exit path). Win16 purge 2. */
