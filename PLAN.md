@@ -7517,3 +7517,27 @@ the class object 400B:0A3A's FULL extent (the [class] dump covered
 registration to see the slot's final content and the entries around
 it). The class table's neighborhood names the sibling methods and
 the vtable layout, from which the dispatcher reads.
+
+### THE DISPATCH CENSUS: 1.19M far dispatches, ZERO into seg094 (0x005E)
+
+RECOMP_LOG_DISPATCH census (1.19M far dispatches, 120 s): the hot
+dispatches = 0x4E:04CE (1.07M — the idle spin), then MAIN16's
+segments (0x45/0x46/0x44/0x56/0x13/0x4E). **ZERO dispatches into
+seg094 (0x005E)** — the editor-construction family never dispatches.
+seg089 (0x0059) = 14 dispatches; seg004 (0x0004) = 14.
+
+CONCLUSION (measured, final): in the play-loaded idle state, no code
+dispatches into seg094. The construction family is never reached by
+ANY far dispatch — the trigger is not a dispatch at all. Either:
+(a) the construction runs through a NEAR call inside seg004/MAIN16's
+    own code (near dispatches don't appear in the far census), or
+(b) it requires an event that never fires (a message delivered to an
+    object that doesn't exist yet — the circular gate at the object
+    level).
+
+NEXT SESSION: near-call census for seg004 (the near dispatches in
+MAIN16's own code — hook dispatch_near for a census, or scan the
+fn-ring dumps for seg004 functions beyond the allocator). The
+fn-ring's seg004_4080..43E5 tail (from the tracewin) shows the
+near-call path IS running — the functions after 41E2 in that trace
+are the construction's near-called neighborhood, already named.
