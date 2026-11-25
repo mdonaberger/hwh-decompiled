@@ -793,7 +793,6 @@ void KERNEL__HREAD(CPU *cpu) {
     uint16_t h    = a16(cpu, 8);
     FILE *f = file_get(h);
     long fpos = f ? ftell(f) : -1;
-    fprintf(stderr, "[kernel16] _hread(h=%u n=%u pos=%ld)\n", h, n, fpos);
     { /* [VERIFY] throwaway: after the play map read (n=240 pos=566, the
          * dialog path's second read), arm a 200-entry trace window —
          * the next 200 lifted entries = the stall point. */
@@ -805,6 +804,8 @@ void KERNEL__HREAD(CPU *cpu) {
           fprintf(stderr, "[tracewin] armed after the map read\n");
       } }
     CPU *c = hal_cpu();
+    fprintf(stderr, "[kernel16] _hread(h=%u n=%u pos=%ld buf=%04X:%04X base=%08X)\n", h, n, fpos, bseg, boff,
+            bseg < 65536 ? c->sel_base[bseg] : 0);
     /* Dynamic selectors (GlobalAlloc tiles, 0x4000+) are valid buffer targets:
      * sel_base[] covers them (KERNEL_GLOBALALLOC wires each tile). The
      * RECOMP_NUM_SEG bound silently dropped every map/payload read into a
@@ -816,6 +817,7 @@ void KERNEL__HREAD(CPU *cpu) {
     if (f && base < c->mem_size) {
         if (n > c->mem_size - base) n = c->mem_size - base;
         got = (uint32_t)fread(c->mem + base, 1, n, f);
+        fprintf(stderr, "[kernel16] _hread -> got=%u eof=%d err=%d newpos=%ld\n", got, feof(f), ferror(f), ftell(f));
         cpu->ax = (uint16_t)got; cpu->dx = (uint16_t)(got >> 16);
     } else {
         cpu->ax = 0xFFFF; cpu->dx = 0xFFFF;  /* HFILE_ERROR as a LONG */

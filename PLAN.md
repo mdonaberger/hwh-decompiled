@@ -9058,3 +9058,27 @@ state fields (what cel/index/visibility the record holds) through the
 cel-render call to the framebuffer write; find which field or call
 gates the draw off (a visibility flag, a missing cel resource, or the
 render target pointer).
+
+### WOM_DONE routing WORKS; the audio machine ran once; the reads still stall
+
+The fix chain delivered: MM_WOM_DONE (0x3BC) now posted to the frame
+window (g_main_hwnd) per waveOutWrite, the WAVEHDR dwFlags WHR_DONE
+set at delivery, and the activity loop pops it ([pop] hwnd=0001
+msg=03BC). The audio machine (seg095_1300, reached via the frame
+proc's 0D26 routing) **ran once** — but the MOVI player's reads STILL
+re-read Sound1.rf pos 9125 (six times, six fresh GlobalAlloc tiles),
+so the stream still doesn't advance and the paints stay at 3.
+
+The gap: only ONE 03BC reached 1300 while five were posted/popped —
+the frame proc's tree-walk dispatch (0C63 -> 132A -> the object chain
+-> 0D26) delivered the message to the audio object once; the other
+pops either hit a different object or were dropped by the walk.
+
+NEXT SESSION: (a) probe seg095_1300's body — what one pass does (how
+many pending buffers it drains per call) and what state it needs to
+loop; (b) trace the tree-walk dispatch of each popped 03BC (which
+object takes it); (c) the player-side release: what the MOVI player
+reads after WOM_DONE (the hdr flags? a queue count?) — the reads
+re-reading pos 9125 into fresh tiles means the player treats each
+pass as a NEW frame fetch, so the real consumer of the fetched frame
+(-> DC6 -> the band blit) is the piece that isn't advancing.

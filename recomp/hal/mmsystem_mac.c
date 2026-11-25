@@ -58,7 +58,8 @@ uint32_t hal_timegettime_ms(void);
 
 static uint32_t g_wstream_bps;          /* bytes/sec of the last stream */
 static uint16_t g_wstream_hwnd;         /* dwCallback LOWORD (msg sink) */
-struct qpost { uint32_t due_ms; uint16_t msg, wparam; };
+struct qpost { uint32_t due_ms; uint16_t msg, wparam, hwnd; uint16_t hseg, hoff; };
+extern uint16_t g_main_hwnd;
 static struct qpost g_qpost[16];
 static int g_qpost_n;
 
@@ -77,7 +78,12 @@ void mmac_pump_due(void) {
     }
     for (int i = 0; i < g_qpost_n; ) {
         if ((int32_t)(now - g_qpost[i].due_ms) >= 0) {
-            hal_msg_push(0, g_qpost[i].msg, g_qpost[i].wparam, 0);
+            if (g_qpost[i].hseg) {
+                CPU *cc = hal_cpu();
+                mem_write16(cc, g_qpost[i].hseg, (uint16_t)(g_qpost[i].hoff + 4),
+                            (uint16_t)(mem_read16(cc, g_qpost[i].hseg, (uint16_t)(g_qpost[i].hoff + 4)) | 0x1)); /* WHR_DONE */
+            }
+            hal_msg_push(g_qpost[i].hwnd, g_qpost[i].msg, g_qpost[i].wparam, 0);
             g_qpost[i] = g_qpost[--g_qpost_n];
             if (!g_qpost_n) {
                 /* the stream drained — stock MMSYSTEM posts MM_WOM_DONE,
@@ -117,7 +123,10 @@ void MMSYSTEM_WAVEOUTUNPREPAREHEADER(CPU *cpu) { ret16(cpu, 0, 8); }
 void MMSYSTEM_WAVEOUTWRITE(CPU *cpu) {
     /* lpWaveHdr farptr @0/2, cbWaveHdr @4, hWaveOut @6. WAVEHDR (16-bit,
      * cb 0x20): dwUser@0 dwFlags@4 lpData@8/10 dwBytes@12/14. Schedule
-     * the buffer-complete D950 (qwave Next Message) at the stream rate. */
+     * MM_WOM_DONE (0x3BC) at the stream rate — the MOVI player waits for
+     * the buffer-complete notification (the activity loop's
+     * PeekMessage(0x3BB-0x3BD) filter consumes it) before seeking to the
+     * next interleaved chunk. law: stock wave16.c. */
     uint16_t hoff = a16(cpu, 0), hseg = a16(cpu, 2);
     uint32_t nbytes = hseg ? mem_read32(cpu, hseg, (uint16_t)(hoff + 12)) : 0;
     uint32_t ms = (g_wstream_bps && nbytes)
@@ -126,10 +135,13 @@ void MMSYSTEM_WAVEOUTWRITE(CPU *cpu) {
     if (ms > 2000) ms = 2000;
     if (g_qpost_n < 16) {
         g_qpost[g_qpost_n].due_ms = hal_timegettime_ms() + ms;
-        g_qpost[g_qpost_n].msg = 0xD950;
+        g_qpost[g_qpost_n].msg = 0x3BC;
         g_qpost[g_qpost_n].wparam = 0;
+        g_qpost[g_qpost_n].hwnd = g_main_hwnd;
+        g_qpost[g_qpost_n].hseg = hseg;
+        g_qpost[g_qpost_n].hoff = hoff;
         g_qpost_n++;
-        fprintf(stderr, "[mmac] waveOutWrite %u bytes -> D950 in %u ms\n",
+        fprintf(stderr, "[mmac] waveOutWrite %u bytes -> MM_WOM_DONE in %u ms\n",
                 nbytes, ms);
     }
     ret16(cpu, 0, 8);

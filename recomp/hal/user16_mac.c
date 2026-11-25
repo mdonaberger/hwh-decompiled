@@ -71,7 +71,7 @@ static void g_ww_census(void) {
     fprintf(stderr, "[WW-CENSUS] hwnds with word0!=0: %u / touched: %u\n", bound, total);
 }
 static uint16_t g_hwnd_proc_seg[65536], g_hwnd_proc_off[65536];
-static uint16_t g_main_hwnd;   /* the first frame window */
+uint16_t g_main_hwnd;          /* the first frame window (read by mmsystem_mac.c) */
 
 /* ── Message queue ──
  * A simple ring buffer for the guest's PeekMessage/GetMessage. The host
@@ -822,9 +822,11 @@ void hal_pump_timers(void) {
             uint16_t e_s = mem_read16(g_cpup, 60, 0x4F0E);
             fprintf(stderr, "[wwscan] t=%us bound=%u engine=%04X:%04X", (unsigned)(now / 1000), bound, e_s, e_o);
             if (e_s)
-                fprintf(stderr, " +3E0=%04X:%04X",
+                fprintf(stderr, " +3E0=%04X:%04X +2B0=%04X:%04X",
                         mem_read16(g_cpup, e_s, (uint16_t)(e_o + 0x3E2)),
-                        mem_read16(g_cpup, e_s, (uint16_t)(e_o + 0x3E0)));
+                        mem_read16(g_cpup, e_s, (uint16_t)(e_o + 0x3E0)),
+                        mem_read16(g_cpup, e_s, (uint16_t)(e_o + 0x2B2)),
+                        mem_read16(g_cpup, e_s, (uint16_t)(e_o + 0x2B0)));
             fprintf(stderr, " param1BB6=%08X pump1312=%02X arm1314=%02X", mem_read32(g_cpup, 60, 0x1BB6), mem_read8(g_cpup, 103, 0x1312), mem_read8(g_cpup, 103, 0x1314));
             fprintf(stderr, "\n"); }
           uint16_t ds_hh = 103, ds_mn = 60;
