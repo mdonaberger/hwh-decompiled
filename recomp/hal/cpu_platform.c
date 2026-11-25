@@ -301,11 +301,24 @@ void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
         fprintf(stderr, "[disp] far %04X:%04X -> ax=%04X%s\n",
                 seg, off, cpu->ax, hit ? "" : " MISS");
     if (!hit) {
+        if (seg == 0 && off == 0) {
+            /* the notification callback dispatch — resolve to the
+             * REGISTERED callback (ds:[0x4F48/0x4F4A]) */
+            uint16_t cb_off = mem_read16(cpu, cpu->ds, 0x4F48);
+            uint16_t cb_seg = mem_read16(cpu, cpu->ds, 0x4F4A);
+            if (cb_seg && cb_off) {
+                fprintf(stderr, "[nullcb] dispatching to the registered "
+                        "callback %04X:%04X\n", cb_seg, cb_off);
+                dispatch_far(cpu, cb_seg, cb_off);
+                return;
+            }
+            fprintf(stderr, "[nullcb] callback is NULL, skipping\n");
+            cpu->sp = (uint16_t)(cpu->sp + 4);
+            return;
+        }
         fprintf(stderr, "[dispatch] far MISS seg=%u off=%04X (caller ret %p)\n",
                 seg, off, __builtin_return_address(0));
-        fprintf(stderr, "[dispatch] far MISS seg=%u off=%04X (caller ret %p)\n",
-                seg, off, __builtin_return_address(0));
-        cpu->sp = (uint16_t)(cpu->sp + 4);  /* pop the far retaddr */
+        cpu->sp = (uint16_t)(cpu->sp + 4);
     }
 }
 
@@ -366,10 +379,11 @@ void dump_fn_ring(int n) {
 }
 /* called per TRACE_FN entry when g_fncount is set (cpu.h) */
 void trace_window_poll(void) {
-    if (tw_armed && g_fn_ring_pos - tw_pos >= 200) {
+    if (tw_armed && g_fn_ring_pos - tw_pos >= 600) {
         tw_armed = 0;
-        fprintf(stderr, "[tracewin] ~200 entries after the play map read:\n");
-        dump_fn_ring(200);
+        fprintf(stderr, "[tracewin] 600 entries from the arm point:\n");
+        for (unsigned i = tw_pos; i < tw_pos + 600; i++)
+            fprintf(stderr, "  %s\n", g_fn_ring[i & 4095]);
     }
 }
 void recomp_sp_check(const char *nm) { (void)nm; }
