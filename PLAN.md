@@ -6435,3 +6435,38 @@ window, arm the script clock, and auto-play shot-2) never begins.
 Next session should attack the demo-advance question directly (the
 .hhi playfile driver in the port tree — hwh-play's demo advance — vs
 the recomp's script VM state) rather than deeper kernel archaeology.
+
+### CORRECTED + CONVERGED: no task object exists (SEG_3:0xFA6 = 0) — the loader phase was skipped
+
+Advisory-driven corrections, all verified:
+- The earlier [taskobj] read (6167:656E = ASCII "enga") was a
+  wrong-segment artifact: seg002's sites run with DS=SEG_3, so
+  ds:[0xFA6] means SEG_3:0xFA6. Re-read: **SEG_3:0xFA6 = 0** — the
+  kernel task-object pointer is NULL. No task object exists.
+- The "allocation chain seg005_1C2E → seg004_4106 → seg001_1C3B/E"
+  is NOT in the lift (the 0x1C3B hit in seg005.c:4523 is a return
+  offset for seg004_4106, matched by a literal grep). Withdrawn —
+  no phantom instance, no constructor hunt.
+- The logo-stub concern is already answered in PLAN.md (user: "no
+  logo movies play"; the real Hob_Logo.wmo is not on the disc — the
+  stock demo advanced on the same stub), so the seg084 far-callback
+  is not the gate.
+
+NEW MEASURED FACTS:
+- seg002_005A (the only writer of SEG_3:0xFA6) never ran. Its entry
+  seg002_0056 is a DISPATCH entry: **0x0002:0056** — the task-creation
+  call the Win16 LOADER makes when starting a task.
+- Nobody far-calls 0x0002:0056 in our boot: the recomp runtime enters
+  the guest directly at the app entry, skipping the loader phase —
+  so no task object → kernel dispatchers have nothing to dispatch →
+  the registered construction callback (0x94:1FA4 in class 400B:0A3A)
+  never fires → helper window + script clock never exist.
+
+FIX (next session, principled): perform the loader's task-creation
+step at boot — read the callers/frame of the 0x0002:0056 dispatch
+(the loader code in the pcrecomp runtime that should call it), then
+invoke it once before the app entry. That creates the task object
+(SEG_3:0xFA6), after which the stock kernel dispatchers and the
+registered 1FA4 construction can run on real frames. Fallback probe:
+confirm 005A's writes go to SEG_3 (its DS at runtime) and capture the
+object address it stores.

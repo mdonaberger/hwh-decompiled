@@ -20,6 +20,9 @@
 #include "cpu.h"
 #include "runtime_api.h"
 #include "mem_layout.h"
+#ifndef SEG_3
+#define SEG_3 ((uint16_t)3)
+#endif
 
 extern void hal_set_tick(uint32_t t);
 extern uint32_t hal_get_tick(void);
@@ -427,8 +430,9 @@ void USER_DISPATCHMESSAGE(CPU *cpu) {
     { /* [VERIFY] throwaway: inspect the kernel task object (ds:[0xFA6]). */
       static int ti;
       if (ti++ < 3) {
-          uint16_t o = mem_read16(cpu, cpu->ds, 0xFA6);
-          uint16_t sg = mem_read16(cpu, cpu->ds, 0xFA8);
+          /* seg002's sites run with DS=SEG_3; 0xFA6 lives there */
+          uint16_t o = mem_read16(cpu, SEG_3, 0xFA6);
+          uint16_t sg = mem_read16(cpu, SEG_3, 0xFA8);
           if (sg) {
               fprintf(stderr, "[taskobj] %04X:%04X head:", sg, o);
               for (int w = 0; w < 16; w += 4)
@@ -447,8 +451,21 @@ void USER_DISPATCHMESSAGE(CPU *cpu) {
                           mem_read16(cpu, vs, (uint16_t)(vo + 0x594)),
                           mem_read16(cpu, vs, (uint16_t)(vo + 0x596)));
           }
-          else
+          else {
               fprintf(stderr, "[taskobj] ds:[0xFA6]=0 (no task object)\n");
+          }
+          { /* the class object 400B:0A3A: dump the constructor slots */
+            static int ci;
+            if (ci++ < 2) {
+                fprintf(stderr, "[class] 400B:0A3A ctor slots:\n");
+                for (int off = 0x30; off <= 0x70; off += 8)
+                    fprintf(stderr, "  +%02X: %04X:%04X %04X:%04X\n", off,
+                            mem_read16(cpu, 0x400B, (uint16_t)(0x0A3A + off)),
+                            mem_read16(cpu, 0x400B, (uint16_t)(0x0A3A + off + 2)),
+                            mem_read16(cpu, 0x400B, (uint16_t)(0x0A3A + off + 4)),
+                            mem_read16(cpu, 0x400B, (uint16_t)(0x0A3A + off + 6)));
+            }
+          }
       }
     }
     { static unsigned n; static unsigned t;
