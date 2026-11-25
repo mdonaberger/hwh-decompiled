@@ -8207,3 +8207,24 @@ NEXT SESSION (the precise probe):
 3. Once InitApplication completes (all classes registered), the
    rest of the chain follows: InitInstance → the editor windows →
    the helper window → the script clock → the executor → the play.
+
+### THE CLASS NAME: "HW\HWindow" — the OWL's main frame class
+
+The single RegisterClass call registers class name "HW\HWindow"
+(the OWL TFrameWindow class for the Hollywood High main frame).
+Only ONE class registered — the seg094-class (the editor's helper
+window class) is NEVER registered. The OWL InitApplication
+registers classes sequentially; only the first completes.
+
+The second class registration would come from InitApplication's
+continued flow — the next `RegisterClass` call for the editor's
+class (seg094 proc). Since no second call happens, InitApplication
+exits after the first registration. The exit point is inside
+InitApplication's code after the frame class registration and
+before the editor class registration.
+
+NEXT SESSION (precise): hook the guest's RegisterClass import call
+at the seg076/seg095/seg098 level to see which OWL function calls
+RegisterClass — trace from the call site back through the OWL
+framework to find where InitApplication exits early. The exit point
+= the root cause of the missing editor classes.
