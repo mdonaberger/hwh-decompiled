@@ -6827,3 +6827,28 @@ builds it consistently in stock, and it never runs here. The fix
 remains: drive the stock registration (the enumeration) or make the
 RECOMP_PLAY path register the play the way the enumeration would —
 with the registry layout decoded from 4BE6's body first.
+
+### Registry layout decoded: six tag bytes at ds:[0x4ADE] + handler far ptrs at ds:[0x4AC6]
+
+4BE6's lookup body: scans i=0..5 (`cmp dx,6 / jl`), compares the tag
+byte ds:[i+0x4ADE] against the arg, returns i on match, 0xFFFF if
+exhausted. Parallel arrays: tags (1 byte each) at 0x4ADE, handlers
+(4-byte far ptrs) at 0x4AC6. The caller (4D6E→4D8A) then reads the
+handler at [i*4+0x4AC6].
+
+THE ASYMMETRY (the gate, precisely): the play's tag IS registered
+(play3's lookup matched index 5 — ds:[0x4ADE+5] == 5) but the
+HANDLER slot at [5*4+0x4AC6] = 0:0. The tag registration ran; the
+handler registration did not. In lk's run the tag array content
+differed (lookup returned F9E2) — the tag array itself is
+runtime-variable, so the tag registration is also incomplete or
+ordered differently per run.
+
+THE FIX, fully bounded: write the handler far ptr for the play's tag
+index into ds:[idx*4+0x4AC6] — the same write 4C33 performs — at the
+moment the tag is registered. The handler value = the play-engine
+entry that interprets .hhi chunks (findable: the code following the
+play file's _lopen/_hread parse — the function the engine returns
+into after reading the header). Once the handler is registered, the
+type check passes, 4D8A dispatches to the handler, and the play
+loads into the script VM — measured by bioclass-vm.perframe.
