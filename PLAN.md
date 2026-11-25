@@ -5790,3 +5790,20 @@ pops/90 s, paints unchanged. The shot-2 gate is inside the seg089
 qwave object's state fields (ds:[0x2016] = the registered qwave id,
 read by seg089_0AEC after the DONE sweep) — the next probe is the
 0CC1/0D0C scheduler's state byte when it decides "no more writes".
+
+### The engine IS advancing: 783 _hread reads streaming ACTORS3.RF
+
+[2022] probe: the qwave state word ds:[0x2022] = 0000 and the
+registered qwave id ds:[0x2016] = 0000 at every sampled scheduler
+step (seg089_0D0C runs ~3.5/s), so 0D0C takes the state==0 branch and
+calls seg089_0BB5 — the refill path — on EVERY step; with the free
+clock the 887 Next-Message pops are consumed, refill invoked, no
+5th write: the shot's audio data is exhausted (4 chunks) and the
+stream-complete state gates writes.
+
+Meanwhile the VM STREAMS: 783 _hread calls by 60 s, last at 10,257,028
+of ACTORS3.RF (10,544,650) in 1715-byte records — the engine is
+loading cast/shot resources sequentially through the whole idle
+window. The 240 s run (f4m_*.ppm dumps every 5 s) tests whether the
+stream completes into shot-2 content: paint-count changes + a second
+waveOutOpen are the markers.
