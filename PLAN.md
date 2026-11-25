@@ -9013,3 +9013,26 @@ descriptor slot each step calls (the step-type distribution: draw vs
 wait vs API), and trace why the draw steps don't produce blits/paints
 (the draw APIs' path: descriptor slot -> MAIN16 renderer -> the blit
 chain -> Metal present).
+
+### THE BLOCK FOUND: the play's animation record is missing from prefs.ini
+
+The looping script command decoded: seg065_062A = "ensure the
+animation record exists" — seg082_060B(0x44) looks up animation id
+0x44 in the record table -> 0 (no record) -> the create path ->
+seg071_19BA(..., "No room for animation record", "NewAnimation.1") =
+**GetPrivateProfileString(prefs.ini, [WINR] id128)** -> "" (THE KEY IS
+MISSING) -> the record never creates -> the interpreter loops on the
+same command forever. The animation id 128 comes from BIOCLASS's
+bytecode; prefs.ini's [WINR] section holds the animation records —
+our extracted prefs.ini has only [configuration].
+
+The whole chain now verified: command line -> 0x8B4E -> OpenActivity
+-> parse -> attach(doc,1) -> the script executes (~200 steps) -> the
+script's first real command = "animate id 0x44" -> waits forever on
+the missing [WINR] id128 record.
+
+NEXT: decode the [WINR] record format from the parser (the create
+path's field reads after 19BA returns a non-empty string), synthesize
+a valid id128 record in prefs.ini (or find a stock prefs.ini with
+[WINR] on the CD/archives), and watch the animation create, the
+script advance past the loop, and the first paint frames land.
