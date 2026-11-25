@@ -6764,3 +6764,31 @@ future session:
 The RECOMP_PLAY cmdline thread is otherwise complete: file opens,
 reads, and parses; the harness change stands as the play-load
 mechanism for future runs.
+
+### Abort-signature note + probe placement fix needed (next session setup)
+
+With the [ptable] dump added, the RECOMP_PLAY abort CHANGED SIGNATURE:
+play3 aborted at the type-state check (idx=0 state=0:0, "Program
+Aborted", ~7 s); pt3 aborts EARLIER in the same check with different
+registers (idx=3 cx=F9E2 state=726F:6665 — string data — "Abnormal
+program termination"). The added probes are pure reads and cannot
+mutate guest state; the divergence is either probe-placement (the
+[lookup] probe anchored at one 4BE6 call site — 0 hits in pt3 — while
+[type-state] lives in 4D8A, a different frame) or genuine
+nondeterminism in the play-load path worth noting. The registry
+lookup (4BE6) is called for MULTIPLE registries (type/scene/
+character — per the play's Char: lines); different calls land in
+different frames.
+
+NEXT SESSION SETUP (probe placement pass):
+- Move the [lookup] probe INSIDE seg004_4BE6's entry (log its far-ptr
+  arg + the string it returns; 4BE6 = the registry lookup itself).
+- Log DS in the [type-state] probe (the [ptable] dump now records
+  DS=003C = MAIN16 DGROUP ✓).
+- Then re-run RECOMP_PLAY: the lookup sequence shows which registry
+  (type/scene/character) fails first, and the missing registration
+  becomes a named, bounded datum.
+Also recorded: the seg002/UNMAIN16 task system and the +0x3E0 class
+dispatch are UNMAIN16/MAIN16-internal (no HH16 imports of UNMAIN16);
+the HH16 bucket-1 node (401D:8D12) stays queued at idle ([bq] b1
+sample 8D12/401D constant) — separate from the play-load thread.
