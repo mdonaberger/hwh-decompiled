@@ -6556,3 +6556,24 @@ Next session: read 0D4D/11F1/1208/1743/1782 bodies (the dequeue
 paths) and instrument bucket-3's head/tail (ds:[0x759E/0x75A0])
 directly — if head==tail==nonzero at idle, entries are pending and
 the executor's trigger is the gate.
+
+### MEASURED: bucket-3 queue is NON-EMPTY at idle (head=0474, tail=09E3)
+
+Host-side read of MAIN16 DGROUP (seg 60) at idle: bucket-3 head
+ds:[0x759E]=0474, tail ds:[0x75A0]=09E3 — head != tail = PENDING
+ENTRIES sitting in the queue through the whole idle window. The
+entries ARE enqueued and never consumed; the executor's trigger is
+the missing wake (one level below the demo-advance question: the
+demo script enqueued work — probably the shot-2/editor continuation —
+and the pump that should run it never fires).
+
+NEXT SESSION (single thread): find what runs the bucket queue —
+0D4D (the is-non-empty predicate) has exactly one internal caller
+(0D33, itself never executed in idle); 0D33's caller and the dequeue
+side (0D62's sibling at 0D5x?) trace to the executor. Instrument
+0D33's CALLER (who tests bucket emptiness) with an entry counter and
+work backward to the trigger. The queued entries' far ptrs (readable
+from head=ds:[0x474]... once the entry layout is decoded: enqueue
+stored far ptr + arg per 2D63's shape) name the pending continuations
+directly — decode one entry and you have the editor-phase trigger
+in hand.
