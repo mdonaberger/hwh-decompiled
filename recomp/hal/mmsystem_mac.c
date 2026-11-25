@@ -64,12 +64,26 @@ static int g_qpost_n;
 
 void mmac_pump_due(void) {
     uint32_t now = hal_timegettime_ms();
+    /* [VERIFY] throwaway: free-running qwave clock — post the Next
+     * Message every ~100 ms once the stream drained (the silent host
+     * device consumes as fast as it is fed, so the engine's own
+     * refill-on-Next loop just keeps running). */
+    if (getenv("RECOMP_QWAVE_CLOCK") && !g_qpost_n) {
+        static uint32_t next;
+        if (g_wstream_bps && (int32_t)(now - next) >= 0) {
+            next = now + 100;
+            hal_msg_push(0, 0xD950, 0, 0);
+        }
+    }
     for (int i = 0; i < g_qpost_n; ) {
         if ((int32_t)(now - g_qpost[i].due_ms) >= 0) {
             hal_msg_push(0, g_qpost[i].msg, g_qpost[i].wparam, 0);
             g_qpost[i] = g_qpost[--g_qpost_n];
             if (!g_qpost_n) {
-                /* the stream drained — stock MMSYSTEM posts MM_WOM_DONE */
+                /* the stream drained — stock MMSYSTEM posts MM_WOM_DONE,
+                 * and the engine's own wake chain (qwave event → pump-schedule
+                 * kick seg072_0287 = 0x0048:0287) is what the EVENT callback
+                 * would arm. Post + kick [VERIFY throwaway]. */
                 hal_msg_push(g_wstream_hwnd, 0x03BC, 0, 0);
                 fprintf(stderr, "[mmac] stream drained -> MM_WOM_DONE\n");
             }

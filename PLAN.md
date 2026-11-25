@@ -5772,3 +5772,21 @@ Open gap, precisely: after the drain WOM_DONE (consumed by the seg089
 renders shot-2 content. Probe added: dump_fn_ring(96) fires at the
 first 03BC POP (pop-log cap raised 24→4000) — the entries led up to
 the drain tell the shot controller's wake path.
+
+### What the WOM_DONE dispatch runs: the sprite/present machinery, once
+
+[d3bc] probe (DispatchMessage special-case: dispatch 03BC then dump
+120 ring entries): the handler chain runs seg068 (RF directory walk),
+seg096_0312-043F (present-service chain), seg086_141C/1441/1453/164C/
+1703 (the sprite/blit family), seg069_1BCB-238B (resource scan) — i.e.
+DONE = one erase-present + sprite pass. The engine then waits for the
+NEXT event to open the next wave stream (no second waveOutOpen in
+90 s even with RECOMP_QWAVE_CLOCK posting D950 every 100 ms — 887
+pops consumed, no refill writes: the stream-complete state gates the
+refill, not the queue).
+
+Free qwave clock (RECOMP_QWAVE_CLOCK=1, mmsystem_mac.c): stable, 887
+pops/90 s, paints unchanged. The shot-2 gate is inside the seg089
+qwave object's state fields (ds:[0x2016] = the registered qwave id,
+read by seg089_0AEC after the DONE sweep) — the next probe is the
+0CC1/0D0C scheduler's state byte when it decides "no more writes".

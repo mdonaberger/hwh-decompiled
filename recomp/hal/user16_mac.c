@@ -438,6 +438,19 @@ void USER_DISPATCHMESSAGE(CPU *cpu) {
     push16(cpu, lp_lo);
     push16(cpu, cpu->cs);          /* the far ret the lifted callee pops */
     push16(cpu, 0x0000);
+    { /* [VERIFY] throwaway: the MM_WOM_DONE handler's body trace */
+      static int d3n;
+      if (msg == 0x03BC && d3n < 2) {
+        d3n++;
+        fprintf(stderr, "[d3bc] dispatching MM_WOM_DONE hwnd=%u\n", hwnd);
+        extern void dump_fn_ring(int n);
+        dispatch_far(cpu, g_wndproc_seg, g_wndproc_off);
+        dump_fn_ring(120);
+        cpu->ax = 0;
+        ret(cpu, 4);
+        return;
+      }
+    }
     dispatch_far(cpu, g_wndproc_seg, g_wndproc_off);
     /* The wndproc's epilogue is `sp += 0xE; retf` (seg095.c:2407): it
      * cleans its OWN 10 arg bytes plus our fake ret pair (14 = 0xE).
