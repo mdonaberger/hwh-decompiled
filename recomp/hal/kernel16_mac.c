@@ -273,6 +273,69 @@ static const struct { const char *name; KernelExport fn; } MMSYSTEM_EXPORTS[] = 
 #define MMSYSTEM_NEXPORTS 12
 #define MMSYSTEM_ORD_BASE 0x100
 
+/* SVTTS exports (dispatch ordinals 0x200+): the 16-bit SoftVoice speech
+ * surface the app resolves by name from LoadLibrary("SVTTS.dll"). The
+ * synthesis backend is the RustVoiceTTS sidecar (repo goal); the speak
+ * path spools the text to work/hostbuild/game/speech.spool, which the
+ * sidecar's headless mode consumes. Observed imports (boot log):
+ * _SVOpenSpeech@20, _SVCloseSpeech@4; the @N suffix = the stdcall purge
+ * in bytes, captured per entry so the shim pops the exact frame. */
+static void SVTTS_OpenSpeech(CPU *cpu) {
+    fprintf(stderr, "[svtts] SVOpenSpeech -> ok (sidecar mode)\n");
+    ret16(cpu, 0, 20);
+}
+static void SVTTS_CloseSpeech(CPU *cpu) {
+    fprintf(stderr, "[svtts] SVCloseSpeech\n");
+    ret16(cpu, 0, 4);
+}
+/* SVSpeak-family: arg1 = the text (far ptr) at [sp+4]/[sp+6]. Spool it
+ * verbatim; the sidecar synthesises asynchronously (the stock API is
+ * fire-and-forget: it queues and returns immediately). */
+static void SVTTS_Speak(CPU *cpu) {
+    uint16_t toff = mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4));
+    uint16_t tseg = mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 6));
+    char text[512];
+    read_asciiz(cpu, tseg, toff, text, sizeof text);
+    FILE *f = fopen("work/hostbuild/game/speech.spool", "a");
+    if (f) { fprintf(f, "%s\n", text); fclose(f); }
+    fprintf(stderr, "[svtts] SVSpeak \"%s\"\n", text);
+    ret16(cpu, 1, 20);
+}
+/* Generic pass-through for SV* imports the boot resolves lazily: the
+ * @N purge from the table entry pops the exact frame; 0 = success. */
+static void SVTTS_NoOp(CPU *cpu) {
+    ret16(cpu, 0, 0);   /* purge patched by the resolver wrapper */
+}
+static const struct { const char *name; KernelExport fn; int purge; } SVTTS_EXPORTS[] = {
+    { "SVOpenSpeech",  SVTTS_OpenSpeech,  20 },
+    { "SVCloseSpeech", SVTTS_CloseSpeech,  4 },
+    { "SVAbort",       SVTTS_NoOp,         4 },
+    { "SVSpeak",       SVTTS_Speak,       20 },
+    { "SVSyncStop",    SVTTS_NoOp,        20 },
+    { "SVPauseSpeech", SVTTS_NoOp,         4 },
+    { "SVResumeSpeech",SVTTS_NoOp,         4 },
+    { "SVSetSpeechRate",SVTTS_NoOp,        6 },
+    { "SVGetSpeechRate",SVTTS_NoOp,        4 },
+    { "SVSetVoice",    SVTTS_NoOp,         6 },
+    { "SVGetVoice",    SVTTS_NoOp,         4 },
+};
+#define SVTTS_NEXPORTS 11
+#define SVTTS_ORD_BASE 0x200
+/* Dynamically-resolved SV* imports: the boot resolves the SoftVoice
+ * surface lazily one name at a time (SVAbort, SVTextToPhon@24,
+ * SVNarrate@20, ...). Any name carrying an @N purge registers here on
+ * first sight and dispatches to the generic pass-through; names
+ * without a purge stay unresolved (visible in the log) because the
+ * stdcall frame size would be unknown. */
+#define SVTTS_DYN_BASE 0x220
+#define SVTTS_DYN_MAX  32
+static struct { char name[40]; int purge; } g_svdyn[SVTTS_DYN_MAX];
+static unsigned g_nsvdyn;
+/* LoadLibrary handle for SVTTS.dll / SVTRAN.dll (distinct from the
+ * benign 0x0040 so GetProcAddress attributes the module). */
+#define HMOD_SVTTS  0x0060
+#define HMOD_SVTRAN 0x0061
+
 int recomp_dispatch_lookup(CPU *cpu, uint16_t seg, uint16_t off);  /* _dispatch.c */
 
 /* The dispatch fallback for the KERNEL pseudo-segment: FFF0:NN runs the
@@ -282,6 +345,41 @@ int dispatch_kernel_export(CPU *cpu, uint16_t off) {
     if (off < KERNEL_NEXPORTS) { KERNEL_EXPORTS[off].fn(cpu); return 1; }
     if (off >= MMSYSTEM_ORD_BASE && off - MMSYSTEM_ORD_BASE < MMSYSTEM_NEXPORTS) {
         MMSYSTEM_EXPORTS[off - MMSYSTEM_ORD_BASE].fn(cpu);
+        return 1;
+    }
+    if (off >= SVTTS_ORD_BASE && off - SVTTS_ORD_BASE < SVTTS_NEXPORTS) {
+        int i = off - SVTTS_ORD_BASE;
+        if (SVTTS_EXPORTS[i].fn == SVTTS_NoOp)
+            cpu->sp += SVTTS_EXPORTS[i].purge;   /* the NoOp pops the @N frame */
+        SVTTS_EXPORTS[i].fn(cpu);
+        return 1;
+    }
+    if (off >= SVTTS_DYN_BASE && off - SVTTS_DYN_BASE < g_nsvdyn) {
+        int i = off - SVTTS_DYN_BASE;
+        /* opportunistic text capture: arg1 = a far ptr; spool it when it
+         * reads as printable text (SVSpeak/SVNarrate/SVTextToPhon all take
+         * the string first). Logged either way. */
+        uint16_t toff = mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4));
+        uint16_t tseg = mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 6));
+        if (tseg && tseg != 0xFFFF) {
+            char text[256]; unsigned k = 0; int printable = 0;
+            for (; k < 255; k++) {
+                uint8_t ch = mem_read8(cpu, tseg, (uint16_t)(toff + k));
+                if (ch == 0) break;
+                if (ch >= 0x20 && ch < 0x7F) printable++;
+                else if (ch < 0x20 && ch != '\t') { printable = 0; break; }
+            }
+            text[k] = 0;
+            if (printable >= 2) {
+                FILE *f = fopen("work/hostbuild/game/speech.spool", "a");
+                if (f) { fprintf(f, "%s %s\n", g_svdyn[i].name, text); fclose(f); }
+                fprintf(stderr, "[svtts] %s(\"%s\")\n", g_svdyn[i].name, text);
+            } else
+                fprintf(stderr, "[svtts] %s(<binary args>)\n", g_svdyn[i].name);
+        } else
+            fprintf(stderr, "[svtts] %s(<no text arg>)\n", g_svdyn[i].name);
+        cpu->ax = 0;
+        cpu->sp += (uint16_t)(4 + g_svdyn[i].purge);
         return 1;
     }
     return 0;
@@ -397,6 +495,44 @@ void KERNEL_GETPROCADDRESS(CPU *cpu) {       /* (hModule@4, lpProcName@0/2) */
             }
         }
     }
+    { /* SVTTS/SVTRAN dynamic imports: normalize the name (strip a leading
+       * '_' and any trailing '@N' stdcall purge) and match the table. */
+      uint16_t hmod = a16(cpu, 4);
+      if (hmod == HMOD_SVTTS || hmod == HMOD_SVTRAN) {
+          char base[64]; int b = 0;
+          const char *p = name;
+          if (*p == '_') p++;
+          for (; *p && *p != '@' && b < 63; p++) base[b++] = *p;
+          base[b] = 0;
+          for (int i = 0; i < SVTTS_NEXPORTS; i++) {
+              if (!strcmp(base, SVTTS_EXPORTS[i].name)) {
+                  cpu->ax = (uint16_t)(SVTTS_ORD_BASE + i);
+                  cpu->dx = 0xFFF0;
+                  fprintf(stderr, "[kernel16] GetProcAddress(h=%04X, %s) -> "
+                          "FFF0:%04X (SVTTS sidecar)\n", hmod, name, cpu->ax);
+                  ret(cpu, 6);
+                  return;
+              }
+          }
+          if (strchr(p, '@')) {   /* p stopped at '@'; the purge follows */
+              int purge = atoi(p + 1);
+              if (g_nsvdyn < SVTTS_DYN_MAX) {
+                  snprintf(g_svdyn[g_nsvdyn].name, sizeof g_svdyn[0].name, "%s", base);
+                  g_svdyn[g_nsvdyn].purge = purge;
+                  cpu->ax = (uint16_t)(SVTTS_DYN_BASE + g_nsvdyn);
+                  cpu->dx = 0xFFF0;
+                  fprintf(stderr, "[kernel16] GetProcAddress(h=%04X, %s) -> "
+                          "FFF0:%04X (SVTTS dynamic #%u, purge %d)\n",
+                          hmod, name, cpu->ax, g_nsvdyn, purge);
+                  g_nsvdyn++;
+                  ret(cpu, 6);
+                  return;
+              }
+          }
+          fprintf(stderr, "[kernel16] GetProcAddress(SVTTS, %s) -> "
+                  "unresolved SV export\n", name);
+      }
+    }
     fprintf(stderr, "[kernel16] GetProcAddress(h=%04X, %s) -> 0000:0000\n",
             a16(cpu, 4), name);
     cpu->dx = 0;   /* the stock zeroes both words; a stale DX leaked into
@@ -421,6 +557,8 @@ void KERNEL_LOADLIBRARY(CPU *cpu) {
         base[k++] = (char)toupper((unsigned char)*p);
     base[k] = 0;
     if (!strcmp(base, "MMSYSTEM")) { ret16(cpu, 0x0050, 4); return; }
+    if (!strcmp(base, "SVTTS"))  { fprintf(stderr, "[kernel16] LoadLibrary(\"%s\") -> SVTTS handle %04X\n", name, HMOD_SVTTS);  ret16(cpu, HMOD_SVTTS, 4); return; }
+    if (!strcmp(base, "SVTRAN")) { fprintf(stderr, "[kernel16] LoadLibrary(\"%s\") -> SVTRAN handle %04X\n", name, HMOD_SVTRAN); ret16(cpu, HMOD_SVTRAN, 4); return; }
     /* HWH LoadLibrary's MAIN16.DLL BY PATH: the stem must match the lifted
      * modules or the DLL "loads twice" (0x0040 stand-in vs the lifted
      * dgroup) and GetProcAddress(0x0040, _SCRIPTMAIN) finds nothing — the
@@ -669,7 +807,7 @@ void KERNEL__HREAD(CPU *cpu) {
       extern int g_fncount;
       if (n == 240 && fpos == 566) {
           g_fncount = 1;          /* enable the per-entry hook */
-          trace_window_arm(200);
+          trace_window_arm(600);
           fprintf(stderr, "[tracewin] armed after the map read\n");
       } }
     CPU *c = hal_cpu();

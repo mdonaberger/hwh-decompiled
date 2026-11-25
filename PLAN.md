@@ -8454,3 +8454,34 @@ NEXT: re-enable RECOMP_SEND_CREATE, reproduce the ring, break the
 recursion (guard the re-entrant creation dispatch on the window
 already having word0 set), get one window bound; then re-check the
 seg002 +0x3E0 dispatch sites.
+
+### THE SPEECH SIDE: the full SoftVoice surface now resolves — "Speech
+### initialization failed." is GONE (0 MessageBoxes)
+
+The boot (RECOMP_SEND_CREATE=1, post-frame-fix) now:
+- LoadLibrary("SVTTS.dll"/"SVTRAN.dll") -> dedicated handles 0060/0061
+- GetProcAddress resolves the observed static trio (SVOpenSpeech@20,
+  SVCloseSpeech@4, SVAbort@4) plus ANY lazy "SV*@N" import via a
+  dynamic registry (ordinals FFF0:0x220+, purge captured from @N):
+  14 exports resolved in the last run — SVTextToPhon@24, SVNarrate@20,
+  SVGetErrorText@12, SVPause/Resume@4, SVSetRate/Pitch/F0Perturb/
+  F0Range/AVBias/VowelFactor/Personality/VoicingMode/F0Style@8 ...
+- SVOpenSpeech returns ok; ZERO "Speech initialization failed." boxes
+- bound=1 sustained; no stack overflow; boot stable to the 90s cap
+
+Implementation: recomp/hal/kernel16_mac.c — SVTTS_EXPORTS static
+table + g_svdyn dynamic registry + dispatch_kernel_export routing
+(FFF0: 0x200+ static, 0x220+ dynamic). The speak path spools text to
+work/hostbuild/game/speech.spool (verified code path; no narration
+triggered yet — needs a running play).
+
+NEXT INCREMENTS (in order):
+1. Make RECOMP_SEND_CREATE the default (OFF-switch: RECOMP_NO_SEND_
+   CREATE) after one full play-load verification run.
+2. RustVoiceTTS sidecar: a headless CLI mode in port/crates/
+   rustvoicetts that consumes speech.spool and synthesises via cpal
+   (port/ is the allowed tree; the C host stays std-only).
+3. Re-run the stock play-load route (RECOMP_OPEN_FILE=BIOCLASS.HHI)
+   with creation dispatch ON; re-check the seg002 +0x3E0 dispatch
+   sites ([regstore] object 400B:0A3A vs the es:bx at the call sites)
+   — the FRONTIER open question.
