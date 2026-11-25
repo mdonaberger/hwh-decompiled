@@ -7586,3 +7586,24 @@ seg004_4610/431F (the post-match return) to find what the match
 SHOULD trigger (the code after the match is the construction's
 entry, and it takes a branch that skips it in this state — read the
 branch condition to name the missing initialization).
+
+### The post-walk functions decoded: the walk is a FINDER, and the caller gets the result
+
+- 4267 (the match case) = restore es/di from the saved match, pop ds,
+  jmp 431F — the "found it" path returning the match.
+- 431F = leave/retf — the walk returns the found entry's pointer to
+  the caller.
+- 4610 = leave/retf — the caller's frame returns.
+So 41E2/4208/4267/431F = a FINDER function (search the instance list
+for a matching entry and return its pointer). The caller gets the
+match and proceeds. The caller = seg004's construction/init code at
+~0x1338-0x14BC (the jump-table offsets — the same offsets as the
+command-table handlers).
+
+NEXT SESSION: read the CALLER of 41E2 (the function that calls the
+finder at seg004's jump-table region 0x1338-0x14BC) — it receives
+the found entry (or the no-match exit) and decides what runs next.
+That caller's post-match code = the construction's entry, and its
+branch condition names the missing initialization. The fn-ring trace
+(41E2 → 4267 → 431F → 4610) shows the finder returned; the caller's
+next move is the branch that skipped the construction.
