@@ -763,7 +763,9 @@ void hal_pump_timers(void) {
           next_bq = now + 10000;
           uint16_t ds_hh = 103, ds_mn = 60;
           fprintf(stderr, "[bq] t=%us n=%u HH16(103): b1=%04X/%04X "
-                  "b3=%04X/%04X | MAIN16(60): b3=%04X/%04X\n",
+                  "b3=%04X/%04X | MAIN16(60): b3=%04X/%04X | "
+                  "seg103:[0x3306]=%04X\n",
+                  mem_read16(g_cpup, 103, 0x3306),
                   now / 1000, bqn++,
                   mem_read16(g_cpup, ds_hh, 0x7596),
                   mem_read16(g_cpup, ds_hh, 0x7598),

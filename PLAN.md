@@ -8255,3 +8255,26 @@ This is the stock USER32 window-class mechanism that our simplified
 shim doesn't implement. It's a one-session fix: the RegisterClass
 table, the hwnd→class mapping, and the DispatchMessage wndproc
 lookup.
+
+### The WM_TIMER interceptor: Stack Overflow — reverted
+
+The DispatchMessage-level interceptor (WM_TIMER 0x63 → dispatch seg077_
+00F6 directly) causes Stack Overflow after 2 dispatches — the 00F6
+chain (the pump methods) adds frames on top of the DispatchMessage
+frame, and the re-entrant processing overflows the guest stack.
+
+ALL dispatch-level approaches are exhausted:
+- The tick driver (from hal_pump_timers): re-enters at an arbitrary state
+- The WM_TIMER interceptor (from DispatchMessage): re-entrant stack growth
+- The 05AF injection: ran on PeekMessage's stack with garbage frames
+- The nullcb hook: fed itself in a loop
+
+The remaining work requires understanding the stock boot sequence at
+the OWL framework level: InitApplication registers all window classes
+(only the frame class registers in our runs), InitInstance creates
+the editor windows (the seg094 family), and the message loop runs
+with the helper window's timer driving the executor. The gap is
+between WinMain's init and the seg094 family — the near-call chain
+from InitInstance doesn't reach the construction family because the
+OWL framework's internal object/message dispatch depends on state
+that our boot doesn't set up correctly.
