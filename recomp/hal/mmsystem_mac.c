@@ -109,7 +109,13 @@ void MMSYSTEM_WAVEOUTOPEN(CPU *cpu) {
         if (fseg) {
             uint32_t bps = mem_read32(cpu, fseg, (uint16_t)(foff + 8));
             if (bps) { g_wstream_bps = bps;
-                fprintf(stderr, "[mmac] stream %u bytes/s\n", bps); }
+                uint16_t ch = mem_read16(cpu, fseg, (uint16_t)(foff + 2));
+                uint32_t rate = mem_read32(cpu, fseg, (uint16_t)(foff + 4));
+                uint16_t align = mem_read16(cpu, fseg, (uint16_t)(foff + 12));
+                fprintf(stderr, "[mmac] stream %u bytes/s (tag=%04X ch=%u rate=%u align=%u)\n", bps,
+                        mem_read16(cpu, fseg, foff), ch, rate, align);
+                { FILE *ff = fopen("/tmp/hwh_audio.fmt", "w");
+                  if (ff) { fprintf(ff, "%u %u %u\n", rate, ch, align * 8u / (ch ? ch : 1u)); fclose(ff); } } }
         g_wstream_hwnd = a16(cpu, 10);   /* dwCallback window handle */
         fprintf(stderr, "[mmac] stream sink hwnd=%04X\n", g_wstream_hwnd);
         }
@@ -144,6 +150,34 @@ void MMSYSTEM_WAVEOUTWRITE(CPU *cpu) {
                       ? (uint32_t)((uint64_t)nbytes * 1000 / g_wstream_bps) : 50;
     if (ms < 10) ms = 10;
     if (ms > 2000) ms = 2000;
+    { /* the audio sidecar capture: the played bytes (lpData, nbytes)
+       * appended to /tmp/hwh_audio.raw; the sidecar (hwh-audio-out)
+       * streams them via cpal. The hdr's near-ptr pattern: the seg
+       * falls back to the caller's ds (60 = MAIN16 DGROUP). */
+      { /* the audio sidecar capture: hdr lpData (far ptr at +8/+10)
+         * appended to /tmp/hwh_audio.raw for the cpal sidecar. The
+         * lpData fills in later writes (the hdr copy completes). */
+        uint16_t hseg2 = hseg ? hseg : 60;
+        if (nbytes && hseg2) {
+            uint16_t lp_off = mem_read16(cpu, hseg2, (uint16_t)(hoff + 8));
+            uint16_t lp_seg = mem_read16(cpu, hseg2, (uint16_t)(hoff + 10));
+            CPU *cc = hal_cpu();
+            uint32_t lbase;
+            if (lp_seg) {
+                lbase = cc->sel_base[lp_seg] + lp_off;
+            } else {
+                /* the qwave machine's hdr copy carries no lpData: use the
+                 * request struct's buffer pointer ds60:[0x757E] (seg089_25A2). */
+                uint32_t lptr = mem_read32(cc, 60, 0x757E);
+                lbase = cc->sel_base[(uint16_t)(lptr >> 16)] + (uint16_t)lptr;
+            }
+            if (lbase + nbytes <= cc->mem_size) {
+                FILE *fa = fopen("/tmp/hwh_audio.raw", "ab");
+                if (fa) { fwrite(cc->mem + lbase, 1, nbytes, fa); fclose(fa); }
+            }
+        }
+      }
+    }
     if (g_qpost_n < 16) {
         g_qpost[g_qpost_n].due_ms = hal_timegettime_ms() + ms;
         g_qpost[g_qpost_n].msg = 0x3BC;
