@@ -8104,3 +8104,29 @@ execution from outside the message loop. The remaining work requires
 either (a) reading MAIN16's InitInstance to find the construction
 chain's entry, or (b) making the editor construction happen naturally
 by understanding the guest's own boot sequence.
+
+### The C0 startup decoded: DGROUP init → constructor calls → WinMain
+
+seg061_011E/0125/013D = the Borland C0's DGROUP initialization (a
+table scan comparing sizes against 0x100, reading the segment table).
+The C0 sequence: InitTask → DGROUP init → **constructor calls** →
+WinMain → the message loop. The constructors are the OWL framework's
+static constructors — they build the editor UI's framework objects
+(the TApplication, the TFrameWindow, etc.). These constructor calls
+are the mechanism that reaches the seg094 family.
+
+The constructor calls happen through the RTL's constructor table (a
+data table in the DGROUP listing each constructor's far address).
+In our boot, the constructor table scan may work differently because
+the recomp's flat arena doesn't match the original's segmented layout.
+
+NEXT SESSION (the Borland C0 constructor table):
+1. Find the constructor table in MAIN16/HH16's DGROUP (the C0 code at
+   seg061_011E reads a table of {size, constructor_far_ptr} entries)
+2. Trace which constructors the stock boot calls (the OWL framework's
+   InitApplication/InitInstance chain)
+3. In our boot, the constructor table may be at a different offset
+   because the DGROUP's layout differs — find the correct offset and
+   the table's content
+The constructors are the legitimate trigger for the editor
+construction — they're the stock path, not forgeries.
