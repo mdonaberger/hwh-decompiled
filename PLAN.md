@@ -7321,3 +7321,28 @@ THE MEASURED DIVERGENCE (the one supported comparison):
 Diff play3 vs ofn2 line by line after each path's second play _hread
 until they diverge — the first differing call is the dialog path's
 stall point.
+
+### The dialog path DID parse the play: the Char: lines read, resources streamed
+
+Re-reading ofn2's post-dialog flow (from the play open at line 3383):
+the h=15 reads continue PAST the header+map — 128 (header), 240 (map),
+then 34/30/34/31/32 at pos 128/162/192/226/257 = **the Char: character
+definitions** being parsed one at a time — followed by h=3/h=9
+resource streams (GlobalAllocs 4096/10240 = the cast blocks). The
+"two reads then idle" reading was wrong: the dialog path parses the
+play's structure and streams its resources.
+
+The final state (125 s): the play parsed, its resources loaded, the
+continuation enqueued (bucket-1 8D12/401D), and the executor still
+hasn't run it. The load is COMPLETE up to the script-VM execution
+step — which waits on the task executor (the script clock), whose
+helper-window creation remains the circular gate.
+
+NEXT SESSION: the executor still. Options ranked: (a) find the stock
+helper-window creation trigger (0F2B's caller chain — 0EED..0CD6 —
+walked to 1FA4's dispatch, which is data-driven; probe the dispatch
+keys of the 0D73/0D90/0E91 family at runtime with the play loaded —
+the play-loaded state may satisfy their gates NOW, unlike before!);
+(b) re-run the [bq]/[cwin]/[ptype] probes in the play-loaded state —
+the gates that blocked construction may open once a play is in
+memory.
