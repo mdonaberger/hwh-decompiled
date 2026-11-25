@@ -6003,3 +6003,44 @@ windows so the enumeration skips the helper's slot; (3) with
 [0x3306] stored, RECOMP_TICK_CLOCK posts to the right window, 0944
 runs, and the script clock self-sustains via the engine's own
 SetTimer re-arm (hal timers deliver WM_TIMER for armed ids).
+
+### Corrections and verified facts (supersedes b3bacfdd/476148b3 claims)
+
+CORRECTED per code re-read (the advisory was right):
+- [0x2044] is a re-entrancy busy flag (0CC5 sets :3207, 0D23/0CB3
+  clear); NOT a playing signal — the set/clear "oscillation" in the
+  [qw] probes was one busy-guard per pass, sampled pre-set.
+- [0x2022] polarity: 0BB5/0D0C refill runs only while state==0
+  (`jne 0x0D1B` skips it when 1); 0BF6's refresh + its 0BB5 call +
+  the 0C98 loop are skipped when state!=0. The shim's [0x2022]=1 on
+  open (476148b3) DISABLED the refill path — reverted. The "pacing
+  alive" reading was wrong: varying elapsed was 0BF6 no longer
+  refreshing. Only 28B8 writes 1 and 294A writes 0 (both verified
+  this run: [qwp] start-28B8 n=1, close-294A n=1 — the intro stream
+  completed a full open→close lifecycle at boot).
+- "0BB5 ran twice" was a probe artifact (prints only n<3); [0D1B]=0
+  was measured on a build without that probe (patch died on assert).
+  Both claims withdrawn.
+- The "vtable protocol" framing is unsupported: all six 0x0059 key
+  probes fired zero times while writes happened; the same offsets
+  exist for seg058/seg100; 24D4 is near-called internally. The submit
+  chain (0BB5→0B43→0EC3→09BE→09C2→24D4→24D8→2507→2586→write) is
+  internal pump machinery, reached by fall-through, not dispatch.
+
+NEW verified facts:
+- The 0C98 loop (seg089.c ~3100-3143): a 30-slot DEFERRED-CALL table
+  at ds:[0x7744], 8-byte entries (dword far ptr + word arg), drained
+  on every idle 0BD6 pass: non-NULL entries are zeroed and invoked
+  via seg068_0035 (with [0x2046] re-entrancy guard). In our runs
+  [defcall] count = 0 — the table has never held an entry; whatever
+  posts deferred calls (the script VM's scheduling primitive) never
+  posts. This table is the best lead for the shot-2 wake: find its
+  writers (grep stores near 0x7744) and log occupancy.
+- WM_TIMER(0x63) posted by RECOMP_TICK_CLOCK IS dispatched (6 times
+  in 45 s — the engine's main loop dispatches only sporadically; most
+  timer msgs are consumed undispatched by the unfiltered Peek-remove
+  in the qwave pump), and the dispatched ones are swallowed by the
+  OWL tree walk (seg095_132A → seg068_0105 object-list walk → 13A0)
+  without reaching USER_DEFWINDOWPROC — the stock handler lives in
+  the HELPER window's proc (seg094_0944), which never exists because
+  its creation method seg094_0F2B is never dispatched.

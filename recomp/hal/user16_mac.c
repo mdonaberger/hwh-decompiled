@@ -20,6 +20,9 @@
 #include "cpu.h"
 #include "runtime_api.h"
 #include "mem_layout.h"
+#include "segments.h"
+extern void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off);
+void seg094_0944(CPU *cpu);
 
 extern void hal_set_tick(uint32_t t);
 extern uint32_t hal_get_tick(void);
@@ -173,6 +176,18 @@ extern void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off);
 /* [VERIFY] throwaway: window record accessor (missing_stubs GETPARENT). */
 uint16_t hal_win_parent(uint16_t hwnd) {
     return (hwnd >= 1 && hwnd <= g_nwin) ? g_wins[hwnd - 1].parent : 0;
+}
+
+/* [VERIFY] throwaway: allocate a window record for USER_CREATEWINDOWEX
+ * (the helper/script-clock window path, seg094_0F2B). */
+uint16_t hal_win_alloc(const char *tag) {
+    if (g_nwin >= MAXWIN) return 0;
+    g_wins[g_nwin].created = 1;
+    g_wins[g_nwin].visible = 0;
+    strncpy(g_wins[g_nwin].title, tag, sizeof g_wins[g_nwin].title - 1);
+    uint16_t hwnd = (uint16_t)(g_nwin + 1);
+    g_nwin++;
+    return hwnd;
 }
 
 void USER_CREATEWINDOW(CPU *cpu) {
@@ -412,6 +427,15 @@ void USER_PEEKMESSAGE(CPU *cpu) {
 void USER_TRANSLATEMESSAGE(CPU *cpu) { ret16(cpu, 0, 4); }
 extern void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off);
 void USER_DISPATCHMESSAGE(CPU *cpu) {
+    { static unsigned n; static unsigned t;
+      uint16_t m_ = a16(cpu, 0), ms_ = a16(cpu, 2);
+      if (ms_) {
+          uint16_t m__ = mem_read16(cpu, ms_, (uint16_t)(m_ + 2));
+          if (m__ == 0x0113 && t++ < 6)
+              fprintf(stderr, "[disp] WM_TIMER dispatched wp=%04X\n",
+                      mem_read16(cpu, ms_, (uint16_t)(m_ + 4)));
+      }
+      if ((n++ % 5000) == 0) fprintf(stderr, "[disp] n=%u\n", n); }
     /* lpMsg@0/2: (hwnd@0, msg@2, wParam@4, lParam@6/8). Dispatch into the
      * guest WndProc with a Borland far-pascal frame: lParam, wParam, msg,
      * hwnd pushed in reverse so hwnd lands at [bp+6] (law: the stock's
@@ -496,6 +520,7 @@ static int g_kick_done;
 extern uint32_t hal_timegettime_ms(void);
 
 void mmac_pump_due(void);
+extern CPU *g_cpup;
 void hal_pump_timers(void) {
     mmac_pump_due();        /* qwave buffer-complete D950 posts */
     uint32_t now = hal_timegettime_ms();
@@ -551,6 +576,23 @@ void hal_pump_timers(void) {
         for (int z = 0; z < 4; z++) pop16(g_cpu_ptr);
         fprintf(stderr, "[kickgate] pump kick @%ums pops=%d\n", now, g_d950_pops);
     }
+    /* [VERIFY] throwaway: free-running script tick. The engine's clock
+     * is a one-shot WM_TIMER id 0x63 (seg094_0944: qwave pump + task
+     * chain + next step, then KillTimer) that it re-arms per step —
+     * nothing in our runs ever arms the first one. */
+    if (getenv("RECOMP_TICK_CLOCK") && g_main_hwnd && g_cpup) {
+        static uint32_t next_tick;
+        if ((int32_t)(now - next_tick) >= 0) {
+            next_tick = now + 100;
+            /* the tick belongs to the helper window ds:[0x3306]
+             * (seg094's own proc handles 0x113 and re-arms SetTimer) */
+            uint16_t hw = mem_read16(g_cpup, g_cpup->ds, 0x3306);
+            if (!hw) hw = g_main_hwnd;
+            static int tp; if (tp++ < 4)
+                fprintf(stderr, "[tickpost] hw=%04X\n", hw);
+            msg_push(hw, 0x0113 /* WM_TIMER */, 0x63, 0);
+        }
+    }
     if (now == g_last_tick_ms) return;   /* 1 ms resolution gate */
     g_last_tick_ms = now;
     for (int i = 0; i < g_ntimer; i++) {
@@ -580,7 +622,29 @@ void USER_SETTIMER(CPU *cpu) {   /* (lpTimerFunc@0/2, elapse@4, id@6, hwnd@8) */
 void USER_POSTQUITMESSAGE(CPU *cpu) { ret16(cpu, 0, 2); }
 
 /* ── Misc (safe defaults) ── */
+/* [VERIFY] throwaway: model the helper window's WM_TIMER(0x63) handling.
+ * The stock helper window (never created here — its creation method
+ * seg094_0F2B is never dispatched) owns the script clock: WM_TIMER 0x63
+ * enters seg094's proc at 0x0944 (qwave pump + task chain + next step,
+ * then the handler re-arms SetTimer itself). */
+void seg094_0944(CPU *cpu);
 void USER_DEFWINDOWPROC(CPU *cpu) {
+    if (getenv("RECOMP_TICK_CLOCK")) {
+        uint16_t moff = a16(cpu, 0), mseg = a16(cpu, 2);
+        if (mseg) {
+            uint16_t msg = mem_read16(cpu, mseg, (uint16_t)(moff + 2));
+            uint16_t wp = mem_read16(cpu, mseg, (uint16_t)(moff + 4));
+            if (msg == 0x0113 && wp == 0x63) {
+                static int tn; if (tn++ < 5)
+                    fprintf(stderr, "[defproc] tick 0x63 -> seg094_0944\n");
+                dispatch_far(cpu, SEG_94, 0x0944);
+                cpu->ax = 0;
+                ret(cpu, 4);
+                return;
+            }
+        }
+    }
+
     /* DefWindowProc(WM_NCCREATE) must return TRUE — Windows fails the
      * creation otherwise. Most other messages legitimately return 0. */
     int16_t msg = (int16_t)a16(cpu, 4);
