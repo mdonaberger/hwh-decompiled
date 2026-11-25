@@ -6529,3 +6529,30 @@ grep the lift for reads of 0x7592/0x7594/0x759E/0x75A0 (dequeues) and
 probe them; the executor's identity and its gate close the loop. The
 InitTask-shim frame speculation is retired (KERNEL is not in the
 image; 0056 is UNMAIN16's, not a loader entry).
+
+### DEFINITIVE: UNMAIN16 is never imported — the bucket queue is MAIN16's own
+
+NE import census (ne_relocs --mods): MAIN16 imports KERNEL/USER/
+WIN87EM; HH16 imports COMMDLG/DDEML/GDI/KERNEL/MMSYSTEM/USER/WIN87EM;
+UNMAIN16 imports KERNEL/USER. **Nobody imports UNMAIN16** — its export
+ordinal 2 = `_SCRIPTMAIN` at 2:0x56 (entry-table bytes decode: ordinal
+2 → seg2 offset 0x56 = the dispatch key 0x0002:0056) has NO possible
+static caller. seg002's task system is a phantom for our flow.
+
+Therefore the bucket queue at ds:[0x7592+] lives in **seg089's DS =
+MAIN16's DGROUP** (seg089 is a MAIN16 segment): MAIN16 enqueued 7+
+entries into ITS OWN bucket queue (2CD2/2D63, bucket 3) with D950
+kicks, and the dequeue/consume side never ran: the readers (0D4D/
+0D6C/11F1/1208/1743/1782 — probed as [consume]) show only 0D6C once
+(a mark-dirty walk). The queue executor is the missing consumer.
+
+CONSOLIDATED OPEN GATE (one question left): why does MAIN16's bucket-
+queue executor never drain the entries it enqueued? Candidates: the
+executor is driven by a message/condition that never fires (the D950
+pump services audio buckets, not the task buckets); or the executor
+runs but exits on an empty-looking state (the head/tail words it
+reads may be per-bucket and the probe's bucket math may differ).
+Next session: read 0D4D/11F1/1208/1743/1782 bodies (the dequeue
+paths) and instrument bucket-3's head/tail (ds:[0x759E/0x75A0])
+directly — if head==tail==nonzero at idle, entries are pending and
+the executor's trigger is the gate.
