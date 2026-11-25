@@ -303,6 +303,17 @@ void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
     if (!hit) {
         fprintf(stderr, "[dispatch] far MISS seg=%u off=%04X (caller ret %p)\n",
                 seg, off, __builtin_return_address(0));
+        if (seg == 0) {
+            /* NULL-slot dispatch: log the guest far-ret + the pushed
+             * args (the method's parameter block) from the guest stack */
+            fprintf(stderr, "[nullslot] ret=%04X:%04X args=%04X %04X %04X %04X\n",
+                    mem_read16(cpu, cpu->ss, cpu->sp),
+                    mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 2)),
+                    mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4)),
+                    mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 6)),
+                    mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 8)),
+                    mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 10)));
+        }
         cpu->sp = (uint16_t)(cpu->sp + 4);  /* pop the far retaddr */
     }
 }

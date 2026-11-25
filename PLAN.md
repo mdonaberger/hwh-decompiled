@@ -6951,3 +6951,37 @@ class 400B:0A3A +0x3E0 = registered! but the INSTANCE linking to the
 class may be the missing link — the instance's vtable ptr at +0 is
 what makes +0x3E0 resolve); (3) the 121 empty MessageBox calls —
 trace which object shows them.
+
+### The NULL slot identified: the AUDIO NOTIFICATION callback (msg 0x3BD/D950)
+
+[nullslot] probe (seg==0 dispatch): the NULL-slot dispatch carries
+**notification args** — `(0, 0, 1, 0x3BD)` and `(0, 0, 1, D950)` —
+MM_WOM_DONE and the qwave Next Message! The caller = **16A3:003D**
+(segment handle 16A3 — the same handle family as the pump object's
+thunks 1673:001A/16AA:001A; handles ARE valid dispatch segments — the
+loader's fixups mapped them into the dispatch table).
+
+So: the audio scheduler (seg 16A3) dispatches its notification
+callback through an object slot that is NULL — the notification
+CONSUMER never registered. The consumer = the app's message-window
+callback (the wndproc 005F:0C19 is registered; the slot should hold
+it or a PostMessage wrapper). The slot lives in the audio object
+built by the app's audio-object construction (the 1E04-family task
+init built the TCB; the audio object's callback slot is a sibling
+field never populated).
+
+THE LOOP CLOSES: tick executor (05AF) → pump methods (+0x74/+0x78,
+movable thunks — resolving!) → audio stream lifecycle (28B8/294A) →
+notification dispatch → **NULL callback slot** → abort. Every layer
+now runs; the remaining work is the notification-consumer
+registration (or a shim: when the slot is NULL and the msg is
+0x3BD/D950, PostMessage the notification to the app's window instead
+— the stock kernel does exactly this for CALLBACK_WINDOW tasks).
+
+NEXT SESSION: (1) locate the slot's address (the caller 16A3:003D
+reads it from an object field — dump the object at the dispatch);
+(2) shim the NULL-notification: dispatch_far seg==0 && off==0 →
+PostMessage(g_main_hwnd, msg_from_args, wparam, lparam) — the stock
+CALLBACK_WINDOW semantics — turning the NULL dispatch into the
+notification delivery. Then the state machine advances past the
+notification into the play/play-load machinery.
