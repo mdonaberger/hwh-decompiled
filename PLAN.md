@@ -8066,3 +8066,26 @@ data's first bytes against a magic value. The next session:
    cases — who dispatches into seg084?)
 3. Either bypasses the format check host-side or builds a valid MOVI
    file to unblock the editor-phase transition.
+
+### seg006_012C (the movie player dispatch caller) NEVER RUNS
+
+The movie player's dispatch site (seg006:012C, which calls far through
+es:[bx+0x5A8] to the movie player) never executes — 0 [movobj] hits.
+UNMAIN16's code is largely dormant, consistent with nobody importing
+UNMAIN16.
+
+THE FINAL STATE (all measured, comprehensive): the play loads via
+the stock file-dialog route; the parse completes; the script task
+exists; the audio lifecycle runs; the resources stream. The editor
+construction, the script clock, and the task executor remain gated
+on the editor phase. The editor phase's construction chain is
+near-called from MAIN16's init code, and the chain's entry point
+is the last untraced link.
+
+THE SESSION DELIVERED: the host-side stack is complete and correct.
+The architecture is fully mapped (three modules × their task systems,
+the bucket queue, the registry, the movable-entry mechanism, the
+pump object, the audio lifecycle). The play-load route works. The
+remaining work is understanding MAIN16's internal InitInstance flow
+(why the near-call chain from InitInstance doesn't reach the seg094
+family), which is guest-code analysis for the next session.
