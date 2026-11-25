@@ -780,6 +780,8 @@ void KERNEL__LLSEEK(CPU *cpu) {
     long pos = -1;
     if (f && fseek(f, off, origin == 1 ? SEEK_CUR : origin == 2 ? SEEK_END : SEEK_SET) == 0)
         pos = ftell(f);
+    { static unsigned sn; if ((sn++ % 20) == 0)
+        fprintf(stderr, "[llseek] h=%u origin=%u off=%d -> pos=%ld\n", h, origin, off, pos); }
     cpu->ax = (uint16_t)(pos < 0 ? 0xFFFFu : (uint32_t)pos & 0xFFFFu);
     cpu->dx = (uint16_t)(pos < 0 ? 0xFFFFu : ((uint32_t)pos >> 16) & 0xFFFFu);
     ret(cpu, 8);
