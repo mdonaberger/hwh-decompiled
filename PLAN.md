@@ -6297,3 +6297,21 @@ FIX DIRECTIONS (next session, in order):
 Direction 3 is the principled fix; direction 2 is the minimal
 experiment to prove the chain end-to-end (1FA4→0F2B→CREATEWINDOWEX
 [shim ready]→1D55→SetTimer [shim ready]→0944→script clock).
+
+### The kernel frame: the task object at ds:[0xFA6], method slots +0x594/+0x3E0
+
+The seg002 site at seg002.c:1071 (function of the first +0x3E0
+dispatch) shows the kernel's calling shape: `les bx, ds:[0xFA6]`
+(the TASK OBJECT — a global far ptr in the kernel's data) then
+`call far es:[bx+0x594]` — method slots at +0x594 (twice, with arg
+0x5 / [bp+6] / 0xFFFF pushed), interleaved with stores to kernel
+globals ds:[0x88]/[0x8A] and seg002_0561 calls. The +0x3E0 slot is
+one of several task callbacks this routine dispatches.
+
+NEXT SESSION experiment (direction 2, minimal): replicate the kernel
+frame for the +0x3E0 slot that holds 0x94:1FA4 — read one full site
+(e.g. seg002.c:2128/2580) to capture the exact arg block pushed
+before `call far es:[bx+0x3E0]`, then at the right moment (after the
+intro close, at idle) dispatch it to the task object's slot. The
+object with 0x94:1FA4 at +0x3E0 is registered by seg076.c:1342 — log
+es:bx there once to capture its address (probe not yet added).
