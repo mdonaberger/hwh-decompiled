@@ -6075,3 +6075,25 @@ object far ptr (es:bx) and the four sentinel fields (+0xE/+0x10/
 which object the walk visits, which field blocks it, and whether the
 0xFFFF initialization ever happened (our CREATEWINDOW/CREATESTRUCT
 shims may be pre-storing garbage into those object fields).
+
+### Walk-family upstream: reached only through specific proc cases
+
+The [walk] probe at 0D90 printed ZERO hits — the entire creation
+family (0D73..0F2B) never executes because the msg case hosting it
+never fires. Upstream decode: the family hangs off seg094_0A24/0A40
+(cases in seg094's own proc at 020C; sibling case to WM_TIMER 0944),
+and 0A24 is also called from seg094_1869-region functions (3834 ff.)
+that themselves call USER_CREATEWINDOW/SENDMESSAGE/SHOWWINDOW — the
+window-population path runs inside particular messages only. The msg
+constant that routes into the 0A24/0F2B creation case is the next
+read (the compare chain feeding 0A24 from the proc switch head), and
+whether that msg ever arrives is the single check that explains the
+missing helper window. The [walk] probe stays in the lift at 0D90.
+
+SESSION MAP (complete, verified): engine boots, plays the intro
+stream lifecycle (28B8 start → 4 chunks → 294A close), idles in the
+object-list pump; the script clock (WM_TIMER 0x63 → seg094_0944 →
+qwave pump + task chain) is dead because its helper window was never
+created — the creation case in seg094's proc never fires. Everything
+else (input, queue, present, pacing, deferred-call drain) is proven
+working or correctly idle.
