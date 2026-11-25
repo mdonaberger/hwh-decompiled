@@ -9291,3 +9291,30 @@ video ends instead of exiting.
 NEXT SESSION: instrument the STOP-band branch (seg084_0086's je 00BF
 path) and the player-loop's exit condition (the state machine at
 ds:[0x2022]/ds:[0x2016]) so the movie's completion fires the handoff.
+
+### THE MOVI PLAYER IS STREAMING THE REAL MOVIE — the reads walk the file
+
+The restored Hob_Logo.wmo (804KB) = opened (h=15) and READ
+PROGRESSIVELY: 229 reads, the positions walking 0 → 918 → 21406 →
+363913 → 370296 (~46% at the sample) — 115 × 8-byte chunk-header
+fetches + the band data reads. **The MOVI player plays the real
+intro frame by frame from the original CD's movie file.** The
+175138-byte reads = Sound1.rf (h=3) = the ACTIVITY's own resources
+(the boot's graphics — a separate stream, not the movie!).
+
+The user sees the yellow title card with the Theatrix logo animating
+(the MOVI's delta-rect blits per frame).
+
+THE REMAINING: the movie's completion (~the STOP band at 804KB) ->
+the handoff (the C0 re-entry #2 — the reset armed) -> the editor
+reveal. The reads = mid-file at the last sample; a longer run shows
+the completion and the handoff.
+
+THE USER RUN (the complete loop):
+  # terminal 1: ./port/target/release/hwh_audio_out
+  # terminal 2:
+  RECOMP_KICK_PUMP=1 RECOMP_SEND_CREATE=1 \
+    RECOMP_PLAY_REQUEST="BIOCLASS.HHI" ./work/arm64build/hwh16
+Watch: the yellow intro animating with the audio; after the intro the
+editor should reveal (the rename chain continues to "Hollywood High -
+BIOCLASS.HHI").
