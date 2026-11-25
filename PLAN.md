@@ -6159,3 +6159,28 @@ NEXT SESSION: probe the 2BE3..2D8F posting family (entries + which
 far ptr it posts) — it is the one path that schedules work after the
 intro; then trace who drives IT. The editor-phase trigger is the last
 missing piece between "intro played" and "golden master UI".
+
+### The posting chain DID run: 2D63 STORED a callback — into a different table
+
+Fine-grained probe of the posting chain: 2BE3→2C0C→2C54→2C7A→2CC1→
+2CD2 each ran ONCE at boot, 14FF ran, and the exit probe confirms
+**2D63 ran**: it STORED the far ptr — `bx = arg<<2` (arg=0x00100003),
+`[bx+0x7592]=dx`, `[bx+0x7594]=ax` — into a per-slot pointer table at
+ds:[0x7592] (4-byte stride). This is a DIFFERENT table from the
+deferred queue at ds:[0x7744] (8-byte stride, 30 slots, drained by
+0C98 via seg068_0035 — [defcall] stays 0, correct: nothing posts
+there).
+
+So the boot sequence registered a continuation in the 0x7592 slot
+table; the untraced link is WHO CONSUMES that table. Readers of
+[bx+0x7592] in seg089: 0D4D (:3323), 0D6C (:3371), 4386, 4413, 5224,
+5293 — one of these is the dispatcher that invokes the stored
+continuation (the "intro finished" callback → editor phase). The
+init/alloc family: 19C3/19DE/1A15 (dispatch keys 0x0059:19xx; 19C3/
+19DE have no internal callers = dispatched methods).
+
+NEXT SESSION (single probe): entry counters on 0D4D/0D6C/4386/4413/
+5224/5293 — whichever fires tells how the stored continuation is
+consumed; then follow its call to the editor-phase trigger. The
+[walk]-family and CREATEWINDOWEX shims stand ready for the moment the
+editor construction starts.
