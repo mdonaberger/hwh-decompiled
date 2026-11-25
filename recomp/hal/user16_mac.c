@@ -596,6 +596,14 @@ void USER_INVALIDATERECT(CPU *cpu) {
      * the pushed WM_PAINT went to hwnd=0, which the hwnd-filtered
      * PeekMessage then never matched. law: seg094_2796/seg080_10B6. */
     uint16_t hwnd = a16(cpu, 6);
+    { /* [VERIFY] the invalidation audit: hwnd=0 paints are dropped by
+       * the hwnd-filtered PeekMessage — count and show the args. */
+      static unsigned inv_n;
+      if ((inv_n++ % 20) == 0)
+          fprintf(stderr, "[inv] n=%u hwnd=%04X rect=%04X:%04X erase=%04X stack=@6=%04X @4=%04X @2=%04X @0=%04X\n",
+                  inv_n, hwnd, a16(cpu, 4), a16(cpu, 2), a16(cpu, 0),
+                  a16(cpu, 6), a16(cpu, 4), a16(cpu, 2), a16(cpu, 0));
+    }
     msg_push(hwnd, 0x000F, 0, 0);  /* WM_PAINT */
     ret16(cpu, 1, 8);
 }

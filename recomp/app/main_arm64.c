@@ -89,6 +89,75 @@ void hwh_host_frame_pump(void) {
     g_last_present_ms = now;
     { extern int hwh_splash_pal_sticky(void); hwh_splash_pal_sticky();
       extern int hwh_splash_repaint_if_empty(void); hwh_splash_repaint_if_empty(); }
+    { /* [VERIFY] the surface-object bridge probe: sample sel 4009:0210 (the
+       * movie/scene surface the decoder writes) to see if the frame
+       * content lives there instead of g_idx. */
+      static int bd;
+      static unsigned sbridged;
+      if (!bd && g_surface_ready) {
+          CPU *cc = hal_cpu();
+          if (cc->sel_base[0x4009]) {
+              unsigned nz = 0;
+              for (unsigned q = 0; q < 291200; q += 97)
+                  if (cc->mem[cc->sel_base[0x4009] + 0x210 + q]) nz++;
+              fprintf(stderr, "[surf] 4009:0210 nz/100=%u of 3002 samples\\n", nz);
+              bd = 1;
+          }
+      }
+      extern int hwh_splash_pal_sticky(void);
+      (void)hwh_splash_pal_sticky();
+      /* [VERIFY] the framebuffer census (RECOMP_FB_CENSUS): the decoded
+       * frame's location is unknown — sample the candidate engine blocks
+       * (the GlobalAlloc'd cel/scene buffers and the surface object) and
+       * report their non-zero fractions, so the assembled frame's buffer
+       * can be identified by its fill level and structure. */
+      static const char *cen;
+      if (!cen) cen = getenv("RECOMP_FB_CENSUS");
+      static unsigned cn;
+      static unsigned buf4_nz, scn11_nz;
+      if (cen && *cen && g_surface_ready && (cn++ % 60) == 0) {
+          CPU *cc = hal_cpu();
+          buf4_nz = 0; scn11_nz = 0;
+          fprintf(stderr, "[fbc] g_idx:");
+          unsigned gz = 0;
+          for (unsigned q = 0; q < 291200; q += 97) if (g_idx[q]) gz++;
+          fprintf(stderr, " %u", gz);
+          static const struct { uint16_t sel; uint32_t off; const char *nm; } cands[] = {
+              { 0x4009, 0x210, "surfobj" },
+              { 0x4014, 0x96,  "cel3" },
+              { 0x4019, 0xBA,  "scn9" },
+              { 0x4019, 0x2DFE, "act10" },
+              { 0x401C, 0xE6,  "scn11" },
+              { 0x401E, 0xF5F6, "buf4" },
+              { 0x4074, 0x4010, "str15" },
+          };
+          for (unsigned k = 0; k < sizeof cands / sizeof cands[0]; k++) {
+              uint16_t sel = cands[k].sel;
+              if (!cc->sel_base[sel]) continue;
+              uint32_t base = cc->sel_base[sel] + (uint16_t)cands[k].off;
+              if (base + 291200 > cc->mem_size) continue;
+              unsigned nz = 0;
+              for (unsigned q = 0; q < 291200; q += 97)
+                  if (cc->mem[base + q]) nz++;
+              if (cands[k].sel == 0x401E) buf4_nz = nz;
+              if (cands[k].sel == 0x401C) scn11_nz = nz;
+              fprintf(stderr, " %s:%u", cands[k].nm, nz);
+          }
+          fprintf(stderr, "\n");
+          /* dump the fullest candidates once they FILL (the classroom
+           * bitmap = a photo = high non-zero fill when decoded) */
+          static int dumped;
+          if (!dumped && buf4_nz > 2200 && scn11_nz > 1900) {
+              dumped = 1;
+              FILE *fd = fopen("/tmp/hwh_buf4.raw", "wb");
+              if (fd) { fwrite(cc->mem + cc->sel_base[0x401E] + 0xF5F6, 1, 291200, fd); fclose(fd); }
+              FILE *fs = fopen("/tmp/hwh_scn11.raw", "wb");
+              if (fs) { fwrite(cc->mem + cc->sel_base[0x401C] + 0xE6, 1, 291200, fs); fclose(fs); }
+              FILE *fp = fopen("/tmp/hwh_pal.bin", "wb");
+              if (fp) { fwrite(g_pal, 1, 1024, fp); fclose(fp); }
+              fprintf(stderr, "[fbc] dumped buf4+scn11+pal (filled)\n");
+          }
+      } }
     hwh_metal_set_palette(g_pal);
     { static unsigned pn; pn++;
       if ((pn % 30) == 1) {

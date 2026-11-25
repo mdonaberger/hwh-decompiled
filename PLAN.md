@@ -9856,3 +9856,37 @@ THE NEXT INCREMENTS (in dependency order):
     no-skip Windows flow to the editor.
 (c) The app exit after the script end: correct demo behavior or a
     missing continue-path — check against the working-era logs.
+
+### THE BUFFER CENSUS: the scene stash found — the compressed streams, not the frame
+
+The framebuffer census (RECOMP_FB_CENSUS, work/boot_census.log) mapped
+the engine's candidate buffers during the classroom run:
+- g_idx: 0 -> 673 -> 696 -> 0 samples (the phases = the editor banner
+  band + the elements — the [paint] phases ARE g_idx's real content)
+- surfobj (4009:0210): 671 -> 1597 (53%) — bridging it produced the
+  VERTICAL-STRIPE image: the analysis shows it = THE COMPRESSED BAND
+  STREAM (long byte runs = the wall's RLE; the colored noise bands =
+  the compressed desk/actor regions), NOT a decoded frame. The bridge
+  was reverted (it overwrote g_idx's correct phases with raw bands).
+- cel3/scn9/act10/scn11/buf4: all fill to 67-87% — the same compressed
+  stash pattern (buf4's "green wall" = a byte run at 86% fill).
+
+CONCLUSION: the scene resources = LOADED (the compressed streams sit
+in the GlobalAlloc'd stash blocks; the deep RF reads delivered them),
+but the DECOMPRESSOR never renders them to the stage. The scene-draw
+path (the script's scene command -> the decompress -> the blit) =
+the remaining dead link; the narration text commands work, the scene
+bitmap command does not reach a blit.
+
+TOOLING: the census probe (g_idx + 7 candidate blocks, non-zero
+fractions per sample) and the filled-buffer dumps (/tmp/hwh_buf4.raw,
+scn11, pal) are in main_arm64.c under RECOMP_FB_CENSUS for the next
+session's decompressor trace.
+
+THE CURRENT VISIBLE STATE (all guest-drawn, verified):
+- The editor chrome: the yellow banner band (640x102) + the animated
+  brush sprite = LIVE in g_idx via the restored tick chain
+- The play script: 1.16M steps, the full BIOCLASS narration drawing
+  as text (7134 text px in g_idx), then a clean exit
+- The intro movie path: the card bands + the brush animation + the
+  real audio (2.8MB PCM), looping pending the STOP-band terminator
