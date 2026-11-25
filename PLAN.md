@@ -6125,3 +6125,32 @@ stub count 0). seg094.c:648-649 verified: `cmp ax,0x113 / je 0x0944`
 hw=0001 (main frame, seg095 proc) can never reach it. 0944 kills the
 timer on the msg hwnd and re-arms on [0x3306] — consistent once the
 helper exists.
+
+### Root structure found: the seg094 family is EDITOR UI construction — never invoked
+
+[cwin] census: NONE of the seg094 window-population functions (1869/
+1995/1478/1583/16C1/1ADB/1C4D/0F2B — the toolbar, panes and the
+helper/script-clock window) EVER ran. The four boot windows come from
+OTHER segments: seg098_098B, seg088_09AA, seg085_03D7 (one window
+each) — the intro/demo UI. The 0A24 creation-continuation and the
+whole 0D73..0F2B walk belong to the EDITOR's construction phase,
+which the engine has never entered.
+
+So the full picture is finally structural, not mechanical:
+1. Boot: seg098/088/085 build the intro/demo UI (splash + audio
+   channels); the intro stream runs a complete open→close lifecycle.
+2. After close, the engine must transition to the EDITOR phase —
+   seg094's construction family (which would create the helper window
+   ds:[0x3306], arm the script clock, and build the toolbar). That
+   transition NEVER fires.
+3. The deferred-call table (0x7744, drained via seg068_0035) is the
+   natural carrier for that "intro finished → build editor"
+   continuation; it has never held an entry ([defcall] = 0). Its
+   posters (seg089_077E/07C3/07F8, called from the channel-scan chain
+   at 0EEF/0F34/10B9/10F7 and from the 2BE3..2D8F family) have also
+   never been reached in a posting configuration.
+
+NEXT SESSION: probe the 2BE3..2D8F posting family (entries + which
+far ptr it posts) — it is the one path that schedules work after the
+intro; then trace who drives IT. The editor-phase trigger is the last
+missing piece between "intro played" and "golden master UI".
