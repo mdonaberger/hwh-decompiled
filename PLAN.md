@@ -9729,3 +9729,54 @@ TOOLING ADDED (tracked, reusable):
 - [mov59] the movie-segment dispatch counter (cpu_platform.c)
 - [swap] the 6350 install probe (seg078, rate-limited to 2 hits)
 - TRACE_FN("seg072_0243") restored (it feeds dump_fn_ring)
+
+### THE PIPELINE RESTORED: the guest animates the intro live on screen (RECOMP_TICK_FIX)
+
+The break in the boot was TWO stacked issues, both now verified:
+
+1. **extracted/Hob_Logo.wmo was deleted** (the working boot at 14:27 opened
+   it — the [map] line proves it existed — and every run after 15:0x
+   failed the open). The file = the ISO's Hob_Logo.wmo (804402 bytes,
+   sector 50939). RESTORED to extracted/ (the mapper's first root; my
+   earlier re-extractions went to work/hostbuild/game/ = a different
+   root, and the skip-logo stub had replaced that copy).
+
+2. **The tick-method pointer is never written into the object's +0x20**
+   (the constructor skip, verified by the fill pattern). The working
+   boot's tick #1 dispatched 004E:04CE from this exact object. The
+   env-gated shim RECOMP_TICK_FIX substitutes 004E:04CE when the
+   vector reads seg==0 (the unwritten fill or the movie-mode marker)
+   — the exact tick-#1 state of the working boot.
+
+WITH BOTH IN PLACE the full working-boot chain runs again (all
+measured in one run, work/boot_tickfix.log):
+- [0301] setup messages: 3 (ids 2/3/4 — the engine init)
+- [1412] script-step entries: 8,128 (the interpreter lives)
+- Hob_Logo opens: 24; waveOutWrite: 39 (the audio streams)
+- [paint] 0 -> 65280 -> 67560 -> 67588 -> 0 (clear) -> 7134 -> 8854
+  — THE GUEST'S OWN PAINT PATH DRAWS: the intro card's first band,
+  then the animated paintbrush sprite (captured live: the yellow
+  band at t=12s, the brush tally animating at t=20s, the clear at
+  t=30s as the animation advances to the next elements)
+
+CORRECTIONS RECORDED THIS TURN:
+- The dx:ax+0x20 reading of obj.good's 0243 was WRONG (my CPU-struct
+  offset error: 0x4 = bx, 0x24 = es — the working build read
+  es:[bx+0x20], same as the original source). Reverted.
+- boot_text.log's working flow, line-extracted: [tick] 04CE ->
+  [1412] -> [144C] -> [17AD] -> [0301] id=0002 -> OpenFile
+  Hob_Logo.wmo -> _hread 175138-byte chunks -> the bands paint.
+  My build now reproduces every link of that chain.
+- ds60:1BBA (the open-busy flag): cleared by seg026_067E (the only
+  writer) after the +0x8 completion notify; in the working boot the
+  second 0876 saw 1BBA=00, in the broken boot it stayed 01. With
+  TICK_FIX the flow advances past this point.
+
+THE REMAINING STALL (the frontier, unchanged): the intro's band
+paints stall at ~47% of the stream (the h=15 reads park at
+pos≈382000 of 804402) — the documented MOVI WAVE-band extraction
+gap: the parser reads the PCM bytes but never fills the wave
+buffer's lpData/dwBytes, so the pacing breaks. NEXT: instrument the
+WAVE-band-to-wave-buffer path (the MOVI parser's audio-band dispatch
+-> the buffer fill) so the audio chunks carry real bytes and the
+intro plays its full 9.3s.
