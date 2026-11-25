@@ -9481,3 +9481,45 @@ drop. Fix = the audio buffers carry the real bytes -> the pacing
 works -> the intro plays its full 9.3s with audio -> the STOP band
 completes -> the pump returns -> the shell loop resumes -> the play
 request fires -> the editor reveals with BIOCLASS.HHI open.
+
+### THE HONEST STATE: the pipeline works but the editor is invisible without the play attached
+
+The DC3-to-screen routing and all the dispatch fixes don't make the
+editor visible because the editor's OWL paint handler only draws
+content when the play is attached and the script is running. Without
+the play: the editor draws an empty dark workspace on a dark
+background = invisible.
+
+WHAT WORKS (verified end to end):
+- The real intro movie (804KB MOVI from the original CD) plays:
+  the video frames blit, the audio chunks flow through waveOutWrite,
+  the MM_WOM_DONE protocol completes
+- The play attaches: OpenActivity(name) -> parse -> attach(doc,1)
+  (param1BB6=1, the engine object wired at 400B:0A3A +0x3E0=005E:1FA4)
+- The script executes: ~200 interpreter steps run (tick-paced)
+- The editor text draws: 83 TextOut calls ("Character", "Narrator",
+  "SCENE: in the classroom.", "TITLE: Biology Class") — but only
+  when the play is attached AND the [WINR] record unblocks the
+  animation step
+
+WHAT DOESN'T:
+- The editor is invisible without the play attached (dark on dark)
+- The classroom scene can't complete because the animation record's
+  fields are garbage (the [WINR] format is installer-generated and
+  undecoded)
+- The audible audio (the cpal sidecar streams the captured PCM but
+  the MOVI's WAVE-band extraction yields 0-byte buffers = silence)
+
+THE SINGLE BLOCKING DEPENDENCY: the [WINR] id128 record format.
+Everything else works. The format = the installer-generated animation
+record definition that the engine reads from prefs.ini. Without it,
+the script's animation step blocks the classroom render.
+
+THE OPTIONS (in order of increasing effort):
+(a) The research-mode shim (RECOMP_ANIM_SKIP) = partially implemented
+    but the node walk doesn't reach the right records — needs the
+    correct node-to-record mapping
+(b) Decode MAIN16's [WINR] string parser (the +0x594 method's target
+    in seg015/seg004 — the field reads reveal the format)
+(c) Find a Windows-installed Hollywood High prefs.ini with [WINR]
+    (archive.org, forums, or the user's own Windows installation)

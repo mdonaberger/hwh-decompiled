@@ -127,7 +127,7 @@ static int dc_index(uint16_t hdc) {
 struct gsurf { uint8_t *px; int w, h; };
 static struct gsurf dc_surface(uint16_t hdc) {
     struct gsurf s = { NULL, 0, 0 };
-    if (hdc == 5) { s.px = g_idx; s.w = 640; s.h = 455; return s; }
+    if (hdc == 5 || hdc == 3) { s.px = g_idx; s.w = 640; s.h = 455; return s; }
     int i = dc_index(hdc);
     if (i < 0) return s;
     int b = g_dcs[i].cur_bmp;
