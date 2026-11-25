@@ -6884,3 +6884,38 @@ NEXT SESSION (the UI-input route, now with concrete steps):
    observed live), the play loads, and bioclass-vm.perframe measures.
 Keep the RECOMP_PLAY command line only as a probe vehicle (it opened
 and parsed the file — the parse code stands).
+
+### THE COMPLETE FAILURE CHAIN (play4 log): the handler is a MOVEABLE HANDLE
+
+With the type-5 registration: the check PASSED (state=0402:0B08 read
+back, cx=0005), the engine CALLED the handler — and the log shows
+`[dispatch] far MISS seg=1026 off=0B08`: **0x0402:0x0B08 is not a
+seg:off — it is a MOVEABLE HANDLE (0x0402) + offset** — the same
+movable-entry mechanism as the pump object's thunks (1673:001A,
+16AA:001A, 06BB:001A). dispatch_far has no lifted function at 0402
+(only 103 segments exist), so it MISSed; seg004_4DC7 (the clear)
+fired and the app aborted cleanly.
+
+ALSO CONFIRMED: the cmdline load makes the app attempt the play load
+DURING WinMain (the parse happens right after the cmdline read) —
+earlier than stock (the UI loads plays after the editor phase). And
+the raw entry-table decode: UNMAIN16 ordinal 2 = 2:0x56 = movable
+entry int_flags=0x03, i.e. the same handle+offset form.
+
+THE MISSING KERNEL PIECE, now precisely: **moveable-handle → segment
+resolution for dispatch_far**. Stock Windows resolves handle 0x0402
+through the module's segment table (the NE loader loads and locks the
+segment, then far-jumps). The pcrecomp image pre-loads all segments
+into the flat arena — the mapping from handles to pre-loaded segments
+exists in the loader data (the NE segment table + entry-table
+bundles; tools/ne_relocs.py and tools/dis_ne.py already parse this
+format).
+
+NEXT SESSION (the fix, bounded):
+1. Decode the handle namespace: handles 0402/1673/16AA/06BB ↔ module +
+   segment index (dump the loader's segment-handle table — the
+   seg001_1C3E/1C3B allocator family or the runtime's module records).
+2. Extend dispatch_far (or the map_guest_path-style boot patch) to
+   resolve handle:offset keys through that mapping before MISSing —
+   then the play handler call reaches its real lifted segment and the
+   play loads. The bioclass-vm.perframe baseline measures it.
