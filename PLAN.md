@@ -8518,3 +8518,44 @@ RECOMP_OPEN_FILE=BIOCLASS.HHI + RECOMP_MENU_OPEN=1, 120 s):
   CONTAINING functions (seg002 ret sites 06B7/087D/0CC9/0F2E/0F5F)
   are not reached at all — the gate is upstream of them (who calls
   those seg002 functions), not the object's slot content.
+
+### THE GATE FOUND: ds:[0xFA6] = 0 — the task-object pointer is never installed
+
+The play-load run (creation dispatch ON, play loaded, speech ok) still
+shows [3E0] hits = 0. The reason is now structural:
+
+- The seg002 task dispatch sites (+0x3E0/+0x594/+0x580 — 12 sites)
+  all dereference `ds:[0xFA6]` (SEG_3, MAIN16's DGROUP) as `les bx`.
+- The DispatchMessage shim's [taskobj] probe reads ds:[0xFA6] = 0.
+- The ONLY writer of ds:[0xFA6] in the whole image is seg002_005A
+  (seg002.c:135): it copies {+0,+4} far ptrs from its arg block into
+  0xFA6/0xFAA and validates a 0xFFFFFF84 magic block.
+- UNMAIN16's LibMain mainline (seg001_0000 → 0010 LocalInit-ok →
+  0020 zeroes DGROUP 0xFA6..0x1088 → 003C..0057) DOES reach seg001_
+  005E, which far-calls seg002_0000 — but seg002_0000 is a SMALL
+  helper (lock/unlock segment, retf 0xA), NOT a chain to 005A. Seg 2
+  is a family of independent far procs.
+- seg002_005A has NO lifted caller (only the 0056 far-prologue fall-
+  through), NO static far ptr anywhere in mem_image.bin, NO far
+  dispatch to segment 0002 in 659,453 logged far calls, and NO
+  GetProcAddress request. In the stock it must be invoked by a
+  mechanism our boot does not exercise — most plausibly the KERNEL's
+  library task-notification call, or a cross-module import fixup
+  (MAIN16 importing from UNMAIN16 by ordinal) that our loader never
+  patched.
+
+Consequence: with ds:[0xFA6] = 0, the entire seg002 task-engine
+surface (the +0x3E0 vector installed by [regstore] on object
+400B:0A3A) is unreachable — the sites would dereference a null
+pointer even if their containing functions ran.
+
+NEXT SESSION'S SINGLE THREAD: determine the stock caller of 0002:005A.
+Order of attack: (1) parse MAIN16's NE import table CORRECTLY (the
+ne_relocs table for MAIN16 is mispinned — use the pinned base law or
+parse manually with e_lfanew) and look for UNMAIN16-ordinal imports;
+(2) check whether our loader applies cross-module import fixups at
+image build (ne_resources.c) and whether MAIN16 has a `lcall 0:0`
+call site the lift resolved to the nullcb hook; (3) if the stock
+caller is KERNEL's task notification, invoke 0002:005A from the host
+boot with the correct arg block (the task-object ptr pair + the
+0xFFFFFF84 magic block) — a shim-level InitTask, not a guest forgery.
