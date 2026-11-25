@@ -518,6 +518,7 @@ extern uint32_t hal_timegettime_ms(void);
 
 void mmac_pump_due(void);
 extern CPU *g_cpup;
+static uint16_t g_engine_ds;       /* captured in guest context (SETTIMER) */
 void hal_pump_timers(void) {
     mmac_pump_due();        /* qwave buffer-complete D950 posts */
     uint32_t now = hal_timegettime_ms();
@@ -583,10 +584,11 @@ void hal_pump_timers(void) {
             next_tick = now + 100;
             /* the tick belongs to the helper window ds:[0x3306]
              * (seg094's own proc handles 0x113 and re-arms SetTimer) */
-            uint16_t hw = mem_read16(g_cpup, g_cpup->ds, 0x3306);
+            uint16_t ds = g_engine_ds ? g_engine_ds : g_cpup->ds;
+            uint16_t hw = mem_read16(g_cpup, ds, 0x3306);
             if (!hw) hw = g_main_hwnd;
             static int tp; if (tp++ < 4)
-                fprintf(stderr, "[tickpost] hw=%04X\n", hw);
+                fprintf(stderr, "[tickpost] hw=%04X ds=%04X\n", hw, ds);
             msg_push(hw, 0x0113 /* WM_TIMER */, 0x63, 0);
         }
     }
@@ -600,6 +602,7 @@ void hal_pump_timers(void) {
     }
 }
 void USER_SETTIMER(CPU *cpu) {   /* (lpTimerFunc@0/2, elapse@4, id@6, hwnd@8) */
+    g_engine_ds = cpu->ds;         /* guest-context DS = engine data seg */
     uint16_t pseg = a16(cpu, 2);
     uint16_t ms = a16(cpu, 4), id = a16(cpu, 6), hwnd = a16(cpu, 8);
     (void)pseg;

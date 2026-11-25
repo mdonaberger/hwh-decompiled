@@ -6097,3 +6097,31 @@ qwave pump + task chain) is dead because its helper window was never
 created — the creation case in seg094's proc never fires. Everything
 else (input, queue, present, pacing, deferred-call drain) is proven
 working or correctly idle.
+
+### Advisory-verified mechanics: 0BB5 is per-pass via 0BF6; 0D0C is the catch-up
+
+Per-call-site attribution ([bb5] probes, 45 s, boot_sites.log):
+- via-0BF6: 30,001+ entries (~670/s) — 0BB5 runs EVERY idle pass,
+  guarded only by busy==0 and [0x2022]==0, right after 0BF6's
+  `[0x2040] = [bp-0xA]` refresh (now; ref-now tracks now monotonically
+  in the log).
+- via-0D0C: exactly ONE entry — the >100 ms gate is a catch-up path
+  after a pump stall, not the pacing mechanism.
+[elap] at n%2000: elapsed 0 except one 38 ms sample at n=2001 (early).
+The earlier "93 k refills through the >100 ms gate" reading was wrong:
+the count came from the 0BF6 per-pass caller.
+
+0B43 confirmed a 6-CHANNEL scan (`cmp si,6 / jl` at 0B7F): per channel
+i, tag byte ds:[i+0x7724]==0x50 AND dword ds:[i*32+0x7674]&1 → service
+call 0EC3(i) (probe [qwp] chan-0EC3 added; 0 hits — no playing
+channels in idle, consistent).
+
+DS artifact CONFIRMED: [tickpost] ds=0067 (captured in guest context
+via USER_SETTIMER; the old read used whatever DS was live at frame-pump
+time). hw = mem[67:0x3306] = 0 → the helper window truly does not
+exist; root cause unchanged ([walk] 0D90 = 0 hits; USER_CREATEWINDOWEX
+stub count 0). seg094.c:648-649 verified: `cmp ax,0x113 / je 0x0944`
+— the tick must be addressed to the seg094-class window (the helper);
+hw=0001 (main frame, seg095 proc) can never reach it. 0944 kills the
+timer on the msg hwnd and re-arms on [0x3306] — consistent once the
+helper exists.
