@@ -7817,3 +7817,29 @@ head node's far ptr from the host.
 NEXT SESSION: dispatch_far(1, 0x4000) — the UNMAIN16 script
 continuation — and watch whether the play advances (new paints, new
 reads, the script VM output).
+
+### The UNMAIN16 continuation MISSes: the far ptr is a data/handle, not code
+
+dispatch_far(1, 0x4000): **MISS** — no lifted function at seg1:0x4000.
+The far ptr 0001:4000 in the bucket-1 node is NOT a directly
+dispatchable function — it's a data pointer or a handle that needs to
+go through UNMAIN16's own dispatch mechanism (the +0x3E0 object-slot
+calls in seg002). The dispatch MISS triggers the Stack Overflow
+(re-entrant MISS → the tree walk → overflow).
+
+THE HONEST ENDPOINT (definitive): the play-load machinery works
+through the stock file-dialog route; the play parses and its
+resources stream; the continuation enqueues into UNMAIN16's bucket
+queue. But the continuation's "far ptr" is not a code address — it
+goes through UNMAIN16's internal object-dispatch mechanism, which
+requires the full UNMAIN16 task/queue infrastructure to be active
+(the 0x0002:0056 task-creation entry, which the loader calls during
+the task init that our shims replaced). The remaining work is
+understanding UNMAIN16's internal dispatch mechanism — the +0x3E0
+slot dispatch from seg002's 12 sites.
+
+NEXT SESSION: read seg002's dispatch sites (the +0x3E0 calls at
+seg002.c:1071/1358/2128/2580/2612/2629/2644/2684) — the dispatch
+mechanism's frame and the object pointer source. Understanding this
+mechanism = understanding how UNMAIN16 dispatches all its callbacks
+(including the play execution).

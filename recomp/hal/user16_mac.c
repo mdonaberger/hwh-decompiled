@@ -665,6 +665,20 @@ void hal_pump_timers(void) {
           msg_push(g_main_hwnd, 0x0113 /* WM_TIMER */, 0x63, 0);
       }
     }
+    { /* [VERIFY] the UNMAIN16 script continuation: dispatch the head
+       * node's far ptr (0001:4000) — the play engine's entry. */
+      static uint32_t next_uc;
+      if (getenv("RECOMP_UNMAIN_GO") && g_cpup
+          && mem_read16(g_cpup, 103, 0x7596)   /* bucket-1 has nodes */
+          && (int32_t)(now - next_uc) >= 0 && now > 8000) {
+          next_uc = now + 2000;
+          fprintf(stderr, "[unmaingo] dispatch_far(1, 0x4000)\n");
+          uint16_t save_ds = g_cpup->ds;
+          g_cpup->ds = 1;              /* UNMAIN16's DGROUP */
+          dispatch_far(g_cpup, 1, 0x4000);
+          g_cpup->ds = save_ds;
+      }
+    }
     { /* [VERIFY] the script VM tick: dispatch to MAIN16's tick handler
        * (seg005_1DEB, the TCB's registered tick method) every 110 ms —
        * the script VM's own heartbeat, advancing the play. */
