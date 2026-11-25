@@ -424,9 +424,11 @@ void USER_PEEKMESSAGE(CPU *cpu) {
         ret16(cpu, 0, 12);
     }
 }
+static uint16_t g_engine_ds;       /* guest-context DS, captured at dispatch */
 void USER_TRANSLATEMESSAGE(CPU *cpu) { ret16(cpu, 0, 4); }
 extern void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off);
 void USER_DISPATCHMESSAGE(CPU *cpu) {
+    if (cpu->ds) g_engine_ds = cpu->ds;   /* guest-context DS capture */
     { /* [VERIFY] throwaway: inspect the kernel task object (ds:[0xFA6]). */
       static int ti;
       if (ti++ < 3) {
@@ -572,7 +574,7 @@ extern uint32_t hal_timegettime_ms(void);
 
 void mmac_pump_due(void);
 extern CPU *g_cpup;
-static uint16_t g_engine_ds;       /* captured in guest context (SETTIMER) */
+uint16_t hal_engine_ds(void) { return g_engine_ds; }
 void hal_pump_timers(void) {
     mmac_pump_due();        /* qwave buffer-complete D950 posts */
     uint32_t now = hal_timegettime_ms();
@@ -627,6 +629,35 @@ void hal_pump_timers(void) {
         dispatch_far(g_cpu_ptr, 0x0048, 0x0287);
         for (int z = 0; z < 4; z++) pop16(g_cpu_ptr);
         fprintf(stderr, "[kickgate] pump kick @%ums pops=%d\n", now, g_d950_pops);
+    }
+    { /* [VERIFY] throwaway: inject File-Open (WM_COMMAND id 0x3266) at
+       * ~12 s once — the stock UI route into the play loader. */
+      static uint32_t next_menu;
+      if (getenv("RECOMP_MENU_OPEN") && g_main_hwnd && g_cpup
+          && !next_menu
+          && g_d950_pops >= 7 && now - g_last_d950_ms > 3000) {
+          next_menu = 0x7FFFFFFF;   /* the idle gate: intro drained */
+          msg_push(g_main_hwnd, 0x0111 /* WM_COMMAND */, 0x3266, 0);
+          fprintf(stderr, "[menuopen] WM_COMMAND 0x3266 posted to %u\n",
+                  g_main_hwnd);
+      }
+    }
+    { /* [VERIFY] throwaway: drive the tick executor directly — 05AF is
+       * self-contained (reads ds:[0x1938], no args); this replicates the
+       * essential action of the stock WM_TIMER handler (0944 -> 05AF).
+       * Gate: idle (intro drained). DS = the engine data segment. */
+      static uint32_t next05;
+      if (getenv("RECOMP_TICK05AF") && g_cpup && g_engine_ds
+          && mem_read16(g_cpup, 103, 0x7596)   /* bucket-1 has a node */
+          && (int32_t)(now - next05) >= 0) {
+          next05 = now + 110;   /* stock tick: SetTimer 0x6E ms */
+          static int t5n; if (t5n++ < 6)
+              fprintf(stderr, "[tick05AF] dispatch #%u\n", t5n);
+          uint16_t save_ds = g_cpup->ds;
+          g_cpup->ds = g_engine_ds;
+          dispatch_far(g_cpup, 77, 0x05AF);
+          g_cpup->ds = save_ds;
+      }
     }
     { /* [VERIFY] throwaway: bucket-state trajectory, every 10 s wall */
       static uint32_t next_bq;

@@ -6919,3 +6919,35 @@ NEXT SESSION (the fix, bounded):
    resolve handle:offset keys through that mapping before MISSing —
    then the play handler call reaches its real lifted segment and the
    play loads. The bioclass-vm.perframe baseline measures it.
+
+### THE EXECUTOR RUNS: the tick driver advanced the state machine to the next gate
+
+RECOMP_TICK05AF=1 (dispatch_far(77, 0x05AF) every 110 ms at idle, DS =
+the engine data segment, gated on bucket-1 having a node): **the
+executor ran** — 6 dispatches, the pump object's +0x74/+0x78 methods
+executed (no MISS on the movable thunks — the dispatch resolves
+them), the audio stream lifecycle ran AGAIN (start-28B8 + close-294A
+— the tick drove the qwave pump through a full stream cycle!), and
+the state machine advanced until:
+
+`[dispatch] far MISS seg=0 off=0000` → Stack Overflow → exit 3.
+
+seg=0:0 = an UNREGISTERED method slot — the construction asymmetry
+surfaces again one level deeper: some object's method pointer was
+never populated (the tags/handlers pattern). Also 121 `[MessageBox]
+"" | ""` lines (empty caption+text — the guest's dialog calls hitting
+the stub with zeroed data — consistent with unconstructed UI
+objects).
+
+THIS IS FORWARD PROGRESS: the executor, driven through the stock
+handler path (05AF reads ds:[0x1938] itself — no forged frames), ran
+the pump methods and the audio cycle. The next gate = the next
+unregistered slot.
+
+NEXT SESSION: (1) probe dispatch_far for seg==0 and log the CALLER
+(far ret address) — the caller names the object and slot; (2) check
+whether that slot's registration is the 0x94:1FA4 construction (the
+class 400B:0A3A +0x3E0 = registered! but the INSTANCE linking to the
+class may be the missing link — the instance's vtable ptr at +0 is
+what makes +0x3E0 resolve); (3) the 121 empty MessageBox calls —
+trace which object shows them.
