@@ -8993,3 +8993,23 @@ the audio? a clock epoch — ds:[0x62EE] the guest clock vs the play's
 expected pace); (c) the draw path — when the script executes a draw
 step, which descriptor slot does it call, and does it reach the paint
 chain (seg089_0BB5/the blits)?
+
+### The interpreter's step shape: each step = an engine API call via seg068_0066
+
+seg065_17AD (the script-step handler) decoded: stores the picked node
+at ds:[0x5700] (the "current script" global), reads the node's +0x40
+dword, and calls seg068_0066(node-args) — the SAME chain the 0301
+messages used (068_0066/006A -> seg061_480F -> seg077_0619 -> the
+descriptor). The scheduler (146D) picks the most-overdue node from
+the ds:[0x5648] list (fields +0x31/+0x32 = the run flags, +0x1E = the
+step count, +0x3A = the node's start time).
+
+The ~200 executed steps = ~200 engine API calls through seg068_0066,
+but [0301] stayed at 3 — most steps call OTHER descriptor slots (the
+draw/API mix of the play's opening script).
+
+NEXT SESSION: instrument seg068_0066's dispatch — log WHICH
+descriptor slot each step calls (the step-type distribution: draw vs
+wait vs API), and trace why the draw steps don't produce blits/paints
+(the draw APIs' path: descriptor slot -> MAIN16 renderer -> the blit
+chain -> Metal present).
