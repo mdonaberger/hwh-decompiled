@@ -7429,3 +7429,21 @@ RECOMP_OPEN_FILE run — hook MAIN16's abort call site (seg004_00A3's
 region per the kernel16_mac.c note — the RTL abort at ds:[0x45]) and
 read the failing check. The play-load chain is otherwise complete
 through the stock file-dialog path.
+
+### The play-load nondeterminism: the mbring run (120 s) loaded clean — no abort
+
+The same RECOMP_MENU_OPEN + RECOMP_OPEN_FILE run with the MessageBox
+ring capture: the dialog fired, the play opened (header 128B, map
+240B, 68 post-open reads), the continuation enqueued — and **no
+abort** in 120 s (the earlier full2 run aborted at the same point).
+The abort is nondeterministic across runs (timing/heap-layout
+dependent), so the ring capture must be validated on an aborting run
+(by rerunning until the abort reproduces — the [mb-ring] dump then
+captures the caller chain).
+
+STATE: the play-load through the stock file-dialog route works; the
+post-load behavior is stable-idle in some runs and aborts in others.
+The [settext]/[mb-ring]/[bq]/[introcb]/[tracewin] probes all stand in
+the lift files for the next session, plus the completed decodes
+(the command table, the registry layout, the Open handler
+seg023_0A2B, the movable-entry mechanism, PlayScript/LoadScript).

@@ -283,9 +283,27 @@ void COMMDLG_COMMDLGEXTENDEDERROR(CPU *cpu)
 uint16_t hal_engine_ds(void);
 void COMMDLG_GETOPENFILENAME(CPU *cpu) {
     uint16_t foff = a16(cpu, 0), fseg = a16(cpu, 2);
-    const char *play = getenv("RECOMP_PLAY");
+    const char *play = getenv("RECOMP_OPEN_FILE");
+    if (!play || !*play) play = getenv("RECOMP_PLAY");
     fprintf(stderr, "[shim] COMMDLG_GETOPENFILENAME ofn=%04X:%04X play=%s\n",
             fseg, foff, play ? play : "(unset)");
+    { /* dump the OFN: dwords + far-pointer annotation (segment 0x67 =
+         * HH16's DGROUP = the caller's DS — lpstrFile candidates) */
+      static int dn;
+      if (fseg && dn < 3) {
+          dn++;
+          for (unsigned o = 0; o < 0x40; o += 8)
+              fprintf(stderr, "  [ofn] +%02X: %08X %08X\n", o,
+                      mem_read32(cpu, fseg, (uint16_t)(foff + o)),
+                      mem_read32(cpu, fseg, (uint16_t)(foff + o + 4)));
+          for (unsigned o = 0; o < 0x30; o += 4) {
+              uint16_t so = mem_read16(cpu, fseg, (uint16_t)(foff + o + 2));
+              if (so == 0x67)
+                  fprintf(stderr, "  [ofn] far@+%02X -> seg 0x67 off %04X\n",
+                          o, mem_read16(cpu, fseg, (uint16_t)(foff + o)));
+          }
+      }
+    }
     if (fseg && play && *play) {
         /* Win16 OPENFILENAME: lpstrFile far ptr at +0x18/+0x1A
          * (lStructSize@0, hwndOwner@4, hInstance@6, lpstrFilter@8,
@@ -468,6 +486,26 @@ void USER_LOADACCELERATORS(CPU *cpu)
 void USER_LOADMENU(CPU *cpu) {
     uint16_t noff = a16(cpu, 0), nseg = a16(cpu, 2);
     fprintf(stderr, "[loadmenu] name=%04X:%04X\n", nseg, noff);
+    { /* [VERIFY] throwaway: dump the class object 400B:0A3A — every far
+         * ptr with segment 0x5E (a seg094 method = the constructor
+         * candidates) plus the first 0x40 bytes. */
+      static int cn;
+      if (nseg && cn < 2) {
+          cn++;
+          uint16_t cseg = 0x400B, coff = 0x0A3A;
+          fprintf(stderr, "[class] 400B:0A3A head: %04X %04X %04X %04X\n",
+                  mem_read16(cpu, cseg, coff),
+                  mem_read16(cpu, cseg, (uint16_t)(coff + 2)),
+                  mem_read16(cpu, cseg, (uint16_t)(coff + 4)),
+                  mem_read16(cpu, cseg, (uint16_t)(coff + 6)));
+          fprintf(stderr, "[class] seg094-method far ptrs in +0..0x480:\n");
+          for (unsigned o = 0; o < 0x480; o += 2)
+              if (mem_read16(cpu, cseg, (uint16_t)(coff + o + 2)) == 0x005E)
+                  fprintf(stderr, "  +%03X: %04X:%04X\n", o,
+                          mem_read16(cpu, cseg, (uint16_t)(coff + o)),
+                          mem_read16(cpu, cseg, (uint16_t)(coff + o + 2)));
+      }
+    }
     if (nseg) {
         /* walk a few words after the name to show the template shape */
         for (unsigned w = 0; w < 24; w += 4)
@@ -489,12 +527,11 @@ void USER_MESSAGEBOX(CPU *cpu) {
     if (tseg) read_asciiz(cpu, tseg, toff, text, sizeof text);
     if (cseg) read_asciiz(cpu, cseg, coff, cap, sizeof cap);
     fprintf(stderr, "[MessageBox] \"%s\" | \"%s\"\n", cap, text);
-    /* the OOM handler's caller chain, captured BEFORE the raise chain that
-     * follows overwrites the ring (the abort's own dump is too late) */
-    if (strstr(text, "Out of memory") || strstr(cap, "Out of memory")) {
+    /* capture the caller chain BEFORE the raise/exit overwrites the ring */
+    {
         extern void dump_fn_ring(int n);
-        dump_fn_ring(40);
-        fprintf(stderr, "[oom] ss=%04X sp=%04X\n", cpu->ss, cpu->sp);
+        dump_fn_ring(120);
+        fprintf(stderr, "[mb-ring] ss=%04X sp=%04X\n", cpu->ss, cpu->sp);
     }
     ret16(cpu, 0, 12);
 }
