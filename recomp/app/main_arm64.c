@@ -38,6 +38,7 @@ uint8_t g_pal[256 * 4];
  * ~30 Hz so the window stays responsive without starving the engine. */
 #include <time.h>
 static uint32_t g_last_present_ms;
+uint32_t g_first_present_ms;   /* for the RECOMP_MENU_OPEN gate */
 static int g_surface_ready;
 
 void hwh_host_frame_pump(void) {
@@ -53,6 +54,15 @@ void hwh_host_frame_pump(void) {
     hwh_metal_present(g_idx);
     /* paint monitor: count non-zero indices every present, report when
        the count changes (the game writes pixels via its GDI shim) */
+    { extern uint32_t g_first_present_ms;   /* the UI-input gate reads this */
+      static int first_seen;
+      if (!first_seen && g_surface_ready) {
+          first_seen = 1;
+          struct timespec ps;
+          clock_gettime(CLOCK_MONOTONIC, &ps);
+          g_first_present_ms = (uint32_t)(ps.tv_sec * 1000u + ps.tv_nsec / 1000000u);
+          fprintf(stderr, "[present] first present at %u ms\n", g_first_present_ms);
+      } }
     {
         unsigned nonzero = 0;
         for (unsigned i = 0; i < sizeof g_idx; i++)
@@ -64,22 +74,30 @@ void hwh_host_frame_pump(void) {
             fprintf(stderr, "[paint] %u / %lu non-zero\n",
                     nonzero, sizeof g_idx);
             last_nonzero = nonzero;
-            /* [VERIFY] throwaway: dump the presented frame as PPM on every
-             * count change (RECOMP_DUMP_IDX=path.ppm) for golden compare */
-            const char *dump = getenv("RECOMP_DUMP_IDX");
-            static int dump_n;
-            if (dump && dump_n < 4) {
-                FILE *fp = fopen(dump, "wb");
-                if (fp) {
-                    fprintf(fp, "P6\n%u %u\n255\n",
-                            (unsigned)(sizeof g_idx / 455), 455u);
-                    for (unsigned i = 0; i < sizeof g_idx; i++) {
-                        const uint8_t *c = g_pal + g_idx[i] * 4;  /* BGRA */
-                        fputc(c[2], fp); fputc(c[1], fp); fputc(c[0], fp);
-                    }
-                    fclose(fp);
-                    dump_n++;
+        }
+        /* [VERIFY] throwaway: dump the presented frame as PPM on every
+         * count change AND every ~5 s (RECOMP_DUMP_IDX=path prefix ->
+         * path_N.ppm) for golden compare. */
+        static uint32_t present_n;
+        static int dump_n;
+        present_n++;
+        int trigger = (!last_nonzero) ? 1
+                    : (present_n % 150 == 0) ? 1 : 0;
+        const char *dump = getenv("RECOMP_DUMP_IDX");
+        if (dump && trigger && dump_n < 8) {
+            char nm[512];
+            snprintf(nm, sizeof nm, "%s_%d.ppm", dump, dump_n);
+            FILE *fp = fopen(nm, "wb");
+            if (fp) {
+                fprintf(fp, "P6\n%u %u\n255\n",
+                        (unsigned)(sizeof g_idx / 455), 455u);
+                for (unsigned i = 0; i < sizeof g_idx; i++) {
+                    const uint8_t *c = g_pal + g_idx[i] * 4;  /* BGRA */
+                    fputc(c[2], fp); fputc(c[1], fp); fputc(c[0], fp);
                 }
+                fclose(fp);
+                fprintf(stderr, "[dump] %s (%u nz)\n", nm, nonzero);
+                dump_n++;
             }
         }
     }

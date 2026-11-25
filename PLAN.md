@@ -6985,3 +6985,34 @@ PostMessage(g_main_hwnd, msg_from_args, wparam, lparam) — the stock
 CALLBACK_WINDOW semantics — turning the NULL dispatch into the
 notification delivery. Then the state machine advances past the
 notification into the play/play-load machinery.
+
+### CORRECTION: the host-injected 05AF call CRASHED the guest — reverted
+
+The a7d8c6a0 "the executor runs" claim is WITHDRAWN. The 05AF driver
+was the forged-call pattern: 0944 calls 05AF with FOUR stack words
+(es:[bx+0x24], es:[bx+0x22], ss:[bp-0xC], ss:[bp-0xE], then add sp,8)
+— the driver pushed none, so [bp+6] reads inside 05AF got whatever
+was on the guest stack at the injection point (inside a shim call).
+It re-entered the guest at an arbitrary state; the run ended with 121
+empty MessageBoxes, a seg=0:0 call, Stack Overflow, exit 3 — a broken
+guest, not "the next gate". "No MISS for +0x74/+0x78" doesn't show
+they ran (05AF's je 05E3 / je 0615 skip NULL slots silently).
+28B8/294A n=1 = the ordinary boot intro lifecycle (bg_245 shows the
+same without any driver). b1 -> 0/0 can be the abort path's zeroing
+(08D4/08F0 — they zero 0x7592 AND the 0x7744 slots), not a dequeue.
+
+The nullcb notification delivery (cpu_platform.c, seg==0 && off==0 ->
+PostMessage the args) stands as CALLBACK_WINDOW semantics, but its
+DONE-handling loop (49 deliveries, each DONE handling triggering the
+next completion via the free-clock D950s) overflowed the guest stack
+in 14 s. The delivery needs bounding (once per stream close, or drop
+the free-clock driving).
+
+THE SOUND EXPERIMENT, corrected per the advisory (the D950 gate never
+fired — 2 pops in one run): with NO RECOMP_PLAY, post WM_COMMAND
+(0x3266, lParam=0) to hwnd 1 **~15 s after the first present**
+(g_first_present_ms, set by the paint monitor in main_arm64.c; the
+gate is built). Then check [shim] COMMDLG_GETOPENFILENAME and whether
+4E49 -> 4C0E -> 4C33 runs on the stock path. The RECOMP_PLAY command
+line stays a probe vehicle only (it makes the app attempt the load in
+WinMain — earlier than stock).
