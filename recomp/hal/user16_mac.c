@@ -59,6 +59,17 @@ static int g_nwin;
 /* per-window extra bytes, indexed by the guest's hwnd (up to 64K values)
  * (the ObjectWindows TWindow* lives at offset 0) */
 static uint8_t g_wextra[65536][WEXTRA]; /* 4 MB — sparse in effect */
+static void g_ww_census(void) __attribute__((destructor));
+static void g_ww_census(void) {
+    unsigned bound = 0, total = 0;
+    for (unsigned h = 1; h < 512; h++) {
+        uint32_t w0;
+        memcpy(&w0, &g_wextra[h][0], 4);
+        if (w0) bound++;
+        if (memcmp(&g_wextra[h][4], &g_wextra[0][4], WEXTRA - 4) != 0) total++;
+    }
+    fprintf(stderr, "[WW-CENSUS] hwnds with word0!=0: %u / touched: %u\n", bound, total);
+}
 static uint16_t g_hwnd_proc_seg[65536], g_hwnd_proc_off[65536];
 static uint16_t g_main_hwnd;   /* the first frame window */
 
@@ -155,7 +166,11 @@ void USER_REGISTERCLASS(CPU *cpu) {
             g_wndproc_seg, g_wndproc_off,
             mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 2)),
             mem_read16(cpu, cpu->ss, cpu->sp));
-    { extern void dump_fn_ring(int n); dump_fn_ring(14); }
+    { extern void dump_fn_ring(int n); dump_fn_ring(14);
+      { uint16_t b1s = mem_read16(cpu, 103, 0x8E32), b1o = mem_read16(cpu, 103, 0x8E30);
+        fprintf(stderr, "[regdump@RC] block1 %04X:%04X:", b1s, b1o);
+        if (b1s) for (int k = 0; k < 0x20; k += 2) fprintf(stderr, " %04X", mem_read16(cpu, b1s, (uint16_t)(b1o + k)));
+        fprintf(stderr, "\n"); } }
     /* log the class name (at WNDCLASS+22/24 = lpszClassName far ptr) */
     { uint16_t n_off = mem_read16(cpu, cseg, (uint16_t)(coff + 22));
       uint16_t n_seg = mem_read16(cpu, cseg, (uint16_t)(coff + 24));
@@ -505,7 +520,14 @@ void USER_DISPATCHMESSAGE(CPU *cpu) {
               fprintf(stderr, "[disp] WM_TIMER dispatched wp=%04X\n",
                       mem_read16(cpu, ms_, (uint16_t)(m_ + 4)));
       }
-      if ((n++ % 5000) == 0) fprintf(stderr, "[disp] n=%u\n", n); }
+      if ((n++ % 5000) == 0) {
+          unsigned bound = 0;
+          for (unsigned h = 1; h < 512; h++) {
+              uint32_t w0; memcpy(&w0, &g_wextra[h][0], 4);
+              if (w0) bound++;
+          }
+          fprintf(stderr, "[disp] n=%u bound=%u\n", n, bound);
+      } }
     /* lpMsg@0/2: (hwnd@0, msg@2, wParam@4, lParam@6/8). Dispatch into the
      * guest WndProc with a Borland far-pascal frame: lParam, wParam, msg,
      * hwnd pushed in reverse so hwnd lands at [bp+6] (law: the stock's
@@ -764,6 +786,12 @@ void hal_pump_timers(void) {
       static unsigned bqn;
       if (g_cpup && (int32_t)(now - next_bq) >= 0) {
           next_bq = now + 10000;
+          { unsigned bound = 0;
+            for (unsigned h = 1; h < 512; h++) {
+                uint32_t w0; memcpy(&w0, &g_wextra[h][0], 4);
+                if (w0) bound++;
+            }
+            fprintf(stderr, "[wwscan] t=%us bound=%u\n", (unsigned)(now / 1000), bound); }
           uint16_t ds_hh = 103, ds_mn = 60;
           fprintf(stderr, "[bq] t=%us n=%u HH16(103): b1=%04X/%04X "
                   "b3=%04X/%04X | MAIN16(60): b3=%04X/%04X | "

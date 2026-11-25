@@ -8432,3 +8432,25 @@ the ordered RegisterClass/CreateWindow/SetTimer sequence with 16-bit
 caller CS:IP; diffing it against the shim log turns every missing
 link into a lookup. Feasibility unverified (fallback: DOSBox-X/Win9x
 + WDEB386).
+
+### THE ONE NUMBER: bound=0 — NO window ever binds a window-word object
+
+The 10-second [wwscan] over the whole boot: `bound=0` at every sample
+(100 s run, BIOCLASS play-load route). Window word 0 (the
+GetWindowLong(hwnd,0) OWL TWindow* binding) is 0 for EVERY hwnd that
+ever exists. Consequences: every guest handler that reads its window
+object via word0 gets null — seg094_0944's frame reads, the
+seg068_00D0 handler chain, everything OWL. The editor chain (1FA4 at
++0x3E0) is DOWNSTREAM of this: no bound windows = no functioning OWL
+dispatch even if the seg002 sites fired.
+
+The known gate: RECOMP_SEND_CREATE (recomp/hal/user16_mac.c ~245) is
+default OFF because enabling it overflowed the guest stack — the
+WM_CREATE handler ring seg086_0152 → 016B → 0172 → 00D2 ↔
+seg080_0F74 (boot_csfix.log) — and that was never re-checked after
+the mirrored-wndproc-frame fix.
+
+NEXT: re-enable RECOMP_SEND_CREATE, reproduce the ring, break the
+recursion (guard the re-entrant creation dispatch on the window
+already having word0 set), get one window bound; then re-check the
+seg002 +0x3E0 dispatch sites.
