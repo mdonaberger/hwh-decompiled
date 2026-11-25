@@ -8972,3 +8972,24 @@ branch — what ids it handles) and seg026_0326/032D/0334's semantics,
 then have the harness send the run message post-attach (via the same
 descriptor path the boot used — seg061_480F/seg077_0619) and watch
 the pump arm, the tasks execute, and the play present.
+
+### THE SCRIPT IS EXECUTING: ~200 steps post-attach (the play RUNS!)
+
+After the attach (param1BB6=1): the tick branch (seg065_144C) fired
+832 times and **the script-step dispatch (seg065_17AD) fired ~200
+times** — MAIN16's script interpreter is EXECUTING the attached play's
+bytecode, paced at ~2 steps/sec (the tick-driven interpreter with the
+script's wait-steps consuming ticks).
+
+Not yet visible: no new paints/blits/SendMessages — the ~200 steps
+either early wait-steps (the play's opening waits on something) or
+steps whose draw calls go through paths we haven't traced (the engine
+API via the descriptor, not 0301).
+
+NEXT SESSION: (a) the step-type distribution — probe the interpreter's
+step dispatch (what 144C's chain does per step: exec vs wait vs API
+call); (b) if the steps are waits, find WHAT they wait for (a click?
+the audio? a clock epoch — ds:[0x62EE] the guest clock vs the play's
+expected pace); (c) the draw path — when the script executes a draw
+step, which descriptor slot does it call, and does it reach the paint
+chain (seg089_0BB5/the blits)?
