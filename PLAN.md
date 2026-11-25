@@ -8788,3 +8788,40 @@ object side (seg077_00F6 reads ds:[0x1938]; the archived executor
 node waits on the clock) — check what enqueues the task node and
 what the stock uses to run it (an engine message we never sent, a
 callback the engine never got, or the timer).
+
+### FRONTIER UPDATE 2: the play-request consumer never runs; two pump systems
+
+Probed seg095_0A75 (the play-request consumer: tick flag ds:[0x341F]
+-> flag ds:[0x3420] -> name buffer ds:[0x8B4E] -> OpenActivity):
+**0 hits in the play-load run** — the consumer is never reached.
+
+The message loop's path to it is timing-gated: seg095_0A10 requires
+`ds:[0x341F] != 0` (the tick flag from seg072_01FC's return al) AND a
+frame-timing window (ds:[0x62EE] the guest clock vs ds:[0x8C4E] the
+accumulator). Neither opens in our boot.
+
+ALSO: the pump system has TWO layers:
+- seg072/077 script pump: ds:[0x1312] (queue non-empty) -> ds:[0x1314]
+  (pump armed) -> seg072_0000 checks 0x1314, clears it, calls
+  seg077_00F6 -> ds:[0x1938] +0x1C (= engine call 06BB). SILENT since
+  the early boot (the [task] pump probe and the [pump00FA] probe have
+  0 hits; the early run's descriptor state is unmeasured because the
+  probe sits after the first null-check).
+- seg089 presenter pump: ds:[0x2044] flag, [qw] setsched/nextpump/
+  clear cycling continuously (n=251 batches) — the visible UI loop
+  that drives the engine 0301 messages.
+
+The msg-4 param=0 is BY DESIGN: attach(0,0) = OpenActivity(NULL) =
+"no play attached" (the advisory's structural read confirmed:
+seg095_00D7 OpenActivity with a real name parses via seg085_0EDE and
+attaches (ss:&doc, 1) — the non-zero param that sends msg 4 down
+seg023_12C9).
+
+NEXT PROBES (in order):
+(a) Why ds:[0x341F] never sets: read seg072_01FC's tail (what sets
+    al) and probe its tick source (ds:[0x62EE]/0x62D6 objects).
+(b) Fix the pump00FA probe placement (log BEFORE the first null
+    check) and relaunch: was the early pump's descriptor null?
+(c) The seg089 presenter pump -> script-task relation: the presenter
+    drives the engine 0301 messages; check whether the stock's
+    activity also arms the seg072 pump via a presenter callback.
