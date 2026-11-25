@@ -68,6 +68,12 @@ static struct guest_msg g_msgq[MSGQ];
 static int g_msg_head, g_msg_tail;
 
 static void msg_push(uint16_t hwnd, uint16_t msg, uint16_t wparam, uint32_t lparam) {
+    /* [VERIFY] throwaway: coalesce duplicate queued D950 (qwave Next
+     * Message) — the burst posts a fresh one per event; if the queue
+     * depth nests the present cascade, one pending message converges. */
+    if (msg == 0xD950)
+        for (int i = g_msg_head; i < g_msg_tail; i++)
+            if (g_msgq[i % MSGQ].msg == 0xD950) return;
     g_msgq[g_msg_tail % MSGQ].hwnd = hwnd;
     g_msgq[g_msg_tail % MSGQ].msg = msg;
     g_msgq[g_msg_tail % MSGQ].wParam = wparam;
@@ -113,9 +119,14 @@ static int msg_pop_filtered(struct guest_msg *out, uint16_t min, uint16_t max,
         if (!in_range || !hwnd_ok) continue;
         *out = *m;
         { /* [VERIFY] throwaway: queue handout trace */
-          static int pn; if (pn++ < 24)
+          static int pn;
+          if (pn++ < 4000) {
+            extern void dump_fn_ring(int n);
+            if (m->msg == 0x03BC)
+                dump_fn_ring(96);   /* what led up to WOM_DONE */
             fprintf(stderr, "[pop] hwnd=%04X msg=%04X rem=%d min=%04X max=%04X\n",
                     m->hwnd, m->msg, remove, min, max);
+          }
           if (m->msg == 0xD950) { g_d950_pops++; g_last_d950_ms = hal_timegettime_ms(); } }
         if (remove) {
             for (int j = i; j > 0; j--)
@@ -504,6 +515,11 @@ void hal_pump_timers(void) {
         && g_d950_pops >= 7 && now - g_last_d950_ms > 3000 && g_main_hwnd) {
         g_kick_done = 1;
         extern CPU *g_cpu_ptr;
+        /* [VERIFY] throwaway: zero the descend-flag (bmCols) of the two
+         * bitmap-backed cascade entries (4E:71C2, 4E:208A) — stock
+         * 256-col images carry 0 and terminate the walk there. */
+        mem_write32(g_cpu_ptr, 0x004E, 0x71D2, 0);   /* child farptr +0x10 */
+        mem_write32(g_cpu_ptr, 0x004E, 0x20A0, 0);
         extern void push16(CPU *cpu, uint16_t v);
         extern uint16_t pop16(CPU *cpu);
         push16(g_cpu_ptr, 0);          /* dummy 4-word arg block for the

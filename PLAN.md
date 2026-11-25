@@ -5757,3 +5757,18 @@ NEXT: find the creation store of the +0xC flag and +0x10 pointer
 4352-byte cast images) and check which base the stock builder uses
 for bitmap entries — sel:0 (header) vs sel:12 (data). A one-line
 offset fix in the builder converges the cascade.
+
+### D950 coalescing makes the kick-run stable (120 s, no overflow)
+
+msg_push now drops a duplicate D950 when one is already queued (the
+stock queue coalesces the qwave Next Message). Kick run, 120 s:
+no Stack Overflow (previously ~11-12 s), pops 7 burst + 2 completions,
+paints 0 → 65280 (splash) → 0 (erase at drain ~2.5 s), then quiet —
+the engine writes no 5th chunk and nothing renders for 117 s. The
+descent depth is bounded by the queue depth, as modelled.
+
+Open gap, precisely: after the drain WOM_DONE (consumed by the seg089
+03BB-03BD dispatcher) the engine neither re-opens a wave stream nor
+renders shot-2 content. Probe added: dump_fn_ring(96) fires at the
+first 03BC POP (pop-log cap raised 24→4000) — the entries led up to
+the drain tell the shot controller's wake path.
