@@ -6470,3 +6470,32 @@ invoke it once before the app entry. That creates the task object
 registered 1FA4 construction can run on real frames. Fallback probe:
 confirm 005A's writes go to SEG_3 (its DS at runtime) and capture the
 object address it stores.
+
+### PRECISE ROOT CAUSE: KERNEL_INITTASK shim does the app half, skips the kernel half
+
+The C0 startup DID call InitTask — via seg061_0012 → **KERNEL_INITTASK
+(kernel16_mac.c:153, a shim)** which models only the REGISTER contract
+(AX=1 success, CX=stack, DX=nCmdShow, DI=hInstance, SI=0, ES:BX=
+command line) and returns. The real KERNEL InitTask also performs the
+kernel-side task creation: far-call **0x0002:0056 → seg002_005A**,
+which builds the task object and stores it at **SEG_3:0xFA6**. The
+shim skips that half — so SEG_3:0xFA6 stays 0 (measured), the kernel
+dispatchers (seg002×12/seg010/seg054 +0x3E0 sites) have no task to
+dispatch, the registered construction callback (0x94:1FA4 in class
+400B:0A3A) never fires, and the helper window + script clock never
+exist. The engine then idles after the intro — everything observed.
+
+005A's frame (read this session): two far object args ([bp+6], [bp+A])
+whose +8 dword must equal 0xFFFFFF84 (a class-tag check; mismatch →
+error path 0097), plus [bp+C]/[bp+A] pushes. Those arg objects are the
+kernel's module/task-table entries — seg001_1C3E (ran once at boot) is
+the allocator for one of them.
+
+FIX (bounded): extend KERNEL_INITTASK to also run the kernel-side task
+creation — replicate what the real InitTask does after setting
+registers: build the task object (the 0056/005A path with the proper
+arg objects from the kernel's module table) and store it at
+SEG_3:0xFA6. The arg objects' construction is the remaining read:
+seg001_1C3E's allocation at boot + seg001/seg002's init functions
+build them. After the task object exists, the stock dispatchers come
+alive on real frames — no forgeries anywhere.
