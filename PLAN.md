@@ -8825,3 +8825,28 @@ NEXT PROBES (in order):
 (c) The seg089 presenter pump -> script-task relation: the presenter
     drives the engine 0301 messages; check whether the stock's
     activity also arms the seg072 pump via a presenter callback.
+
+### FRONTIER 3: the message loop runs ONCE — the boot lives inside the first dispatch
+
+[msgloop] entered n=1: the Win16 message loop (seg095_0ABA family)
+entered its PeekMessage entry exactly once and never iterated. Every
+measurement this whole lane (the tick handler 004E:04CE at 567k/266k
+dispatches, the engine 0301 messages, the presenter [qw] cycle, the
+[0D23] n=405001 loop) happens INSIDE the first message's dispatch
+chain — the presenter's nested loop (seg089_0D23 family) runs for the
+entire life of the boot and never returns control to the message
+loop.
+
+Consequently the outer-loop features (the tick flag ds:[0x341F]=138 —
+the tick handler RETURNS non-zero al constantly; the timing gate; the
+play-request consumer seg095_0A75; OpenActivity; the named attach)
+are all structurally unreachable until the presenter returns.
+
+USER_PEEKMESSAGE is exonerated: it is non-blocking (queue pop or 0)
+plus the 30 Hz host present.
+
+THE GATE, one level up: the presenter's nested loop exit condition
+(seg089_0D23's loop — what makes it return in the stock: a phase
+completion, a mode change, or a queue state). Next session: read the
+seg089_0D23 loop's exit paths and find which state never arrives in
+our boot. Everything measured before this point is downstream of it.
