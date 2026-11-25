@@ -8594,3 +8594,37 @@ exact stall point where the open stops before re-selecting the
 engine for BIOCLASS. That stall is ALSO why the play never starts
 (the executor's queued node waits), so one fix unblocks both the
 engine selection and the play.
+
+### CORRECTIONS + the engine-message trace (cross-review applied)
+
+- [INFERENCE] retracted to inference: "BIOCLASS's per-play engine is
+  UNMAIN16 / 0002:0056 never loads" — no run ever requested
+  unmain16.dll; the only observed selection is LoadScript("main") ->
+  main16.dll. The per-play engine identity is unproven.
+- The two 0xFA6 offsets are DIFFERENT objects: MAIN16's DGROUP has its
+  own 0xFA6 (ASCII data, printed by an old probe) and UNMAIN16's
+  SEG_3:0xFA6 is the null task-object pointer. Do not conflate.
+- FACT (verified): the ScriptMain handshake SUCCEEDED — [1E04exit]'s
+  fn-ring ends seg005_1E00 -> 1E04 -> seg026_16D5 -> 16D9 -> 1E41; the
+  0xFFFFFF84 tag matched and MAIN16 wrote its API table into HH16's
+  descriptor (seg026.c:3901+: 069A@+0xC, 034B@+0x14, 0872@+0x18,
+  06BB@+0x1C, 06FC@+0x20 ...). Caller chain: seg089_0D23 -> seg083_0369
+  -> 0529/052D -> 03BD -> 03F2 -> 04D9 -> 0373/0377 -> 03B0.
+- FACT (verified): HH16 then calls that table — boot_displog.log has
+  exactly six dispatches into seg 0x001A: 069A (ax=FF01), 034B (ax=1),
+  0872 (ax=0), and 0301 x3 — with main.rf/Sound1.rf opens right behind
+  069A. The boot activity ("main") loads with NO injection, exercising
+  the same run path a play-open would.
+
+### The 0301 message trace (new probes)
+
+seg026_0301 = the engine message dispatcher (switch on arg1):
+- msg 2 -> seg026_038B, msg 3 -> seg026_0442, msg 4 -> seg026_0637
+- each fires exactly once; NO SetTimer is ever armed; no timer lines
+- msg 4 (seg026_0637): ds60:[0x1BB6] = 0 -> jge -> 065E -> jne not
+  taken -> seg023_0830 -> 067E. The flow returns cleanly.
+After msg 4 the boot idles in the message loop: no further engine
+messages, no script-task start, no +0x3E0 twin dispatch. The stop is
+between "engine setup queries complete" and "the script task runs" —
+the same executor/timer gate as before, now measurable from the LIVE
+engine path.
