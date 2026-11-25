@@ -7731,3 +7731,32 @@ needing the construction chain to bootstrap. The construction is
 near-called from MAIN16's InitInstance (inside seg004's code). The
 next session reads MAIN16's InitInstance to find why the near-call
 chain doesn't reach the seg094 family in our boot.
+
+### PROGRESS: the play load creates 4 NEW windows (hwnd 5-8) — the UI is starting to build
+
+The play-load run (RECOMP_TICK_PUMP + RECOMP_OPEN_FILE + RECOMP_MENU_
+OPEN): after GetOpenFileName answered (line 3342), the app created 4
+new windows: hwnd=5, hwnd=6 (with seg095_0CBF + SETWINDOWPLACEMENT),
+hwnd=7 (with SETSCROLLRANGE + SETSCROLLPOS + MOVEWINDOW), hwnd=8.
+Total CreateWindow calls: 9 (hwnd 1-4 at boot + 5-8 post-dialog).
+The new windows = the play-display UI (the stage view / the script
+pane) constructed through the seg095 generic child-creation path
+(seg095_0CBF), NOT through the seg094 specialized constructors
+(1869/1995/etc — still 0 [disp94] hits).
+
+Also: the resource reads continued past the play load (h=3 at 2.2M
+positions, GlobalAllocs 4096-33280 bytes) — the play's cast/scene
+resources are streaming. USER_INVERTRECT = 23 calls (the UI updating
+after the open).
+
+MEASURED STATE: the play loads via the stock dialog, the app opens
+the play file, parses it, streams its resources, and creates 4 new
+windows — the UI is starting to build. The seg094 specialized
+constructors (which would create the toolbar, the script pane, and
+the helper window for the script clock) still don't dispatch. The
+bucket-1 node (8D12/401D) is still pending. No crashes in 120 s.
+
+NEXT SESSION: the new windows (hwnd 5-8) are the play-display UI —
+check their WndClass/procs (the [seg095_0CBF] path stores the window
+proc) and whether they respond to WM_TIMER/WM_COMMAND — the editor's
+Play button might be one of these new windows.
