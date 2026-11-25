@@ -8757,3 +8757,34 @@ OEMSETUP.INF). RUN_STOCK_VM.txt at .vm/ has the exact interactive
 recipe: boot -> SETUP.EXE -> Change System Settings > Other display ->
 C:\DRIVERS -> restart Windows -> C:\HHW\HH16.EXE. That is a
 mouse-driven user step (the automation rule stands).
+
+### FRONTIER UPDATE: the engine attach call carries literal zeros — by code, not corruption
+
+Verified this session (seg095/seg077/seg026 lifts + the [0876] probe):
+- The attach dispatcher seg077_00C4 reads HH16's engine descriptor
+  ds:[0x1938], checks the +0x18 vector, and far-calls it with its own
+  args. ds:[0x1938] = the descriptor the ScriptMain handshake wrote
+  (+0xC=069A, +0x14=034B, +0x18=0872, +0x1C=06BB, +0x20=06FC) — the
+  dispatch landing on seg026_0872 confirms the handshake end-to-end.
+- The ONE and ONLY call site (seg095_012A -> 0130 -> 00C0/00C4) pushes
+  TWO HARD-CODED zero dwords: the boot calls attach(0, 0) literally.
+  The [0876] probe measured arg1=0 (the arg2 reading in that probe was
+  offset-garbage; both args are the constant 0).
+- 0872 stores arg2 (0) at MAIN16 ds:[0x1BB6] — which is why msg 4
+  later reads 0 and takes the seg023_0830 path. ds60:[0x1BBA]=01.
+- The 0301 message chains: HH16 seg065_17AD -> seg068_0066/006A ->
+  seg061_480F -> seg077_0619/061D -> the descriptor's 0301 slot.
+- attach/init semantics = [INFERENCE]: a single constant-null call
+  may be the engine contract at boot (the engine answered msg 2/3/4
+  anyway), not a broken gate.
+
+STATE OF THE LIVE THREAD: the handshake, the descriptor dispatch, and
+the engine setup all WORK. After msg 4 the boot idles: no SetTimer,
+no script-task start, no +0x3E0 twin dispatch. The open question
+narrowed to one sentence: after the engine setup messages, what does
+the stock run to START the script task — and which HH16/main16 call
+in that sequence is missing from our boot? Next probe: the pump/task
+object side (seg077_00F6 reads ds:[0x1938]; the archived executor
+node waits on the clock) — check what enqueues the task node and
+what the stock uses to run it (an engine message we never sent, a
+callback the engine never got, or the timer).
