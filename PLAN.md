@@ -6223,3 +6223,45 @@ is the seg098/088/085 boot creators' tails and whatever the demo
 script VM polls. This closes the audio/qwave map; the next session
 starts at the boot creators' post-CreateWindow behavior and the
 script VM's poll sites (the [18F8]-family probes stand ready).
+
+### Advisory corrections + the construction root found: 1FA4 via the +0x3E0 slot
+
+CORRECTIONS (verified in lift):
+- 2D63 is the ENQUEUE-SUCCESS path, not an exit: after 14FF fills the
+  node, 2CD2 appends to a per-bucket list (bx=[bp+0xC]<<2; head
+  [bx+0x7592], tail [bx+0x7594]; empty→2D63 stores head+tail, else
+  2D4C walks to tail), and BOTH paths reach 2D77: PostMessage(
+  seg081_1241(), ds:[0x2016]=D950, 0,0) — the kick. The probed chain
+  completed normal enqueue+kick ~7x. 0x7592/0x7594 = bucketed queue
+  head/tail (4-byte stride); arg 0x00100003 → bucket 3 (ds:[0x759E]/
+  [0x75A0]) — my probe read bucket 0 absolute, before 14FF ran. The
+  "deferred call lost" conclusion is withdrawn; the 0x7592-writer
+  hunt is dropped.
+- The FIRST SetTimer is NOT in 0944: it is seg094.c:4501, the tail of
+  seg094_1D55 — after its list loop: ShowWindow([0x3306], SW_SHOW),
+  ReleaseCapture, SetTimer([0x3306], 0x63, 0x6E, 0). Guards above:
+  [bp-0x12]!=0 (else 1EFD) and seg077_0575(list)!=0 (else 1ECC). The
+  whole timer lives in seg094 and none of it runs: create 0F2B (the
+  only CreateWindowEx call), show+arm 1D55, service 0944. The
+  seg062.c:1844 second 0x113 handler is moot while nothing arms.
+
+THE CONSTRUCTION ROOT (caller-walk like 24D4): seg094_1FA4 (no
+internal callers; dispatch key 0x005E:1FA4) → 1FA8 → 209D → 0BBD →
+0BC1 → 0CD6 → 0D73/0D83/0D7E → 0D90 → 0DBC/0DC7/0DCC → 0DD9 → 0DF7 →
+0E91 → 0ED8 → 0EED → 0F16 → **0F2B (CreateWindowEx: the helper
+window)** → 104E → **1D55 (ShowWindow + SetTimer: the script clock)**.
+ONE dispatch call constructs the helper AND arms the tick.
+
+WHO INVOKES 1FA4: seg076.c:1342 stores offset 0x1FA4 into an object's
+method slot **+0x3E0** during class registration (seg076 builds window
+class tables; +0x364/+0x4AC stores nearby). The slot is dispatched
+from **12 sites in seg002** (the kernel dispatcher; `call far
+es:[bx+0x3E0]`). Probe result: ALL 12 seg002 sites = 0 hits in 45 s —
+the kernel dispatcher paths that would invoke the construction method
+never run in our sessions.
+
+NEXT: seg002 is the dormant root. Probe seg002's function entries
+around those 12 sites to identify which scheduler loop they belong
+to, then find what should drive it (the boot tasks table? the
+ds=0067 app segment's startup?). Everything below 1FA4 is ready to
+run the moment that dispatch fires.
