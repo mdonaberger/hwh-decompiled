@@ -7447,3 +7447,20 @@ The [settext]/[mb-ring]/[bq]/[introcb]/[tracewin] probes all stand in
 the lift files for the next session, plus the completed decodes
 (the command table, the registry layout, the Open handler
 seg023_0A2B, the movable-entry mechanism, PlayScript/LoadScript).
+
+### Final experiment matrix (this session's last runs)
+
+- 3× (RECOMP_OPEN_FILE + RECOMP_MENU_OPEN, no cmdline): zero aborts,
+  GETOPENFILENAME fired once each, 19 play reads each — consistent.
+- Both paths (RECOMP_PLAY + RECOMP_OPEN_FILE + RECOMP_MENU_OPEN):
+  zero aborts, but ALSO no [type-state] and no [ptype] — the play-type
+  check didn't fire at all in this configuration (play3 — an older,
+  smaller probe set — DID reach it and aborted). The type-check's
+  reach depends on the probe set / timing (per the earlier advisory:
+  compare only identical probe sets).
+
+THE HANDOFF STATE: the play loads via the stock file-dialog route
+(deterministically across 5 runs); the post-load executor trigger and
+the play-type check's reach are the two open items, both bounded by
+the recorded probes. The next session starts fresh with the full
+probe set documented in this file.
