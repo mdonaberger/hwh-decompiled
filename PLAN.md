@@ -7069,3 +7069,32 @@ UI's button table); (3) inject it after the file open (the same
 RECOMP_MENU_OPEN machinery, second stage); then the play-type
 registration + check run on the stock path and bioclass-vm.perframe
 measures the play.
+
+### seg084 (the .wmo movie player) NEVER RUNS — the introcb never fires; the splash is the app banner
+
+[introcb] probe at seg084.c:2454 (the caller-supplied far callback):
+0 hits — seg084 itself never executes in any run (0 seg084 refs in
+the whole log). The Hob_Logo.wmo file was opened/looked-up (the
+map/shim logs) but the movie player never played it. The "intro"
+splash (65280 px, the cast cartoon) = the app's own boot banner
+painted early, NOT the seg084 movie. The introcb probe stands in the
+lift for the moment seg084 activates.
+
+CONSOLIDATED OPEN STATE (for the next session):
+1. ✓ The play loads via the injected File-Open (WM_COMMAND 0x3266) +
+   the GetOpenFileName shim (answers RECOMP_OPEN_FILE) — the stock UI
+   route works headless: BIOCLASS.HHI opened, parsed (h=15: 128-byte
+   header at pos 0, 240-byte chunk/map at 566), resources streamed
+   (865 _hread calls), and a continuation task enqueued (bucket 1:
+   401D:8D12).
+2. ✗ The task executor never runs — gated on the script clock (the
+   helper window's WM_TIMER 0x63 → 0944 → 05AF → the pump methods).
+3. ✗ The helper window's creation chain (1FA4 → 0F2B → 1D55) never
+   runs — the construction dispatch (0x005E:1FA4) has zero hits.
+4. ✗ seg084/the movie player never runs (the logo stub is served but
+   unplayed).
+The single untraced link: the legitimate trigger for step 3 (the
+editor-phase construction). Candidates: the app's own post-WinMain
+sequence (what does HH16.EXE's C0/WinMain do between the message
+loop's start and the editor construction — the [bq]/[cwin] probes
+stand), or the construction dispatch key 0x005E:1FA4's invoker.
