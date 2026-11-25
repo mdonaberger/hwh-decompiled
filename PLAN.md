@@ -7638,3 +7638,38 @@ the stock dialog route; the audio lifecycle, pump pacing, and
 dispatch all work; the engine idles stably. The play execution is a
 guest-code question (MAIN16's play engine) — the next session reads
 MAIN16's PlayScript path to find the play-execution trigger.
+
+### The tick pump: 1064 WM_TIMERs delivered — the tree walk swallows them (no WM_TIMER handler objects exist)
+
+RECOMP_TICK_PUMP=1 (post WM_TIMER 0x63 to hwnd 1 every 110 ms):
+1064 messages posted and popped. The tree walk (seg095_132A →
+seg068_0105) walked the object list for each, found no WM_TIMER
+handler, and dropped them all to DefWindowProc. Zero new paints,
+zero type-state, zero 4C33, the bucket-1 node unchanged, no crashes.
+The pump methods (28B8/294A) = just the boot lifecycle.
+
+THE FUNDAMENTAL POINT (measured): the WM_TIMER handler exists
+(seg094_0944) but is reached only through the seg094 proc's switch
+(`cmp ax,0x113 / je 0x0944` at seg094.c:648-649) — which requires a
+seg094-class window. The main frame (hwnd=1) uses the seg095 proc,
+which doesn't have a 0x113 case. The editor's helper window (which
+WOULD use the seg094 proc) is never created. So WM_TIMER messages to
+any existing window are silently swallowed.
+
+THE FIX requires the seg094-class window to exist — which is the
+construction chain (1FA4 → 0F2B → 1D55 → SetTimer) — which requires
+the editor phase — which requires the task executor — which requires
+the script clock. The circular dependency is structural: the editor
+phase bootstraps itself by creating the helper window inside the
+task executor that the helper window drives.
+
+BREAKING THE CIRCLE: the stock path breaks it because the editor
+construction runs during WinMain's InitInstance (BEFORE the message
+loop starts — the construction is near-called from seg004's init
+code, not dispatched). In our boot, WinMain's init runs (the main
+frame + the boot windows are created) but the editor construction
+doesn't. The construction is called from MAIN16's InitInstance —
+the function between ScriptMain and the message loop. NEXT SESSION:
+find MAIN16's InitInstance (the code between _SCRIPTMAIN's return
+and the message loop) and trace why it doesn't reach the seg094
+construction — the answer is the last missing piece.

@@ -654,6 +654,17 @@ void hal_pump_timers(void) {
         for (int z = 0; z < 4; z++) pop16(g_cpu_ptr);
         fprintf(stderr, "[kickgate] pump kick @%ums pops=%d\n", now, g_d950_pops);
     }
+    { /* [VERIFY] throwaway: pump WM_TIMER(0x63) to hwnd 1 every 110 ms
+       * after first present — the tick drives the pump method dispatch
+       * through the tree walk (seg095_132A), which the Open handler
+       * already proved works. */
+      static uint32_t next_tick;
+      if (getenv("RECOMP_TICK_PUMP") && g_main_hwnd
+          && (int32_t)(now - next_tick) >= 0) {
+          next_tick = now + 110;
+          msg_push(g_main_hwnd, 0x0113 /* WM_TIMER */, 0x63, 0);
+      }
+    }
     { /* [VERIFY] throwaway: inject File-Open (WM_COMMAND id 0x3266) at
        * ~12 s once — the stock UI route into the play loader. */
       extern uint32_t g_first_present_ms;
