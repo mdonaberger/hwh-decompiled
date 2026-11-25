@@ -604,6 +604,28 @@ void hal_pump_timers(void) {
      * burst (7x D950) drains the opening audio; the playback-complete
      * message (MM_WOM_DONE = 0x03BC) is what the wndproc's 0x3BD-bounded
      * dispatch expects next. */
+    { /* RECOMP_CLICK_SWEEP: sweep a grid across the window (3 s per
+         * cell) after the idle gate — the editor's buttons respond to
+         * clicks somewhere. */
+      static const uint16_t sx[12] = {80, 200, 320, 440, 560, 80, 200,
+                                      320, 440, 560, 320, 320};
+      static const uint16_t sy[12] = {100, 100, 100, 100, 100, 200, 200,
+                                      200, 200, 200, 300, 380};
+      static int sweep_i;
+      static uint32_t sweep_next;
+      extern uint32_t g_first_present_ms;
+      if (getenv("RECOMP_CLICK_SWEEP") && g_main_hwnd
+          && g_first_present_ms && now - g_first_present_ms > 12000
+          && (int32_t)(now - sweep_next) >= 0 && sweep_i < 12) {
+          sweep_next = now + 3000;
+          uint16_t cx = sx[sweep_i], cy = sy[sweep_i];
+          msg_push(g_main_hwnd, 0x0200, 0, ((uint32_t)cy << 16) | cx);
+          msg_push(g_main_hwnd, 0x0201, 1, ((uint32_t)cy << 16) | cx);
+          msg_push(g_main_hwnd, 0x0202, 0, ((uint32_t)cy << 16) | cx);
+          fprintf(stderr, "[sweep] click %d at %u,%u\n", sweep_i, cx, cy);
+          sweep_i++;
+      }
+    }
     if (getenv("RECOMP_SEND_WOMDONE") && !g_synth_click_done
         && g_d950_pops >= 7 && now - g_last_d950_ms > 3000 && g_main_hwnd) {
         g_synth_click_done = 1;

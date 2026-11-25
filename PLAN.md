@@ -7464,3 +7464,34 @@ THE HANDOFF STATE: the play loads via the stock file-dialog route
 the play-type check's reach are the two open items, both bounded by
 the recorded probes. The next session starts fresh with the full
 probe set documented in this file.
+
+### The click sweep: 12 clicks delivered, zero responses — the editor UI is absent
+
+RECOMP_CLICK_SWEEP swept 12 clicks across the 640×455 window (a grid
+at 3 s per cell, gated at 12 s after first present). All 12 delivered
+(12 WM_LBUTTONDOWN pops at hwnd=0001), and the response: zero new
+paints, zero WM_COMMAND, zero type-state, zero 4C33, the bucket-1
+node unchanged. The editor's buttons don't exist in the window — the
+window contains only the boot banner surface; the editor UI (the
+script pane, the Play/transport buttons, the stage view) is the
+UNCONSTRUCTED seg094 family.
+
+This confirms the funnel at the UI level: no editor UI → no Play
+button to click → the UI-input route (the golden's CLICKED PLAY)
+cannot proceed either. The remaining route is the stock construction
+trigger (the final untraced link: the class 400B:0A3A instance
+creation / the editor-phase dispatch), or a deeper host-driven
+construction (forging the construction dispatch — rejected earlier as
+the 0944-forgery pattern).
+
+THE HONEST ENDPOINT: with the current shims, the engine boots, plays
+the intro, opens and parses a play via the stock file-dialog route,
+enqueues its continuation — and idles. The construction chain (the
+editor UI + the script clock + the executor) starts with a dispatch
+whose caller has not been identified, and the host-side drivers built
+this session (the tick, the sweep, the menu injection) cannot reach
+it without that caller's identity. The next session should start by
+finding the 0x005E:1FA4 dispatch's caller via the live-arena scan
+(scan the heap segments for the 0004:4E49-style pointer into the
+construction dispatch — the far ptr to 1FA4's caller or the table
+entry that holds it).
