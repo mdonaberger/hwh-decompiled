@@ -8228,3 +8228,30 @@ at the seg076/seg095/seg098 level to see which OWL function calls
 RegisterClass — trace from the call site back through the OWL
 framework to find where InitApplication exits early. The exit point
 = the root cause of the missing editor classes.
+
+### The helper window handle EXISTS: ds:[0x3306] = 09E3 (runtime-stored, not a CreateWindow hwnd)
+
+The initial ds:[0x3306] in the image = 0x0000. The runtime value =
+09E3 — stored dynamically during boot. 09E3 = 2531, which is NOT one
+of our CreateWindow hwnds (1-8). The value was stored by a path that
+doesn't go through our CreateWindow shim.
+
+The helper window EXISTS (as hwnd=09E3 in the shim's message system)
+but our DispatchMessage routes ALL hwnds to seg095_0C19 (the main
+frame proc) because the RegisterClass shim only stores ONE wndproc.
+The helper window's proc should be seg094's proc (0x005E:0x0944),
+but our shim doesn't implement the class→wndproc lookup.
+
+THE FIX (the complete, principled solution):
+1. Make the RegisterClass shim store multiple class registrations
+   (class name → wndproc far ptr pairs, in a table)
+2. Make the DispatchMessage shim look up the target hwnd's class →
+   wndproc and dispatch to the correct proc
+3. When WM_TIMER(0x63) arrives at the helper window (hwnd=09E3), the
+   dispatch goes to seg094's proc → 0944 → the pump task chain → the
+   executor → the play
+
+This is the stock USER32 window-class mechanism that our simplified
+shim doesn't implement. It's a one-session fix: the RegisterClass
+table, the hwnd→class mapping, and the DispatchMessage wndproc
+lookup.
