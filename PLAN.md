@@ -7558,3 +7558,31 @@ pos=3524 arm) and re-run RECOMP_OPEN_FILE — the post-walk entries
 show whether the construction proceeds past the list walk. The walk's
 exit path (4267 = the match case, 4208 = the no-match traversal)
 leads to the construction or its skip.
+
+### FINAL: the 600-entry trace — the walk returns to idle; the construction never proceeds
+
+The 600-entry trace from the arm point (tw5, the fixed dump): the
+play parse runs (seg037_0E46/0E70 → seg054_0000..002C → seg010_13AE..
+13F6 → seg032_18D0..1917 → seg054_003A/0048), then seg004_0F52/0F53/
+0F66/0F70 (a check/exit path), then the registry tail 4080→4081→
+402A/402B→404B/4058→4552/4553→45CE/45CF→45E5→419D/419E→4138/412E→
+41D6→4282→432F/4336→4354/4360→41E2→**4267 (the match case)**→
+431F→4610 → back to idle. The run: 120 s stable, zero crashes, three
+paints (the intro trajectory), the bucket-1 node 8D12/401D pending.
+
+THE COMPLETE ANSWER: the instance-list walk runs to its match case
+(4267), passes through 431F/4610, and returns to the idle loop. The
+construction does NOT proceed past the walk — the walk matched an
+entry but the code after the match doesn't lead to the editor
+construction in this state. The play loads and parses fully; the
+task enqueues; the executor doesn't run it; the construction doesn't
+start from the loaded state.
+
+THE HONEST ENDPOINT: the recomp boots, opens and parses plays via
+the stock file-dialog route, and reaches the instance-list walk —
+which matches and returns without triggering the construction. The
+next session needs to read seg004_4267 (the match case) and
+seg004_4610/431F (the post-match return) to find what the match
+SHOULD trigger (the code after the match is the construction's
+entry, and it takes a branch that skips it in this state — read the
+branch condition to name the missing initialization).
