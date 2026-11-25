@@ -7346,3 +7346,16 @@ the play-loaded state may satisfy their gates NOW, unlike before!);
 (b) re-run the [bq]/[cwin]/[ptype] probes in the play-loaded state —
 the gates that blocked construction may open once a play is in
 memory.
+
+### CONFIRMED: seg023_0A2B = the Open handler (the pairing verified by probe)
+
+[open23] seg023_0A2B n=1 — fired exactly once, immediately followed by
+COMMDLG_GETOPENFILENAME + the OFN answer + the play load. The pairing
+is verified: WM_COMMAND(0x3266) → seg26:0x13EA (the third thunk) →
+**seg023_0A2B** (MAIN16 seg 20 = the Open handler) → GetOpenFileName →
+the shim answers → the play file opens, parses, resources stream, the
+continuation enqueues (bucket-1 401D:8D12).
+The stock file-dialog play-load route is now verified end-to-end from
+injection to parse. The single remaining step: the task executor's
+trigger (the script clock / helper window), whose construction chain
+(1FA4→0F2B→1D55) is the last untraced dispatch.
