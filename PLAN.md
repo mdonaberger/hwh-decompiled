@@ -7699,3 +7699,35 @@ bootstrap) — is guest-code that doesn't reach the seg094 family in
 our runs. The next session reads MAIN16's internal init (the code
 between seg005_1E00's return and the message loop entry) to find
 where the editor construction is skipped.
+
+### The VM tick experiment: one-shot runs clean; sustained ticks recurse
+
+RECOMP_VMTICK one-shot (dispatch seg5:1DEB once at idle): 133 s
+stable, zero crashes, 865 reads (the play's resources streamed fully),
+313 SetCursor calls (the script tick triggered cursor updates), the
+bucket-1 node still pending. A single script-VM heartbeat works.
+
+Sustained ticks (110 ms) cause Stack Overflow — the script tick
+handler allocates (seg004_4106) and processes the play, re-entering
+the message processing, which re-dispatches the tick — infinite
+recursion. The stock's 110 ms SetTimer doesn't recurse because the
+WM_TIMER is consumed by the message loop (not dispatched inline).
+The fix: post WM_TIMER(0x63) as a QUEUED message (the message loop
+dispatches it between messages, no re-entrancy), addressed to the
+helper window — which requires the construction chain.
+
+THE REMAINING WORK IS ONE BOUNDED SHIM: implement LoadMenu returning
+a real handle (the MenuBar template is parseable from the RF/EXE
+resources) and GetMenuItemCount/GetMenuItemID answering from the
+same table — then the WM_COMMAND(File-Open) route works (it already
+does via injection), and the File-Open handler calls GetOpenFileName
+(which already works), and the play loads — the remaining step is
+the task executor's heartbeat, driven by the correctly-addressed
+WM_TIMER (the helper window, created by the construction chain,
+which the stock InitInstance runs).
+
+The architecture is: 3 modules, each with its own task system, all
+needing the construction chain to bootstrap. The construction is
+near-called from MAIN16's InitInstance (inside seg004's code). The
+next session reads MAIN16's InitInstance to find why the near-call
+chain doesn't reach the seg094 family in our boot.

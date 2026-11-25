@@ -665,6 +665,23 @@ void hal_pump_timers(void) {
           msg_push(g_main_hwnd, 0x0113 /* WM_TIMER */, 0x63, 0);
       }
     }
+    { /* [VERIFY] the script VM tick: dispatch to MAIN16's tick handler
+       * (seg005_1DEB, the TCB's registered tick method) every 110 ms —
+       * the script VM's own heartbeat, advancing the play. */
+      static uint32_t next_vmtick;
+      static int vmtick_done;
+      if (getenv("RECOMP_VMTICK") && g_cpup && g_engine_ds
+          && !vmtick_done
+          && (int32_t)(now - next_vmtick) >= 0 && now > 8000) {
+          vmtick_done = 1;   /* one-shot: a single script-VM heartbeat */
+          next_vmtick = now + 110;
+          fprintf(stderr, "[vmtick] ONE-SHOT dispatch seg5:1DEB\n");
+          uint16_t save_ds = g_cpup->ds;
+          g_cpup->ds = 60;              /* MAIN16's DGROUP */
+          dispatch_far(g_cpup, 5, 0x1DEB);
+          g_cpup->ds = save_ds;
+      }
+    }
     { /* [VERIFY] throwaway: inject File-Open (WM_COMMAND id 0x3266) at
        * ~12 s once — the stock UI route into the play loader. */
       extern uint32_t g_first_present_ms;
