@@ -6735,3 +6735,32 @@ idx (cx>>14 printed 0); dump CX and scan ds:[0x4AC6..0x4AC6+0x100] —
 if ALL slots are empty, the whole table population is one 4C33-style
 loop in the editor init; find that loop (the caller of 4C0E via the
 dispatch census) and drive it once after the open.
+
+### Final handoff: the play-load gate needs the type handler far ptr — one datum
+
+Clean-baseline probes: [disp4C0D] 0 hits (the 0x00044C0D dispatch
+never fires in a normal session), [lookup]/[type-state] 0 hits (they
+only run during a play load), no crashes — idle stays clean.
+The type-5 host write experiment (registering 0402:0B08 into
+seg60:0x4ADA) was REVERTED: it corrupted MAIN16 DGROUP data (the
+table's runtime DS is not 60; the check then read string data
+726F:6665 and the run aborted at 1.6 s instead of 7 s).
+Static scan: the far ptr 0004:4C0D does not exist in the flat image —
+the registration slot is runtime-populated only.
+
+THE ONE MISSING DATUM: the type-5 play handler far ptr. Sources for a
+future session:
+(a) read seg004_4DA6/4DEC/4DEA (the "type recognized" paths after the
+    check passes) — they show how the handler is invoked, which
+    constrains what the registered far ptr must point AT;
+(b) the .hhi Header fields ("110 3047 237 5 0 13 1 0 0" — type idx 5)
+    vs the registered type 6's play (the engine's own demo) — the
+    type-6 handler registered at boot (0402:0B08, in MAIN16's heap
+    seg 0x0402 range) IS a play-engine entry: type 5's handler is
+    likely the same engine entry or a sibling in the same segment;
+(c) once registered (by whatever stock frame — read 4C0E's arg block
+    at the dispatch site seg004.c:20965 for the exact shape), the
+    play load proceeds and bioclass-vm.perframe measures it.
+The RECOMP_PLAY cmdline thread is otherwise complete: file opens,
+reads, and parses; the harness change stands as the play-load
+mechanism for future runs.
