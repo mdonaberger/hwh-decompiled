@@ -5970,3 +5970,36 @@ a backtrace ring — it shows which caller submits and what the
 controller polls before start/stop. The controller (seg091 18F0 family,
 seen in the drain ring) polls an object flag at es:[bx+0x2]==1
 (seg091_18F8 body) — the cue is that flag's writer.
+
+### The writes ARE the refill: full submit chain traced; script clock window missing
+
+Recursive caller trace: waveOutWrite's chain is INTERNAL to the pump —
+0BB5 (refill) → 0BB9 → 0B43×2 → 0B47/0B5D channel scan (tag==0x50) →
+0EC3 → 0EC7 → 0EEA → 0F33 → 0F53 → 0F75 → 0F8B → 09BE → 09C2 →
+24D4 → 24D8 → 2507 → 2586 → MMSYSTEM_WAVEOUTWRITE. No separate
+controller submit exists: the qwave pump submits queued chunks of
+PLAYING channels when the 100 ms pacing window opens. Channel
+exhausted (tag cleared) → scan finds nothing → no writes — the engine
+waits for new DATA, which the script VM feeds per shot.
+
+THE SCRIPT CLOCK (the auto-play driver): a one-shot WM_TIMER id 0x63
+on the HELPER WINDOW ds:[0x3306] (seg094_0944: calls seg089_0BD2
+qwave pump + seg077_05AF task chain + seg094_2124 next-step, then
+re-arms SetTimer(0x3306, 0x63, 100)). The helper window is created by
+seg094_0F2B via USER_CREATEWINDOWEX — **which is a stub returning 0**
+(missing_stubs.c:309) — and 0F2B itself never ran in any session
+([0x3306] read 0; [shim] USER_CREATEWINDOWEX count 0). The helper's
+creation is gated by position/bounds logic (seg094.c ~2700-2744,
+object fields +0x14/+0x16 vs stack bounds) inside a window-enumeration
+pass (dispatch key 0x005E:0F2B).
+
+FIX QUEUE (in order): (1) implement USER_CREATEWINDOWEX properly
+(register in g_wins like USER_CREATEWINDOW, return hwnd, store
+title/class from its CREATESTRUCT-shaped args) so the moment 0F2B
+runs the helper exists; (2) find why 0F2B's bounds check fails —
+dump [bp-0x32]/[bp-0x2A]/[bp-0x2C] and the object fields at the
+0EED/0F16 branch — likely our window-rect shims report 0-sized
+windows so the enumeration skips the helper's slot; (3) with
+[0x3306] stored, RECOMP_TICK_CLOCK posts to the right window, 0944
+runs, and the script clock self-sustains via the engine's own
+SetTimer re-arm (hal timers deliver WM_TIMER for armed ids).
