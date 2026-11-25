@@ -9174,3 +9174,18 @@ USER ACTION: run it and watch:
   RECOMP_KICK_PUMP=1 RECOMP_SEND_CREATE=1 RECOMP_PLAY_REQUEST="BIOCLASS.HHI" \
     ./work/arm64build/hwh16
 The intro should animate; after it completes the editor should reveal.
+
+### THE AUDIO STREAM PACES THE INTRO: 24,326-byte chunks at 546 ms
+
+The waveOutWrite shim's size read fixed: the hdr's seg var oscillates
+(some writes carry hseg=0 = the near-ptr pattern), so the shim falls
+back to the engine's authoritative chunk size at MAIN16 ds:[0x7582]
+(= 24,326, static per the image) when hseg==0. Result: **the audio
+writes carry the real 24,326-byte chunks at the real 546 ms cadence**
+(24326 / ~44500 bps) — the MOVI's interleaved pacing now drives the
+intro at its true frame rate.
+
+The audible audio = the next increment: the hdr's lpData (the guest
+buffer holding the decoded audio bytes — the small 1.5KB reads from
+Sound1.rf's audio region filled them) feeds a cpal sidecar (the audio
+deps live in port/ per the repo law; the host stays std-only).

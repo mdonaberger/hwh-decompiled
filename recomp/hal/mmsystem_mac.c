@@ -128,7 +128,18 @@ void MMSYSTEM_WAVEOUTWRITE(CPU *cpu) {
      * PeekMessage(0x3BB-0x3BD) filter consumes it) before seeking to the
      * next interleaved chunk. law: stock wave16.c. */
     uint16_t hoff = a16(cpu, 0), hseg = a16(cpu, 2);
-    uint32_t nbytes = hseg ? mem_read32(cpu, hseg, (uint16_t)(hoff + 12)) : 0;
+    uint32_t nbytes;
+    if (hseg) {
+        nbytes = mem_read32(cpu, hseg, (uint16_t)(hoff + 12));
+        { static int dn; if ((dn++ % 6) == 0)
+            fprintf(stderr, "[hdr] hdr=%04X:%04X +0C=%08X +14=%08X\n", hseg, hoff,
+                    mem_read32(cpu, hseg, (uint16_t)(hoff + 12)), mem_read32(cpu, hseg, (uint16_t)(hoff + 20))); }
+        /* the engine's hdr carries only a near offset (the seg var stays
+         * 0); the authoritative chunk size lives at MAIN16 ds:[0x7582].
+         * law: seg089.c wr2553 fills dwBytes from that word. */
+        CPU *cc = hal_cpu();
+        nbytes = (uint32_t)(int32_t)(int16_t)mem_read16(cc, 60, 0x7582);
+    }
     uint32_t ms = (g_wstream_bps && nbytes)
                       ? (uint32_t)((uint64_t)nbytes * 1000 / g_wstream_bps) : 50;
     if (ms < 10) ms = 10;
