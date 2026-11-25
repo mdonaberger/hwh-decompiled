@@ -6315,3 +6315,38 @@ before `call far es:[bx+0x3E0]`, then at the right moment (after the
 intro close, at idle) dispatch it to the task object's slot. The
 object with 0x94:1FA4 at +0x3E0 is registered by seg076.c:1342 — log
 es:bx there once to capture its address (probe not yet added).
+
+### Census completed + corrections: the invoker of 1FA4 remains UNLOCATED
+
+Corrections (advisory-driven, all verified):
+- The +0x3E0 grep was truncated (exit 141): the slot is ALSO
+  dispatched from seg010.c:677 and seg054.c:2044/:2345. All three now
+  probed: **0 hits**.
+- seg002.c calls KERNEL_GETPRIVATEPROFILESTRING/WRITEPRIVATEPROFILE
+  STRING/UNLOCKSEGMENT — init/config code. The "kernel callback/thunk
+  layer, bypassed by shims" characterization is WITHDRAWN.
+- 1FA4 itself was never probed before (only downstream 0D90/0F2B).
+  Now counted: dispatch key 0x005E:1FA4 = 0 hits; chain probes 1FA4/
+  1FA8/209D/0BBD/0BC1/0C58/0CD6 = ALL 0 hits. So 1FA4 never runs at
+  all (not an early-exit inside it).
+- Direction 2 ("dispatch the slot post-intro") is WITHDRAWN — 1FA4
+  reads ss:[bp+6] and DX and dereferences the object at +0x8; a
+  host-built frame is the 0944 forgery again.
+- The kernel task object ds:[[0xFA6]] = 6167:656E reads ALL-ZERO
+  across its first 16 bytes (+3E0/+594 = 0 too) — an uninitialized or
+  zeroed block; ds:[0xFA6] points at it but nothing populates it.
+
+MEASURED STATE: no +0x3E0 dispatch site (now complete census: seg002
+x12, seg010 x1, seg054 x2) ever fires; the construction chain is
+never entered from anywhere. The caller of 0x94:1FA4 remains
+UNLOCATED — it may be code in a segment our runs never reach, or a
+path gated on initialization that never completed (the all-zero task
+object supports the latter: whatever should populate it never ran).
+
+NEXT SESSION: (a) find who CREATES ds:[0xFA6]'s target (grep stores
+to 0xFA6/0xFA8) and whether that creator runs; (b) grep seg076's
+registration store (:1342) for a caller-probe — if seg076 never
+populates the object, the class registration itself is the dormant
+phase; (c) 1FA4's callers outside seg094 via the full-lift grep of
+`0x1FA4` (done earlier: only seg076's store — so registration-time
+population + a still-unknown invoker).

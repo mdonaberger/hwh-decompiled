@@ -424,6 +424,33 @@ void USER_PEEKMESSAGE(CPU *cpu) {
 void USER_TRANSLATEMESSAGE(CPU *cpu) { ret16(cpu, 0, 4); }
 extern void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off);
 void USER_DISPATCHMESSAGE(CPU *cpu) {
+    { /* [VERIFY] throwaway: inspect the kernel task object (ds:[0xFA6]). */
+      static int ti;
+      if (ti++ < 3) {
+          uint16_t o = mem_read16(cpu, cpu->ds, 0xFA6);
+          uint16_t sg = mem_read16(cpu, cpu->ds, 0xFA8);
+          if (sg) {
+              fprintf(stderr, "[taskobj] %04X:%04X head:", sg, o);
+              for (int w = 0; w < 16; w += 4)
+                  fprintf(stderr, " +%X=%04X:%04X", w,
+                          mem_read16(cpu, sg, (uint16_t)(o + w)),
+                          mem_read16(cpu, sg, (uint16_t)(o + w + 2)));
+              fprintf(stderr, "\n");
+              /* follow the VMT ptr at +0: check ITS +0x3E0/+0x594 */
+              uint16_t vo = mem_read16(cpu, sg, o);
+              uint16_t vs = mem_read16(cpu, sg, (uint16_t)(o + 2));
+              if (vs)
+                  fprintf(stderr, "[taskobj] vmt %04X:%04X +3E0=%04X:%04X +594=%04X:%04X\n",
+                          vs, vo,
+                          mem_read16(cpu, vs, (uint16_t)(vo + 0x3E0)),
+                          mem_read16(cpu, vs, (uint16_t)(vo + 0x3E2)),
+                          mem_read16(cpu, vs, (uint16_t)(vo + 0x594)),
+                          mem_read16(cpu, vs, (uint16_t)(vo + 0x596)));
+          }
+          else
+              fprintf(stderr, "[taskobj] ds:[0xFA6]=0 (no task object)\n");
+      }
+    }
     { static unsigned n; static unsigned t;
       uint16_t m_ = a16(cpu, 0), ms_ = a16(cpu, 2);
       if (ms_) {
