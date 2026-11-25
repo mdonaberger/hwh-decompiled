@@ -7919,3 +7919,31 @@ NEXT SESSION (two approaches):
    command table (seg004's jump-table region 0x1338-0x14BC has 13
    offsets — one of them might be the Play handler if the editor
    registers additional commands beyond the menu).
+
+### Session handoff: the Play command is a button click, not a menu command
+
+The menu has only File/Edit/Help popups. The Play control is the
+editor's transport gadget (the VCR-style button in the script pane).
+Its command id is not in the File/Edit menu range (0x3265-0x32D0).
+The PlayScript/LoadScript function names in HH16.EXE's assert strings
+confirm the EXE is the play DRIVER that calls the script engine.
+
+THE CURRENT WORKING STATE (all verified):
+- The stock file-dialog route works: WM_COMMAND(0x3266) → Open →
+  GetOpenFileName (the shim answers with RECOMP_OPEN_FILE) → the play
+  opens, parses (header/Char:/chunk), resources stream
+- The callback registers (seg023_08A8 → 4044:01FA)
+- The script task exists (seg005_1E00 via _SCRIPTMAIN, ran at boot)
+- The editor UI doesn't construct (the seg094 family = 0 dispatches)
+- The script clock doesn't fire (the helper window doesn't exist)
+- The play content doesn't render (the executor doesn't run the
+  enqueued task)
+
+THE NEXT SESSION'S FIRST STEPS:
+1. Find the Play button's command id: scan HH16.EXE for consecutive
+   command-id words near 0x3266 (the OWL command range) or search
+   the .rc/.h include files for the command constants.
+2. Inject WM_COMMAND(Play-id) after the file open (the same
+   fire-once machinery as the File-Open injection).
+3. Watch for the play content rendering (new paints, the script VM
+   output, the audio start).
