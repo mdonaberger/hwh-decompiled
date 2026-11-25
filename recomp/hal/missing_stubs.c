@@ -277,8 +277,33 @@ void dos_int21(CPU *cpu) {
 }
 void COMMDLG_COMMDLGEXTENDEDERROR(CPU *cpu)
     { fprintf(stderr, "[shim] COMMDLG_COMMDLGEXTENDEDERROR\n"); ret16(cpu, 0, 0); }
-void COMMDLG_GETOPENFILENAME(CPU *cpu)
-    { fprintf(stderr, "[shim] COMMDLG_GETOPENFILENAME\n"); ret16(cpu, 0, 4); }
+/* [VERIFY] GetOpenFILENAME(OFN far ptr @0/2) → fill lpstrFile with the
+ * RECOMP_PLAY file and return TRUE (1). Win16 OPENFILENAME: lpstrFile
+ * at +0x14 (off/seg), nMaxFile at +0x18. Env: RECOMP_PLAY. */
+uint16_t hal_engine_ds(void);
+void COMMDLG_GETOPENFILENAME(CPU *cpu) {
+    uint16_t foff = a16(cpu, 0), fseg = a16(cpu, 2);
+    const char *play = getenv("RECOMP_PLAY");
+    fprintf(stderr, "[shim] COMMDLG_GETOPENFILENAME ofn=%04X:%04X play=%s\n",
+            fseg, foff, play ? play : "(unset)");
+    if (fseg && play && *play) {
+        /* Win16 OPENFILENAME: lpstrFile far ptr at +0x18/+0x1A
+         * (lStructSize@0, hwndOwner@4, hInstance@6, lpstrFilter@8,
+         * lpstrCustomFilter@C, nMaxCustFilter@10, nFilterIndex@14) */
+        uint16_t loff = mem_read16(cpu, fseg, (uint16_t)(foff + 0x18));
+        uint16_t lseg = mem_read16(cpu, fseg, (uint16_t)(foff + 0x1A));
+        if (lseg) {
+            uint16_t k = 0;
+            for (; play[k] && k < 200; k++)
+                mem_write8(cpu, lseg, (uint16_t)(loff + k), (uint8_t)play[k]);
+            mem_write8(cpu, lseg, (uint16_t)(loff + k), 0);
+            fprintf(stderr, "[shim] OFN.lpstrFile <- \"%s\" (%u)\n", play, k);
+            ret16(cpu, 1, 4);   /* TRUE */
+            return;
+        }
+    }
+    ret16(cpu, 0, 4);   /* FALSE = user cancelled */
+}
 void COMMDLG_GETSAVEFILENAME(CPU *cpu)
     { fprintf(stderr, "[shim] COMMDLG_GETSAVEFILENAME\n"); ret16(cpu, 0, 4); }
 void COMMDLG_PRINTDLG(CPU *cpu)

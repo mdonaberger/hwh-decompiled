@@ -7043,3 +7043,29 @@ Both the 05AF driver and the nullcb hook are REMOVED from
 cpu_platform.c (the [nullslot] probe went with them). The sound
 experiment (RECOMP_MENU_OPEN, no RECOMP_PLAY, no injection) is
 running on the clean build.
+
+### THE STOCK FILE-DIALOG PATH WORKS: GetOpenFileName answered → the play file opened
+
+With the lpstrFile offset corrected (Win16 OPENFILENAME: lpstrFile at
++0x18/+0x1A — the +0x14 guess was nFilterIndex, which read 0 and made
+the shim return FALSE = cancel): RECOMP_MENU_OPEN injected WM_COMMAND
+0x3266 ONCE at ~15 s after first present → the app's Open handler ran
+→ **COMMDLG_GETOPENFILENAME fired** → the shim filled lpstrFile with
+"BIOCLASS.HHI" and returned TRUE → **the app opened the play file
+through the stock path** (`_lopen("BIOCLASS.HHI", rw=0012)` — the
+clean name, mapped to the guest's own game dir). 120 s stable, zero
+crashes, 21 play-file references.
+
+The play-type check (4D6E) never fired — the play-type registration/
+check belongs to the PLAY command, not the Open command. The golden
+capture's two inputs confirm the flow: file open (the dialog) THEN
+"CLICKED PLAY" (play_click3.tsv). The harness needs the second input:
+the Play command (or a click at the golden's play-button coordinates).
+
+NEXT SESSION: (1) read play_click3.tsv's full columns for the golden
+click coordinates; (2) find the Play button/command (the WM_COMMAND id
+for Play — from the menu template's Script/Play items or the editor
+UI's button table); (3) inject it after the file open (the same
+RECOMP_MENU_OPEN machinery, second stage); then the play-type
+registration + check run on the stock path and bioclass-vm.perframe
+measures the play.
