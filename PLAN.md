@@ -8046,3 +8046,23 @@ check strings (scan the dispatch log for the segment that loads
 the assert string addresses) — that segment contains the movie
 player's gate. The gate's condition determines whether a valid MOVI
 file or a host-side bypass unblocks the editor-phase transition.
+
+### The MOVI check strings are not in the lift — the gate is in the original instructions
+
+The MOVI format check strings ("Error in MOVIStart: First band is not
+HEADER", "Couldn't allocate MOVI") exist in HH16.EXE's ORIGINAL data
+but NOT in the lifted C code — they were data-section strings, not
+function-body content. The MOVI format validation exists in the
+lifted code as INSTRUCTIONS (comparisons and branches checking the
+movie header), but without the string labels.
+
+THE SESSION ENDPOINT: seg084 (the movie player) never dispatches
+(0 executions out of 242 dispatch cases). The movie player's gate is
+inside the lifted instructions — likely a comparison of the movie
+data's first bytes against a magic value. The next session:
+1. Scans seg084's lifted code for magic-value comparisons (the NE
+   segment for the movie format: HEAD/MOVI = 0x48454144 or similar)
+2. Traces the movie-player's dispatch caller (the 0x0054 dispatch
+   cases — who dispatches into seg084?)
+3. Either bypasses the format check host-side or builds a valid MOVI
+   file to unblock the editor-phase transition.
