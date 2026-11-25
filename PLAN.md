@@ -7760,3 +7760,25 @@ NEXT SESSION: the new windows (hwnd 5-8) are the play-display UI —
 check their WndClass/procs (the [seg095_0CBF] path stores the window
 proc) and whether they respond to WM_TIMER/WM_COMMAND — the editor's
 Play button might be one of these new windows.
+
+### hwnd 5-8 = generic children with no OWL objects — the app is alive but the editor objects aren't created
+
+SetWindowLong/GetWindowLong: 0 calls in the entire run. The OWL
+pattern (create → SetWindowLong(0, the_object_ptr)) never fires for
+hwnd 5-8. The 4 new windows are truly generic children (no OWL
+objects), created by seg095_0CBF and dispatched through the frame's
+tree walk (seg095_0C19's switch). The play-display content (if any)
+would paint directly via the GDI shim (InvertRect = 23 calls = the
+app drawing).
+
+THE STATE (final for this session): the play loads via the stock
+file-dialog route, the parse completes, 4 new windows are created
+(the play-display UI skeleton), the resources stream, and the app
+idles drawing/updating via InvertRect. The executor doesn't run the
+enqueued task because the tick handler (seg094_0944) doesn't exist
+(the seg094 proc's class isn't registered). The editor construction
+(seg094 family) requires the phase transition that the stock boot
+does during InitInstance. The play's execution is now a guest-code
+question: MAIN16's play engine has the parsed data and the enqueued
+task — the next session reads MAIN16's play-execution path from the
+point where the parse completes.
