@@ -7673,3 +7673,29 @@ the function between ScriptMain and the message loop. NEXT SESSION:
 find MAIN16's InitInstance (the code between _SCRIPTMAIN's return
 and the message loop) and trace why it doesn't reach the seg094
 construction — the answer is the last missing piece.
+
+### MAIN16's exports: WEP (ord 1) + _SCRIPTMAIN (ord 2) only — the play engine is internal
+
+The resident name table: MAIN16 (ordinal 0, module name), WEP
+(ordinal 1), _SCRIPTMAIN (ordinal 2). Only 3 exports — PlayScript/
+LoadScript are NOT exported; they're internal function names (the
+assert strings name them for debugging). The play engine runs inside
+MAIN16 via internal function pointers in its DGROUP — not via
+GetProcAddress.
+
+The script task (seg005_1E00) created at boot via GetProcAddress
+(_SCRIPTMAIN → 0005:1E00) is the ONLY external entry into MAIN16's
+play machinery. After it returns, MAIN16's internal state (the task
+system, the play-type handlers, the editor construction) proceeds on
+its own schedule — driven by the message loop's tick dispatch and
+the internal init that runs between ScriptMain and the message loop.
+
+THE SESSION ENDPOINT (honest): the host-side stack is complete and
+correct for everything measured. The play file opens and parses via
+the stock dialog route. The script task runs at boot. The remaining
+work — MAIN16's internal post-ScriptMain init (the editor
+construction, the play-type registration, the task executor
+bootstrap) — is guest-code that doesn't reach the seg094 family in
+our runs. The next session reads MAIN16's internal init (the code
+between seg005_1E00's return and the message loop entry) to find
+where the editor construction is skipped.
