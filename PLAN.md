@@ -8130,3 +8130,27 @@ NEXT SESSION (the Borland C0 constructor table):
    the table's content
 The constructors are the legitimate trigger for the editor
 construction — they're the stock path, not forgeries.
+
+### The constructor dispatches FIRE — 2 calls via 0x0157
+
+[ctor] probe: the constructor dispatch (call far es:[bx+2]) FIRED
+twice during boot. The constructors ARE being called — the C0
+startup's constructor table dispatch runs correctly. But only 2
+constructor calls (n=1 printed twice = two sites, each 1 call). The
+stock would call many more constructors (the OWL framework's TApp,
+TFrameWindow, TEditorView, TScriptView, etc.).
+
+The 2 constructor calls = 2 static constructors from the C0's
+constructor table. The remaining OWL constructors are called
+DIFFERENTLY — through ObjectWindows' InitApplication/InitInstance
+chain, which is called from WinMain (not from the C0 constructor
+table). The OWL framework's init chain requires WinMain to call
+InitApplication first, then InitInstance, then Run, then the message
+loop. If WinMain's InitApplication/InitInstance calls are missing
+or going to the wrong addresses, the editor construction doesn't
+happen.
+
+NEXT SESSION: find WinMain in the lifted code (the function that
+HH16's C0 calls after the constructor table — look for the OWL's
+InitApplication/InitInstance calls near WinMain's entry) and trace
+the OWL init chain.
