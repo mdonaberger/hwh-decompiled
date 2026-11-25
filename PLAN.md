@@ -10065,3 +10065,33 @@ the play attaches -> the classroom scene streams -> the bands decode
 -> the composite shows the classroom -> the goldendiff scores.
 Each step = one (or a few) clicks at the right coordinates; the
 capture-verify loop = fast now.
+
+### THE FULL GAME FLOW TRAVERSED BY CLICKS: the lobby -> the script -> THE THEATER
+
+The slow sweep (8 s per click, 16 clicks, 12 captures —
+docs/captures/flow/) mapped the game's REAL screen flow, each state
+rendered from the guest's decompressed graphics:
+
+1. The theater lobby (the marquee pickers, the poster case) - stable
+2. THE SCRIPT PANE LIVE (t=48s): "SCENE: the classroom (Biology
+   Class)", the NARRATOR lines, the SUSAN/GARY dialogue - the play's
+   script executing in the editor's pane (the overlapping text = the
+   pane redraws without clearing - a polish item)
+3. The transitions (the band noise = the scene changes mid-flight)
+4. THE MOVIE THEATER AUDITORIUM (t=96s onward, stable): the seat rows,
+   the twin film projectors silhouetted left/right, the pink neon
+   EXIT sign, and THE MOVIE SCREEN - the dark trapezoid center = the
+   playback surface where the play's movie projects
+
+THE GAME'S METAPHOR CONFIRMED WORKING: the user's plays are watched
+in the theater; the clicks drove the flow lobby -> setup -> script ->
+THEATER exactly as the original does. The dark screen = the play's
+projection surface - the classroom content = the next increment (the
+play's movie stream through the same decompress -> composite path).
+
+COMMIT CAPTURES: docs/captures/flow/ (t=48s the script pane, t=72s
+the transition, t=96/120/144s the theater stable).
+
+THE REMAINING PATH: the play's projection on the theater screen
+(the movie stream -> the screen content), then the classroom scene,
+then the goldendiff. Every prior layer = verified working.
