@@ -444,7 +444,15 @@ void USER_DISPATCHMESSAGE(CPU *cpu) {
         d3n++;
         fprintf(stderr, "[d3bc] dispatching MM_WOM_DONE hwnd=%u\n", hwnd);
         extern void dump_fn_ring(int n);
+        static const uint16_t keys[] = { 0x2016, 0x2022, 0x2024, 0x2040,
+                                         0x2044, 0x11F6, 0x40FF };
+        for (unsigned k = 0; k < 7; k++)
+            fprintf(stderr, "[d3bc] pre  ds:%04X = %04X\n", keys[k],
+                    mem_read16(cpu, cpu->ds, keys[k]));
         dispatch_far(cpu, g_wndproc_seg, g_wndproc_off);
+        for (unsigned k = 0; k < 7; k++)
+            fprintf(stderr, "[d3bc] post ds:%04X = %04X\n", keys[k],
+                    mem_read16(cpu, cpu->ds, keys[k]));
         dump_fn_ring(120);
         cpu->ax = 0;
         ret(cpu, 4);

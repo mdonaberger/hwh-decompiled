@@ -5833,3 +5833,30 @@ are a .HHI demo: the app may be playing demo.hhi shot-by-shot and
 shot-2's cue is the caption/TTS sidecar handshake (RustVoiceTTS
 slots here). Recommended probe: [w7DD]-style entry log on seg091_35EE
 (the controller chain that led to the drain) to see what it polls.
+
+### DONE dispatch changes NO qwave state; ds:[0x2024]=handle is OPEN
+
+[d3bc] pre/post of the seven dseg keys, at the drain-time 03BC dispatch:
+2016=D950 (the registered qwave Next id — the [2022] probe's "0" was
+pre-registration), 2022=0000 (state), 2024=00F1 (the waveOutOpen
+handle — the stream is OPEN and stays open), 2040=1155, 2044=0001
+(set-pending), 11F6=FF98 (the seg068 list cursor), 40FF=2A2A (a "*"
+fill scratch block, not a header). NOTHING changes across DONE — the
+handler draws its sprite pass and leaves qwave state untouched.
+
+MODEL, tightened: the stream is open; the scheduler's refill path
+(0D0C → state 0 → 0BB5) runs every step and finds nothing to write.
+The refill gate is INSIDE 0BB5 (header-list cursor, not dseg 0x2022).
+The 4-chunk audio is fully written AND fully completed; a stock driver
+posts Next per completion, the engine refills — our 887 free-clock
+Next pops are consumed with no refill write, so 0BB5's gate is a
+header-list state (likely a "headers exhausted" counter/pointer the
+PREPAREHEADER step advances — prepare-header is a no-op shim today).
+
+NEXT (probe, in order): (1) entry log inside seg089_0BB5 — its header
+cursor + the branch that skips the write; (2) the PREPAREHEADER→
+WRITE chain's state: the engine prepares the next header when it gets
+Next, so log seg089_2553/2586 (the two write sites) + the prepare
+site around seg089:7714; (3) dseg 0x2044=1 (pending) is never cleared
+by the free-clock pops — find its reader (grep dseg 0x2044 stores/
+loads) — that is the most likely single gate.
