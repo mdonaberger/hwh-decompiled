@@ -8884,3 +8884,37 @@ live in the presenter loop with the outer loop as a fallback? The
 stock VM observation answers it; alternatively read what the stock's
 first dispatched message IS (its handler chain) and what would make
 that chain return (a completion state the boot activity reaches).
+
+### The activity loop consumes ONLY app messages; the message census
+
+RECOMP_LOG_MSG=1 (60 s, play-load route): 102 messages total.
+PeekMessage handed the guest ONLY msg=0xD950 (the pump/scheduler
+message) and msg=0x03BC (MM_WOM_DONE) — matching the activity loop's
+filters (0x3BB-0x3BD + 0x2016) and the pump ranges. SendMessages:
+0x30/0x413/0x403 to the controls, 0x40E to hwnds 8/9. The queue is
+QUIET: no clicks, no keys, no paint messages.
+
+THE COHERENT STORY (verified stepwise):
+1. The shell loop's FIRST pass dispatched the injected WM_COMMAND
+   0x3266 ([msgloop] n=1 — the loop's single iteration).
+2. The open handler ran (GOFN96 -> GetOpenFileName -> BIOCLASS ->
+   parse) and STARTED THE PLAY: the chain entered the activity loop
+   (seg089_0AEC), which never returns to the shell loop.
+3. The activity loop consumes ONLY 0x3BB-0x3BD + 0x2016 + the pump
+   0xD950 and presents/polls continuously ([qw] n=2320+, 3 paints,
+   the tick handler at 266k+ calls).
+4. The shell-loop features (the play-request consumer 0A75,
+   OpenActivity) are dormant INSIDE the shell loop — the play-start
+   for a NAMED play already happened through the open handler's own
+   chain.
+
+THE OPEN QUESTION, final form: the activity loop is alive but presents
+nothing (3 paints, no new frames). It polls the tick handler, consumes
+the pump messages, and waits. What is it waiting for to present/advance
+— the audio stream (the only consumed app messages are audio-done),
+a script-clock epoch, or an engine state that requires the named
+attach (attach(doc,1) never happened — the open ran but the attach
+stayed (0,0) because OpenActivity(NULL) is what the idle block called)?
+Track ds60:[0x1BB6] (still 0?) across the play-load run and instrument
+the activity loop's present path (seg089_0BB5/the paint chain) for its
+gate.
