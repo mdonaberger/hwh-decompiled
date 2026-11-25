@@ -20,9 +20,6 @@
 #include "cpu.h"
 #include "runtime_api.h"
 #include "mem_layout.h"
-#include "segments.h"
-extern void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off);
-void seg094_0944(CPU *cpu);
 
 extern void hal_set_tick(uint32_t t);
 extern uint32_t hal_get_tick(void);
@@ -622,29 +619,7 @@ void USER_SETTIMER(CPU *cpu) {   /* (lpTimerFunc@0/2, elapse@4, id@6, hwnd@8) */
 void USER_POSTQUITMESSAGE(CPU *cpu) { ret16(cpu, 0, 2); }
 
 /* ── Misc (safe defaults) ── */
-/* [VERIFY] throwaway: model the helper window's WM_TIMER(0x63) handling.
- * The stock helper window (never created here — its creation method
- * seg094_0F2B is never dispatched) owns the script clock: WM_TIMER 0x63
- * enters seg094's proc at 0x0944 (qwave pump + task chain + next step,
- * then the handler re-arms SetTimer itself). */
-void seg094_0944(CPU *cpu);
 void USER_DEFWINDOWPROC(CPU *cpu) {
-    if (getenv("RECOMP_TICK_CLOCK")) {
-        uint16_t moff = a16(cpu, 0), mseg = a16(cpu, 2);
-        if (mseg) {
-            uint16_t msg = mem_read16(cpu, mseg, (uint16_t)(moff + 2));
-            uint16_t wp = mem_read16(cpu, mseg, (uint16_t)(moff + 4));
-            if (msg == 0x0113 && wp == 0x63) {
-                static int tn; if (tn++ < 5)
-                    fprintf(stderr, "[defproc] tick 0x63 -> seg094_0944\n");
-                dispatch_far(cpu, SEG_94, 0x0944);
-                cpu->ax = 0;
-                ret(cpu, 4);
-                return;
-            }
-        }
-    }
-
     /* DefWindowProc(WM_NCCREATE) must return TRUE — Windows fails the
      * creation otherwise. Most other messages legitimately return 0. */
     int16_t msg = (int16_t)a16(cpu, 4);

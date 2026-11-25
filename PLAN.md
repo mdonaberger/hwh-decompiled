@@ -6044,3 +6044,34 @@ NEW verified facts:
   without reaching USER_DEFWINDOWPROC — the stock handler lives in
   the HELPER window's proc (seg094_0944), which never exists because
   its creation method seg094_0F2B is never dispatched.
+
+### 0944 forgery reverted; the helper-window walk gates on 0xFFFF sentinels
+
+The USER_DEFWINDOWPROC → dispatch_far(SEG_94, 0x0944) shortcut was
+REVERTED: 0944 is a case label inside the proc entered at seg094_020C
+whose prologue reads hwnd (ss:[bp+0xE]) and GetWindowLong(hwnd,0)
+into the object far ptr — calling it from the shim runs it with the
+seg095 frame's garbage bp/di: KillTimer(garbage), object writes
+through a garbage far pointer, task chain on a garbage object. A real
+WM_TIMER handler needs GetWindowLong(hwnd,0) to return the engine's
+object, which exists only after 0F2B creates the helper window.
+Also: _dispatch.c case probes see nothing for internal control flow
+(0x59:24D8 probe printed 0 while 24D8 ran) — "0F2B never dispatched"
+was not evidence; the valid signal is the USER_CREATEWINDOWEX stub
+count = 0 (still true in every run).
+
+The creation path decoded one level: 0F2B is the tail of an
+object-walk family (0D73→0D83→0D90→0DCC→0DD9→0DF7→0E91→0ED8→0EED/
+0F16→0F2B) that creates CHILD WINDOWS for an object: each step checks
+an object field against 0xFFFF (+0x14, +0xE, +0x16, +0x10 — the
+"not created yet" sentinels) and only proceeds to create when unset.
+The walk never reaches 0F2B in our runs because the sentinel fields
+never read 0xFFFF — either the walk visits the wrong object or the
+fields hold stale non-sentinel values from our window shims.
+
+NEXT SESSION (decisive, single probe): at seg094_0D90's entry log the
+object far ptr (es:bx) and the four sentinel fields (+0xE/+0x10/
++0x14/+0x16) for the first 40 passes, plus a pass counter — shows
+which object the walk visits, which field blocks it, and whether the
+0xFFFF initialization ever happened (our CREATEWINDOW/CREATESTRUCT
+shims may be pre-storing garbage into those object fields).
