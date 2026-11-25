@@ -6678,3 +6678,31 @@ containing 1FA4's chain) — dump the moveable-handle table (seg001's
 loader structures at 0xF6E/0xFA6 family) to resolve handles→segments;
 (b) with the resolution in hand, the minimal stock-path fix is to let
 the boot complete the construction through the real thunk path.
+
+### BREAKTHROUGH: RECOMP_PLAY cmdline loads the play file — gated at play-type registration
+
+RECOMP_PLAY=BIOCLASS.HHI: KERNEL_INITTASK now writes the play name into
+the PSP command line (length byte + text + NUL, stale RTL tail cleared
+— the CR alone leaked into the guest's OpenFile filename as "\n").
+MEASURED: the guest **opens the play file** (OpenFile "BIOCLASS.HHI" →
+mapped → _lopen rw=0012) and parses it. Then it aborts cleanly at a
+**play-type state check**: seg004_4D6E reads ds:[idx*4+0x4AC6/0x4AC8]
+(idx = play type) → 0000:0000 → 4DA6 → Program Aborted (exit 3, no
+stack overflow).
+
+The play-type table's writers: seg004_4C33 (set, :20392) and
+seg004_4DC7 (clear, :20786) — NEITHER ran before the check (probed).
+4C33 is the play-type REGISTRATION — driven by the play-list
+enumeration, i.e. the editor UI phase that never starts (the same
+phase gating the helper window). So the cmdline play-load reaches one
+gate deep: register the play type (populate ds:[0x4AC6+idx*4] with the
+handler far ptr), and the play proceeds.
+
+NEXT SESSION (two steps, no archaeology needed):
+1. Find who calls seg004_4C33 in stock (its callers/args — what idx and
+   far ptr each play type registers) via the caller-walk.
+2. Either host-invoke 4C33 once with BIOCLASS's type/handler after the
+   open (needs 4C33's exact frame — read it), or find the play-list
+   enumeration function and drive it. With the type registered the
+   play should load into the VM — the golden bioclass-vm.perframe
+   baseline then measures the result frame by frame.

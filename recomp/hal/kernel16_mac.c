@@ -159,8 +159,26 @@ void KERNEL_INITTASK(CPU *cpu) {
        RTL's "cannot be run with multiple processes" string), and WinMain's
        lpCmdLine points into it, causing the scene-load to resolve to the
        error text instead of a real scene name. */
-    mem_write8(cpu, hinst, 0x80, 0);         /* length byte = 0 (empty) */
-    mem_write8(cpu, hinst, 0x81, 0x0D);      /* CR terminator */
+    /* [VERIFY] RECOMP_PLAY=<name.hhi>: hand the play file to WinMain's
+     * lpCmdLine (the golden capture loaded plays via the UI; this feeds
+     * the same string through the command line instead). */
+    const char *play = getenv("RECOMP_PLAY");
+    if (play && *play) {
+        uint16_t plen = 0;
+        while (play[plen] && plen < 120) plen++;
+        mem_write8(cpu, hinst, 0x80, (uint8_t)plen);
+        for (uint16_t k = 0; k < plen; k++)
+            mem_write8(cpu, hinst, (uint16_t)(0x81 + k), (uint8_t)play[k]);
+        mem_write8(cpu, hinst, (uint16_t)(0x81 + plen), 0x00);   /* NUL — no CR:
+         * the CR leaked into the guest's OpenFile filename */
+        for (uint16_t k = plen + 2; k < plen + 26; k++)
+            mem_write8(cpu, hinst, (uint16_t)(0x81 + k), 0x00);  /* clear the
+             * stale RTL string tail ("with multiple processes") */
+        fprintf(stderr, "[initask] cmdline = \"%s\" (%u bytes)\n", play, plen);
+    } else {
+        mem_write8(cpu, hinst, 0x80, 0);         /* length byte = 0 (empty) */
+        mem_write8(cpu, hinst, 0x81, 0x0D);      /* CR terminator */
+    }
     cpu->ax = 1;                 /* success (nonzero) */
     cpu->cx = RECOMP_MODULES[RECOMP_NUM_MODULES - 1].stack;   /* the host's, last in load order */
     cpu->dx = 1;                 /* nCmdShow = SW_SHOWNORMAL */
