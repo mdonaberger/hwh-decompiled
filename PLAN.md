@@ -8559,3 +8559,38 @@ call site the lift resolved to the nullcb hook; (3) if the stock
 caller is KERNEL's task notification, invoke 0002:005A from the host
 boot with the correct arg block (the task-object ptr pair + the
 0xFFFFFF84 magic block) — a shim-level InitTask, not a guest forgery.
+
+### THE ENGINE-SELECTION CHAIN DECODED (boot-order verified)
+
+Probe results (this session):
+- ds:[0x4F0C] = the [regstore] object 400B:0A3A; its +0x3E0 slot holds
+  005E:1FA4 — the engine object, the installed editor vector, and the
+  dispatch shape all line up (seg005.c:4954 writes 0x4F0C from the
+  _SCRIPTMAIN init; seg054 reads ds:[0x4F0C] -> es:[bx+0x3E0]).
+- The twin dispatch far entries (seg010_035C, seg054_0C51): 0 entries
+  in the play-loaded run. The gate is above them.
+- seg083_0325 (the "LoadScript" string function): fires ONCE, at BOOT
+  (log line 317), BEFORE the play opens (line 3493+). Sequence:
+    GetPrivateProfileString(prefs.ini [configuration] Main Activity)
+      -> "main"
+    -> OpenFile(OF_EXIST, "C:\HHW\main.dll")   [exists: extracted/]
+    -> OpenFile(OF_EXIST, "C:\HHW\main16.dll") [exists: iso_extract/]
+    -> LoadLibrary -> GetProcAddress(_SCRIPTMAIN) -> 0005:1E00 cached
+  The engine DLL NAME derives from prefs.ini "Main Activity" + 16.dll.
+
+So the boot caches MAIN16's ScriptMain as the deferred play function
+(the CheckScriptApi guard "already have it"). BIOCLASS's open never
+re-enters the selection path (seg083_0325 hit count stays 1), so the
+per-play engine (UNMAIN16's 0002:0056, the ds:[0xFA6] installer) is
+never loaded — the task-object pointer stays 0 and the seg002 engine
+surface remains dead. The LIVE engine (MAIN16, the movie engine) has
+its own dispatch (ds:[0x4F0C] -> +0x3E0) with 11 wired callers whose
+functions never run because the play itself never starts (the
+registry gate inside the Open handler).
+
+NEXT (single thread): trace the play-open handler's script-start
+path from the WM_COMMAND route to seg083_0325/CheckScriptApi — the
+exact stall point where the open stops before re-selecting the
+engine for BIOCLASS. That stall is ALSO why the play never starts
+(the executor's queued node waits), so one fix unblocks both the
+engine selection and the play.

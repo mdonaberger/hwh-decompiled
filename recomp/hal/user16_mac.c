@@ -791,7 +791,14 @@ void hal_pump_timers(void) {
                 uint32_t w0; memcpy(&w0, &g_wextra[h][0], 4);
                 if (w0) bound++;
             }
-            fprintf(stderr, "[wwscan] t=%us bound=%u\n", (unsigned)(now / 1000), bound); }
+            uint16_t e_o = mem_read16(g_cpup, 60, 0x4F0C);
+            uint16_t e_s = mem_read16(g_cpup, 60, 0x4F0E);
+            fprintf(stderr, "[wwscan] t=%us bound=%u engine=%04X:%04X", (unsigned)(now / 1000), bound, e_s, e_o);
+            if (e_s)
+                fprintf(stderr, " +3E0=%04X:%04X",
+                        mem_read16(g_cpup, e_s, (uint16_t)(e_o + 0x3E2)),
+                        mem_read16(g_cpup, e_s, (uint16_t)(e_o + 0x3E0)));
+            fprintf(stderr, "\n"); }
           uint16_t ds_hh = 103, ds_mn = 60;
           fprintf(stderr, "[bq] t=%us n=%u HH16(103): b1=%04X/%04X "
                   "b3=%04X/%04X | MAIN16(60): b3=%04X/%04X | "

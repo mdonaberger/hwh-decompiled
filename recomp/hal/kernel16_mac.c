@@ -299,7 +299,8 @@ static void SVTTS_CloseSpeech(CPU *cpu) {
 /* Generic pass-through for SV* imports the boot resolves lazily: the
  * caller pops its own frame via the recorded @N purge; 0 = success. */
 static void SVTTS_NoOp(CPU *cpu) {
-    ret16(cpu, 0, 0);   /* purge patched by the resolver wrapper */
+    cpu->ax = 0; cpu->dx = 0;
+    cpu->sp += 4;   /* + the @N purge, added by the resolver wrapper */
 }
 static const struct { const char *name; KernelExport fn; int purge; } SVTTS_EXPORTS[] = {
     { "SVOpenSpeech",  SVTTS_OpenSpeech,  20 },
@@ -344,8 +345,9 @@ int dispatch_kernel_export(CPU *cpu, uint16_t off) {
     if (off >= SVTTS_DYN_BASE && off - SVTTS_DYN_BASE < g_nsvdyn) {
         int i = off - SVTTS_DYN_BASE;
         /* opportunistic text capture: arg1 = a far ptr; spool it when it
-         * reads as printable text (SVSpeak/SVNarrate/SVTextToPhon all take
-         * the string first). Logged either way. */
+         * reads as printable text. SVTextToPhon takes the string first;
+         * SVNarrate takes phonemes (the heuristic may capture those too).
+         * Logged either way. */
         uint16_t toff = mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4));
         uint16_t tseg = mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 6));
         if (tseg && tseg != 0xFFFF) {
