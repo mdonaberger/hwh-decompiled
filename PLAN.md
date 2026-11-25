@@ -7380,3 +7380,29 @@ directly captured. NEXT SESSION: read the tail functions (seg004_41E2
 first — the last entry) — the stall is a wait/branch inside them; the
 [tracewin] tool (arm at any read signature) is reusable for the next
 stage.
+
+### THE ANSWER: the play engine loads the script DLL via LoadLibrary/GetProcAddress
+
+The "Play" occurrences in HH16.EXE are assert strings that name the
+mechanism: **"PlayScript"**, **"LoadScript: LoadLibraryUsingPath"**,
+**"GetScriptMainProc"**, **"GetProcAddress failed"**, **"CheckScriptApi:
+already have deferred play function"**. The play engine loads the
+SCRIPT DLL dynamically (LoadLibrary + GetProcAddress) to get
+PlayScript/GetScriptMainProc — the deferred play function ("already
+have deferred" = the guard). The script DLL = UNMAIN16 ("_SCRIPTMAIN",
+export 2 = 2:0x56).
+
+THE COMPLETE PLAY-LOAD CHAIN: open/parse the play → the type tag
+selects the engine → LoadLibrary(UNMAIN16) + GetProcAddress(
+PlayScript/GetScriptMainProc) → the deferred function → the play runs
+in the script VM. Our abort: **the KERNEL_GETPROCADDRESS shim returns
+0 for UNMAIN16's exports** ("GetProcAddress failed" → abort) — the
+dynamic dispatch the import layer never implemented.
+
+NEXT SESSION (the fix, fully specified): implement GetProcAddress for
+the in-image modules — ordinal/name → the lifted seg:off (UNMAIN16's
+export 2 = seg002_0056 = the task creation; PlayScript = the play
+entry nearby in the export table). The NE export tables are in the
+ISO files (UNMAIN16.DLL's export 2 decoded earlier: 2:0x56). With the
+shim resolving them, PlayScript runs the play in the script VM — the
+whole point of the recomp.
