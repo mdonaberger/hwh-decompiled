@@ -9414,3 +9414,35 @@ record's real format = the field reads in the create chain's parse
 [WINR] string split). Decode the format, synthesize the real record,
 and the script's animation completes -> the classroom renders fully
 -> the goldendiff scores frame 1!
+
+### The [WINR] record state: the init ran ONCE with the placeholder — the paints stay at 2
+
+boot_anim (the placeholder "test" record present): the read succeeded
+("test" returned), the record-init (066D) fired ONCE — the record was
+created and linked into the ds:[0x5648] list. But the paints = 2 (the
+first classroom band + nothing more) and the [cmd] steps = 0 in that
+run — the interpreter didn't reach the step loop again after the init.
+
+The placeholder "test" = the wrong format (the engine's parse of the
+record fields expects the real numeric layout), so the animation
+record exists but its fields are garbage — the animation can't run
+(no cels, no timing) and the script parks at the animation step.
+
+THE FORMAT SOURCE: the engine parses the [WINR] string in MAIN16's
+own code (the +0x594 method dispatch with the string pointer). The
+parse = MAIN16's field reads of the string — the layout = the
+installer-generated records' shape, unobtainable from the CD (the
+CD's prefs.ini = the minimal 73-byte [configuration]-only file; the
+[WINR] records = installer-generated).
+
+NEXT SESSION OPTIONS:
+(a) the parse decode: read MAIN16's string-parse proc (the +0x594
+    method's target) — the field reads reveal the format
+(b) the canonical-alternative: the Hollywood II/other Theatrix titles'
+    installed prefs.ini files may carry [WINR] records in the same
+    format (archive.org search for the Theatrix installer copies)
+(c) the ANIMATION-STEP bypass: the script's animation step = the
+    classroom's completion gate; a research-mode shim that marks the
+    animation complete immediately would let the script advance past
+    it (a deviation, but it unblocks the classroom render -> the
+    goldendiff scoring starts)
