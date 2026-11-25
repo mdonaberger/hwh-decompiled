@@ -8485,3 +8485,36 @@ NEXT INCREMENTS (in order):
    with creation dispatch ON; re-check the seg002 +0x3E0 dispatch
    sites ([regstore] object 400B:0A3A vs the es:bx at the call sites)
    — the FRONTIER open question.
+
+### SVTTS shim hardening (review findings applied) + the play-load
+### verification under creation dispatch
+
+Shim fixes (recomp/hal/kernel16_mac.c):
+- The dynamic SV registry DEDUPS by name: repeat GetProcAddress of the
+  same export returns the same ordinal instead of burning a slot (32
+  resolutions no longer exhaust the table and resurrect the failure
+  box).
+- The static table is trimmed to the OBSERVED trio (SVOpenSpeech@20,
+  SVCloseSpeech@4, SVAbort@4). The seven guessed-purge entries are
+  gone; every other SV* name takes the dynamic path with the purge
+  from its own @N, so a request whose @N disagrees can never pop the
+  wrong frame.
+- DX is zeroed on all SV return paths (the stale-DX pattern that bit
+  the RTL FreeLibrary pointers before).
+- Return semantics marked [VERIFY] (the observed failure mode was a
+  NULL pointer, not a return value); the sidecar-consumer comment
+  corrected (the consumer does not exist yet).
+
+Play-load verification WITH creation dispatch (RECOMP_SEND_CREATE=1 +
+RECOMP_OPEN_FILE=BIOCLASS.HHI + RECOMP_MENU_OPEN=1, 120 s):
+- The stock file-dialog route completed: menuopen -> GetOpenFileName
+  -> BIOCLASS.HHI opened and mapped
+- [regstore] fired (+0x3E0 := 0x1FA4 on obj 400B:0A3A)
+- [svtts] SVOpenSpeech -> ok; zero failure boxes; bound=1 sustained;
+  zero crashes over the full run
+- [3E0] dispatch hits: STILL 0 — the seg002 `call far es:[bx+0x3E0]`
+  sites do not execute even with windows bound, speech initialized,
+  and the play loaded. The frontier open question narrows: the sites'
+  CONTAINING functions (seg002 ret sites 06B7/087D/0CC9/0F2E/0F5F)
+  are not reached at all — the gate is upstream of them (who calls
+  those seg002 functions), not the object's slot content.

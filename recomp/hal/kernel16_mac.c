@@ -274,35 +274,30 @@ static const struct { const char *name; KernelExport fn; } MMSYSTEM_EXPORTS[] = 
 #define MMSYSTEM_ORD_BASE 0x100
 
 /* SVTTS exports (dispatch ordinals 0x200+): the 16-bit SoftVoice speech
- * surface the app resolves by name from LoadLibrary("SVTTS.dll"). The
- * synthesis backend is the RustVoiceTTS sidecar (repo goal); the speak
- * path spools the text to work/hostbuild/game/speech.spool, which the
- * sidecar's headless mode consumes. Observed imports (boot log):
- * _SVOpenSpeech@20, _SVCloseSpeech@4; the @N suffix = the stdcall purge
- * in bytes, captured per entry so the shim pops the exact frame. */
+ * surface the app resolves by name from LoadLibrary("SVTTS.dll").
+ * STATIC table = only the imports observed in the boot log (the @N
+ * suffix = the stdcall purge in bytes, matching the request). Every
+ * OTHER SV* name takes the DYNAMIC path below, using the purge from
+ * its own @N — guessed purges here would corrupt the guest stack when
+ * the real request disagrees.
+ * Return semantics are [VERIFY]: the observed failure mode was a NULL
+ * function pointer, not a return value, so 0-as-success is inferred.
+ * The synthesis backend is the RustVoiceTTS sidecar (repo goal); the
+ * text captured on the speak paths is spooled to work/hostbuild/game/
+ * speech.spool for that sidecar (its consumer mode does NOT exist
+ * yet). */
 static void SVTTS_OpenSpeech(CPU *cpu) {
     fprintf(stderr, "[svtts] SVOpenSpeech -> ok (sidecar mode)\n");
-    ret16(cpu, 0, 20);
+    cpu->ax = 0; cpu->dx = 0;
+    cpu->sp += 4 + 20;
 }
 static void SVTTS_CloseSpeech(CPU *cpu) {
     fprintf(stderr, "[svtts] SVCloseSpeech\n");
-    ret16(cpu, 0, 4);
-}
-/* SVSpeak-family: arg1 = the text (far ptr) at [sp+4]/[sp+6]. Spool it
- * verbatim; the sidecar synthesises asynchronously (the stock API is
- * fire-and-forget: it queues and returns immediately). */
-static void SVTTS_Speak(CPU *cpu) {
-    uint16_t toff = mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4));
-    uint16_t tseg = mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 6));
-    char text[512];
-    read_asciiz(cpu, tseg, toff, text, sizeof text);
-    FILE *f = fopen("work/hostbuild/game/speech.spool", "a");
-    if (f) { fprintf(f, "%s\n", text); fclose(f); }
-    fprintf(stderr, "[svtts] SVSpeak \"%s\"\n", text);
-    ret16(cpu, 1, 20);
+    cpu->ax = 0; cpu->dx = 0;
+    cpu->sp += 4 + 4;
 }
 /* Generic pass-through for SV* imports the boot resolves lazily: the
- * @N purge from the table entry pops the exact frame; 0 = success. */
+ * caller pops its own frame via the recorded @N purge; 0 = success. */
 static void SVTTS_NoOp(CPU *cpu) {
     ret16(cpu, 0, 0);   /* purge patched by the resolver wrapper */
 }
@@ -310,16 +305,8 @@ static const struct { const char *name; KernelExport fn; int purge; } SVTTS_EXPO
     { "SVOpenSpeech",  SVTTS_OpenSpeech,  20 },
     { "SVCloseSpeech", SVTTS_CloseSpeech,  4 },
     { "SVAbort",       SVTTS_NoOp,         4 },
-    { "SVSpeak",       SVTTS_Speak,       20 },
-    { "SVSyncStop",    SVTTS_NoOp,        20 },
-    { "SVPauseSpeech", SVTTS_NoOp,         4 },
-    { "SVResumeSpeech",SVTTS_NoOp,         4 },
-    { "SVSetSpeechRate",SVTTS_NoOp,        6 },
-    { "SVGetSpeechRate",SVTTS_NoOp,        4 },
-    { "SVSetVoice",    SVTTS_NoOp,         6 },
-    { "SVGetVoice",    SVTTS_NoOp,         4 },
 };
-#define SVTTS_NEXPORTS 11
+#define SVTTS_NEXPORTS 3
 #define SVTTS_ORD_BASE 0x200
 /* Dynamically-resolved SV* imports: the boot resolves the SoftVoice
  * surface lazily one name at a time (SVAbort, SVTextToPhon@24,
@@ -378,7 +365,7 @@ int dispatch_kernel_export(CPU *cpu, uint16_t off) {
                 fprintf(stderr, "[svtts] %s(<binary args>)\n", g_svdyn[i].name);
         } else
             fprintf(stderr, "[svtts] %s(<no text arg>)\n", g_svdyn[i].name);
-        cpu->ax = 0;
+        cpu->ax = 0; cpu->dx = 0;
         cpu->sp += (uint16_t)(4 + g_svdyn[i].purge);
         return 1;
     }
@@ -516,15 +503,20 @@ void KERNEL_GETPROCADDRESS(CPU *cpu) {       /* (hModule@4, lpProcName@0/2) */
           }
           if (strchr(p, '@')) {   /* p stopped at '@'; the purge follows */
               int purge = atoi(p + 1);
-              if (g_nsvdyn < SVTTS_DYN_MAX) {
-                  snprintf(g_svdyn[g_nsvdyn].name, sizeof g_svdyn[0].name, "%s", base);
-                  g_svdyn[g_nsvdyn].purge = purge;
-                  cpu->ax = (uint16_t)(SVTTS_DYN_BASE + g_nsvdyn);
-                  cpu->dx = 0xFFF0;
+              unsigned di;
+              for (di = 0; di < g_nsvdyn; di++)
+                  if (!strcmp(g_svdyn[di].name, base)) break;   /* dedup */
+              if (di == g_nsvdyn && g_nsvdyn < SVTTS_DYN_MAX) {
+                  snprintf(g_svdyn[di].name, sizeof g_svdyn[0].name, "%s", base);
+                  g_svdyn[di].purge = purge;
+                  g_nsvdyn++;
                   fprintf(stderr, "[kernel16] GetProcAddress(h=%04X, %s) -> "
                           "FFF0:%04X (SVTTS dynamic #%u, purge %d)\n",
-                          hmod, name, cpu->ax, g_nsvdyn, purge);
-                  g_nsvdyn++;
+                          hmod, name, (uint16_t)(SVTTS_DYN_BASE + di), di, purge);
+              }
+              if (di < g_nsvdyn) {
+                  cpu->ax = (uint16_t)(SVTTS_DYN_BASE + di);
+                  cpu->dx = 0xFFF0;
                   ret(cpu, 6);
                   return;
               }
