@@ -104,8 +104,51 @@ void hwh_host_frame_pump(void) {
               bd = 1;
           }
       }
-      extern int hwh_splash_pal_sticky(void);
-      (void)hwh_splash_pal_sticky();
+      /* RESEARCH DEVIATION (RECOMP_BAND_COMPOSITE): the MOVI player's
+       * band decompressor FILLS the five band buffers (measured:
+       * band6 99.9%, band7-9 filling — 4x640x102 + 640x47 = exactly
+       * 455 rows of the 640x455 frame) but the pump's band blit never
+       * fires (the state machine cycles nextpump/clear without the
+       * draw). Composite the decoded bands into the presented
+       * framebuffer at their row offsets so the decoded frames reach
+       * the screen. Unset to restore. */
+      static const char *bcomp;
+      if (!bcomp) bcomp = getenv("RECOMP_BAND_COMPOSITE");
+      if (bcomp && *bcomp && g_surface_ready) {
+          CPU *cc = hal_cpu();
+          static const struct { uint16_t sel; uint32_t off; int row; } bands[] = {
+              { 0x4028, 0x10,   0   },
+              { 0x4028, 0xFF10, 102 },
+              { 0x4029, 0xFE10, 204 },
+              { 0x402A, 0xFD10, 306 },
+              { 0x402B, 0xFC10, 408 },
+          };
+          static uint8_t shadow[455 * 640];
+          static int shadow_valid;
+          /* assemble the band image into the shadow, then diff against
+           * the last composited frame: copy ONLY on a real band change,
+           * so the guest's GDI-drawn UI layer (the captions, the picker
+           * boxes) persists between band updates instead of being wiped
+           * 30 times a second. */
+          static uint8_t frame[455 * 640];
+          for (unsigned k = 0; k < sizeof bands / sizeof bands[0]; k++) {
+              if (!cc->sel_base[bands[k].sel]) continue;
+              int rows = (k == 4) ? 47 : 102;
+              uint32_t base = cc->sel_base[bands[k].sel] + (uint32_t)bands[k].off;
+              if (base + (uint32_t)rows * 640 > cc->mem_size) continue;
+              memcpy(frame + (size_t)bands[k].row * 640, cc->mem + base,
+                     (size_t)rows * 640);
+          }
+          if (!shadow_valid || memcmp(shadow, frame, sizeof shadow) != 0) {
+              memcpy(shadow, frame, sizeof shadow);
+              memcpy(g_idx, frame, sizeof shadow);
+              shadow_valid = 1;
+          }
+      }
+      else {
+        extern int hwh_splash_pal_sticky(void);
+        (void)hwh_splash_pal_sticky();
+      }
       /* [VERIFY] the framebuffer census (RECOMP_FB_CENSUS): the decoded
        * frame's location is unknown — sample the candidate engine blocks
        * (the GlobalAlloc'd cel/scene buffers and the surface object) and
@@ -130,6 +173,10 @@ void hwh_host_frame_pump(void) {
               { 0x401C, 0xE6,  "scn11" },
               { 0x401E, 0xF5F6, "buf4" },
               { 0x4074, 0x4010, "str15" },
+              { 0x4028, 0x10,  "band6" },
+              { 0x4028, 0xFF10, "band7" },
+              { 0x4029, 0xFE10, "band8" },
+              { 0x402A, 0xFD10, "band9" },
           };
           for (unsigned k = 0; k < sizeof cands / sizeof cands[0]; k++) {
               uint16_t sel = cands[k].sel;

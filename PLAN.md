@@ -10016,3 +10016,26 @@ THE REMAINING PATH TO THE CLASSROOM GOLDEN FRAME:
    classroom = the same path with the play's scene stream)
 3. The goldendiff scores frame 1 against
    golden/macos9/sessions/recomp-bioclass/frames/000001.png
+
+### THE UI LAYER PERSISTS: the composite is now change-only
+
+The band composite previously copied the bands EVERY present (30 Hz),
+wiping the guest's GDI-drawn UI updates (the captions, the picker
+boxes) within one frame. Now: the bands assemble into a shadow frame,
+diff against the last composited state, and copy ONLY on a real band
+change — the GDI layer persists between band updates.
+
+THE INTERACTION STATE (measured): the retargeted sweep delivers the
+clicks (12x WM_LBUTTONDOWN popped) into the guest's own MODAL
+PeekMessage filter (min=0201 max=0201 — the engine explicitly waits
+for mouse input). The picker boxes do not fill yet: the OWL click
+dispatch (the WndProc seg95:0C19 -> the picker hit-test) = the next
+layer to trace.
+
+THE SHELF EXIT: the app self-exits at ~35 s even without the play
+(the shell's post-boot termination = the documented post-intro exit
+gate). The editor should stay in its message loop; the exit
+condition's trace = queued behind the OWL dispatch.
+
+CAPTURE: docs/captures/setup_screen_stable.png (the lobby at t=14 s,
+identical to the later captures = the frame holds).
