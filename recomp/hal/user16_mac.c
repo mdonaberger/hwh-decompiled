@@ -666,6 +666,33 @@ void hal_pump_timers(void) {
           sweep_i++;
       }
     }
+    { /* RECOMP_PLAY_REQUEST=<name>: simulate the editor's Play command
+         * through the app's own request mechanism - fill the play-name
+         * buffer ds:[0x8B4E] and set the request flag ds:[0x3420]. The
+         * shell loop's consumer (L_seg095_0ABA_000A75) then runs
+         * OpenActivity(name) -> parse -> attach(doc,1) on its next
+         * pass, entirely in guest code. */
+      static const char *preq; static int preq_done;
+      static uint32_t preq_next;
+      extern uint32_t g_first_present_ms;
+      if (!preq) preq = getenv("RECOMP_PLAY_REQUEST");
+      if (preq && *preq && !preq_done && g_main_hwnd
+          && g_first_present_ms && now - g_first_present_ms > 12000
+          && (int32_t)(now - preq_next) >= 0 && g_cpup) {
+          preq_next = now + 2000;
+          CPU *c = g_cpup; uint16_t dsg = c->ds;
+          if (dsg == 103) {   /* HH16's DGROUP */
+              uint32_t base = c->sel_base[dsg];
+              uint32_t off;
+              for (off = 0; preq[off] && off < 60; off++)
+                  c->mem[base + 0x8B4E + off] = (uint8_t)preq[off];
+              c->mem[base + 0x8B4E + off] = 0;
+              c->mem[base + 0x3420] = 1;
+              preq_done = 1;
+              fprintf(stderr, "[playreq] name=\"%s\" flag set at ds 0x8B4E/0x3420\n", preq);
+          }
+      }
+    }
     if (getenv("RECOMP_SEND_WOMDONE") && !g_synth_click_done
         && g_d950_pops >= 7 && now - g_last_d950_ms > 3000 && g_main_hwnd) {
         g_synth_click_done = 1;
@@ -798,7 +825,7 @@ void hal_pump_timers(void) {
                 fprintf(stderr, " +3E0=%04X:%04X",
                         mem_read16(g_cpup, e_s, (uint16_t)(e_o + 0x3E2)),
                         mem_read16(g_cpup, e_s, (uint16_t)(e_o + 0x3E0)));
-            fprintf(stderr, " param1BB6=%08X", mem_read32(g_cpup, 60, 0x1BB6));
+            fprintf(stderr, " param1BB6=%08X pump1312=%02X arm1314=%02X", mem_read32(g_cpup, 60, 0x1BB6), mem_read8(g_cpup, 103, 0x1312), mem_read8(g_cpup, 103, 0x1314));
             fprintf(stderr, "\n"); }
           uint16_t ds_hh = 103, ds_mn = 60;
           fprintf(stderr, "[bq] t=%us n=%u HH16(103): b1=%04X/%04X "

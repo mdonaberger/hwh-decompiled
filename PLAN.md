@@ -8946,3 +8946,29 @@ completion write ds:[0x3420]/ds:[0x8B4E] through another register?)
 — route (b) is a single-grep: the lift shows only the two clears for
 0x3420, but the buffer 0x8B4E's writers include seg095.c:472/1229
 (push sites) — trace who fills it.
+
+### THE FINAL ANSWER: the pump never arms post-attach — the "run" message is missing
+
+The script pump flags live in the STACK segment (the pump procs set
+ds=ss: seg103), fixed the probe: **pump1312=00 arm1314=00 at every
+sample post-attach.** The play is attached (param1BB6=1) but the
+seg072 pump never arms -> the descriptor's +0x1C (engine call 06BB,
+the task runner) never dispatches -> the engine never executes the
+play's script -> no frames.
+
+The full chain now verified END TO END:
+1. The shell loop iterates (2814+ passes); the live consumer label
+   runs every pass ([liveA75] 415k+ samples)
+2. The play-request mechanism works: flag+name -> OpenActivity(name)
+   -> parse -> attach(doc,1) — **param1BB6=00000001** (measured!)
+3. The engine's setup messages (0301 ids 2/3/4) fired at boot
+4. MISSING: the post-attach "RUN" engine message — the 0301
+   dispatcher switches ids 2/3/4/else->seg026_033B; the boot never
+   sends the run command after the attach, and the engine's task
+   queue stays empty (nothing arms 0x1312)
+
+NEXT SESSION (single probe): read seg026_033B (the default msg-id
+branch — what ids it handles) and seg026_0326/032D/0334's semantics,
+then have the harness send the run message post-attach (via the same
+descriptor path the boot used — seg061_480F/seg077_0619) and watch
+the pump arm, the tasks execute, and the play present.
