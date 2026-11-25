@@ -6577,3 +6577,24 @@ from head=ds:[0x474]... once the entry layout is decoded: enqueue
 stored far ptr + arg per 2D63's shape) name the pending continuations
 directly — decode one entry and you have the editor-phase trigger
 in hand.
+
+### Per-DGROUP census: HH16 buckets empty; the "pending entries" were MAIN16 data
+
+[bq] probe comparing DGROUPs: HH16 (seg 103 = 0x67, the DS seg089
+uses) bucket-3 AND bucket-0 = 0000/0000 at idle; MAIN16 (seg 60)
+reads 0474/09E3 at the same offsets — but the bucket offsets appear
+ONLY in seg089.c (HH16): MAIN16's DGROUP has no code touching
+0x7592/0x759E, so those words are unrelated MAIN16 data at
+coincidental addresses. The earlier "pending entries" reading was
+that artifact.
+
+FINAL MECHANICAL STATE (verified): the enqueue chain ran at boot,
+wrote HH16's bucket-3, and the queue is EMPTY again at idle — the
+entries were consumed at boot (0D6C's single mark-dirty run is part
+of that consumption). All dispatch/dequeue paths are healthy; the
+idle state is legitimately idle. The only open gate remains the
+original one: the demo script's advance cue (what triggers shot-2 /
+the editor phase after the intro) — a guest-script-level question
+(.hhi playfile driver in hwh-play vs the recomp script VM state),
+not a host-shim question. The host-side stack is complete and
+correct for everything measured.

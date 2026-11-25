@@ -454,15 +454,17 @@ void USER_DISPATCHMESSAGE(CPU *cpu) {
           else {
               fprintf(stderr, "[taskobj] ds:[0xFA6]=0 (no task object)\n");
           }
-          { /* MAIN16 DGROUP = seg 60: bucket-3 queue state (ds:[0x759E/A]) */
+          { /* bucket state per-DGROUP: HH16 = 103/0x67, MAIN16 = 60 */
             static int bi;
             if (bi++ < 3)
-                fprintf(stderr, "[b3host] seg60: b3head=%04X b3tail=%04X "
-                        "b3head2=%04X b3tail2=%04X\n",
+                fprintf(stderr, "[bq] HH16(103): b3=%04X/%04X b0=%04X/%04X | "
+                        "MAIN16(60): b3=%04X/%04X\n",
+                        mem_read16(cpu, 103, 0x759E),
+                        mem_read16(cpu, 103, 0x75A0),
+                        mem_read16(cpu, 103, 0x7592),
+                        mem_read16(cpu, 103, 0x7594),
                         mem_read16(cpu, 60, 0x759E),
-                        mem_read16(cpu, 60, 0x75A0),
-                        mem_read16(cpu, 60, 0x7592),
-                        mem_read16(cpu, 60, 0x7594));
+                        mem_read16(cpu, 60, 0x75A0));
           }
           { /* the class object 400B:0A3A: dump the constructor slots */
             static int ci;
