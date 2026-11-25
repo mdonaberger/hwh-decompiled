@@ -8020,3 +8020,29 @@ caller gated on the movie file's validity or presence); (3) if the
 stub fails the MOVI format check, either build a valid minimal MOVI
 file or bypass the check host-side — the editor phase should follow
 the movie completion.
+
+### seg084 (the movie player) = 242 dispatch cases, 0 executions — the player never dispatches
+
+seg084 has 242 dispatch cases (key 0x0054) in the dispatch table, but
+zero executions in any run. The MOVI format check strings ("First
+band is not HEADER", "Couldn't allocate MOVI") are in HH16.EXE's
+data, but the checking code's segment is not yet identified.
+
+THE COMPLETE MAP (final):
+- The host-side stack is complete and correct
+- The play loads via the stock file-dialog route (deterministic)
+- The play parses fully (header/Char:/chunk)
+- The script engine's task runs at boot (ScriptMain → 1E04)
+- The audio lifecycle runs (start→close)
+- seg084 (the movie player) NEVER runs — the intro movie is never
+  played, and the editor-phase mode change (which follows the movie
+  completion) never fires
+- The editor construction (seg094 family), the helper window, the
+  script clock, and the task executor are all gated on this mode
+  change
+
+THE NEXT SESSION: find which segment references the MOVI format
+check strings (scan the dispatch log for the segment that loads
+the assert string addresses) — that segment contains the movie
+player's gate. The gate's condition determines whether a valid MOVI
+file or a host-side bypass unblocks the editor-phase transition.
