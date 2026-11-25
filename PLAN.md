@@ -5886,3 +5886,39 @@ missing wake. Next session: log ds:[0x7582] allocs + find the demo
 script's cue source (the .HHI playfile driver in the port tree feeds
 it in hwh-play; the recomp app loads the same playfile via its
 script VM).
+
+### The pacing gate decoded: [0x2022]=0 makes elapsed==0 forever — by design
+
+[elap] trajectory (95k samples, 30s): now==ref and elapsed==0 at every
+sample after boot; state2022=0000 throughout. The refresh is 0BF6
+(seg089.c:~3095: `[0x2040] = [bp-0xA]` = now) which runs on EVERY
+0BD6 pass precisely because state==0 takes its refresh branch
+(`cmp [0x2022],0 / jne 0xCB1` skips the refresh when a stream is
+ACTIVE). With [0x2040] tracking now, 0CC5's `jg 0x0D0C` (elapsed>100)
+never fires → 0D0C/0BB5 refill never runs (0BB5 entries this run: 2,
+both at boot; 0D1B entries: 0 — counted directly). This is CORRECT
+engine behavior for "no active stream": the pump is designed idle.
+
+THE REAL GAP: the stream-active flag [0x2022] is set ONLY by
+seg089_28B8 (line 8724, state=1 + counter resets) and cleared by
+seg089_294A (line 8825, waveOutReset+waveOutClose path). 28B8 never
+ran — yet waveOutWrite fired 8 times. The write family
+(2502→2507→2513→2530/2553→2586→MMSYSTEM_WAVEOUTWRITE) and the start
+family (283A→2890/28A3→28B8) are BOTH far-dispatched vtable methods
+of the stream object (dispatch keys 0x0059:2507, 0x0059:283A,
+0x0059:2890, 0x0059:28A3 in _dispatch.c): the guest's audio layer
+called "submit chunk" without ever calling "start stream", and the
+slot counter [0x7582] has NO writer anywhere in the lift (allocs
+happen through computed pointers).
+
+CONSEQUENCE: the engine believes no stream is open; the paced refill
+that would declare the stream finished (0D0C→0BB5→drained→294A close)
+never engages; the shot controller never receives the completion that
+would schedule shot-2's stream start (0x59:28xx vtable call).
+
+SHIM FIX (next session, one cut): model the stream state where stock
+MMSYSTEM owns it — MMSYSTEM_WAVEOUTOPEN sets guest [0x2022]=1 (a
+device was opened → stream active), WAVEOUTRESET/CLOSE clear it. Then
+0BF6 takes the state≠0 branch (no refresh), elapsed grows, 0D0C paces
+at 100 ms, 0BB5 drains, completion reaches the controller, and the
+shot-2 cue can land on a scheduler that is actually listening.
