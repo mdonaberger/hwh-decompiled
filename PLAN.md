@@ -9446,3 +9446,38 @@ NEXT SESSION OPTIONS:
     animation complete immediately would let the script advance past
     it (a deviation, but it unblocks the classroom render -> the
     goldendiff scoring starts)
+
+### THE UNCONDITIONAL SHELL TICK = the same stall; the dispatch was never the variable
+
+The unconditional 004E:04CE dispatch = the identical stall (the paints
+= 1, the renames = 2, the c0 = #1). The +0x20 dispatch was NEVER the
+variable — the stall is upstream, inside the presenter pump (seg089_
+0AEC's audio/video loop).
+
+THE VERIFIED PIPELINE:
+1. The shell loop's single dispatch = the open command -> the activity
+   starts -> the presenter pump (seg089_0AEC) enters
+2. The pump reads Sound1.rf (the first chunk = 175138 bytes), reads
+   the .wmo (the intro's data), blits the first frame (the yellow
+   card), writes the audio chunk (waveOutWrite)
+3. The pump waits for MM_WOM_DONE to advance to the next chunk
+4. MM_WOM_DONE arrives (the shim schedules 0x3BC); the pump pops it,
+   advances the audio buffer, and reads the NEXT chunk from Sound1.rf
+5. THE STALL: the reads stall at pos 370296 (~46% of Sound1.rf's
+   stream) because the MOVI's WAVE-band data extraction doesn't fill
+   the wave buffer's lpData/dwBytes — the pump's wave buffer stays
+   empty, the audio chunk = 0 bytes, the pacing breaks, and the pump
+   parks waiting for an audio completion that carries no data
+
+THE ROOT: the MOVI parser's WAVE-band extraction (seg084's band
+dispatch -> seg088_0F7D or the equivalent) doesn't copy the WAVE
+band's PCM bytes into the wave buffer that waveOutWrite references.
+The audio bytes ARE read from Sound1.rf (the small 1.5-6KB reads)
+but never reach the wave buffer.
+
+NEXT SESSION: instrument the WAVE-band-to-wave-buffer path (seg084's
+WAVE band dispatch -> the buffer fill) to find where the PCM bytes
+drop. Fix = the audio buffers carry the real bytes -> the pacing
+works -> the intro plays its full 9.3s with audio -> the STOP band
+completes -> the pump returns -> the shell loop resumes -> the play
+request fires -> the editor reveals with BIOCLASS.HHI open.
