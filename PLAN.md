@@ -6792,3 +6792,38 @@ Also recorded: the seg002/UNMAIN16 task system and the +0x3E0 class
 dispatch are UNMAIN16/MAIN16-internal (no HH16 imports of UNMAIN16);
 the HH16 bucket-1 node (401D:8D12) stays queued at idle ([bq] b1
 sample 8D12/401D constant) — separate from the play-load thread.
+
+### RECOMP_PLAY abort is nondeterministic across runs — registry content varies
+
+Two RECOMP_PLAY runs, same build (probe differences only):
+- play3: type-state idx=0 cx=0005 state=0000:0000 → "Program Aborted"
+  (slot 5 empty).
+- lk (this run): the play opens TWICE (rw=0012 then rw=0020), then
+  type-state cx=F9E2 state=726F:6665 (a name-table string) → "Abnormal
+  program termination". cx comes from the 4BE6 registry lookup's
+  return (`mov cx, ax` in 4D8A) — F9E2 = an out-of-range index → the
+  table read lands in string data → abort.
+So the registry the lookup scans has RUN-VARIABLE content: play3's
+scan matched index 5 (slot empty → abort); lk's scan "matched"
+F9E2 (garbage → abort). The registry is populated per-run from the
+play file parse (sections/Char: lines in file order?) with pointers
+or indices that vary.
+
+PROBE PLACEMENT NOTE: the [lookup] probe at seg004_4BE6's TRACE
+anchor shows 0 hits while 4D8A clearly consumed 4BE6's return — the
+probe anchor and/or the arg offset (sp+4 under a far-call frame) is
+wrong, OR 4D8A's `call 4BE6` binds to a different symbol. Next
+session: verify by counting 4BE7 (the body entry) instead, and log
+4BE6's RETURN (ax) + the name it matched by hooking at 4DA3's family
+or reading the registry table itself (the table the lookup scans —
+find its base from 4BE6's body).
+
+THE GATE, restated cleanly: the .hhi play registers itself into a
+RUNTIME-BUILT registry (per-run content); the play-type check then
+looks the play up and dereferences the result. The registry's
+population and the dereference disagree across runs — the
+registration/enumeration phase (the editor's play list) is what
+builds it consistently in stock, and it never runs here. The fix
+remains: drive the stock registration (the enumeration) or make the
+RECOMP_PLAY path register the play the way the enumeration would —
+with the registry layout decoded from 4BE6's body first.
