@@ -9523,3 +9523,42 @@ THE OPTIONS (in order of increasing effort):
     in seg015/seg004 — the field reads reveal the format)
 (c) Find a Windows-installed Hollywood High prefs.ini with [WINR]
     (archive.org, forums, or the user's own Windows installation)
+
+### THE HONEST ASSESSMENT: the guest pipeline works internally but the visible output is blank
+
+All four timed screenshots = identical blank olive. The internal
+machinery is verified working (the attach, the script steps, the
+TextOut calls with real play text, the audio capture). But the
+pixels don't reach the framebuffer that Metal presents from.
+
+The layer-by-layer display chain:
+1. The guest's GDI calls (TextOut/BitBlt/PatBlt) write into DC
+   surfaces via dc_surface(hdc) — the DC3-to-g_idx routing maps the
+   paint DC to the Metal framebuffer
+2. The Metal present reads g_idx and renders to the window
+3. The [paint] probe samples g_idx at present time
+
+The probe shows: the initial boot fill = 65280/291200 non-zero (the
+yellow band), then 0 (the framebuffer was cleared). The TextOut
+renders happen (83 calls logged with real play text) but the pixels
+either don't reach g_idx or get cleared by a subsequent full-screen
+fill.
+
+THE ROOT: the guest's paint flow = BeginPaint(DC5) -> the OWL object
+paint (via the tree walk) -> the chrome draws into a COMPATIBLE DC
+(DC3, a memory DC) -> BitBlt(DC5, DC3) to copy to screen. The BitBlt
+fires ONCE at boot but not per frame. Without the BitBlt, the chrome
+draws go to DC3 (now aliased to g_idx) but then get OVERWRITTEN by
+the next full-screen PatBlt/BitBlt erase.
+
+THE ACTUAL FIX: the chrome draws need to reach the framebuffer AFTER
+the erase. The erase = the boot's BitBlt(DC5←DC1 fill). The chrome =
+the TextOut calls into DC3 = now g_idx. The text SHOULD be visible
+unless something zeroes g_idx between the TextOut and the present.
+
+THE NEXT CONCRETE STEP: add a framebuffer checksum probe to the
+present (before the Metal render) that reports whether g_idx has
+non-zero content, and another after each TextOut call. If the TextOut
+pixels ARE in g_idx but the present shows 0, the clear happens
+between the draw and the present. If the TextOut pixels are NOT in
+g_idx, the DC3 routing isn't working.
