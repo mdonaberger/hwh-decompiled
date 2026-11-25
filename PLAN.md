@@ -8180,3 +8180,30 @@ WinMain's entry and the seg094 constructors — find it by tracing
 the OWL framework's internal dispatch (the [settext] probe at
 CreateWindow shows the window creation, and the fn-ring trace
 shows the call chain).
+
+### ONE RegisterClass — the OWL InitApplication registers only the first class
+
+Only 1 RegisterClass call (wndproc=005F:0C19 = the main frame's
+seg095 proc). The OWL framework's InitApplication registers ALL
+window classes in sequence — the first class (the main frame) plus
+the editor's classes (the seg094 class, the toolbar class, etc.).
+Only 1 class registered = InitApplication started but didn't
+complete (or InitApplication doesn't run and the single class
+comes from WinMain directly).
+
+THE ROOT CAUSE (narrowed): the OWL InitApplication chain — the
+function that registers all window classes — starts (registers the
+frame class) but stops before registering the editor classes.
+The gap is inside InitApplication's internal flow, after the first
+RegisterClass call and before the second.
+
+NEXT SESSION (the precise probe):
+1. Hook the RegisterClass shim to log the class name (not just the
+   wndproc) — the first class's name identifies the OWL class
+   registration sequence.
+2. Trace the InitApplication flow after the first RegisterClass —
+   the code between the first and second RegisterClass calls
+   contains the failure point.
+3. Once InitApplication completes (all classes registered), the
+   rest of the chain follows: InitInstance → the editor windows →
+   the helper window → the script clock → the executor → the play.
