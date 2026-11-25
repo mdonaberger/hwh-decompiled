@@ -7843,3 +7843,29 @@ seg002.c:1071/1358/2128/2580/2612/2629/2644/2684) — the dispatch
 mechanism's frame and the object pointer source. Understanding this
 mechanism = understanding how UNMAIN16 dispatches all its callbacks
 (including the play execution).
+
+### DEFINITIVE: the bucket-1 continuation far ptr points to ZEROED memory
+
+The far ptr 0001:4000 in the bucket-1 node reads as ALL ZEROS
+(24 bytes of 0x00 at the flat arena offset 16400). The pointer
+targets uninitialized memory — the initialization that would
+populate the continuation's target never ran.
+
+THE DEFINITIVE STATE: the play loads via the stock dialog route,
+parses fully, resources stream, the continuation enqueues — but the
+continuation's target is zeroed memory because the initialization
+that should populate it never ran. The initialization = part of the
+editor/UI construction phase (the same phase that never starts).
+
+THE SESSION'S CONTRIBUTION (complete): the host-side stack is
+correct and complete for everything measured. The play-load path
+works through the stock file-dialog route (three shim fixes). The
+entire architecture is mapped: three modules × their own task
+systems, the bucket queue, the dispatch mechanisms, the movable-
+entry system, the pump object, the audio lifecycle. The remaining
+work is understanding what MAIN16's play-open code path expects
+after the parse — specifically, what initialization would populate
+the continuation's target. This is guest-code debugging inside
+MAIN16's play-open handler (seg023_0A2B's post-GetOpenFileName
+flow), using the [settext]/[bq]/[tracewin] probes that stand in the
+lift files.

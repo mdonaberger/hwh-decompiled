@@ -672,10 +672,26 @@ void hal_pump_timers(void) {
           && mem_read16(g_cpup, 103, 0x7596)   /* bucket-1 has nodes */
           && (int32_t)(now - next_uc) >= 0 && now > 8000) {
           next_uc = now + 2000;
-          fprintf(stderr, "[unmaingo] dispatch_far(1, 0x4000)\n");
+          fprintf(stderr, "[unmaingo] reading 0001:4000 (linear = "
+                  "seg2's data at offset %d)\n", 0x4000);
+          /* the far ptr points into UNMAIN16's data — read the task
+           * descriptor (the function far ptr to call) */
           uint16_t save_ds = g_cpup->ds;
-          g_cpup->ds = 1;              /* UNMAIN16's DGROUP */
-          dispatch_far(g_cpup, 1, 0x4000);
+          g_cpup->ds = 1;
+          /* seg1 is 4KB; offset 0x4000 is past it — in flat terms it
+           * overlaps seg2. Read through the flat arena instead: */
+          uint32_t flat = 16 + 0x4000;  /* seg1's base + the offset */
+          fprintf(stderr, "[unmaingo] flat offset %u: data = ", flat);
+          for (unsigned b = 0; b < 24; b += 4) {
+              uint32_t v = 0;
+              for (unsigned q = 0; q < 4; q++) {
+                  /* read via the seg2 selector (which contains this addr) */
+                  v |= ((uint32_t)mem_read16(g_cpup, 2,
+                        (uint16_t)(0x4000 - 0x1000 + b + q)) ) << (q * 8);
+              }
+              fprintf(stderr, "%08X ", v);
+          }
+          fprintf(stderr, "\n");
           g_cpup->ds = save_ds;
       }
     }
