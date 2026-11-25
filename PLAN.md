@@ -8918,3 +8918,31 @@ stayed (0,0) because OpenActivity(NULL) is what the idle block called)?
 Track ds60:[0x1BB6] (still 0?) across the play-load run and instrument
 the activity loop's present path (seg089_0BB5/the paint chain) for its
 gate.
+
+### The named attach never happened — verified across the whole play-load run
+
+param1BB6 = 00000000 at every [wwscan] sample (110 s, the full
+open+parse route): the engine stayed in "no play attached" state even
+after BIOCLASS was opened and parsed. The open handler writes the
+state struct {1,1,0} and parses — the ATTACH comes from a different
+path (in the stock: the shell loop's consumer when the user clicks
+Play — "open is not play", now measured end to end).
+
+The activity loop is alive but presents nothing (3 paints, [elap]
+elapsed=0 forever, state2022=0000), polling the tick handler and
+consuming the pump messages. The engine object is wired
+(400B:0A3A +0x3E0=005E:1FA4) but the engine has nothing attached to
+drive.
+
+NEXT (final-form): the stock's play-start = the shell-loop consumer
+picking up the request flag + name and calling OpenActivity(name) ->
+attach(doc,1). Our shell loop is dormant inside the activity loop.
+Two attack routes: (a) find what makes the activity loop RETURN (its
+exit condition — the activity completes on engine state, user input
+through the activity's own filters, or a completion callback);
+(b) check whether the open handler's completion path in the stock
+also arms the play request directly (does the handler or the parse
+completion write ds:[0x3420]/ds:[0x8B4E] through another register?)
+— route (b) is a single-grep: the lift shows only the two clears for
+0x3420, but the buffer 0x8B4E's writers include seg095.c:472/1229
+(push sites) — trace who fills it.

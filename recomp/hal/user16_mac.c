@@ -798,6 +798,7 @@ void hal_pump_timers(void) {
                 fprintf(stderr, " +3E0=%04X:%04X",
                         mem_read16(g_cpup, e_s, (uint16_t)(e_o + 0x3E2)),
                         mem_read16(g_cpup, e_s, (uint16_t)(e_o + 0x3E0)));
+            fprintf(stderr, " param1BB6=%08X", mem_read32(g_cpup, 60, 0x1BB6));
             fprintf(stderr, "\n"); }
           uint16_t ds_hh = 103, ds_mn = 60;
           fprintf(stderr, "[bq] t=%us n=%u HH16(103): b1=%04X/%04X "
