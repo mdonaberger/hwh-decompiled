@@ -6598,3 +6598,29 @@ the editor phase after the intro) — a guest-script-level question
 (.hhi playfile driver in hwh-play vs the recomp script VM state),
 not a host-shim question. The host-side stack is complete and
 correct for everything measured.
+
+### SYNTHESIS: the enqueued task waits in bucket 1 — the script clock is its executor
+
+[bq] bucket-1 sample: HH16(103) bucket-1 = head 8D12 / tail 401D —
+**the enqueued node (401D:8D12) is still queued** through the whole
+idle window ([2D63store] confirmed: one enqueue, slot-bx=4 = bucket 1,
+storing node 401D:8D12). The mark-dirty walk (0D6C, ran once) flagged
+its chain (0x10 at +0x38) but nothing dequeues it.
+
+CLOSING HYPOTHESIS [INFERENCE, strong]: the task executor's heartbeat
+IS the script clock. The tick handler seg094_0944 calls seg077_05AF
+(the task chain) — the same family that processes enqueued task
+nodes. Without the helper window (creation = 0F2B, inside the 1FA4
+construction chain that never fires), there is no WM_TIMER 0x63, so:
+tasks enqueue + get marked dirty, but never run. One missing piece
+(the helper window + its timer) explains ALL observed idling.
+
+CHICKEN-AND-EGG: the construction chain that creates the helper window
+is itself a task that would be run by the executor. Breaking the cycle
+needs the stock ordering: whoever runs FIRST in the stock boot armed
+the first tick. Next session: find what enqueued node 401D:8D12
+(the enqueue arg chain: 2BE3→2CC1→2CD2 ran once — its caller names
+the enqueuer), and read seg077_05AF to confirm it processes task
+nodes (the executor identity). With those two facts, the minimal
+host-side nudge (arm the tick through the stock handler path) can be
+designed without forgeries.

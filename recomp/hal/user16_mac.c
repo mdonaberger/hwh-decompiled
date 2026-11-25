@@ -455,10 +455,8 @@ void USER_DISPATCHMESSAGE(CPU *cpu) {
               fprintf(stderr, "[taskobj] ds:[0xFA6]=0 (no task object)\n");
           }
           { /* bucket state per-DGROUP: HH16 = 103/0x67, MAIN16 = 60 */
-            static int bi;
-            if (bi++ < 3)
-                fprintf(stderr, "[bq] HH16(103): b3=%04X/%04X b0=%04X/%04X | "
-                        "MAIN16(60): b3=%04X/%04X\n",
+            fprintf(stderr, "[bq] d=%u HH16(103): b3=%04X/%04X b0=%04X/%04X | "
+                    "MAIN16(60): b3=%04X/%04X\n", ti,
                         mem_read16(cpu, 103, 0x759E),
                         mem_read16(cpu, 103, 0x75A0),
                         mem_read16(cpu, 103, 0x7592),
@@ -629,6 +627,23 @@ void hal_pump_timers(void) {
         dispatch_far(g_cpu_ptr, 0x0048, 0x0287);
         for (int z = 0; z < 4; z++) pop16(g_cpu_ptr);
         fprintf(stderr, "[kickgate] pump kick @%ums pops=%d\n", now, g_d950_pops);
+    }
+    { /* [VERIFY] throwaway: bucket-state trajectory, every 10 s wall */
+      static uint32_t next_bq;
+      static unsigned bqn;
+      if (g_cpup && (int32_t)(now - next_bq) >= 0) {
+          next_bq = now + 10000;
+          uint16_t ds_hh = 103, ds_mn = 60;
+          fprintf(stderr, "[bq] t=%us n=%u HH16(103): b1=%04X/%04X "
+                  "b3=%04X/%04X | MAIN16(60): b3=%04X/%04X\n",
+                  now / 1000, bqn++,
+                  mem_read16(g_cpup, ds_hh, 0x7596),
+                  mem_read16(g_cpup, ds_hh, 0x7598),
+                  mem_read16(g_cpup, ds_hh, 0x759E),
+                  mem_read16(g_cpup, ds_hh, 0x75A0),
+                  mem_read16(g_cpup, ds_mn, 0x759E),
+                  mem_read16(g_cpup, ds_mn, 0x75A0));
+      }
     }
     /* [VERIFY] throwaway: free-running script tick. The engine's clock
      * is a one-shot WM_TIMER id 0x63 (seg094_0944: qwave pump + task
