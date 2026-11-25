@@ -6499,3 +6499,33 @@ SEG_3:0xFA6. The arg objects' construction is the remaining read:
 seg001_1C3E's allocation at boot + seg001/seg002's init functions
 build them. After the task object exists, the stock dispatchers come
 alive on real frames — no forgeries anywhere.
+
+### MAJOR CORRECTION: seg001-003 are UNMAIN16.DLL — the bucket queue is UNMAIN16's
+
+mem_layout.h: the 3 lifted modules are UNMAIN16.DLL (segs 1-3),
+MAIN16.DLL (segs 4-60), HH16.EXE (segs 61-103). There is NO Windows
+KERNEL in the image — KERNEL is fully shimmed (win16_impl.c). So:
+- seg002_0056/005A = UNMAIN16's OWN task-creation (dispatch
+  0x0002:0056 = UNMAIN16 seg2 offset 0x56); SEG_3 = UNMAIN16's DGROUP;
+  ds:[0xFA6/0xFAA] = UNMAIN16's bucket-queue head/tail pointers.
+- seg076/089/094 etc. = MAIN16. MAIN16 registered its construction
+  method (0x94:1FA4) into a MAIN16 heap object (400B:0A3A) and
+  enqueued task entries into UNMAIN16's bucketed queue (2CD2/2D63,
+  bucket 3 → head/tail at ds:[0x759E/0x75A0]), each enqueue kicking
+  D950 (2D77: PostMessage(seg081_1241(), [0x2016], 0, 0)).
+- TWO separate systems in UNMAIN16's control block: the bucketed
+  queue (0x7592+, 4-byte head/tail per bucket) and the deferred-call
+  slots (0x7744, 30×8B, drained per-pass by 0C98 via seg068_0035).
+  The DRAIN we measured is the slot table, NOT the bucket queue.
+- The bucket queue's CONSUMER (the task executor that pops bucket
+  entries and invokes their far ptrs) has never been identified —
+  and since enqueues+kicks happened 7+ times with zero executions,
+  the executor is either not running or gated on the missing task
+  object (SEG_3:0xFA6=0 — UNMAIN16's own 0056/005A task-creation
+  entry 0x0002:0056 has zero dispatch hits: no one ever called it).
+
+NEXT SESSION (single decisive probe): find the bucket-queue consumer —
+grep the lift for reads of 0x7592/0x7594/0x759E/0x75A0 (dequeues) and
+probe them; the executor's identity and its gate close the loop. The
+InitTask-shim frame speculation is retired (KERNEL is not in the
+image; 0056 is UNMAIN16's, not a loader entry).
