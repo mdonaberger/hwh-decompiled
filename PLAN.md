@@ -6654,3 +6654,27 @@ object's method table at ds:[0x1938]'s target) — if 1FA4 IS one of
 the pump object's methods, then the first tick after the pump object
 exists would fire the construction — and the pump object EXISTS
 ([0x1938] dereferenced fine at boot). One dump settles it.
+
+### Pump object decoded: a live TCB (tag 0x7C) with movable-thunk task methods
+
+[pumpobj] at seg077_0060 (the boot-time reader): the task object at
+**4008:08F4** — same heap region as MAIN16 task-init's arg1 (08F4:400A)
+— carries **tag 0x7C at +8** (the live-TCB conversion 0097 applied),
+and its task methods are **movable-entry thunks**: m+0x74 =
+1673:001A, m+0x78 = 16AA:001A, m+0x1C = 06BB:001A — segment HANDLES
+(moveable blocks, resolved on demand) with offset 0x1A each. The NE
+entry-table int_flags=0x03 in UNMAIN16's bundles = movable entries —
+the same mechanism. So the tick calls thunks → the loader resolves
+the handle → the real task code runs.
+
+The architecture is now completely mapped: movable-thunk task methods
+on a TCB; the tick fires them; the loader resolves the segments. In
+our runs the tick never fires (helper window missing), so the thunks
+never resolve — consistent with everything.
+
+NEXT SESSION: (a) find WHO calls 0x94:1FA4 — it may be one of the
+THUNK TARGETS (the handle 1673/16AA/06BB may resolve to a segment
+containing 1FA4's chain) — dump the moveable-handle table (seg001's
+loader structures at 0xF6E/0xFA6 family) to resolve handles→segments;
+(b) with the resolution in hand, the minimal stock-path fix is to let
+the boot complete the construction through the real thunk path.
