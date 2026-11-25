@@ -9986,3 +9986,33 @@ boot -> TICK_FIX -> the shell tick -> the script -> the MOVI open ->
 the stream reads -> THE DECOMPRESSOR -> the band buffers (live) ->
 THE COMPOSITE -> the screen at 30 Hz. Every layer measured and
 verified.
+
+### THE SETUP SCREEN IS THE FIRST FULL FRAME: stable, correct, waiting for input
+
+The composite frame (docs/captures/setup_screen_clicks.png) = THE
+THEATER LOBBY — the game's main setup screen, coherent as one scene:
+- The marquee board: "Choose your setting" / "Choose your characters"
+  with the selection boxes
+- The poster case: the actor portrait cels strip
+- The pink-striped poster frames, the sidewalk strip
+- The theater entrance with the varsity HIGH logo
+Identical at t=28 s and t=40 s = STABLE. 291200/291200 pixels.
+
+THE INTERACTION LAYER (measured): without RECOMP_PLAY_REQUEST the
+first instance sits at the setup screen. The retargeted sweep (16
+clicks at the UI coordinates: the +/- arrows, the box centers, the
+text) fires and the engine RECEIVES the clicks — 12x WM_LBUTTONDOWN
+popped, and the guest's own PeekMessage shows a MODAL FILTER
+(min=0201 max=0201): the engine is explicitly waiting for mouse
+input inside its loop. The picker boxes do not respond yet — the
+click dispatch through the OWL WndProc (seg95:0C19) to the setup's
+hit-test = the next layer to trace.
+
+THE REMAINING PATH TO THE CLASSROOM GOLDEN FRAME:
+1. Trace the OWL click dispatch (the WndProc -> the event -> the
+   picker hit-test) so the clicks select the setting/characters
+2. The PLAY command -> the play attaches -> the classroom scene
+   renders (the decompressor + the composite already work — the
+   classroom = the same path with the play's scene stream)
+3. The goldendiff scores frame 1 against
+   golden/macos9/sessions/recomp-bioclass/frames/000001.png

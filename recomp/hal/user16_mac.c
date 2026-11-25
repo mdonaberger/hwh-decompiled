@@ -655,17 +655,19 @@ void hal_pump_timers(void) {
     { /* RECOMP_CLICK_SWEEP: sweep a grid across the window (3 s per
          * cell) after the idle gate — the editor's buttons respond to
          * clicks somewhere. */
-      static const uint16_t sx[12] = {80, 200, 320, 440, 560, 80, 200,
-                                      320, 440, 560, 320, 320};
-      static const uint16_t sy[12] = {100, 100, 100, 100, 100, 200, 200,
-                                      200, 200, 200, 300, 380};
-      static int sweep_i;
+      static const uint16_t sx[16] = {612, 612, 612, 612, 120, 260, 400,
+                                      540, 120, 260, 400, 540, 320, 320,
+                                      320, 320};
+      static const uint16_t sy[16] = {83, 123, 218, 258, 105, 105, 105,
+                                      105, 230, 230, 230, 230, 320, 380,
+                                      420, 440};
+      static const char *swp; static int sweep_i;
       static uint32_t sweep_next;
       extern uint32_t g_first_present_ms;
       if (getenv("RECOMP_CLICK_SWEEP") && g_main_hwnd
           && g_first_present_ms && now - g_first_present_ms > 6000
-          && (int32_t)(now - sweep_next) >= 0 && sweep_i < 12) {
-          sweep_next = now + 3000;
+          && (int32_t)(now - sweep_next) >= 0 && sweep_i < 16) {
+          sweep_next = now + 1500;
           uint16_t cx = sx[sweep_i], cy = sy[sweep_i];
           msg_push(g_main_hwnd, 0x0200, 0, ((uint32_t)cy << 16) | cx);
           msg_push(g_main_hwnd, 0x0201, 1, ((uint32_t)cy << 16) | cx);
