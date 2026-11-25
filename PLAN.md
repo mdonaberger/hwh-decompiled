@@ -9385,3 +9385,32 @@ caller chain's setup) and invoke it before the tick dispatch; (b)
 restore the OLD dispatch (04CE) and let the flow reach the movie open
 naturally — then swap the dispatch to 3E52 only after the open.
 Route (b) = the flow-order fix; route (a) = the init-call fix.
+
+### THE GOLDEN MASTER REFRAMES THE TARGET: frame 1 = THE CLASSROOM SCENE
+
+The golden master's frame 1 (golden/macos9/sessions/recomp-bioclass/
+frames/000001.png) = **THE BIOLOGY CLASSROOM** (the desks, the
+students, the frogs, the blackboard) — the play's opening scene
+DIRECTLY. The Mac original has no intro; the goldendiff measures
+against THIS.
+
+THE REINTERPRETATION: the user's "1/6th title card" = **the
+classroom's first band** (640×102 of the classroom bitmap from
+Sound1.rf) — the classroom IS rendering its first band! The gate =
+the script's animation loop (the [WINR] record) blocking the
+classroom's completion.
+
+THE TWO MODES (both valid, different targets):
+- RECOMP_SKIP_LOGO=1 = the Mac path (the goldendiff): the classroom
+  DIRECTLY — the current 1-band state + the [WINR] unblock = the
+  goldendiff seam starts scoring the classroom frames!
+- unset = the Windows path: the real MOVI intro (VERIFIED playing)
+  -> the handoff -> the editor.
+
+THE CRITICAL PATH FOR BOTH: the [WINR] id128 record format decode —
+the parser reads it (the "test" string reached the parser), the
+record's real format = the field reads in the create chain's parse
+(the tick chain's step setup: seg065_17AD's node fields from the
+[WINR] string split). Decode the format, synthesize the real record,
+and the script's animation completes -> the classroom renders fully
+-> the goldendiff scores frame 1!
