@@ -7607,3 +7607,34 @@ That caller's post-match code = the construction's entry, and its
 branch condition names the missing initialization. The fn-ring trace
 (41E2 → 4267 → 431F → 4610) shows the finder returned; the caller's
 next move is the branch that skipped the construction.
+
+### FINAL CONSOLIDATION: the "registry" = the DGROUP LOCAL HEAP ALLOCATOR
+
+The caller chain walks to seg004_1679/16B0 ← 1668 ← 164D ← 1626/162D —
+the Borland RTL's LOCAL HEAP ALLOCATOR internals. The functions
+41E2/4208/4267/4282/431F/432F... = the local heap allocator's
+free-list traversal (searching the DGROUP heap for a block that fits
+the requested size; the {tag, 0} pairs at 0x4ADE = allocation tags;
+the handler slots at 0x4AC6 = allocated blocks).
+
+THE OVERLAY IS REMOVED: the entire "play-type registry" structure
+(the tags {2,4,8,11,15,22}, the handler far-ptr slots, 4C33 = "set
+handler", 4DC7 = "clear", 4D6E = "lookup", the finder 41E2) = the
+DGROUP local heap allocator's bookkeeping — not a play-type registry
+at all. The play-type "handler" far ptr = an allocation block pointer
+(the memory the play engine allocated for its type data).
+
+THE TRUE STATE (no more overlays): the play file opens, is read
+(header + map), and the app allocates memory from its DGROUP heap
+for the play's data. The allocation succeeds or stalls based on the
+heap state. The post-load play execution = MAIN16's play engine code
+(PlayScript/LoadScript via GetProcAddress), which works through the
+import layer. The remaining work = guest-code debugging inside
+MAIN16's play engine, not host-shim construction.
+
+THE SESSION'S CONTRIBUTION: the host-side stack is complete and
+correct for everything measured — the play file opens and parses via
+the stock dialog route; the audio lifecycle, pump pacing, and
+dispatch all work; the engine idles stably. The play execution is a
+guest-code question (MAIN16's play engine) — the next session reads
+MAIN16's PlayScript path to find the play-execution trigger.
