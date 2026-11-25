@@ -7893,3 +7893,29 @@ with the notification args — the stock CALLBACK_WINDOW mechanism,
 using the callback the guest itself registered. This is not a
 forgery — it's delivering the notification to the callback that the
 guest's own code set up.
+
+### The registered-callback dispatch never fires — the play loads clean but doesn't play
+
+The play loads via the stock dialog (BIOCLASS.HHI opened, parsed, the
+callback 4044:01FA registered via seg023_08A8). But the NULL dispatch
+(seg=0:0) never fires in this configuration — because the play's own
+audio/playback hasn't started. The play content is parsed and in
+memory; the callback is registered; the paint trajectory is still the
+intro (3 paints). The play execution requires the **Play command** —
+the user's "CLICKED PLAY" in the golden capture (a click on the play
+button in the editor UI).
+
+THE REMAINING INPUT: the Play command. The editor UI's play button
+would send WM_COMMAND with a specific id, or the play starts via a
+stage-area click. Neither the menu template nor the command table
+decode found a "Play" command id (the menu = File/Edit only; the
+Play button = an editor gadget).
+
+NEXT SESSION (two approaches):
+1. Sweep clicks at FINE granularity over the editor area (the script
+   pane at x=0-110 y=0-304, the stage at x=110-640) watching for the
+   play to start (new paints = the play content rendering).
+2. Find the Play button's command id from the editor's internal
+   command table (seg004's jump-table region 0x1338-0x14BC has 13
+   offsets — one of them might be the Play handler if the editor
+   registers additional commands beyond the menu).
