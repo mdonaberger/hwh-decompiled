@@ -7215,3 +7215,22 @@ NEXT SESSION (two cheap probes before any registry surgery):
    caller (4E49 = dispatch 0x00044E49, 0-hit) is the editor's
    play-list build — trace its dispatch caller (scan the live arena
    for 0004:4E49 from the host probe, not the static image).
+
+### The WM_COMMAND dispatch table found in seg004's data: ids + jump offsets
+
+Scan of the loaded image (0x3266 words): three push-argument code
+sites (seg021/seg025: `0000 ff7608 ff7606` = push [bp+8]/[bp+6]
+before dispatching 0x3266) and the **command table** at image
+0x3182c (seg004's data): the id words 0x3265(New) 0x3266(Open)
+0x3267(Close) 0x3269(Save) 0x326A(SaveAs) 0x326D(Print) 0x32C9(Undo)
+0x32CB(Cut) 0x32CC(Copy) 0x32CD(Paste) 0x32CE(Clear) 0x32D0(SelectAll)
+then separator 0x0008 and the app's own ids **0x1313 0x13E2 0x13EA
+0x13F2 0x13FA 0x1402 0x140A 0x141D 0x1430 0x143D 0x1464 0x147F 0x14BC
+0x14B8** followed by the jump offsets **0x1338 0x13E2 0x13EA 0x13F2
+0x13FA 0x1402 0x140A 0x141D 0x1430 0x143D 0x1464 0x147F 0x14BC
+0x14B8** — a jump table into seg004's WM_COMMAND switch (the handler
+code at seg004+0x1338..0x14B8). The Play command = one of the 0x13xx/
+0x14xx ids; its case handler = the same-offset jump target. Decode
+the switch cases (seg004 code at those offsets) to find which case
+plays the script — that is the Play command id and the handler to
+reach via WM_COMMAND.
