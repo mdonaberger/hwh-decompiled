@@ -7274,3 +7274,25 @@ play-open stalls (the registry gate inside the Open handler);
 (2) the thunk-frame issue: the import stubs assume bp = the args
 frame; thunk-called imports break it — either the thunks should set
 up a proper frame or the shims need a thunk-aware arg read.
+
+### The stock Open chain verified: 0x3266 → the thunks → the play-type dispatch (movable)
+
+The command-table decode corrected (dword ids at 0x3182b; word offsets
+after; the "08" is padding; `b8 3c 00` = the first thunk's mov ax,0x3C):
+the table = About + File + Edit items only — no Play id (matches the
+menu). The Open id 0x3266 = the third entry, thunk at seg26:0x13EA
+(image 0x3182f = seg26 — MAIN16 seg 23; the offsets are the thunks'
+mov ax,0x3C / call far 0004:xxxx — handlers in seg004).
+
+The verified dispatch flow from our play load: WM_COMMAND(0x3266) →
+the seg26 table → the Open thunk → MAIN16 code (seg023 calls, seg048
+0D24/133D) → the play-type handler dispatch via **`call far word
+es:[bx+0x294]`** → the registered handler (0402:0B08 = a MOVEABLE
+HANDLE) → **dispatch_far MISS seg=1026** → abort.
+
+THE ONE MISSING KERNEL PRIMITIVE (final): movable-handle resolution in
+dispatch_far — handle 0x0402 (+ siblings 1673/16AA/06BB) → the real
+lifted segment. The handle→segment mapping lives in the NE loader data
+(the segment/entry tables ne_relocs.py and dis_ne.py already parse).
+Once dispatch_far resolves handle:offset keys, the play handler runs
+and the play loads on the stock path.
