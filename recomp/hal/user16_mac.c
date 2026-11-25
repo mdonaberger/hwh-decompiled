@@ -667,7 +667,7 @@ void hal_pump_timers(void) {
       if (getenv("RECOMP_CLICK_SWEEP") && g_main_hwnd
           && g_first_present_ms && now - g_first_present_ms > 6000
           && (int32_t)(now - sweep_next) >= 0 && sweep_i < 16) {
-          sweep_next = now + 1500;
+          sweep_next = now + 8000;
           uint16_t cx = sx[sweep_i], cy = sy[sweep_i];
           msg_push(g_main_hwnd, 0x0200, 0, ((uint32_t)cy << 16) | cx);
           msg_push(g_main_hwnd, 0x0201, 1, ((uint32_t)cy << 16) | cx);
@@ -840,6 +840,25 @@ void hal_pump_timers(void) {
             fprintf(stderr, " param1BB6=%08X pump1312=%02X arm1314=%02X", mem_read32(g_cpup, 60, 0x1BB6), mem_read8(g_cpup, 103, 0x1312), mem_read8(g_cpup, 103, 0x1314));
             fprintf(stderr, "\n"); }
           uint16_t ds_hh = 103, ds_mn = 60;
+          /* the movie-machine state per instance (seg089's code, the
+           * ds = the object's own segment): the pump flag 0x2022, the
+           * write/completion counters, the queue cursor */
+          {
+              static const uint16_t segs[] = {0x400C, 0x401E, 0x4019, 0x401C, 0x4021};
+              for (unsigned si2 = 0; si2 < sizeof segs / sizeof segs[0]; si2++) {
+                  if (!g_cpup->sel_base[segs[si2]]) continue;
+                  fprintf(stderr, "[pm%04X] 2022=%04X 2024=%04X 201C=%04X "
+                          "2038=%04X 203A=%04X 7582=%04X 8834=%04X\n",
+                          segs[si2],
+                          mem_read16(g_cpup, segs[si2], 0x2022),
+                          mem_read16(g_cpup, segs[si2], 0x2024),
+                          mem_read16(g_cpup, segs[si2], 0x201C),
+                          mem_read16(g_cpup, segs[si2], 0x2038),
+                          mem_read16(g_cpup, segs[si2], 0x203A),
+                          mem_read16(g_cpup, segs[si2], 0x7582),
+                          mem_read16(g_cpup, segs[si2], 0x8834));
+              }
+          }
           fprintf(stderr, "[bq] t=%us n=%u HH16(103): b1=%04X/%04X "
                   "b3=%04X/%04X | MAIN16(60): b3=%04X/%04X | "
                   "seg103:[0x3306]=%04X\n",

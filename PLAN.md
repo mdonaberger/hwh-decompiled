@@ -10154,3 +10154,30 @@ THE NEXT SESSION'S SINGLE THREAD: find the script's progress
 structure (the doc/activity's step pointer), instrument the scene
 command's dispatch through it, and close the gap between "the script
 runs its text" and "the scene renders to the stage".
+
+### THE PLAY'S MOVIE MACHINE FOUND: segment 401E, state non-zero (active)
+
+The per-segment machine census ([pmXXXX] probe: seg089's state layout
+— the pump flag 0x2022, the counters 0x201C/0x2038/0x203A, the cursor
+0x7582, the fill flag 0x8834 — read across the object segments):
+
+- 400C (the intro's movie object): ALL ZEROS in the SKIP_LOGO run =
+  the intro machine idle, exactly as expected
+- **401E (the play's segment — the same segment as the [WINR]
+  animation record): 2022=FFFF 2024=2500 2038=6D10 203A=FFFF
+  7582=203C** — NON-ZERO = the play's movie machine EXISTS and is in
+  a live state
+- 4019/401C/4021 = the reads land on code/data (not machine blocks)
+
+ALSO CORRECTED THIS TURN: the earlier pm60 probe (ds=MAIN16's DGROUP)
+read ASCII text ("ts i ke ss") — seg089's machine ds = the OBJECT's
+segment, not the module DGROUP. All state reads must use the object
+segment.
+
+THE NEXT SESSION'S SINGLE THREAD (sharpened): the play's machine at
+segment 401E is ACTIVE. Trace its band buffers (the CreateBitmap
+backing stores in 401E's space or its GlobalAlloc children), find
+which bands decode, and either extend RECOMP_BAND_COMPOSITE to the
+play's band set or fix the gate that keeps its blit from firing. The
+classroom frame = the play's scene bands = projected through the
+same composite.
