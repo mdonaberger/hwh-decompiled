@@ -8089,3 +8089,18 @@ pump object, the audio lifecycle). The play-load route works. The
 remaining work is understanding MAIN16's internal InitInstance flow
 (why the near-call chain from InitInstance doesn't reach the seg094
 family), which is guest-code analysis for the next session.
+
+### The 00F6 driver: Stack Overflow at 110ms intervals (re-entrant pump chain) — reverted
+
+The pump task chain (seg077_00F6) causes Stack Overflow when dispatched
+from the host at 110ms intervals — each dispatch triggers the pump
+methods, which trigger more work, which re-enters. The chain needs the
+stock message-loop boundary (the WM_TIMER dispatches between messages,
+not inline from the host).
+
+The host-side drivers are exhausted: the tick, the sweep, the menu
+injection, the 00F6 chain — none can safely drive the guest's play
+execution from outside the message loop. The remaining work requires
+either (a) reading MAIN16's InitInstance to find the construction
+chain's entry, or (b) making the editor construction happen naturally
+by understanding the guest's own boot sequence.
