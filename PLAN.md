@@ -7151,3 +7151,36 @@ class 400B:0A3A's constructor (the registration function seg076_05C4
 populated the class table; the instance ctor = a sibling method or
 the class's INIT entry), and find who allocates instances of it —
 that call is the editor-phase trigger and the last untraced link.
+
+### Command-table scan + the PlayScript/LoadScript function names found
+
+- No static command-response table: no word 0x0111 followed by 0x3266
+  within 8 bytes anywhere in HH16.EXE — the command dispatch is the
+  OWL tree walk (seg095_132A), not a table.
+- The "Play" occurrences in HH16.EXE = assertion/debug strings, and
+  they NAME the play engine's functions: **"PlayScript"**,
+  **"LoadScript"** (0x71dc9: "tituting kStatusNoError.PlayScript.
+  LoadScript: L"), plus qwavePlaying/CheckSndStatus — the registered
+  type-6 handler (0402:0B08, a movable handle) is very likely the
+  PlayScript entry of this engine [INFERENCE].
+- The class dump: 400B:0A3A head holds far ptrs into segment 0x41
+  (13F3:0041, 062A:0041 — small selectors = fixed preload segments);
+  the seg094-method scan (+0..0x480) found nothing because it ran at
+  [loadmenu] time — BEFORE seg076_05C4's registration filled +0x3E0.
+- Menu ids corrected per the flags(2)+id(2)+text layout: Save=0x3269,
+  Print=0x326D, Exit=0x326F, Cut=0x32CB, SelectAll=0x32D0 (my earlier
+  scan was one byte short after separators).
+- Golden meta reinterpretation accepted: "CLICKED PLAY" may be the
+  file dialog's own Play/Open button — the dialog+OK flow the recomp
+  already drives may be the whole input; what follows the two reads
+  (header + map) is the app's own open path, which aborts at the
+  registry.
+
+THE HANDOFF STATE: the play-file open works (the stock dialog route);
+the abort = the play-type registry check (tags static {2,4,8,11,15,
+22}; handler slots all zero at boot; the registration = the
+enumeration that never runs). The next session's first probe: 4BE6
+with the fixed placement (log ax + the matched tag), and the
+PlayScript entry discovery: find PlayScript's real entry address
+(the assert string's neighbor table or the movable-handle resolution
+via the entry-table int_off=0x3FCD bundles).
