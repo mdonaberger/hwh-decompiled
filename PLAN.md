@@ -9109,3 +9109,32 @@ dispatch (which object's handler takes it — the handler = the
 player's advance!); (c) the reads' re-fetch into fresh tiles: find
 the caller of the 175138 read (the player's frame-fetch proc) and
 trace its chunk-state advance per WOM_DONE.
+
+### THE REAL INTRO PLAYS END-TO-END (the original CD's Hob_Logo.wmo extracted!)
+
+The user pointed at the existing ISO (downloaded to .vm/HWOODHIGH.ISO,
+179MB — TRUNCATED: the full ISO = 384MB; resume with curl -C - for the
+CD's real 16-bit SVTTS.DLL/SVTRAN.DLL at lba ~167k, beyond the cut).
+The ISO9660 walk (python, direct) found **HOB_LOGO.WMO;1 lba 50939
+size 804402** — extracted to work/hostbuild/game/Hob_Logo.wmo (the
+map resolves C:\\HHW\\Hob_Logo.wmo to it). The real MOVI: HEAD/Ver1
+header, 804KB of interleaved audio+video.
+
+THE RUN WITH THE REAL MOVIE (no RECOMP_SKIP_LOGO):
+- **19 blits with the REAL animation rectangles** (d=(56,236) 76x78,
+  d=(60,236) 68x78, d=(88,258) 16x6 — the MOVI's update regions, not
+  the uniform bands!)
+- **24 MM_WOM_DONEs scheduled, 19 popped** — the audio chunks flowed
+- **The MOVI completed and the engine DETACHED CLEANLY: param1BB6=
+  FFFFFFFF (the detach marker), bound=0** — the handoff happened
+- The shell loop's consumer ran with flag=01 (the boot attach request)
+- The app exited after the handoff (the shell's post-intro state =
+  the next gate)
+
+THE INTRO PIPELINE IS COMPLETE: the video (the real MOVI frames via
+the band/rect blits), the audio (the waveOut stream with the
+MM_WOM_DONE protocol), and the handoff (the engine detach + the shell
+resume). NEXT: the post-handoff exit — the shell's post-intro state
+(why the app exits instead of showing the editor: the intro's
+ScriptMain-return path vs the editor-reveal path; the hostboot52
+notes the editor reveal WORKED behind the old skip-logo stub).
