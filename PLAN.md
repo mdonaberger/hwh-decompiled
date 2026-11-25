@@ -5943,3 +5943,30 @@ the [0x2024] handle state to find which completion signal the engine
 expects to close the stream — likely a 'headers outstanding' counter
 in the channel struct (si*32+0x7674) that the completion handler
 ([tmr]/D950 pop path) decrements to zero.
+
+### The stream object's full vtable protocol is now mapped
+
+All audio-stream control is far-dispatched methods on the seg089
+driver object (dispatch keys in _dispatch.c):
+- 0x0059:083B STOP  — waveOutReset + zero [0x2024]/counters; the next
+  0BF6/0D0C pass sees handle==0 → je 294A → waveOutClose → the
+  controller's completion event.
+- 0x0059:2507 SUBMIT — the 2502→…→2586 chunk-write chain (8 calls).
+- 0x0059:283A/2890/28A3 START — 28B8 sets [0x2022]=1 + resets counters.
+State words: [0x2022] active, [0x2040] pacing ref, [0x2044] re-entrancy
+busy, [0x2024] device handle, [0x7582] slot count, channels at
+si*32+0x7674 (tag byte si+0x7724, 0x50 = playing).
+
+Measured protocol breach in our runs: the guest called SUBMIT 8 times
+(4 chunks x2 sites) but NEVER START and NEVER STOP — the audio session
+ran without the controller's open/close protocol, so [0x2022] stayed 0
+(now shim-modeled =1 on open), the paced refill now works (elapsed
+cycles 0→100 at 10 Hz), but the controller's stop call never comes and
+the completion event never reaches it.
+
+NEXT SESSION (single decisive probe): log every far dispatch hitting
+the 0x0059:25xx/28xx/083B keys (one fprintf in _dispatch.c cases) with
+a backtrace ring — it shows which caller submits and what the
+controller polls before start/stop. The controller (seg091 18F0 family,
+seen in the drain ring) polls an object flag at es:[bx+0x2]==1
+(seg091_18F8 body) — the cue is that flag's writer.
