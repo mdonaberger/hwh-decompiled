@@ -9925,3 +9925,29 @@ ALSO THIS TURN:
   play's lifetime); 2 clicks fire before the script ends.
 - DC4's dump tooling ([blit4] with the per-blit dest census) is in
   gdi16_mac.c.
+
+### THE BAND BUFFERS ARE LIVE-VIEWED: the decompressor now connects to the blit path
+
+The bitmap-lifecycle instrumentation ([bmp]/[sel] probes in
+gdi16_mac.c) revealed the MOVI band architecture:
+- DC1-4 = CreateCompatibleBitmap 640x455 (no backing = the working
+  surfaces; DC4 = the play canvas)
+- DC6-10 = **CreateBitmap 640x102 bpp=8 WITH GUEST BITS** at
+  4028:0010, 4028:FF10, 4029:FE10, 402A:FD10 (+ a 640x47 and a 12x7)
+  — THE BAND BUFFERS, exactly the band size of the paint phases
+  (65280 = 640x102!), backed by the guest blocks the decompressor
+  fills.
+
+THE FIX (the cel-decompressor connection): GDI_CREATEBITMAP now
+records the guest backing store (lv_seg/lv_off/live) and BITBLT
+re-seeds every live bitmap from guest memory before each blit — the
+engine's post-CreateBitmap decompression reaches the screen with its
+real pixels instead of the stale one-time seed.
+
+THE REMAINING GATE (measured): the band blits NEVER FIRE — the pump
+prepares everything (the band bitmaps exist, selected, live) but
+stays in its clear phase ([qw] nextpump/clear cycles); the [paint]
+65280 = a PatBlt fill (the banner), not a band blit. The band blit
+trigger = the pump's draw phase = the next single-threaded item. The
+live-view fix is in place — when the blit fires, the decoded bands
+reach the screen with real pixels.

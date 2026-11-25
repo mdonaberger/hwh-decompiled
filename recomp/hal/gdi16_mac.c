@@ -55,7 +55,8 @@ static struct {
 } g_dcs[MAXDC];
 static int g_ndc;
 
-static struct { int used; int w, h; uint8_t bpp; uint8_t *bits; uint8_t *pal; } g_bmps[MAXOBJ];
+static struct { int used; int w, h; uint8_t bpp; uint8_t *bits; uint8_t *pal;
+                uint16_t lv_seg, lv_off; uint8_t live; } g_bmps[MAXOBJ];
 static int g_nbmp;
 static struct { int used; uint32_t color; } g_brushes[MAXOBJ];
 static struct { int used; uint32_t color; int style; } g_pens[MAXOBJ];
@@ -264,12 +265,25 @@ void GDI_CREATEBITMAP(CPU *cpu) {   /* (lpBits@0/2, bpp@4, planes@6, h@8, w@10) 
     g_bmps[idx - 1].bpp = bpp ? bpp : 8;   /* 1 = the sprite masks */
     g_bmps[idx - 1].bits = calloc((size_t)w * h, 1);
     g_bmps[idx - 1].pal = NULL;
+    fprintf(stderr, "[bmp] CreateBitmap idx=%d %dx%d bpp=%u bits=%04X:%04X\n",
+            idx, w, h, g_bmps[idx - 1].bpp, bseg, boff);
     if (bseg)   /* CreateBitmap: seed the surface from lpvBits — FLAT
                  * addressing: 640x102 = 65280 bytes at boff 0xB190 wraps
                  * a 16-bit offset 69% in; mem_read8(seg, off+i) then
                  * reads the wrong address and the sprite seeds with
-                 * garbage. gflat()+i matches the DIB path. */
+                 * garbage. gflat()+i matches the DIB path.
+                 *
+                 * LIVE VIEW (the cel-decompressor fix): the engine
+                 * DECOMPRESSES into the guest block AFTER CreateBitmap
+                 * (the census proved the stash blocks fill while the
+                 * DC32 cel buffers stayed zero — the one-time seed went
+                 * stale). Record the backing store; BITBLT re-seeds the
+                 * host copy from guest memory before each blit so the
+                 * freshest decoded pixels are what reaches the screen. */
     {
+        g_bmps[idx - 1].lv_seg = bseg;
+        g_bmps[idx - 1].lv_off = boff;
+        g_bmps[idx - 1].live = 1;
         uint8_t *src = gflat(cpu, bseg, boff);
         if (src)
             for (int i = 0; i < w * h; i++)
@@ -285,6 +299,7 @@ void GDI_CREATECOMPATIBLEBITMAP(CPU *cpu) { /* (hdc@4, w@2, h@0) */
     g_bmps[idx - 1].w = w; g_bmps[idx - 1].h = h;
     g_bmps[idx - 1].bits = calloc((size_t)w * h, 1);
     g_bmps[idx - 1].pal = NULL;
+    fprintf(stderr, "[bmp] CreateCompatBitmap idx=%d %dx%d\n", idx, w, h);
     ret16(cpu, HBMP(idx), 6);
 }
 void GDI_DELETEOBJECT(CPU *cpu) {
@@ -328,6 +343,9 @@ void GDI_SELECTOBJECT(CPU *cpu) {           /* (hdc@2, hobj@0) → previous */
         if (i >= 1 && i <= MAXOBJ && g_bmps[i - 1].used) {
             int prev = g_dcs[di].cur_bmp;
             g_dcs[di].cur_bmp = i - 1;
+            fprintf(stderr, "[sel] DC%u <- bmp %d (%dx%d live=%u)\n",
+                    hdc, i, g_bmps[i - 1].w, g_bmps[i - 1].h,
+                    g_bmps[i - 1].live);
             ret16(cpu, (uint16_t)(prev >= 0 ? HBMP(prev + 1) : 0), 4);
             return;
         }
@@ -374,6 +392,26 @@ void GDI_BITBLT(CPU *cpu) {
     int16_t sx = (int16_t)a16(cpu, 6), sy = (int16_t)a16(cpu, 4);
     uint32_t rop = ((uint32_t)a16(cpu, 2) << 16) | (uint32_t)a16(cpu, 0);
 
+    { /* LIVE VIEW re-seed: every guest-backed bitmap refreshes from the
+       * guest memory before the blit, so a cel the engine decompressed
+       * after CreateBitmap reaches the screen with its real pixels.
+       * law: the cel-decompressor fix, PLAN.md the buffer census. */
+      for (int bi = 0; bi < MAXOBJ; bi++) {
+          if (!g_bmps[bi].used || !g_bmps[bi].live) continue;
+          uint8_t *src = gflat(cpu, g_bmps[bi].lv_seg, g_bmps[bi].lv_off);
+          if (!src) continue;
+          int n = g_bmps[bi].w * g_bmps[bi].h;
+          if (n <= 0) continue;
+          /* refresh only when the guest copy actually differs (cheap
+           * early-out on the first 16 bytes) */
+          int same = 1;
+          for (int i = 0; i < 16 && i < n; i++)
+              if (g_bmps[bi].bits[i] != src[i]) { same = 0; break; }
+          if (!same)
+              for (int i = 0; i < n; i++)
+                  g_bmps[bi].bits[i] = src[i];
+      }
+    }
     struct gsurf D = dc_surface(dst_dc), S = dc_surface(src_dc);
     { static int n; static unsigned seen[8] = {0,0,0,0,0,0,0,0}; int seen_n = 8;
       int known = 0;
