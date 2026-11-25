@@ -8737,3 +8737,23 @@ the binary itself (the open handler has no script start by design —
 read from the code, not observation). The VM adds: boot-to-editor
 behavior, the intro/missing-logo behavior, and the API-call ORDER.
 The recomp's no-stub run already matches the VM's no-logo condition.
+
+### Control-rig: the WDL SVGA driver needs a real SETUP pass (user step)
+
+More permutations tried (all window-scoped captures, deleted after
+reading): S3 with display=vdds3.386 (filename form) -> identical
+banded garbage; SVGA256 with display=vddsvga.386 -> "Error loading
+svga256.drv" on both svga_s3 and svgatseng machines; adding the
+OEMSETUP.INF-required SYSTEM.INI blocks ([svga256.drv]
+resolution=1/svgamode=/dpi=, [386Enh] SysVMIn2ndBank=FALSE,
+386grabber=svga256.3gr) -> "System initialization file ... is
+incomplete. You need to run the Setup program again." The WDL driver
+is designed to be installed BY Windows Setup, which writes more keys
+than the hand-maintained file reliably provides.
+
+State: SYSTEM.INI reverted to the booting 16-color VGA config; ALL
+256-color driver files remain in WINDOWS\SYSTEM and C:\DRIVERS (with
+OEMSETUP.INF). RUN_STOCK_VM.txt at .vm/ has the exact interactive
+recipe: boot -> SETUP.EXE -> Change System Settings > Other display ->
+C:\DRIVERS -> restart Windows -> C:\HHW\HH16.EXE. That is a
+mouse-driven user step (the automation rule stands).
