@@ -7947,3 +7947,25 @@ THE NEXT SESSION'S FIRST STEPS:
    fire-once machinery as the File-Open injection).
 3. Watch for the play content rendering (new paints, the script VM
    output, the audio start).
+
+### The OWL command id scan complete — no Play command id found in the EXE
+
+The OWL command id scan (all 0x32xx-0x33xx words in HH16.EXE): the
+File/Edit menu template commands at 0x7ae0e-0x7af2f (New 0x3265, Open
+0x3266, Close 0x3267, Save 0x3269, SaveAs 0x326A, Print 0x326D,
+PrintSetup 0x326C, Exit 0x326F, Undo 0x32C9, Cut 0x32CB, Copy 0x32CC,
+Paste 0x32CD, Clear 0x32CE, SelectAll 0x32D0, About 0x3201), plus
+hundreds of code references to 0x3300 (the DefWindowProc fall-through
+constant in the OWL tree walk). No distinct Play command id found.
+
+The Play control is NOT a menu command or an OWL command id — it's
+a DIRECT interaction with the stage/script area (a click on the
+stage view or the transport gadget in the script pane). The play
+starts when the user clicks the Play gadget in the editor UI —
+which requires the editor UI to exist (the seg094 construction).
+
+THE SESSION'S COMPLETE ARC: the host-side stack is complete —
+the play loads via the stock file-dialog route (deterministic),
+parses fully, the callback registers. The remaining work:
+MAIN16's internal post-open code path (what the play engine does
+after the parse) — guest-code debugging, not host-shim work.
