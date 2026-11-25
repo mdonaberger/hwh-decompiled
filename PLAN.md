@@ -9318,3 +9318,25 @@ THE USER RUN (the complete loop):
 Watch: the yellow intro animating with the audio; after the intro the
 editor should reveal (the rename chain continues to "Hollywood High -
 BIOCLASS.HHI").
+
+### The stream stalls at pos 370296 (~46%) — the audio pacing source exhausted
+
+The 240s run: the reads STOP at pos 370296 (identical to the 60s
+sample — no progression!). The player's loop = waiting on the audio
+pacing whose data = exhausted: the waveOutWrite = 0-byte buffers (the
+MOVI's audio chunks consumed — the writes continue but empty), and
+the video reads stall because the video is PACED BY THE AUDIO (the
+interleaved MOVI advances on the buffer-done cadence).
+
+The audio data IS in the stream: the h=15 reads include 29 × 4452 +
+19 × 5936-byte reads (the WAVE-band chunks being read from the .wmo!)
+— the bytes ARE read into the guest buffers, but the waveOutWrite's
+hdr carries dwBytes=0 — the WAVE band -> the wave buffer extraction
+(the size/pointer copy) is the missing piece.
+
+NEXT SESSION (single thread): trace the WAVE-band extraction — from
+the 4452/5936-byte reads (the WAVE chunks into the guest buffer) to
+the waveOutWrite's hdr (dwBytes/lpData) — find where the size/pointer
+copy drops (seg096's WAVE-band parse or the qwave machine's buffer
+fill). Fix = the audio buffers carry the real bytes -> the pacing
+works -> the video advances -> the full intro plays -> the handoff.
