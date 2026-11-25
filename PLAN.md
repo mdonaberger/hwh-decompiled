@@ -7098,3 +7098,30 @@ editor-phase construction). Candidates: the app's own post-WinMain
 sequence (what does HH16.EXE's C0/WinMain do between the message
 loop's start and the editor construction — the [bq]/[cwin] probes
 stand), or the construction dispatch key 0x005E:1FA4's invoker.
+
+### The menu is the standard OWL frame menu — the Play button lives in the editor UI
+
+Menu template decode (complete): File popup = New 0x3265 / Open
+0x3266 / Close 0x3267 / SaveAs 0x326A / Print / Exit; Edit popup =
+Undo 0x32C9 / Cut / Copy 0x32CC / Paste 0x32CD / Clear 0x32CE; Help =
+About 0x3201. Only &File and &Edit popups exist — the Script/Play
+controls are the editor UI's OWN buttons (the golden capture's
+"CLICKED PLAY" = a click on the editor's play button), unreachable
+until the editor phase constructs.
+
+EVERYTHING funnels to one gap: the task executor never starts. The
+boot enqueues the first task (bucket-1 node 401D:8D12 at ~10 s, every
+run); the executor = UNMAIN16's script scheduler (seg002's +0x3E0
+dispatch sites — the registered callbacks) — and its start =
+**UNMAIN16's LibMain should start it** (UNMAIN16 = the script engine
+DLL; LibMain at 1:0 ran at boot per hal_boot_modules).
+
+NEXT SESSION (the final untraced link): probe UNMAIN16's LibMain flow
+(seg001's entry region — what LibMain does after init, where the
+scheduler start should be, and whether an env-gated call to the
+scheduler's start entry (0x0002:0056/_SCRIPTMAIN's init path) is the
+stock-shaped missing step. The scheduler start would run the +0x3E0
+dispatch sites (the 12 seg002 sites, probed 0-hit), which dispatch
+the registered 0x94:1FA4 construction, which creates the helper
+window and arms the script clock, which runs the executor, which
+drains bucket-1 and plays the loaded BIOCLASS.
