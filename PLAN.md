@@ -7016,3 +7016,30 @@ gate is built). Then check [shim] COMMDLG_GETOPENFILENAME and whether
 4E49 -> 4C0E -> 4C33 runs on the stock path. The RECOMP_PLAY command
 line stays a probe vehicle only (it makes the app attempt the load in
 WinMain — earlier than stock).
+
+### 5a5fb9ef ("NULL slot = audio notification callback") WITHDRAWN
+
+The advisory's ordering evidence from my own logs:
+- boot_null3.log: [tick05AF] dispatch #1 at line 850; the first
+  [dispatch] far MISS seg=0 off=0000 at line 852 — every later MISS
+  follows the injected dispatches.
+- boot_05af4.log: the driver built in but the gate never fired —
+  ZERO MISS, ZERO Stack Overflow, 95 s clean.
+- boot_ui4.log: RECOMP_PLAY, no injection — ZERO MISS, ZERO Stack
+  Overflow, 96 s clean.
+So there is NO NULL callback on the stock path. What the nullcb hook
+"delivered" was a garbage call from an injected frame:
+- ret=16A3:003D — 0x16A3 is not a lifted segment (the image has
+  1..103): a garbage word read as a return address.
+- args (0,0,1,0x3BD)/(0,0,1,D950) = the qwave pump's own PeekMessage
+  argument block (max=03BD/remove=1; id=D950/remove=1) — the same
+  calls the [pop] lines show.
+- The 05AF driver fires from hal_pump_timers while the guest sits in
+  those PeekMessage/GetMessage shims; the injected 05AF ran on
+  PeekMessage's stack; ds:[0x1938] and es:[bx+0x74] were garbage; the
+  call landed on 0:0; the hook fed itself (PostMessage(0,0000) → pop
+  → MISS → again) → Stack Overflow.
+Both the 05AF driver and the nullcb hook are REMOVED from
+cpu_platform.c (the [nullslot] probe went with them). The sound
+experiment (RECOMP_MENU_OPEN, no RECOMP_PLAY, no injection) is
+running on the clean build.
