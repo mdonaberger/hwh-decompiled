@@ -5807,3 +5807,29 @@ loading cast/shot resources sequentially through the whole idle
 window. The 240 s run (f4m_*.ppm dumps every 5 s) tests whether the
 stream completes into shot-2 content: paint-count changes + a second
 waveOutOpen are the markers.
+
+### Full combo, 240 s: everything stable, the gate is the shot controller
+
+kick + free qwave clock + synthetic click, 240 s with 5 s dumps:
+3 paints (black → splash → erase), 783 _hread (all boot — the VM
+stream STALLS after the last 1715-byte record at ACTORS3.RF
+10,257,028; not loading through idle as once inferred), 1 waveOutOpen,
+887 Next-Message pops consumed, no overflow. The post-click idle =
+the seg068/0105 object-list walker (cursor ds:[0x11F6], node→next at
++0x18, per-object message-record send seg100_35CD = the 12-byte
+header block at ds:[0x40FF] + 8-byte arg) — a message pump cycling
+over the TWindow list, finding nothing to do.
+
+CONVERGED STATE FOR THE NEXT SESSION: the engine is a healthy,
+stable, pumping Win16 app showing splash→erase→(quiet). Everything
+host-side is proven correct: input, queue, timers-free, qwave model,
+kick, pump, present. The ONE open gate: after shot-1 audio exhausts
+and WOM_DONE runs its sprite pass, nothing schedules shot-2's stream
++ render. Candidates, in order: (1) the seg089 qwave object's "shot
+complete" field the 0BB5 refill checks (state 0x2022=0 is not it);
+(2) the shot controller fed by seg091_15F2/2DCF/18F0/35EE (seen in
+the WOM_DONE pop ring); (3) the demo playfile — the golden masters
+are a .HHI demo: the app may be playing demo.hhi shot-by-shot and
+shot-2's cue is the caption/TTS sidecar handshake (RustVoiceTTS
+slots here). Recommended probe: [w7DD]-style entry log on seg091_35EE
+(the controller chain that led to the drain) to see what it polls.
