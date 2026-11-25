@@ -162,15 +162,18 @@ void KERNEL_INITTASK(CPU *cpu) {
     /* [VERIFY] RECOMP_PLAY=<name.hhi>: hand the play file to WinMain's
      * lpCmdLine (the golden capture loaded plays via the UI; this feeds
      * the same string through the command line instead). */
-    const char *play = getenv("RECOMP_PLAY");
+    const char *play = getenv("RECOMP_CMDLINE_PLAY");
     if (play && *play) {
         uint16_t plen = 0;
         while (play[plen] && plen < 120) plen++;
         mem_write8(cpu, hinst, 0x80, (uint8_t)plen);
         for (uint16_t k = 0; k < plen; k++)
             mem_write8(cpu, hinst, (uint16_t)(0x81 + k), (uint8_t)play[k]);
-        mem_write8(cpu, hinst, (uint16_t)(0x81 + plen), 0x00);   /* NUL — no CR:
-         * the CR leaked into the guest's OpenFile filename */
+        /* space-pad the name to 16 so the guest's scan ends inside the
+         * padded run, then CR — no stale-data leak past the name */
+        for (uint16_t k = plen; k < 16; k++)
+            mem_write8(cpu, hinst, (uint16_t)(0x81 + k), 0x20);
+        mem_write8(cpu, hinst, (uint16_t)(0x81 + 16), 0x0D);
         for (uint16_t k = plen + 2; k < plen + 26; k++)
             mem_write8(cpu, hinst, (uint16_t)(0x81 + k), 0x00);  /* clear the
              * stale RTL string tail ("with multiple processes") */
@@ -472,6 +475,14 @@ static int probe_file(const char *cand) {
 }
 
 int map_guest_path(const char *g, char *host, int hostsz) {
+    /* strip control bytes (the cmdline play name carries a trailing CR
+     * that must not reach the host filename) */
+    char clean[512]; unsigned ci = 0;
+    for (const char *r = g; *r && ci < sizeof clean - 1; r++)
+        if ((unsigned char)*r >= 0x20) clean[ci++] = *r;
+    clean[ci] = 0;
+    while (ci && clean[ci-1] == ' ') clean[--ci] = 0;   /* trailing pad */
+    g = clean;
     if (!g[0]) return 0;
     const char *seg[16];
     int nseg = 0;
@@ -651,6 +662,16 @@ void KERNEL__HREAD(CPU *cpu) {
     FILE *f = file_get(h);
     long fpos = f ? ftell(f) : -1;
     fprintf(stderr, "[kernel16] _hread(h=%u n=%u pos=%ld)\n", h, n, fpos);
+    { /* [VERIFY] throwaway: after the play map read (n=240 pos=566, the
+         * dialog path's second read), arm a 200-entry trace window —
+         * the next 200 lifted entries = the stall point. */
+      extern void trace_window_arm(int entries);
+      extern int g_fncount;
+      if (n == 240 && fpos == 566) {
+          g_fncount = 1;          /* enable the per-entry hook */
+          trace_window_arm(200);
+          fprintf(stderr, "[tracewin] armed after the map read\n");
+      } }
     CPU *c = hal_cpu();
     /* Dynamic selectors (GlobalAlloc tiles, 0x4000+) are valid buffer targets:
      * sel_base[] covers them (KERNEL_GLOBALALLOC wires each tile). The

@@ -7359,3 +7359,24 @@ The stock file-dialog play-load route is now verified end-to-end from
 injection to parse. The single remaining step: the task executor's
 trigger (the script clock / helper window), whose construction chain
 (1FA4→0F2B→1D55) is the last untraced dispatch.
+
+### THE STALL POINT CAPTURED: the trace window worked
+
+[tracewin] armed after the play map read (n=240 pos=566) → the poll
+dumped the ~200 entries after the read. The trace (work/boot_tw3.log
+line 3407+):
+- The parse: seg010_13AE/13B2/13DA/13F6 (the .hhi interpreter),
+  seg032_18D0/18D4/18FC/190A/1917 (chunk/token), seg027_0C62..0D68
+  (resource work), seg054_0016..0112 (+0x3E0-site segment),
+  seg019_00BD — the play structure parsing and resource streaming.
+- The allocator seg004_4106 interleaved (per-object allocs).
+- The TAIL (where it stalls): **seg004_4080/4081/402A/402B/404B/4058/
+  4552/4553/45CE/45CF/45E5/419D/419E/4138/412E/41D6/4282/432F/4336/
+  4354/4360/41E2** — the play-type registry/object region (the same
+  seg004 region as the registry writers 4C33/4DC7 and the check 4D6E).
+
+The stall = inside seg004's registry/object work (41E2/4360/4354/...),
+directly captured. NEXT SESSION: read the tail functions (seg004_41E2
+first — the last entry) — the stall is a wait/branch inside them; the
+[tracewin] tool (arm at any read signature) is reusable for the next
+stage.

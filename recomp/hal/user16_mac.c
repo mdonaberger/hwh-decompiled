@@ -573,10 +573,12 @@ static int g_kick_done;
 extern uint32_t hal_timegettime_ms(void);
 
 void mmac_pump_due(void);
+extern void trace_window_poll(void);
 extern CPU *g_cpup;
 uint16_t hal_engine_ds(void) { return g_engine_ds; }
 void hal_pump_timers(void) {
     mmac_pump_due();        /* qwave buffer-complete D950 posts */
+    trace_window_poll();    /* the play-map trace window */
     uint32_t now = hal_timegettime_ms();
     /* [VERIFY] Experiment A: the synthetic click. The Mac original opens
      * straight into the editor — the engine may simply be waiting for
