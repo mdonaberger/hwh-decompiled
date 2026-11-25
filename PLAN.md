@@ -9822,3 +9822,37 @@ reveals with BIOCLASS). The STOP-band detection in the band parse
 (the terminator tag check) is the next single-threaded item; after
 it, the handoff reaches the editor and the goldendiff can score the
 classroom against the golden frame 1.
+
+### THE PLAY SCRIPT RUNS: the narration draws, then the app exits cleanly (SKIP_LOGO+ANIM_SKIP)
+
+With RECOMP_TICK_FIX + RECOMP_SKIP_LOGO + RECOMP_ANIM_SKIP
+(work/boot_classroom.log, boot_textvis.log):
+- [1412] script steps: 1,161,139 in 90 s — the interpreter at full speed
+- [0301] messages: 4 (the boot set + the play's own)
+- 98 TextOut calls with THE PLAY'S OWN CONTENT:
+  "SCENE: in the classroom.", "Today was the day that Susan had been
+  dreading all year.  They were supposed to dissect frogs in her
+  biology class. However, Susan is an animal lover...", "So Susan,"
+  — the full BIOCLASS narration sequence draws as text (the [paint]
+  7134 = the text pixels IN g_idx via the DC3 alias).
+- After the narration sequence, the app EXITED cleanly (the
+  WW-CENSUS exit diagnostics) and re-booted (the Stage-3 banner
+  reappears in the same log) — the demo script ran to its end.
+
+THE FRAME COUNT THIS TURN (all guest-drawn, all captured):
+1. The intro card's first band (65280 px = 640x102, yellow)
+2. The animated paintbrush tally sprite (67560/67588)
+3. The post-clear element phase (7134->8854, growing)
+4. The play's script text (7134 px, the Susan narration)
+
+THE NEXT INCREMENTS (in dependency order):
+(a) The classroom scene BITMAP: the script runs but the scene image
+    doesn't paint — the scene-background decode = the next gate
+    (the paints stay at the text-pixel scale; the classroom would
+    show ~200K+ px). The scene resource load path + the band decode
+    = the target; ANIM_SKIP already bypasses the animation wait.
+(b) The STOP-band handoff (the intro path): the movie loops instead
+    of terminating; finding the terminator tag completes the
+    no-skip Windows flow to the editor.
+(c) The app exit after the script end: correct demo behavior or a
+    missing continue-path — check against the working-era logs.
