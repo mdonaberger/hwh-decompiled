@@ -8628,3 +8628,42 @@ messages, no script-task start, no +0x3E0 twin dispatch. The stop is
 between "engine setup queries complete" and "the script task runs" —
 the same executor/timer gate as before, now measurable from the LIVE
 engine path.
+
+### CORRECTION (cross-review): the open handler has no script start BY DESIGN
+
+seg096_0954 read plainly (seg096.c:1569-1617): 08F6 dialog -> length
+check -> 0920 writes the state struct {1,1,0} and calls seg085_0EDE
+(load/parse) -> 0954 -> 096A -> 097E retf. NOTHING auto-runs the play —
+which matches the golden flow (PLAN.md:7059-7103): file open THEN
+"CLICKED PLAY" on the editor UI's own button; "open is not play". The
+8186aaa6 "unified root cause" (the open handler stalls before engine
+re-selection) is VOID. The live thread = the six seg 0x001A engine
+calls after the handshake (069A, 034B, 0872, 0301 x3) — traced last
+turn: msg ids 2/3/4 each once, then idle; no SetTimer armed.
+
+### THE STOCK CONTROL: the original HH16.EXE runs under DOSBox-X Win 3.1
+
+Setup (one-time, DONE this session):
+- dosbox-x installed; .vm/dl/Win.zip = a full Win 3.1 install (267
+  files incl. KRNL386, USER, GDI, MCI/AVI, TrueMotion TR20 codec)
+- .vm/cdrive/ = C: drive (WINDOWS + HHW with the CD files); D: = the
+  CD mount (mount d ../cd)
+- VERIFIED FACTS from the stock binary (observed, not inferred):
+  1. The stock HARD-FAILS without C:\HHW\prefs.ini ("could not find
+     the prefs.ini file, or the Name entry ... is missing") — the
+     installer normally writes it; the CD extract has none.
+  2. The stock REQUIRES a 256-color display driver ("Sorry, Hollywd
+     can only run with a 256-color display driver") — confirming the
+     golden-master 640x480x8 model.
+- Remaining setup: SYSTEM.INI switched to the S3 Win31 driver
+  (s3drv/WIN31: S3TRIO.DRV + VDDS3.386 fetched from archive.org;
+  display.drv=s3trio.drv, display=*vdds3) — the S3 launch is the
+  untested step. The MS generic SVGA256 driver failed (Invalid VxD
+  with *vddsvga; Error loading with *vddvga).
+- NOTE: driving the VM grabs window focus — run it interactively (the
+  user drives), not from the automation loop, when the desktop is in
+  use. Command: cd .vm/cdrive && /opt/homebrew/Cellar/dosbox-x/
+  2026.10.01/bin/dosbox-x --conf dosbox-x.conf
+- The control answers, by observation: editor-without-logo boot, intro
+  play, open-vs-play semantics, and (via dosbox-x's debugger) the
+  RegisterClass/CreateWindow/SetTimer order.
