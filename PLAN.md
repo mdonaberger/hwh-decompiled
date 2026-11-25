@@ -6706,3 +6706,32 @@ NEXT SESSION (two steps, no archaeology needed):
    enumeration function and drive it. With the type registered the
    play should load into the VM — the golden bioclass-vm.perframe
    baseline then measures the result frame by frame.
+
+### Registration frame decoded: 4C33 = "set play-type handler" (CX=idx, stack=far ptr)
+
+seg004_4C33's frame is fully decoded: **CX = play-type index**
+(bx = cx<<2 indexes ds:[0x4AC6]); the caller pushes the NEW handler
+far ptr ([bp+8] → +0x4AC6, [bp+0xA] → +0x4AC8); the OLD state is
+saved to si/di before overwrite (and 4C5F returns it — a
+swap-and-return). The play-type table = an array of far ptrs
+(ds:[0x4AC6 + idx*4]), one handler per play type. 4C0D/4C0E (its
+caller) is itself data-dispatched (no static callers, no dispatch key
+found) — the registration runs from a table-driven enumerator, same
+as everything else in this engine.
+
+The abort's idx=0 state=0:0 means: play type 0's handler slot is
+empty — the type-0 handler far ptr was never registered. The handler
+for .hhi plays lives in MAIN16 (the play engine); its far ptr value
+is the one remaining datum: readable either from (a) a stock session
+where the table was populated (diff ds:[0x4AC6] before/after a play
+load on the macOS 9 side is impossible from here — but the RECOMP can
+capture it: run once to the abort, log the expected idx, then scan
+MAIN16's task tables for far ptrs into the play engine), or (b) the
+.hhi Header parse: "110 3047 237 5 0 13 1 0 0" — check whether any
+field pair matches a seg:off in MAIN16's ranges (4-60).
+
+CONCRETE NEXT: at the abort point (type-state probe), CX holds the
+idx (cx>>14 printed 0); dump CX and scan ds:[0x4AC6..0x4AC6+0x100] —
+if ALL slots are empty, the whole table population is one 4C33-style
+loop in the editor init; find that loop (the caller of 4C0E via the
+dispatch census) and drive it once after the open.
