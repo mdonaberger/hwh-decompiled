@@ -8278,3 +8278,26 @@ between WinMain's init and the seg094 family — the near-call chain
 from InitInstance doesn't reach the construction family because the
 OWL framework's internal object/message dispatch depends on state
 that our boot doesn't set up correctly.
+
+### Session close: all host-side approaches exhausted; the remaining work is guest-code
+
+The complete state after this session:
+- The host-side stack is complete and correct for everything measured
+- The play loads via the stock file-dialog route (deterministic, 6+ runs)
+- The play parses fully (header/Char:/chunk), resources stream
+- The callback registers (4044:01FA), the script task exists (1E00)
+- The editor construction (seg094 family) never runs — 0 far dispatches
+- The task executor never advances — the enqueued node waits
+- The OWL constructor table fired only 2 constructors (vs the stock's many)
+- The WM_COMMAND dispatch table is decoded (13 ids + handler offsets)
+- The play-type registry layout is decoded (tags + handler far ptrs)
+- The engine's internal function names are found (PlayScript, LoadScript)
+
+THE NEXT SESSION'S FOCUS: the Borland C0's constructor table — only 2
+constructors fired (the stock calls many more for the OWL framework).
+The constructor table is in the DGROUP; the C0 walks it calling each
+entry. The stock boot calls the OWL framework's constructors (which
+build the TApplication, the TFrameWindow, the editor views). Our boot
+calls 2 constructors and stops — find why the constructor table walk
+stops early, and the OWL framework's init chain will reach the seg094
+family, enabling the editor construction and the play execution.
