@@ -575,6 +575,7 @@ extern uint32_t hal_timegettime_ms(void);
 void mmac_pump_due(void);
 extern void trace_window_poll(void);
 extern CPU *g_cpup;
+extern uint32_t g_first_present_ms;
 uint16_t hal_engine_ds(void) { return g_engine_ds; }
 void hal_pump_timers(void) {
     mmac_pump_due();        /* qwave buffer-complete D950 posts */
@@ -653,6 +654,23 @@ void hal_pump_timers(void) {
         dispatch_far(g_cpu_ptr, 0x0048, 0x0287);
         for (int z = 0; z < 4; z++) pop16(g_cpu_ptr);
         fprintf(stderr, "[kickgate] pump kick @%ums pops=%d\n", now, g_d950_pops);
+    }
+    { /* [VERIFY] throwaway: click each child window (hwnd 2-8) in
+       * sequence — the Play button is a child control, not a frame
+       * coordinate. Post WM_LBUTTONDOWN/UP to each child's hwnd. */
+      static uint32_t next_child;
+      static int child_i;
+      if (getenv("RECOMP_CLICK_CHILDREN") && g_main_hwnd
+          && g_d950_pops >= 2 && now - g_first_present_ms > 12000
+          && (int32_t)(now - next_child) >= 0 && child_i < 7) {
+          next_child = now + 2000;
+          uint16_t child_hwnd = (uint16_t)(2 + child_i);
+          msg_push(child_hwnd, 0x0200, 0, 0);
+          msg_push(child_hwnd, 0x0201, 1, 0);
+          msg_push(child_hwnd, 0x0202, 0, 0);
+          fprintf(stderr, "[childclick] hwnd=%u\n", child_hwnd);
+          child_i++;
+      }
     }
     { /* [VERIFY] throwaway: pump WM_TIMER(0x63) to hwnd 1 every 110 ms
        * after first present — the tick drives the pump method dispatch

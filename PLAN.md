@@ -7969,3 +7969,19 @@ the play loads via the stock file-dialog route (deterministic),
 parses fully, the callback registers. The remaining work:
 MAIN16's internal post-open code path (what the play engine does
 after the parse) — guest-code debugging, not host-shim work.
+
+### The child click sweep: all 7 children clicked, SetCursor spiked (68), no play start
+
+RECOMP_CLICK_CHILDREN: WM_LBUTTONDOWN/UP posted to each child window
+(hwnd 2-8). The SetCursor count spiked (68 — the app responding to
+the mouse-over events), but zero type-state, zero 4C33, zero new
+paints. The bucket-1 node unchanged. No crashes.
+
+The child windows received the clicks but none of them triggers the
+play. The Play button is not one of hwnd 2-8, or the button requires
+a specific message sequence (BM_CLICK, or a WM_COMMAND from the
+parent reflecting the button click). The editor UI's play control
+is either (a) a toolbar button inside a constructed toolbar window
+(the seg094 family that never runs), or (b) a stage-area click
+handled by the stage view's object method (the pump object's
++0x74/+0x78 movable thunks).
