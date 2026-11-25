@@ -710,6 +710,25 @@ void hal_pump_timers(void) {
                   mem_read16(g_cpup, ds_mn, 0x759E),
                   mem_read16(g_cpup, ds_mn, 0x75A0));
           if (bqn == 4) {
+              /* decode the bucket-1 node: 401D:8D12 = the enqueued task
+               * — read its fields (the far ptr + arg per 2D63's shape) */
+              uint16_t no = 0x8D12, ns = 0x401D;
+              fprintf(stderr, "[node] 401D:8D12 contents:\n");
+              for (unsigned w = 0; w < 32; w += 4)
+                  fprintf(stderr, "[node]   +%02X: %04X %04X %04X %04X\n", w,
+                          mem_read16(g_cpup, ns, (uint16_t)(no + w)),
+                          mem_read16(g_cpup, ns, (uint16_t)(no + w + 2)),
+                          mem_read16(g_cpup, ns, (uint16_t)(no + w + 4)),
+                          mem_read16(g_cpup, ns, (uint16_t)(no + w + 6)));
+              /* far ptrs: check for seg 4/5/61-103 (code segments) */
+              for (unsigned o = 0; o < 32; o += 2) {
+                  uint16_t sg = mem_read16(g_cpup, ns, (uint16_t)(no + o + 2));
+                  if (sg >= 1 && sg <= 103)
+                      fprintf(stderr, "[node] far@+%02X: %04X:%04X\n",
+                              o, sg, mem_read16(g_cpup, ns, (uint16_t)(no + o)));
+              }
+          }
+          if (bqn == 4) {
               /* scan the runtime heap selectors 0x4000..0x4200 for far
                * ptrs into the construction (0x005E:1FA4) and the
                * enumeration (0x0004:4E49) */

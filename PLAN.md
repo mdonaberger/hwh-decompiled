@@ -7782,3 +7782,38 @@ does during InitInstance. The play's execution is now a guest-code
 question: MAIN16's play engine has the parsed data and the enqueued
 task — the next session reads MAIN16's play-execution path from the
 point where the parse completes.
+
+### The bucket-1 node decoded: a linked-list node with the play's continuation far ptr
+
+[node] 401D:8D12 (the enqueued task in bucket 1):
+```
++00: 8CC2 401D  0000 0000   ← next node ptr (401D:8CC2 = another node!)
++04: 0000 0000  05D0 4009   ← ...
++08: 05D0 4009  05D0 4009   ← (4009 = MAIN16's DGROUP selector 60?? = seg60)
++0C: 05D0 4009  0064 402F   ← far ptr 0064:402F
++10: 0064 402F  4000 0001   ← far ptr 0001:4000
++14: 4000 0001  0054 0000   ← far ptr 0054:0001
++18: 0054 0000  0000 0000   ← far ptr 0054:0000
++1C: 0000 0000  5780 0001   ← far ptr 0001:5780
+```
+The node is a LINKED-LIST NODE: +00/+02 = the next node (401D:8CC2 —
+there are MULTIPLE pending nodes in bucket 1!). The far ptrs:
+- 0064:4009 / 0064:402F (bucket 0's area — MAIN16's slot)
+- 0001:4000 / 0001:5780 (UNMAIN16's seg 1 = the script engine code!)
+- 0054:0001 / 0054:0000 (HH16's seg 54's offset area)
+
+**The key far ptr: 0001:4000 and 0001:5780 = UNMAIN16 seg 1** —
+the script engine's code segment! The continuation task calls into
+UNMAIN16's PlayScript/GetScriptMainProc. The task IS the script
+engine's play-execution callback, registered by _SCRIPTMAIN's task
+init (1E04 stored the tick method seg5:1DEB in the TCB; the
+continuation far ptr = the script VM's play function).
+
+To run the play: dispatch_far(1, 0x4000) or dispatch_far(1, 0x5780) —
+the UNMAIN16 script engine's continuation. These resolve through the
+dispatch table (seg001 has dispatch cases). The fix: dispatch to the
+head node's far ptr from the host.
+
+NEXT SESSION: dispatch_far(1, 0x4000) — the UNMAIN16 script
+continuation — and watch whether the play advances (new paints, new
+reads, the script VM output).
