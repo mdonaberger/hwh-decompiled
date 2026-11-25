@@ -6410,3 +6410,28 @@ CONSOLIDATED HANDOFF STATE (all verified):
   pushed at the actual allocation request — capture it with a probe
   at 1C3B logging ss:[bp+2]/[bp+4] hmm — the far ret args — on first
   entry). That return address IS the requester.
+
+### Kernel dispatch is data-pointer-driven: seg001_1C37 jumps via ds:[0xF6E]
+
+The allocator entry (dispatch 0x0001:1C3B) pops bx then falls into
+1C3E; but the boot allocation reached 1C3E WITHOUT 1C3B ([1C3B]
+probe 0 hits vs [taskinit] 1C3E n=1) — seg001_1C37 (`dispatch_near
+(cpu, 1, ds:[0xF6E])`) reveals the mechanism: the kernel dispatches
+through POINTER TABLES in its data segment (0xF6E, 0xFA6, ...). The
+app registers callbacks into those tables; the kernel jumps
+indirectly. The task object 6167:656E stays all-zero because its
+constructor registration into those tables never completed — the
+editor-phase init sequence is the registerer, and it is the phase
+that never starts (the original open gate: the demo script's
+advance past the intro).
+
+FULL-CIRCLE CONCLUSION (verified end to end): every mechanical layer
+is now mapped — audio lifecycle, pump, pacing, mark-dirty, deferred
+tables, kernel allocator/dispatcher, class registration (400B:0A3A
+carries 0x94:1FA4), instance allocation (6167:656E, zero). The single
+behavioral gap remains the ORIGINAL one: the demo never advances past
+the intro, so the editor phase (which would construct the helper
+window, arm the script clock, and auto-play shot-2) never begins.
+Next session should attack the demo-advance question directly (the
+.hhi playfile driver in the port tree — hwh-play's demo advance — vs
+the recomp's script VM state) rather than deeper kernel archaeology.
