@@ -9241,3 +9241,26 @@ next stage); the audible audio polish (the MOVI's WAVE-band bytes
 already flow — the cpal sidecar plays the captured PCM live); the
 [WINR] record format (the placeholder works — the real format decodes
 from the parser's field reads when the script's animation advances).
+
+### VISUALLY VERIFIED: the intro's first frame renders (the yellow title band); the gate = the C0 re-entry
+
+Window-scoped captures (the user's + mine) show: with the real
+Hob_Logo.wmo restored, the app displays **the yellow title-card band**
+(the MOVI's first frame rendering live on the Metal window!) and the
+renames begin ("New Window" -> "Hollywood High"). Then the app
+re-enters HH16's C0 (the [tick] IRQ dumps show cs=61 ip=0000 = the C0
+entry address — a SECOND activity launch re-running the C0 startup)
+and exits.
+
+THE GATE: the shell's post-intro activity launch re-enters the C0
+startup, which our flat-image harness does not support (the C0's
+state = static; the re-init corrupts and exits). In the stock the
+task-level loader re-initializes cleanly.
+
+NEXT SESSION: support the C0 re-entry — the minimal route: detect the
+second OpenActivity/ScriptMain dispatch and reset the C0's static
+region (ds:[0x34]/[0x36]/[0x38]/[0x3A]/[0x3C]/[0x40], the 0x4E68
+initializer table flags, the ds:[0xFA6] task pointer) before letting
+the C0 run again; alternatively intercept the re-launch and route it
+to a saved-state reset. The window captures (the JXA recipe) verify
+each attempt visually.
