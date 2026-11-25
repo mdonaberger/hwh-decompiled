@@ -7184,3 +7184,34 @@ with the fixed placement (log ax + the matched tag), and the
 PlayScript entry discovery: find PlayScript's real entry address
 (the assert string's neighbor table or the movable-handle resolution
 via the entry-table int_off=0x3FCD bundles).
+
+### Corrections + the open-path stall measured (title unchanged, no SetWindowText)
+
+- The instance scan on the STATIC image was void (400B is a runtime
+  GlobalAlloc selector; mem_image.bin can't hold pointers to it) —
+  "0 instances" is not evidence. A live count needs a scan from the
+  wall-clock host probe.
+- The stock open path MEASURED: after _lopen("BIOCLASS.HHI") the app
+  made **zero SetWindowText calls** (the shim is a stub and was never
+  invoked) — the frame title stayed "Untitled" (set at CreateWindow).
+  The document did NOT open: the open stalled after the two reads
+  (header 128B + map 240B). The play-type check (4D6E) never fired in
+  the dialog route.
+- The command-response table: 0 hits for 0x0111..0x3266 in seg103's
+  DGROUP image — no static table; the dispatch is the OWL tree walk.
+
+HANDOFF PARAGRAPH CORRECTED (supersedes the fec30536 wording): the
+stock file-dialog route delivers the file, the app reads header+map,
+then stalls silently — open is not play, and the document never
+opens. The stall = the same play-type registry gate the cmdline path
+aborted on (the registry check just fails quietly here).
+
+NEXT SESSION (two cheap probes before any registry surgery):
+1. Hook USER_SETWINDOWTEXT (the stub) to log the text — the moment the
+   app tries to name the document names the stall point.
+2. Find the registry population: 4BE6 scans tags at ds:[0x4ADE]
+   (static {2,4,8,11,15,22}); the handlers at ds:[0x4AC6] are
+   runtime-written by 4C33 from the enumeration. The enumeration's
+   caller (4E49 = dispatch 0x00044E49, 0-hit) is the editor's
+   play-list build — trace its dispatch caller (scan the live arena
+   for 0004:4E49 from the host probe, not the static image).
