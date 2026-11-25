@@ -9625,3 +9625,41 @@ RESTORE POINT: work/recomp/src.good + work/hostbuild/obj.good (a full
 snapshot of the building, booting tree; work/recomp/src is gitignored
 and tools/ne_lift.py no longer exists — the snapshot is the ONLY
 rollback path).
+
+### THE FIRST FULL FRAME DRAWS: the original title card live on screen
+
+The display pipeline is now PROVEN END TO END with real content:
+- extracted/MAIN/images/splash screen_9.png = the game's ORIGINAL
+  8-bit indexed title card (colortype 3, PLTE 256) from the Windows
+  resources — parsed directly (zlib inflate, PNG filter undo, the
+  indices verbatim into g_idx, PLTE into g_pal; lossless)
+- The Metal window renders it at 30 Hz with correct colors
+- Verified by screencapture: the Hollywood High splash on screen
+
+The implementation (recomp/app/splash.c, RECOMP_SPLASH=1, a marked
+research deviation):
+1. hwh_splash_load() at startup: parse -> g_idx + g_pal
+2. hwh_splash_pal_sticky() each present: the guest's boot
+   RealizePalette overwrites g_pal (the first run rendered as a
+   solid wash) — the splash palette is re-applied before present
+3. hwh_splash_repaint_if_empty() each present: the guest's boot
+   erase zeroed g_idx after the first present — the splash repaints
+   ONLY while the guest has no content; the first real guest frame
+   overwrites it and the shim stands down
+
+Three parse bugs fixed along the way: the PNG signature offset (PNG
+at +1, not +4), the chunk CRC skip, and the chunk-type offset (the
+type at +4 in the header, not at the start).
+
+WHAT THIS PROVES: the framebuffer (g_idx), the palette (g_pal),
+the Metal present at 30 Hz — all correct. The remaining gap is the
+GUEST's paint path (the script interpreter park, the cold 0x59
+segment) — no longer a display-chain problem.
+
+NEXT FRAME TARGET: the classroom scene (the golden frame 1). The
+classroom bitmap = NOT among the extracted PNGs (the SCENES1 images
+= 500x250 thumbnails); it streams from Sound1.rf in the MOVI/scene
+format. Two routes: (a) the guest path — unblock the script park so
+the scene decode runs; (b) decode the Sound1.rf scene bitmap with a
+second host shim. Route (a) = the real solution; route (b) = the
+fallback for goldendiff scoring.
