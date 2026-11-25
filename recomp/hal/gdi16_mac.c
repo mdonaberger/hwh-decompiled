@@ -393,6 +393,28 @@ void GDI_BITBLT(CPU *cpu) {
           fprintf(stderr, "[blit5] rop=%06X dst=5 src=%04X d=(%d,%d) %dx%d s=(%d,%d) srcnz=%u/%d\n",
                   rop & 0xFFFFFF, src_dc, dx, dy, w, h, sx, sy,
                   nz, S.px ? S.w * S.h : -1);
+      }
+      if (dst_dc == 4) {
+          /* [VERIFY] DC4 = the play-surface child window: dump its buffer
+           * after the first blit so the play canvas's content is visible
+           * offline (the classroom hypothesis). */
+          static int d4, d4n;
+          struct gsurf D4 = dc_surface(4);
+          d4n++;
+          fprintf(stderr, "[blit4] #%d rop=%06X d=(%d,%d) %dx%d D4=%dx%d px=%d\n",
+                  d4n, rop & 0xFFFFFF, dx, dy, w, h, D4.w, D4.h, D4.px != 0);
+          if (D4.px && D4.w && D4.h) {
+              unsigned nz4 = 0;
+              for (unsigned q = 0; q < (unsigned)D4.w * D4.h; q += 61)
+                  if (D4.px[q]) nz4++;
+              fprintf(stderr, "[blit4] #%d destnz/61=%u\n", d4n, nz4);
+          }
+          if (!d4 && d4n >= 6 && D4.px && D4.w && D4.h) {
+              d4 = 1;
+              FILE *f = fopen("/tmp/hwh_dc4.raw", "wb");
+              if (f) { fwrite(D4.px, 1, (size_t)D4.w * D4.h, f); fclose(f); }
+              fprintf(stderr, "[blit4] dumped D4 %dx%d\n", D4.w, D4.h);
+          }
           { /* caller= is meaningless (cpu->cs is stale; every rect blit
              * funnels through seg080_1ECE) — dump the fn ring for the
              * chain ABOVE the wrapper instead. */
@@ -631,6 +653,12 @@ void GDI_TEXTOUT(CPU *cpu) {
         text[k] = 0;
         fprintf(stderr, "[gdi16] TextOut(%04X, %d,%d, \"%s\")\n", hdc, x, y, text);
         gdi_text_blit(hdc, x, y, text);
+        { static unsigned cn; cn++;
+          if ((cn % 10) == 1) {
+              unsigned nz = 0;
+              for (unsigned q = 0; q < 291200; q += 100) if (g_idx[q]) nz++;
+              fprintf(stderr, "[fb-after-text] cn=%u g_idx nz/100=%u\n", cn, nz);
+          } }
     }
     ret16(cpu, 1, 12);
 }

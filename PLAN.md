@@ -9890,3 +9890,38 @@ THE CURRENT VISIBLE STATE (all guest-drawn, verified):
   as text (7134 text px in g_idx), then a clean exit
 - The intro movie path: the card bands + the brush animation + the
   real audio (2.8MB PCM), looping pending the STOP-band terminator
+
+### THE PLAY CANVAS EXISTS: DC4 = 640x455, the cels are the empty link
+
+The click-sweep experiment (RECOMP_CLICK_SWEEP, the gates pulled to 6s)
+triggered NEW GDI activity — the engine RESPONDS to input:
+- BitBlt #2-6: the 54x48 sprite blits at (527,265) through the chain
+  DC32 (the cel) -> DC33 -> DC4 (rops EE0086/8800C6 = the transparent
+  mask/copy pair), plus a full-screen CC0020 640x455 boot copy into
+  DC4.
+- DC4 = THE PLAY SURFACE: a full 640x455 canvas (the child window's
+  DC), receiving the blits — but its buffer reads ALL ZERO even after
+  the sprite blits.
+- THE REASON: the sprite sources (DC32/DC33, the cel buffers) are
+  EMPTY. The transparent blits copy nothing. The cel decompressor
+  never ran.
+
+THE UNIFIED PICTURE: the decompressor is the single dead link for
+EVERYTHING still missing — the scene bitmap, the sprite cels, the
+stage composite. The compressed streams are loaded (the census's
+67-87% fill in the stash blocks); the MOVI video-band decoder works
+(the intro bands painted); the CEL/SCENE decompressor (the other
+codec) never runs. One function, one trace: the cel-load -> the
+decompress call -> the DC32 fill. Everything downstream (the play
+canvas, the classroom frame, the goldendiff) unblocks behind it.
+
+ALSO THIS TURN:
+- The [cmd] probe (seg068_0066): the script's step executor = the
+  MESSAGE-send step only (a9=0301 x2); the other step types dispatch
+  through their own handlers — the scene step = among them.
+- The [inv] probe (InvalidateRect): ZERO calls in the classroom run —
+  the engine never invalidates; the draws are on-demand/input-driven.
+- The sweep gates pulled 12s -> 6s (the clicks now land inside the
+  play's lifetime); 2 clicks fire before the script ends.
+- DC4's dump tooling ([blit4] with the per-blit dest census) is in
+  gdi16_mac.c.

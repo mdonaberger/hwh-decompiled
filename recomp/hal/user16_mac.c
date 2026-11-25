@@ -663,7 +663,7 @@ void hal_pump_timers(void) {
       static uint32_t sweep_next;
       extern uint32_t g_first_present_ms;
       if (getenv("RECOMP_CLICK_SWEEP") && g_main_hwnd
-          && g_first_present_ms && now - g_first_present_ms > 12000
+          && g_first_present_ms && now - g_first_present_ms > 6000
           && (int32_t)(now - sweep_next) >= 0 && sweep_i < 12) {
           sweep_next = now + 3000;
           uint16_t cx = sx[sweep_i], cy = sy[sweep_i];
@@ -685,7 +685,7 @@ void hal_pump_timers(void) {
       extern uint32_t g_first_present_ms;
       if (!preq) preq = getenv("RECOMP_PLAY_REQUEST");
       if (preq && *preq && !preq_done && g_main_hwnd
-          && g_first_present_ms && now - g_first_present_ms > 12000
+          && g_first_present_ms && now - g_first_present_ms > 6000
           && (int32_t)(now - preq_next) >= 0 && g_cpup) {
           preq_next = now + 2000;
           CPU *c = g_cpup; uint16_t dsg = c->ds;
@@ -735,7 +735,7 @@ void hal_pump_timers(void) {
       static uint32_t next_child;
       static int child_i;
       if (getenv("RECOMP_CLICK_CHILDREN") && g_main_hwnd
-          && g_d950_pops >= 2 && now - g_first_present_ms > 12000
+          && g_d950_pops >= 2 && now - g_first_present_ms > 6000
           && (int32_t)(now - next_child) >= 0 && child_i < 7) {
           next_child = now + 2000;
           uint16_t child_hwnd = (uint16_t)(2 + child_i);
