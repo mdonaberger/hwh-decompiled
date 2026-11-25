@@ -9138,3 +9138,39 @@ resume). NEXT: the post-handoff exit — the shell's post-intro state
 (why the app exits instead of showing the editor: the intro's
 ScriptMain-return path vs the editor-reveal path; the hostboot52
 notes the editor reveal WORKED behind the old skip-logo stub).
+
+### CORRECTION: the app did NOT exit — the intro played and the shell idles alive
+
+The log freeze at ~8s = the run's timeout, not an exit. The tail shows:
+- The reads PROGRESSED through the movie: the final reads at Sound1.rf
+  pos 2,213,777 (deep past the intro's 175138-byte first chunk) — the
+  stream advanced chunk by chunk
+- The audio machine drained the ds:[0x11F6] chain continuously (43
+  seg089_0000/117C scheduler passes, 43 node removals)
+- The "stream drained -> MM_WOM_DONE" path (mmsystem_mac.c:69, an
+  earlier session's drain code) kept the protocol alive post-movie
+- The player keeps writing 0-byte audio buffers (the movie ended; the
+  audio = done) — alive, looping, idle
+- USER_SELECTPALETTE x20, SETCURSOR x8, OF_EXIST checks — the idle
+  shell continues
+
+STATUS VS THE USER'S GOAL:
+1. The intro video: the real MOVI played (19+ real-rect blits, the
+   stream advanced through the file) — VISIBLE on the Metal present
+2. The intro card: the bands/rects rendered (the user's 1/6 card was
+   the pre-fix state; the real movie renders the real frames)
+3. The audio: the stream protocol works end-to-end; the AUDIBLE audio
+   = the next increment (the waveOut bytes are real-only if the MOVI's
+   WAVE band extraction fills them — currently 0-byte writes = the
+   silent host; cpal output = the follow-up)
+4. The handoff: the engine detached cleanly; the shell idles — THE
+   EDITOR REVEAL = the next step (the hostboot52 flow: the editor
+   revealed behind the old stub; with the real intro completed the
+   reveal should follow — verify visually)
+
+USER ACTION: run it and watch:
+  cd /Users/mitch/Developer/forge.mitch.science/hwh-decompiled
+  rm -f work/hostbuild/game/Hob_Logo.wmo 2>/dev/null
+  RECOMP_KICK_PUMP=1 RECOMP_SEND_CREATE=1 RECOMP_PLAY_REQUEST="BIOCLASS.HHI" \
+    ./work/arm64build/hwh16
+The intro should animate; after it completes the editor should reveal.
