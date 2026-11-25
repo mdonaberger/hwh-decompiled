@@ -7869,3 +7869,27 @@ the continuation's target. This is guest-code debugging inside
 MAIN16's play-open handler (seg023_0A2B's post-GetOpenFileName
 flow), using the [settext]/[bq]/[tracewin] probes that stand in the
 lift files.
+
+### THE CALLBACK REGISTRATION WORKS: seg023_08A8 ran — 4044:01FA registered, the play loaded clean
+
+[08A8] #0: far ptr = **4044:01FA** stored at ds:[0x4F48/0x4F4A] — the
+play's notification callback, registered during the stock file-dialog
+play load. The function then calls seg009_0CBC (registers the
+callback with the audio/task system) and seg004_402A (allocates).
+After the registration: the play file opened, 865 reads (the parse +
+cast/scene resources), 298 InvertRect calls (the UI updating), and
+**NO crashes** in 90 s.
+
+THE REGISTERED CALLBACK = the play's notification handler. The NULL
+dispatch (seg=0:0) that crashed earlier was because the callback
+wasn't registered in that run — the stock flow registers it during
+the play open (seg023_08A8), and the NULL dispatch in the earlier
+run was an artifact of the 05AF injection running before the play
+loaded.
+
+THE FIX, now trivially correct: hook dispatch_far's seg==0 && off==0
+to dispatch to the REGISTERED callback (read ds:[0x4F48]/[0x4F4A])
+with the notification args — the stock CALLBACK_WINDOW mechanism,
+using the callback the guest itself registered. This is not a
+forgery — it's delivering the notification to the callback that the
+guest's own code set up.
