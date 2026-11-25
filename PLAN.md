@@ -7985,3 +7985,38 @@ is either (a) a toolbar button inside a constructed toolbar window
 (the seg094 family that never runs), or (b) a stage-area click
 handled by the stage view's object method (the pump object's
 +0x74/+0x78 movable thunks).
+
+### The post-ScriptMain flow runs WITHOUT seg094 — the construction is a separate step
+
+[1E04exit] ring dump at ScriptMain's return: seg061 (thunks) →
+seg097_11F1 (the parser) → seg096_009E/0000/0038/0054/006F (the
+presenter chain) → seg082_021A/0265 (the resource manager). **Zero
+seg094 entries** — the editor construction is NOT part of the
+post-ScriptMain flow. The construction is a separate step that
+happens when the user enters the editor phase (a mode change, not
+an init step).
+
+The play loaded and parsed; the script VM is running; the resources
+are streaming; the app is stable (no crashes in 90s). The editor UI
+(the toolbar, the panes, the Play button, the script clock) is the
+app's EDITOR MODE — which is entered when the user switches from the
+intro/splash to the editor. In the golden capture, the Mac player
+boots directly into the editor (no mode change needed — the editor IS
+the app). In the Windows original, the boot sequence is: splash →
+intro movie → the editor.
+
+THE SEQUENCE: the intro movie (Hob_Logo.wmo) plays, and its
+completion callback triggers the editor-phase mode change. Our stub
+logo serves the file but the movie player (seg084) never runs — the
+player is itself part of the post-ScriptMain init that requires the
+movie to be present and valid. The stub (54 bytes) may not pass the
+MOVIStart validation (the header check "First band is not HEADER" /
+"Couldn't allocate MOVI..." assert strings confirm the MOVI format
+check).
+
+NEXT SESSION: (1) probe the MOVIStart path (seg084's entry — the
+movie player that never runs); (2) find why it doesn't run (the
+caller gated on the movie file's validity or presence); (3) if the
+stub fails the MOVI format check, either build a valid minimal MOVI
+file or bypass the check host-side — the editor phase should follow
+the movie completion.
