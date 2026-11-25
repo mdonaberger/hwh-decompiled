@@ -151,8 +151,11 @@ void USER_REGISTERCLASS(CPU *cpu) {
     uint16_t coff = a16(cpu, 0), cseg = a16(cpu, 2);
     g_wndproc_off = mem_read16(cpu, cseg, (uint16_t)(coff + 2));
     g_wndproc_seg = mem_read16(cpu, cseg, (uint16_t)(coff + 4));
-    fprintf(stderr, "[shim] REGISTERCLASS wndproc=%04X:%04X\n",
-            g_wndproc_seg, g_wndproc_off);
+    fprintf(stderr, "[shim] REGISTERCLASS wndproc=%04X:%04X caller=%04X:%04X\n",
+            g_wndproc_seg, g_wndproc_off,
+            mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 2)),
+            mem_read16(cpu, cpu->ss, cpu->sp));
+    { extern void dump_fn_ring(int n); dump_fn_ring(14); }
     /* log the class name (at WNDCLASS+22/24 = lpszClassName far ptr) */
     { uint16_t n_off = mem_read16(cpu, cseg, (uint16_t)(coff + 22));
       uint16_t n_seg = mem_read16(cpu, cseg, (uint16_t)(coff + 24));

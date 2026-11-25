@@ -8301,3 +8301,51 @@ build the TApplication, the TFrameWindow, the editor views). Our boot
 calls 2 constructors and stops — find why the constructor table walk
 stops early, and the OWL framework's init chain will reach the seg094
 family, enabling the editor construction and the play execution.
+
+### The C0 priority walk COMPLETES — the whole init chain runs (corrected)
+
+The earlier "walk terminates early" finding was a PROBE ARTIFACT: the
+[sel42]/[ctor] probes live only in the seg061_0142 loop copy. After
+the first flag-0 entry (3DF0), the 0142 copy calls seg061_015A whose
+own loop copy (L_seg061_015A_00011E) runs passes 3-8 unlogged. The
+all-FF final table proves ALL EIGHT entries were processed:
+
+1. 3EBE (prio 0, far) — atexit registrar (40F2 pushes 3E52 onto the
+   ds:[0x8E2C] exit list)
+2. 3DF0 (prio 1, NEAR call) — C0 math init: LoadLibrary guard
+   (ds:[0x47]), WIN87EM.__FPMATH x2 (emulator + error handler 3DBD)
+3. 1D02 (prio 2, near) — C0 runtime init
+4. 4AEE (prio 9, far) — allocates 0x51 bytes → ds:[0x4C60] (selector
+   4008:0BA2) = an OWL TModule object; its first field = the string
+   "C:\HHW\HH16.EXE"
+5. 4120 (prio 14, far) — allocates 0x40 bytes → ds:[0x8E30]
+   (4008:0B5E) = a second registry block
+6. 0044:1484 (prio 20, far, seg68 = NE seg 8) — DGROUP clear
+   (ds:[0x572E] = 0)
+7. 004A:65C7 (prio 20, far, seg74 = NE seg 14) — DGROUP sentinels
+   (ds:[0x6144..0x6158] = 0xFFFFD8F0 = empty-list markers)
+8. 3F3C (prio 20, far) — structure builder
+
+Both heap allocations SUCCEED — the C0 suballocator (4598→4614)
+works. The walk is NOT the missing-editor-init site.
+
+### The one working RegisterClass, fully traced
+
+fn-ring at the RegisterClass shim:
+  seg061_4473/4474 → 41FE/41F4 → 44A6/44BF/44C3/452E/470D (WinMain
+  region) → seg089_0930 → seg095_0742 → seg098_07BE → seg098_07C2 →
+  USER_REGISTERCLASS, class "HW\HWindow", wndproc 005F:0C19.
+seg095_0742 is a DIRECT static call (pushes 005F:0C19 + 2 args, calls
+seg098_07BE, then seg085_0F32). The three DEAD registration paths
+(005E:0BBD seg094 editor class; 003E:00E1 and seg062_0424 NE seg 2)
+are reached ONLY via runtime-built far ptrs — no static far ptr to
+them exists anywhere in mem_image.bin.
+
+### Next session's probe
+
+The OWL class-record lookup seg061_4EFA: pushes 0x5C + the module
+object ptr (ds:[0x4C60]) → seg061_127E → far ptr result. 0x5C = the
+class-id slot. Trace: (1) does block1 (ds:[0x8E30], all-zero at walk
+end) get filled during the WinMain flow — dump it at the RegisterClass
+shim instead of walk end; (2) who calls seg061_127E/4EFA with which
+class ids, and which lookups return null in our boot vs the stock.
