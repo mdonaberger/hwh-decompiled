@@ -10039,3 +10039,29 @@ condition's trace = queued behind the OWL dispatch.
 
 CAPTURE: docs/captures/setup_screen_stable.png (the lobby at t=14 s,
 identical to the later captures = the frame holds).
+
+### THE UI RESPONDS TO INPUT: the click advances the editor state
+
+The single-click experiment (RECOMP_SYNTH_CLICK retargeted to the
+first setting box at 120,105) produced a VISIBLE UI STATE CHANGE
+(docs/captures/ui_responds_to_click.png):
+- "Character" (the red label) + "Narrator" (in a dark selection box)
+  appeared in the left panel = THE CAST PICKER ENGAGED, showing the
+  current character
+- A dark dialog panel appeared at the frame's bottom = the script
+  text box
+- The multi-click sweep had fast-forwarded the shell to exit (the
+  modal loop eats one click per state advance); the SINGLE click
+  advances exactly one state - the correct interaction model.
+
+THE CONFIRMED ARCHITECTURE: the engine's modal PeekMessage(0x0201)
+= the per-state click wait; each click = one state advance; the UI
+renders the new state into the band buffers (the composite picks it
+up). The interactive editor = WORKING at the input layer.
+
+THE PATH TO THE CLASSROOM (the click sequence, now testable):
+the setup (the setting/characters chosen) -> the PLAY command ->
+the play attaches -> the classroom scene streams -> the bands decode
+-> the composite shows the classroom -> the goldendiff scores.
+Each step = one (or a few) clicks at the right coordinates; the
+capture-verify loop = fast now.

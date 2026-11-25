@@ -638,7 +638,7 @@ void hal_pump_timers(void) {
     if (getenv("RECOMP_SYNTH_CLICK") && !g_synth_click_done
         && g_d950_pops >= 7 && now - g_last_d950_ms > 3000 && g_main_hwnd) {
         g_synth_click_done = 1;
-        uint16_t cx = 160, cy = 120;
+        uint16_t cx = 120, cy = 105;   /* the setup screen's first setting box */
         const char *xs = getenv("RECOMP_CLICK_X"), *ys = getenv("RECOMP_CLICK_Y");
         if (xs) cx = (uint16_t)atoi(xs);
         if (ys) cy = (uint16_t)atoi(ys);
