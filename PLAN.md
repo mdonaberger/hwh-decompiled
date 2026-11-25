@@ -9780,3 +9780,45 @@ buffer's lpData/dwBytes, so the pacing breaks. NEXT: instrument the
 WAVE-band-to-wave-buffer path (the MOVI parser's audio-band dispatch
 -> the buffer fill) so the audio chunks carry real bytes and the
 intro plays its full 9.3s.
+
+### THE WAVE-STALL RESOLVED: the audio streams, the animation draws, the movie LOOPS
+
+THE "47% WAVE-BAND STALL" DISSOLVED under measurement. The real
+picture with the restored file + RECOMP_TICK_FIX (work/boot_full.log,
+a 90 s run):
+- The movie stream advanced to pos=636293 (79%) — far past the old
+  382008 park — and then WRAPPED: 2 full stream wraps = THE INTRO
+  LOOPS instead of terminating.
+- /tmp/hwh_audio.raw captured 2,821,816 bytes of real PCM in one run
+  (~63 s of audio at the stream's 22.254 kHz 16-bit mono rate) — the
+  audio-data path WORKS via the request-struct fallback (the shim
+  reads ds60:[0x757E]'s buffer pointer; the engine's hdr copy stays
+  zero — cosmetic).
+- 7 paint phases: the card band (65280 = 640x102), the animated
+  paintbrush sprite (67560/67588), a clear, then the next elements
+  (7134 -> 8854 growing). Captured live at t=12/20/30 s.
+
+THE QWAVE MACHINE DECODED (for the record):
+- ds:[0x7724+idx] = the request queue (tags: 0x70='p' pending-arm,
+  0x50='P' armed, 0x44='D' done); ds:[0x7582] = the queue cursor;
+  ds:[0x203A] = the arm counter; ds:[0x201C] = the write counter;
+  ds:[0x2038] = the completion counter.
+- The ACTIVE wave write path = seg089_2A14 (the buffer-set: fills
+  hdr+0/+4/+0xC=size from the request, sets ds:[0x8834]=1, fetches
+  the buffer ptrs to ds:[0x883A-0x8840] via seg089_2781) ->
+  seg089_2A86 (inc 0x201C; waveOutWrite; on success -> seg089_2ACF:
+  inc 0x2038 -> seg089_0A76 = the pump gate).
+- The seg089_2586/25EB path (the [qw] wr2586 probe) = a DIFFERENT,
+  dormant machine — zero hits in the live runs.
+- The shim's waveOutWrite returns 0 (success) with the MM_WOM_DONE
+  scheduled at the stream rate; the engine's empty hdr copy is why
+  the [hdr] probe shows lpData=0 — the real bytes live behind
+  ds60:[0x757E].
+
+THE REMAINING GAP: the intro never TERMINATES — the stream wraps
+(the movie replays) instead of the STOP-band handoff (the pump
+returns -> the shell resumes -> the play request fires -> the editor
+reveals with BIOCLASS). The STOP-band detection in the band parse
+(the terminator tag check) is the next single-threaded item; after
+it, the handoff reaches the editor and the goldendiff can score the
+classroom against the golden frame 1.
