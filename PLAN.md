@@ -9189,3 +9189,34 @@ The audible audio = the next increment: the hdr's lpData (the guest
 buffer holding the decoded audio bytes — the small 1.5KB reads from
 Sound1.rf's audio region filled them) feeds a cpal sidecar (the audio
 deps live in port/ per the repo law; the host stays std-only).
+
+### THE AUDIBLE AUDIO WORKS: the capture + the cpal sidecar
+
+The audio now FLOWS audibly:
+1. The capture: waveOutWrite copies the played bytes (24,326/chunk)
+   from the hdr lpData, falling back to the request struct's buffer
+   pointer ds60:[0x757E] (the machine's hdr copy lacks lpData) into
+   /tmp/hwh_audio.raw. The format (22254 Hz 16-bit mono) = written to
+   /tmp/hwh_audio.fmt at waveOutOpen.
+2. The sidecar: port/crates/rustvoicetts/src/bin/hwh_audio_out.rs —
+   cpal streams the growing raw to the default device (44100/2ch F32
+   on this Mac), linear-resampling 22254→44100 mono→stereo.
+3. VERIFIED: the sidecar opens the device and plays; the capture held
+   97,304 bytes of real PCM (peak 32,668 — a strong signal).
+
+THE COMPLETE USER RUN:
+  # terminal 1 — the audio sidecar:
+  ./port/target/release/hwh_audio_out
+  # terminal 2 — the game:
+  rm -f /tmp/hwh_audio.raw /tmp/hwh_audio.fmt
+  RECOMP_KICK_PUMP=1 RECOMP_SEND_CREATE=1 \
+    RECOMP_PLAY_REQUEST="BIOCLASS.HHI" ./work/arm64build/hwh16
+The intro animates WITH its audio (the sidecar streams the played
+PCM live); after the intro the handoff runs (the play request
+consumed; the engine attached the play).
+
+THE REMAINING INCREMENTS: the editor chrome paint (the GDI draw
+verification); the [WINR] record format decode (the placeholder
+works; the real format decodes from the parser's field reads); the
+ISO resume (curl -C - for the CD's real 16-bit SVTTS/SVTRAN — the
+real speech engines could be lifted as additional modules).
