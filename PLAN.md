@@ -8349,3 +8349,31 @@ class-id slot. Trace: (1) does block1 (ds:[0x8E30], all-zero at walk
 end) get filled during the WinMain flow — dump it at the RegisterClass
 shim instead of walk end; (2) who calls seg061_127E/4EFA with which
 class ids, and which lookups return null in our boot vs the stock.
+
+### Relocation-verified: the boot's calls match the stock exactly
+
+The NE relocation table (tools/ne_relocs.py --annotate) confirms the
+two load-time-patched far calls at seg095:0x74C and 0x754:
+- lcall cite 1128:07be = NE seg 38 = recomp seg098:07BE ✓ (the lift's
+  resolution matches the stock's patched target)
+- lcall cite 10c0:0f32 = NE seg 25 = recomp seg085:0F32 ✓
+And the pushed wndproc far ptr = NE seg 35:0x0C19 = 005F:0C19 ✓.
+The boot path is CORRECT — seg098:07BE registers ONLY the frame class
+in the stock too, then returns (seg098_0839 epilogue). The editor's
+class registration (005E:0BBD) is a SIBLING far proc (like
+seg098_0841/0845, the next GetSystemMetrics-based class reg) invoked
+separately by an orchestrator our boot never reaches.
+
+### Next session's single thread (refined)
+
+Find the orchestrator that calls the sibling registration far procs
+(seg098_0841, 005E:0BBD, 003E:00E1) in the stock. Concretely: (1)
+probe dispatch_far in _dispatch.c for targets 005E:0BBD / 003E:00E1 /
+0062:0845 with a fn-ring dump at the hit; (2) find who calls
+seg061_127E (the OWL class-record lookup: args = module object
+ds:[0x4C60] + class id 0x5C) and whether its registry (block1
+ds:[0x8E30], still zero at RegisterClass time — it is the C0 EXIT
+scratch block per 4134/413F, so look elsewhere for the OWL class
+registry); (3) the seg089_093C flow (ds:[0x203A]/[0x203C] state
+machine) is the app-layer init around the orchestrator — trace its
+guards.
