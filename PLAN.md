@@ -9264,3 +9264,30 @@ initializer table flags, the ds:[0xFA6] task pointer) before letting
 the C0 run again; alternatively intercept the re-launch and route it
 to a saved-state reset. The window captures (the JXA recipe) verify
 each attempt visually.
+
+### THE INTRO PLAYS: 9.3 s of audio streamed, 14 animation blits, at the movie's native size
+
+The C0 re-entry reset implemented (the initializer-table kinds reset to
+the originals on entry 2+, the math marks, the lib guard) — VERIFIED:
+entry #1 = the first entry, the reset armed for #2.
+
+The real-intro run's state: **17 audio chunks of 24,326 bytes at 546 ms
+= 9.3 seconds of audio streamed; 14 animation-rect blits (the deltas:
+76x78 at (56,236), 68x78, 16x6)** — the MOVI's animation is drawing
+progressively on the yellow title card, at the movie's NATIVE size
+(640x~200 = the top quarter of the 640x455 screen — the rest is the
+palette background, correct for the movie's frame size).
+
+The user sees the yellow card with the animation forming (the deltas
+are the Theatrix logo's incremental draw).
+
+THE NEXT GATE: the MOVI's STOP band — seg084_0086 compares [0x72E4]
+against 'STOP' and returns 0 (the movie end). The player's loop
+(seg089_0AEC) must exit on that 0, fire the shell's second activity
+launch (the C0 re-entry #2, which the reset now supports), and reveal
+the editor. Currently the player keeps draining the audio after the
+video ends instead of exiting.
+
+NEXT SESSION: instrument the STOP-band branch (seg084_0086's je 00BF
+path) and the player-loop's exit condition (the state machine at
+ds:[0x2022]/ds:[0x2016]) so the movie's completion fires the handoff.
