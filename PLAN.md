@@ -10181,3 +10181,26 @@ which bands decode, and either extend RECOMP_BAND_COMPOSITE to the
 play's band set or fix the gate that keeps its blit from firing. The
 classroom frame = the play's scene bands = projected through the
 same composite.
+
+### THE SCENE COMMAND FIRES: the cels stream from Sound1.rf through seg069
+
+The [1251] probe (seg068_1251 = the cel/scene command handler): 14
+calls during the play run. The args:
+- arg1 = 003D (MAIN16's data segment, constant)
+- arg2 = the offset into arg3's block: EBD2, C11A, A3CA, 9056, 8696
+  (descending = the cel walk in order), arg3 = 4014 (the cel block —
+  the census's cel3!) for calls 4-8, earlier calls use 4008/400A
+- arg4 = the stack scratch
+
+THE CHAIN (the fn-ring at call #4): seg068_11A4 -> seg069_0228 ->
+seg069_024A -> seg068_1251 -> _lopen("C:\HHW\Sound1.rf") — seg069 =
+the resource streamer; the cels = streamed from Sound1.rf into
+4014's blocks. The cel data IS loading (the census: cel3 = 70% fill).
+
+THE REMAINING QUESTION, NOW NARROW TO ONE CALL: after seg068_1251
+loads the cel, what decompresses/blits it to the play surface? The
+cel sizes are small (54x48-class sprites); the decode = between 1251
+and the transparent blit pair (EE0086/8800C6). Trace 1251's caller
+continuation (seg068_11A4's tail) for the decode call, and check
+whether the cel bitmaps (DC32/33-class) are CreateBitmap-backed
+(live-viewed) or compatible (stale).
