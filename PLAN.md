@@ -9036,3 +9036,25 @@ path's field reads after 19BA returns a non-empty string), synthesize
 a valid id128 record in prefs.ini (or find a stock prefs.ini with
 [WINR] on the CD/archives), and watch the animation create, the
 script advance past the loop, and the first paint frames land.
+
+### The animation system is RUNNING — the record cycles; the framebuffer stays empty
+
+The original bytes match the lift byte-for-byte (no lift bug): the
+record init stores [bp+8]->+0x1A, [bp+0xA]->+0x18, the 'ANIM' magic at
++8, links into the ds:[0x5648] list (the list head is non-zero —
+records exist). The interpreter cycling over "ensure animation 0x44"
+every tick = the ANIMATION LOOP TICKING (the script's animation-wait
+semantics: ensure + wait for completion) — the animation system
+WORKS.
+
+The remaining gap: the framebuffer stays empty ([paint] 0/291200
+non-zero at every sample; 5 blits total, all boot-time). The
+animation's cel-draw path (record fields +0x14..+0x1A = the cel/pos
+state; the draw = the cel render -> the framebuffer -> the present)
+never lands pixels.
+
+NEXT SESSION: trace the animation's draw step — from the record's
+state fields (what cel/index/visibility the record holds) through the
+cel-render call to the framebuffer write; find which field or call
+gates the draw off (a visibility flag, a missing cel resource, or the
+render target pointer).
