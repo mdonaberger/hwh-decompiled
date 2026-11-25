@@ -6383,3 +6383,30 @@ With the constructor identified, ONE properly-framed dispatch (object
 6167:656E as [bp+6]/DX per the stock caller's shape — read it first)
 runs the construction chain end-to-end: helper window → script clock
 → demo auto-play.
+
+### Class dump inconclusive; allocator-caller probe needs the boot path
+
+[alloc] on seg005_1C2A (the static caller of the allocation chain):
+0 hits this run, while seg001_1C3E fired once — the boot allocation
+reached 1C3E WITHOUT passing 1C2A (1C3B is also a dispatch entry
+0x0001:1C3B; the boot requester called the kernel allocator directly
+via a far call whose return addr lands as the 1C3B fall-through).
+The [class] dump (400B:0A3A +0x30..0x70) read stride-4 words that
+look like data (low words 0x0041 repeated across varying high words)
+— either the guessed offsets are wrong or that region is a name/
+data field; the method-table layout of the class object is still
+unmapped.
+
+CONSOLIDATED HANDOFF STATE (all verified):
+- Class 400B:0A3A registered with 0x005E:0x1FA4 at +0x3E0 (seg076_05C4).
+- Instance 6167:656E allocated via the kernel allocator (seg001_1C3B/E,
+  dispatch 0x0001:1C3B), all-zero, never constructed.
+- Every +0x3E0 dispatch site (seg002×12, seg010×1, seg054×2) and the
+  0x005E:1FA4 key: 0 hits. 1FA4 chain: 0 hits.
+- The constructor call on 6167:656E is the missing spark. To find its
+  intended caller: trace WHO reads ds:[0xFA6] next (the kernel sites
+  at seg002.c:1071/1358/2128/2580 read it via les — but never run),
+  and map seg001_1C3B's boot-time far caller (the return address
+  pushed at the actual allocation request — capture it with a probe
+  at 1C3B logging ss:[bp+2]/[bp+4] hmm — the far ret args — on first
+  entry). That return address IS the requester.
