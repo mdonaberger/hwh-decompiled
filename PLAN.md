@@ -9082,3 +9082,30 @@ reads after WOM_DONE (the hdr flags? a queue count?) — the reads
 re-reading pos 9125 into fresh tiles means the player treats each
 pass as a NEW frame fetch, so the real consumer of the fetched frame
 (-> DC6 -> the band blit) is the piece that isn't advancing.
+
+### The 03BC dispatch SPLITS: the OWL walk vs the 0D26 machine — both ran, the stream still stalls
+
+seg095_1300 decoded: it is NOT the whole machine — it calls
+seg089_1157 (the buffer-done processor!) then seg068_0105 to REMOVE
+the message's node from the **ds:[0x11F6] chain** — the pending
+WOM_DONE node list (the [d3bc]-probe keys included 0x11F6!). One node
+per completed buffer; the machine processes ONE node per 03BC.
+
+The 03BC messages split two ways at the frame proc's dispatcher:
+- the OWL tree walk (the frame's object chain) — an OWL object (the
+  MOVI player's video window object!) can take the 03BC (handled=1 ->
+  the special 0D26 routing SKIPPED) — this happened on some passes
+- the 0D26/1300/1157 machine — ran once (one node processed)
+
+Both consumers ran; the player's reads still re-fetch pos 9125. The
+MOVI player's video-window OWL object = registered in the frame's
+object chain and handles its own 03BC — that handler = the likely
+real advance (it knows the player's chunk state!).
+
+NEXT SESSION: (a) instrument seg089_1157 (the buffer-done processor:
+what it advances per call — the ds:[0x11F6] chain walk, the buffer
+release, the player's chunk state); (b) instrument the OWL walk's 03BC
+dispatch (which object's handler takes it — the handler = the
+player's advance!); (c) the reads' re-fetch into fresh tiles: find
+the caller of the 175138 read (the player's frame-fetch proc) and
+trace its chunk-state advance per WOM_DONE.
