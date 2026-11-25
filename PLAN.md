@@ -9340,3 +9340,25 @@ the waveOutWrite's hdr (dwBytes/lpData) — find where the size/pointer
 copy drops (seg096's WAVE-band parse or the qwave machine's buffer
 fill). Fix = the audio buffers carry the real bytes -> the pacing
 works -> the video advances -> the full intro plays -> the handoff.
+
+### THE TICK FIX LANDS: the movie engine ticks (17M calls), the play attached
+
+The tick dispatch fixed to its relocation target seg91:0x3E52 (the
+movie engine's tick proc) — the old lift read the object's +0x20 as a
+far vector (0000:2010 = a dispatch MISS). The result: **the movie
+engine ticks continuously (17.4M calls in 120 s)** and the play
+attaches (param1BB6=1, the engine object wired). The engine is ALIVE
+and running its main loop with the real movie data.
+
+The setup messages (0301 ids 2/3/4) came through the OLD tick chain
+(04CE -> 1412 -> the script steps) which the new dispatch bypasses —
+the engine ticks without its initialization messages. The engine's
+state = the boot's message-2/3/4 setup never ran on the new chain.
+
+NEXT SESSION: (a) run it and watch — the movie engine's tick may be
+sufficient for the intro to play through (the reads = the wmo stream!
+the blits = the real rects!); (b) if the intro needs the setup
+messages, route them on the new chain (the 3E52 proc's own message
+path); (c) the frame present: the paints = 1 (the present ran once) —
+the frame pump (30 Hz) is gated on PeekMessage calls — the new chain's
+PeekMessage rate needs checking.
