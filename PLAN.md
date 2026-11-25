@@ -6184,3 +6184,24 @@ NEXT SESSION (single probe): entry counters on 0D4D/0D6C/4386/4413/
 consumed; then follow its call to the editor-phase trigger. The
 [walk]-family and CREATEWINDOWEX shims stand ready for the moment the
 editor construction starts.
+
+### 0D6C/0DA3/0D90 decoded: a mark-dirty chain walk, not a callback dispatcher
+
+0D6C (dispatched, 0x59:0D6C, ran once at boot) fetches the far ptr
+stored by 2D63 ([bx+0x7592/0x7594]) and 0DA3/0D90 walks the object
+CHAIN: `les bx, ptr → or byte [bx+0x38],0x10 → ptr = es:[bx] → loop`
+— setting flag bit 0x10 on every node of a linked list starting at
+the stored object. It is an invalidation/mark-dirty walk over the
+object the audio subsystem registered, NOT a continuation invoke.
+(The walk family shares the 0x7744/0x7592 control block with the
+deferred-call machinery.)
+
+STATE OF THE MAP: intro lifecycle complete; boot posts one slot entry
+(2D63) and one mark-dirty walk (0D6C); the deferred queue (0x7744)
+stays empty; the editor construction family (seg094) never runs; the
+script clock window never exists. The transition into the editor
+phase remains the one open gate. Candidate next probes: (a) who calls
+0x59:0D6C (its dispatch caller = the audio layer's dirty-mark) and
+what bit 0x10 gates downstream (grep `+0x38` test sites); (b) the
+seg098/088/085 boot creators' tails (what they do after CreateWindow
+— the demo UI's own idle pump may be where the editor trigger lives).
