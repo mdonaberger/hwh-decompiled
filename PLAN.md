@@ -8154,3 +8154,29 @@ NEXT SESSION: find WinMain in the lifted code (the function that
 HH16's C0 calls after the constructor table — look for the OWL's
 InitApplication/InitInstance calls near WinMain's entry) and trace
 the OWL init chain.
+
+### The boot sequence timeline (from the log ordering):
+1. Line 131: [paint] 0/291200 (the first present — the window is up)
+2. Line 207: CreateWindow(hwnd=1, "Untitled", lpParam=4008:056E) — the main frame
+3. Line 265: [1E04] — ScriptMain ran (the script task created)
+4. The resource files load (main.rf, engine.rf, Sound*.rf, Actors*.rf)
+5. Line 3342: GetOpenFileName fires (the RECOMP_MENU_OPEN injection)
+6. The play file opens, parses, resources stream
+7. hwnd 5-8 are created (the play-display UI skeleton)
+8. The engine idles
+
+The editor construction (seg094 family) SHOULD happen between step 3
+(ScriptMain) and step 5 (the message loop). It doesn't. The reason:
+WinMain's InitInstance either doesn't run or runs but doesn't reach
+the seg094 family. The OWL framework's InitInstance creates the
+app-specific windows (the editor panes, the transport buttons) —
+these are the seg094 constructors that never fire.
+
+THE NEXT SESSION: trace the OWL framework's InitInstance chain.
+WinMain calls InitApplication, then InitInstance. InitInstance
+creates the TFrameWindow and its children. The children's
+constructors are the seg094 family functions. The gap is between
+WinMain's entry and the seg094 constructors — find it by tracing
+the OWL framework's internal dispatch (the [settext] probe at
+CreateWindow shows the window creation, and the fn-ring trace
+shows the call chain).
