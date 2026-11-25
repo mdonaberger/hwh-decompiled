@@ -962,7 +962,7 @@ void USER_SETWINDOWTEXT(CPU *cpu) {
       static unsigned n;
       if (n < 8) {
           /* a16: 0=hWnd, 2=lpString off, 4=lpString seg */
-          uint16_t o = a16(cpu, 2), sg = a16(cpu, 4);
+          uint16_t o = a16(cpu, 0), sg = a16(cpu, 2);
           char buf[48]; unsigned k = 0;
           for (; k < 44; k++) {
               uint8_t ch = mem_read8(cpu, sg, (uint16_t)(o + k));
@@ -971,7 +971,7 @@ void USER_SETWINDOWTEXT(CPU *cpu) {
           }
           buf[k] = 0;
           fprintf(stderr, "[settext] #%u hwnd=%u text=\"%s\"\n",
-                  n, a16(cpu, 0), buf);
+                  n, a16(cpu, 4), buf);
       }
     }
     ret16(cpu, 1, 6);

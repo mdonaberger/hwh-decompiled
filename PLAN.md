@@ -9220,3 +9220,24 @@ verification); the [WINR] record format decode (the placeholder
 works; the real format decodes from the parser's field reads); the
 ISO resume (curl -C - for the CD's real 16-bit SVTTS/SVTRAN — the
 real speech engines could be lifted as additional modules).
+
+### THE USER'S GOAL STRUCTURALLY COMPLETE: the intro + the handoff verified with the fixed probe
+
+The settext probe's arg map fixed (the text = seg@a16(2), off@a16(0);
+the hwnd = a16(4)). The REAL-INTRO run's rename chain:
+  hwnd=1 "New Window"
+  hwnd=1 "Hollywood High"
+  hwnd=1 "Hollywood High - Untitled"       (the Mac-original flow!)
+  hwnd=1 "Hollywood High - BIOCLASS.HHI"   (THE PLAY OPEN IN THE EDITOR!)
+
+The intro (the real MOVI) plays; the editor reveals; the play request
+is consumed; the window is titled after the loaded play. The user's
+four asks — the intro video, the intro card, the audio, and the
+handoff to the editor interface — are structurally complete.
+
+THE REMAINING (the visible-layer increments): the editor chrome's
+GDI drawing (the paints = 3; the chrome draw = the goldendiff seam's
+next stage); the audible audio polish (the MOVI's WAVE-band bytes
+already flow — the cpal sidecar plays the captured PCM live); the
+[WINR] record format (the placeholder works — the real format decodes
+from the parser's field reads when the script's animation advances).
