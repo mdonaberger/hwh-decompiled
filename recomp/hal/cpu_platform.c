@@ -291,6 +291,20 @@ void dump_walk_table(CPU *cpu) {
 void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
     trace_call(cpu, 'f', seg, off);
     if (seg == 0x59) { static unsigned m59n; if ((m59n++ % 20) == 0) fprintf(stderr, "[mov59] dispatch %04X:%04X n=%u\n", seg, off, m59n); }
+    { /* [VERIFY] first-dispatch object dump: the tick dispatch's object fields, so the VMT
+       * contents are visible at tick #1 (400C:00D2 +0x20 held 004E:04CE in the working build). */
+      static int dumped;
+      if (!dumped && seg == 0 && off == 0x2010) {
+          uint16_t os = mem_read16(cpu, cpu->ds, 0x6352);
+          uint16_t oo = mem_read16(cpu, cpu->ds, 0x6350);
+          dumped = 1;
+          if (os && cpu->sel_base[os]) {
+              fprintf(stderr, "[obj1st] 6350=%04X:%04X dispatch=%04X:%04X fields:", os, oo, seg, off);
+              for (int w = 0; w < 0x30; w += 2)
+                  fprintf(stderr, " +%X=%04X", w, mem_read16(cpu, os, (uint16_t)(oo + w)));
+              fprintf(stderr, "\n");
+          }
+      } }
     static int log_disp = -1;
     if (log_disp < 0) log_disp = getenv("RECOMP_LOG_DISPATCH") ? 1 : 0;
     if (log_disp)
@@ -360,6 +374,32 @@ unsigned g_fn_ring_pos = 0;
 int g_fncount = 0;
 int g_watch_ds = 0;
 uint16_t g_wsel = 0;
+/* ── Write watchpoint (cpu.h's RECOMP_WATCH_MEM hook; the pcrecomp
+ * runtime's copy lives in its own main.c which is not linked here).
+ * Arm with RECOMP_WATCH=seg:off (hex). Logs the first 24 writes plus
+ * the function-ring tail, so the WRITER of a guest word is named. */
+uint16_t g_watch_seg = 0xFFFF, g_watch_off = 0xFFFF;
+int g_watch_armed = 0;
+void recomp_watch_hit(uint16_t seg, uint16_t off, uint16_t val) {
+    static int n = 0;
+    if (!g_watch_armed) return;
+    if (n++ >= 24) return;
+    fprintf(stderr, "[WATCH] write %04X:%04X = %04X ring:", seg, off, val);
+    for (int _i = 14; _i > 0; _i--) {
+        const char *nm = g_fn_ring[(g_fn_ring_pos - (unsigned)_i) & 4095];
+        if (nm) fprintf(stderr, " %s", nm + 3);
+    }
+    fprintf(stderr, "\n");
+}
+__attribute__((constructor)) static void watch_env_init(void) {
+    const char *w = getenv("RECOMP_WATCH");
+    unsigned s, o;
+    if (w && sscanf(w, "%x:%x", &s, &o) == 2) {
+        g_watch_seg = (uint16_t)s; g_watch_off = (uint16_t)o;
+        g_watch_armed = 1;
+        fprintf(stderr, "[WATCH] armed on %04X:%04X\n", g_watch_seg, g_watch_off);
+    }
+}
 /* [VERIFY] throwaway: trace-window — armed by the _hread shim after the
  * play map read; dumps the next N TRACE_FN entries (the stall point). */
 static int tw_armed; static unsigned tw_pos;

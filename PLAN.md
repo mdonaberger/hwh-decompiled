@@ -9663,3 +9663,69 @@ format. Two routes: (a) the guest path — unblock the script park so
 the scene decode runs; (b) decode the Sound1.rf scene bitmap with a
 second host shim. Route (a) = the real solution; route (b) = the
 fallback for goldendiff scoring.
+
+### THE TICK-VECTOR ROOT CAUSE CHAIN (verified by write-watch + object dumps)
+
+The regression narrowed decisively. The working log (work/boot_text.log)
+tick #1 reads: `desc6350=400C:00D2 +20vec=004E:04CE` — the SAME object
+pointer as the current builds, but its +0x20 tick vector holds the
+pump manager's tick method (seg078_04CE). Every build since reads
+`+20vec=0000:2010` on the same object — and the object dump proves
+that slot is UNWRITTEN FILL: the neighbors +0x1A/+0x1C hold the
+allocator's 0x1111 fill pattern, and +0x20's 0x2010 = leftover heap
+data, not a stored value.
+
+THE CONCLUSION: the object constructor skipped the tick-method
+registration write. In the working build the constructor wrote
+004E:04CE into +0x20; in every build since it never runs that write.
+The dispatch policy is NOT the variable (verified three ways: the
+obj.good disassembly of seg072_0243 = a plain unconditional
+dispatch_far identical to the reverted source; the near-form 3E52
+routing both applied and reverted with the same cold result; the
+0:2010 MISS skip reproduces the same state).
+
+WHAT WAS RULED OUT (all tested this turn):
+- The dispatch policy (identical old-vs-new, see above)
+- The -O0 vs -O2 build flags (the Makefile's -O2 requirement was
+  tested: no behavioral change; no STACK-LOW fired at -O0 either)
+- The tracked HAL diff window (301f8f6a = the gdi16 text-blitter
+  addition + pure llseek logging — behaviorally benign for boot)
+- 1979390f ("THE TICK FIX LANDS") = PLAN.md ONLY; the seg072 change
+  in its message was never committed (the lifted tree is gitignored)
+- The [kern] engine-command wrappers, the +0x3E0/+0x594 dispatches:
+  cold in BOTH the current and the landed-era builds (not the delta)
+
+WHAT THE WRITE-WATCHES ESTABLISHED (RECOMP_WATCH=seg:off, now wired
+into cpu_platform.c):
+- 0067:6350 (the tick object pointer): 0000 (init) -> 0162 (install
+  #1, the boot timer expiry via seg061_4198 -> seg078_1454 ->
+  seg078_12F7) -> 00D2 (install #2, seg081_118E -> seg078_00B9 ->
+  seg078_188D -> seg078_12F7 -> seg098_0FBB). Install #2 = the movie
+  manager's swap.
+- 400C:00F2 (the vector's offset word): 0000 (init) -> 2010 (the
+  seg097 chain: seg097_04E2 -> 0521 -> 053F -> 0550 -> 0565 -> 0579
+  -> 0098/009C, the value arriving as the CALLER'S stack argument
+  into seg097_009C's es:[bx+0x8] dword store)
+- 0067:8DAC (the tick-handler pointer slot): 0000 -> 8DA0 (the
+  seg097_006F default) -> 03D6/039A/01DE/00DA/0096 (a descending
+  VMT-like sequence through the same seg097_009C passthrough)
+
+THE NEXT CONCRETE STEP (unchanged in target, sharper in aim): find
+the object-construction path for 400C:00D2 and the tick-method
+registration write that the working build performed (+0x20 =
+004E:04CE) and the current builds skip. The comparison anchor =
+boot_text.log (the working boot) — its early boot matches the
+current logs line-for-line through [liveA75] n=1, so the divergence
+sits in the construction between the object allocation and tick #1.
+The obj.good objects are a DIFFERENT instrumentation config (uniform
+per-function size deltas across all 99 files) — not source-diffable
+against the current build; the boot_text-era source state is lost
+except through that object code.
+
+TOOLING ADDED (tracked, reusable):
+- RECOMP_WATCH=seg:off write-watchpoint with fn-ring attribution
+  (cpu_platform.c; built with -DRECOMP_WATCH_MEM now in the script)
+- [obj1st] the first-bad-vector object dump (cpu_platform.c)
+- [mov59] the movie-segment dispatch counter (cpu_platform.c)
+- [swap] the 6350 install probe (seg078, rate-limited to 2 hits)
+- TRACE_FN("seg072_0243") restored (it feeds dump_fn_ring)
