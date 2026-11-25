@@ -657,6 +657,25 @@ void hal_pump_timers(void) {
                   mem_read16(g_cpup, ds_hh, 0x75A0),
                   mem_read16(g_cpup, ds_mn, 0x759E),
                   mem_read16(g_cpup, ds_mn, 0x75A0));
+          if (bqn == 3) {
+              /* byte-scan both DGROUPs for 49 4E 04 00 (far ptr
+               * 0004:4E49 — the play-list enumeration dispatch) */
+              for (unsigned seg_i = 0; seg_i < 2; seg_i++) {
+                  uint16_t sg = seg_i ? 60 : 103;
+                  int hits = 0;
+                  for (unsigned o = 0; o < 0xFFFB; o += 1) {
+                      if (mem_read8(g_cpup, sg, (uint16_t)o) == 0x49
+                          && mem_read8(g_cpup, sg, (uint16_t)(o+1)) == 0x4E
+                          && mem_read8(g_cpup, sg, (uint16_t)(o+2)) == 0x04
+                          && mem_read8(g_cpup, sg, (uint16_t)(o+3)) == 0x00) {
+                          if (hits < 8)
+                              fprintf(stderr, "[4E49ptr] seg%u off %04X\n", sg, o);
+                          hits++;
+                      }
+                  }
+                  fprintf(stderr, "[4E49ptr] seg%u total=%d\n", sg, hits);
+              }
+          }
       }
     }
     /* [VERIFY] throwaway: free-running script tick. The engine's clock
@@ -721,7 +740,8 @@ void USER_SETWINDOWTEXT(CPU *cpu) {
          * the window — the stall point names itself here) */
       static unsigned n;
       if (n < 8) {
-          uint16_t o = a16(cpu, 4), sg = a16(cpu, 6);
+          /* a16: 0=hWnd, 2=lpString off, 4=lpString seg */
+          uint16_t o = a16(cpu, 2), sg = a16(cpu, 4);
           char buf[48]; unsigned k = 0;
           for (; k < 44; k++) {
               uint8_t ch = mem_read8(cpu, sg, (uint16_t)(o + k));
@@ -730,7 +750,7 @@ void USER_SETWINDOWTEXT(CPU *cpu) {
           }
           buf[k] = 0;
           fprintf(stderr, "[settext] #%u hwnd=%u text=\"%s\"\n",
-                  n, a16(cpu, 2), buf);
+                  n, a16(cpu, 0), buf);
       }
     }
     ret16(cpu, 1, 6);

@@ -7247,3 +7247,30 @@ run should show the play name in [settext] if the cmdline play sets
 the title — and the WM_COMMAND File-Open route should set it after
 GetOpenFileName answers. The [settext] trajectory across the play
 load = the document-open progress marker.
+
+### The command table decoded: Open handler = seg004:0x13E2; thunk-called imports get wrong shim frames
+
+The command table (image 0x31828, seg 26's data): 13 {id, 0} pairs —
+About 0x3201, New 0x3265, **Open 0x3266**, Close 0x3267, Save 0x3269,
+SaveAs 0x326A, Print 0x326D, Undo 0x32C9, Cut 0x32CB, Copy 0x32CC,
+Paste 0x32CD, Clear 0x32CE, SelectAll 0x32D0 — followed by the
+handler near-offsets: 0x1308 (About), 0x1338 (New), **0x13E2 (Open)**,
+0x13EA (Close), 0x13F2 (Save), 0x13FA (SaveAs), 0x1402/0x140A/
+0x141D/0x1430... — the WM_COMMAND switch in seg004's code. The Open
+handler = **seg004:0x13E2** (the flow our play load walked: open →
+two reads → the registry stall).
+
+NEW RUNTIME FINDING ([settext] probe, corrected arg layout): the
+SetWindowText calls arrive with GARBAGE args (hwnd=0xFD62/0xFD7E...
+= stack offsets; text empty) — the calls come through MOVABLE-THUNK
+paths where the import stub's bp frame is not the args frame. The
+a16 convention (purge 6: hwnd/off/seg) holds for direct imports
+(LOADMENU's name read fine) but breaks for thunk-called imports —
+a real runtime issue affecting shim args on all thunk-called paths
+(the same movable-thunk mechanism as the pump object's task methods).
+
+NEXT SESSION: (1) read seg004:0x13E2's post-read flow — where the
+play-open stalls (the registry gate inside the Open handler);
+(2) the thunk-frame issue: the import stubs assume bp = the args
+frame; thunk-called imports break it — either the thunks should set
+up a proper frame or the shims need a thunk-aware arg read.
