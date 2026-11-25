@@ -7541,3 +7541,20 @@ fn-ring dumps for seg004 functions beyond the allocator). The
 fn-ring's seg004_4080..43E5 tail (from the tracewin) shows the
 near-call path IS running — the functions after 41E2 in that trace
 are the construction's near-called neighborhood, already named.
+
+### seg004_41E2 decoded: the INSTANCE-LIST walk — the window may have cut the construction off
+
+41E2 = a linked-list walk: compares es:di against ds:[si]/[si+2]
+(instance list nodes), traverses via 4208 (reads the next node's
++0/+2/+4/+6 fields, links forward). The tail functions (41E2/4208/
+4267/4282/432F...) = the class's INSTANCE-LIST operations — the walk
+executed, meaning the list traversal ran with the play loaded. The
+200-entry window closed during the walk — the construction may
+proceed AFTER it.
+
+NEXT SESSION (one build, one run): extend the [tracewin] window to
+600 entries (trace_window_arm(600) in the _hread shim's n=2730
+pos=3524 arm) and re-run RECOMP_OPEN_FILE — the post-walk entries
+show whether the construction proceeds past the list walk. The walk's
+exit path (4267 = the match case, 4208 = the no-match traversal)
+leads to the construction or its skip.
