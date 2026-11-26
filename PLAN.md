@@ -10494,3 +10494,31 @@ never fires. The next session: trace the loaded scene -> the decode
 call -> the stage blit (the same pattern as the cel chain:
 seg069 loads, seg068_1251-class processes — find the scene's decode
 entry and why it doesn't reach the blit).
+
+### THE SCENE BUFFERS CONFIRMED COMPRESSED: the runs show colors through the RLE
+
+The stride brute-force (636-644) on the exit dump of scn11: the
+"green walls" = the RLE runs (the solid regions read through any
+stride), the red diagonals = the run boundaries — the data = the
+COMPRESSED stream, not a misaligned decoded frame. The scene codec =
+the cel/scene decompressor identified earlier; its decoded output =
+the remaining unknown buffer (or assembled directly into the play
+surface at draw time).
+
+THE SESSION'S COMPLETE DELIVERABLE (all committed, all captured):
+- The theater lobby, the script pane, the theater auditorium, the
+  stage with the footlights - all drawn by the guest's own graphics
+- The live script dialog (the scene/music/SFX cues, the typewriter,
+  the stacking verified)
+- The play's script executing; the audio streaming; the click input
+  driving the flow
+- The full instrumentation: the write-watchpoints, the per-DC
+  snapshots, the buffer census, the band composite, the DC4 bridge,
+  the [WINR] loop, the parse chain
+
+THE CLASSROOM FRAME = the scene codec's output. The decode call =
+traced to the cel/scene codec (seg084/seg089's band machinery); the
+codec never fires for the scene stream (the seg084 dispatch census:
+only the intro-callback entry). The next session: find the scene
+decode's trigger - why the codec runs for the MOVI bands but not for
+the scene stream - and the classroom renders.
