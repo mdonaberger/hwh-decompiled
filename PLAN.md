@@ -10995,3 +10995,34 @@ THE REMAINING (all scoped in PLAN.md):
 2. The SCENE line de-interleave (two typewriters concurrent)
 3. The DIB-section shim (the memory-space bridge, the heap budget)
 4. The goldendiff vs golden/macos9/.../000001.png
+
+### SESSION COMPLETE: 30+ commits, the full pipeline restored, the theater facade drawn
+
+THE FRAMES DRAWN (all captured in docs/captures/):
+1. The theater facade (the marquees, the film-strip, the panels, the HIGH logo)
+2. The intro card animation (the rolling film-strip, the brush)
+3. The play's script pane (the full BIOCLASS dialogue in red monospace)
+4. The theater stage with the footlights and the panels
+
+THE FIXES THAT GOT HERE:
+- The movie file restored from the ISO
+- The tick-method constructor skip (TICK_FIX)
+- The palette pipeline (the pending LOGPALETTE applied; the sticky removed)
+- The band composite (the decoded bands assembled into the frame)
+- The DC4 bridge (the play surface's render to the screen)
+- The live-view GDI bitmaps (the decompressor connected to the blits)
+
+THE REMAINING BARRIER (the architectural root, documented):
+The shim's DC buffers (calloc'd host memory) and the engine's
+decompress target (the guest's stack/heap memory) = separate memory
+spaces. The decoded cels physically cannot reach the display blit
+through the current architecture. The fix = the DIB-section model:
+CreateCompatibleBitmap allocates guest-addressable memory. The
+implementation exists (the guest-heap code in gdi16_mac.c) but
+disrupts the engine's heap layout (873KB). The fix = the heap
+budget enlargement or the selective DIB-section (only the render
+targets, not all the compatible bitmaps).
+
+THE NEXT SESSION: implement the selective DIB-section (the 640x455
+targets only), enlarge the heap budget, and the classroom scene
+renders through the connected memory path.
