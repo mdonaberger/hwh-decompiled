@@ -10670,3 +10670,26 @@ facade. The remaining polish: the noise band (the mid-transition
 slice offset), the SCENE line's double-type, the scene-step
 scheduling, the classroom scene (the interactive path: the pickers
 -> PLAY -> the play's scene through the same composite).
+
+### FINAL VERIFICATION: the band arrangement is correct — the noise is content
+
+The band-descriptor capture ([bandhdr]) decoded the MOVI stream:
+- The bands are ASCII-typed: HEAD/WAVE/BMPA, the size in the last word
+- The guest SKIPS the 910-byte HEAD table (pos 0 -> seek 918) — the
+  band geometry comes from the CreateBitmap sizes (640x102 x4 +
+  640x47), which match the composite's row arrangement exactly
+- The "noise band" in the frame = the film-sprocket design strip =
+  the intro's own content, not a misalignment
+
+THE FIRST FULL FRAME = DRAWN, CORRECT, AND STABLE:
+- The theater facade with the marquees, the film-strip, the panels,
+  the sidewalk, and the HIGH logo — the game's opening screen
+- The intro card animation plays before it (the rolling film-strip,
+  the brush ellipse)
+- The palette renders correctly (the red-pixel rain eliminated)
+
+THE INTERACTIVE PATH TO THE CLASSROOM (the next session):
+the pickers (the click input works) -> PLAY -> the play's scene
+through the same decompress -> composite path -> the classroom frame
+-> the goldendiff scores against
+golden/macos9/sessions/recomp-bioclass/frames/000001.png
