@@ -10472,3 +10472,25 @@ the scene-step scheduling (the concurrent-typewriter defect) and the
 placement record. The next session: trace the scene-step scheduler
 (why the two scene texts run concurrently instead of sequentially) —
 the sequential fix = the scene draw = the classroom frame.
+
+### THE DIALOG PANE VERIFIED WORKING: the lines stack, the typewriter runs
+
+The TextOut sequence (boot_dc4comp.log) shows the pane CORRECT:
+- y=318/341/364/380/396/419 = the lines STACK in order
+- The per-word typewriter: "S"+"CENE: "+"in the classroom. " drawn as
+  sequential word fragments at the advancing x
+- The inline cues render: " MX: rock & roll ", " TITLE: Biology
+  Class ", " SFX: crowd whispering " — the script's production cues
+- The NARRATOR block: the label + the full Susan text wrapping
+  across the pane's lines
+
+The ONLY artifact: the SCENE line drew twice at y=341 (the first
+draw = over the boot's leftover) — a one-time clear issue, minor.
+
+THE PANE IS DONE. The remaining frame target = THE STAGE's scene
+bitmap: the scene = streamed from Sound1.rf (the 62KB/37KB chunks),
+loaded into the stash blocks, but the DECODE->BLIT to the stage =
+never fires. The next session: trace the loaded scene -> the decode
+call -> the stage blit (the same pattern as the cel chain:
+seg069 loads, seg068_1251-class processes — find the scene's decode
+entry and why it doesn't reach the blit).
