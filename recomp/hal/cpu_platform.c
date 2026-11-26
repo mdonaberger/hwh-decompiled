@@ -291,6 +291,8 @@ void dump_walk_table(CPU *cpu) {
 void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
     trace_call(cpu, 'f', seg, off);
     if (seg == 0x59) { static unsigned m59n; if ((m59n++ % 20) == 0) fprintf(stderr, "[mov59] dispatch %04X:%04X n=%u\n", seg, off, m59n); }
+    if (seg == 0x54) { static unsigned m54n; if ((m54n++ % 50) == 1) fprintf(stderr, "[dec54] dispatch %04X:%04X n=%u\n", seg, off, m54n); }
+    if (seg == 0x44) { static unsigned m44n; if ((m44n++ % 10) == 1) fprintf(stderr, "[cmd44] dispatch %04X:%04X n=%u\n", seg, off, m44n); }
     { /* [VERIFY] first-dispatch object dump: the tick dispatch's object fields, so the VMT
        * contents are visible at tick #1 (400C:00D2 +0x20 held 004E:04CE in the working build). */
       static int dumped;

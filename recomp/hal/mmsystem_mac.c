@@ -138,8 +138,10 @@ void MMSYSTEM_WAVEOUTWRITE(CPU *cpu) {
     if (hseg) {
         nbytes = mem_read32(cpu, hseg, (uint16_t)(hoff + 12));
         { static int dn; if ((dn++ % 6) == 0)
-            fprintf(stderr, "[hdr] hdr=%04X:%04X +0C=%08X +14=%08X\n", hseg, hoff,
-                    mem_read32(cpu, hseg, (uint16_t)(hoff + 12)), mem_read32(cpu, hseg, (uint16_t)(hoff + 20))); }
+            fprintf(stderr, "[hdr] hdr=%04X:%04X lpData=%04X:%04X +0C=%08X +4=%08X +8=%08X\n", hseg, hoff,
+                    mem_read16(cpu, hseg, (uint16_t)(hoff + 2)), mem_read16(cpu, hseg, hoff),
+                    mem_read32(cpu, hseg, (uint16_t)(hoff + 12)), mem_read32(cpu, hseg, (uint16_t)(hoff + 4)),
+                    mem_read32(cpu, hseg, (uint16_t)(hoff + 8))); }
         /* the engine's hdr carries only a near offset (the seg var stays
          * 0); the authoritative chunk size lives at MAIN16 ds:[0x7582].
          * law: seg089.c wr2553 fills dwBytes from that word. */
