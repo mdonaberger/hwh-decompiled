@@ -95,7 +95,7 @@ void hwh_host_frame_pump(void) {
        * Unset to restore. */
       static const char *dc4c;
       if (!dc4c) dc4c = getenv("RECOMP_DC4_COMPOSITE");
-      if (dc4c && *dc4c && g_surface_ready) {
+      if (dc4c && *dc4c && g_surface_ready && 0) { /* DISABLED: masks the pump's missing frame blit */
           extern int hwh_dc4_snapshot(uint8_t *dst, int dstlen);
           unsigned nz4 = 0;
           uint8_t tmp[291200];
@@ -158,7 +158,7 @@ void hwh_host_frame_pump(void) {
        * = glitch rain. The band blit must use the MOVI's own rects. */
       static const char *bcomp;
       if (!bcomp) bcomp = getenv("RECOMP_BAND_COMPOSITE");
-      if (bcomp && *bcomp && g_surface_ready) {
+      if (bcomp && *bcomp && g_surface_ready && 0) { /* DISABLED: wrong rects + wrong offsets = the glitch rain */
           CPU *cc = hal_cpu();
           static const struct { uint16_t sel; uint32_t off; int row; } bands[] = {
               { 0x4028, 0x10,   0   },
@@ -338,6 +338,8 @@ static void hwh_exit_dump(void) {
               }
           }
       } }
+    { extern void hwh_bitmap_inventory_dump(void);
+      hwh_bitmap_inventory_dump(); }
     fprintf(stderr, "[exitdump] 4014 hi/lo + pal + g_idx + scn9/scn11 written\n");
 }
 

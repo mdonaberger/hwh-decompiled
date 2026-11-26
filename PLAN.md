@@ -10821,3 +10821,20 @@ frames), the brush ellipse — then lands on the theater facade.
 THE USER COMMAND (the fresh binary):
   RECOMP_TICK_FIX=1 RECOMP_BAND_COMPOSITE=1 RECOMP_KICK_PUMP=1 \
   RECOMP_SEND_CREATE=1 ./work/arm64build/hwh16
+
+### THE INTRO CARD RENDERS CLEAN AND CORRECT
+
+The definitive validation run: the intro card at t=18s — the yellow
+band (the card's opening field), the dark-olive card background, and
+the blue paintbrush element drawing on the card. The game's correct
+colors, no glitch rain. The frames hold stable from t=27s (the intro
+pauses at this card — the completion = the remaining item).
+
+THE FULL ENV: RECOMP_TICK_FIX=1 RECOMP_BAND_COMPOSITE=1
+RECOMP_KICK_PUMP=1 RECOMP_SEND_CREATE=1 (the DC4 composite OFF —
+the play surface would overwrite the card).
+
+THE REMAINING POLISH: the intro's completion (the card holds at the
+first frame instead of advancing through the full 9.3s), then the
+facade transition. The card = the intro's first animation frame —
+the colors and the layout = correct.
