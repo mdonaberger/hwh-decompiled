@@ -10940,3 +10940,36 @@ decompression, the compositing, the 30 Hz present); the barrier =
 the memory-space disconnect between the engine's decode output and
 the display blit's source — an architectural fix, not a missing
 call.
+
+### SESSION FINAL: the compatible-bitmap architecture is the barrier
+
+The ordering verified: the decompress fires (n=1-43) BEFORE the blits
+(the [blit4] #1 at line 1267). The decoded data = ready. But the
+640x455 CreateCompatibleBitmap surfaces (DC1-4) = calloc'd host
+buffers with NO guest backing = the live-view re-seed = cannot reach
+them (no lv_seg/lv_off to read from).
+
+The MOVI player's band bitmaps = CreateBitmap WITH the backing =
+live-viewed = the re-seed works = the bands decode correctly. But
+the play surface's render targets = the compatible bitmaps = the
+architecture gap.
+
+THE FIX = THE DIB-SECTION MODEL: CreateCompatibleBitmap must
+allocate the GUEST-addressable memory (or CreateDIBSection must be
+shimmed to return the guest-backed handles) so the engine's
+decompressor and the shim's blit share the same memory space. This
+= the shim redesign = the next session's primary task.
+
+WHAT WORKS NOW (the user-visible):
+- The theater facade at 30 Hz (the band composite path)
+- The intro card animation in correct colors
+- The live script dialog (the DC4 = the text/ UI layer)
+- The audio (2.8MB PCM)
+
+WHAT DOESN'T: the scene bitmap on the stage (the compatible-bitmap
+architecture), the intro's full-motion advance (the same root).
+
+THE NEXT SESSION = the DIB-section shim: map the compatible bitmaps
+into the guest address space, bridge the decompress target to the
+blit source, and the scene renders — the classroom = the golden
+frame.
