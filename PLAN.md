@@ -10801,3 +10801,23 @@ theater facade, the palette correct, the dialog live). The
 intro/classroom video = the draw chain traced one level deeper; the
 break = inside the chain, the entry probes = the next session's
 first hour.
+
+### THE HOP PROBES: all three fire in the current build — the draws ARE happening
+
+The hop-by-hop probes: 0F0A = 422 entries, 079_0000 = 6, the final
+BitBlt = 125 — THE DRAWS FIRE in the freshly built binary.
+
+CRITICAL REALIZATION: the user's "red marching pixels" report came
+from a binary that still contained the STICKY SPLASH PALETTE — the
+saboteur that overwrites the guest's realized palette every frame.
+The sticky was removed in the latest build (the palette now applies
+per present from g_pal_pending). The user needs to run the freshly
+built binary.
+
+THE CURRENT BUILD'S CAPTURES: the intro plays in correct colors —
+the yellow card, the rolling film-strip (the colors advance between
+frames), the brush ellipse — then lands on the theater facade.
+
+THE USER COMMAND (the fresh binary):
+  RECOMP_TICK_FIX=1 RECOMP_BAND_COMPOSITE=1 RECOMP_KICK_PUMP=1 \
+  RECOMP_SEND_CREATE=1 ./work/arm64build/hwh16
