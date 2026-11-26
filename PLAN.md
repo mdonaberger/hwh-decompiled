@@ -10266,3 +10266,30 @@ attach -> THE THEATER STAGE -> the live dialog -> the screen at
 30 Hz. The stage's scene bitmap (the classroom) = the remaining
 render target — the dialog layer = working, the scene layer = the
 cel placement (the decoded cels sit in 4014's blocks).
+
+### TURN CLOSE: the dialog works, the scene assembly target remains unknown
+
+The exit dumps of the scene buffers (scn9/scn11) = the compressed
+stash pattern again (the striped noise) — the scene bitmap's ASSEMBLY
+target (the decompressed classroom bitmap = the frame's 291200 bytes
+of real pixels) lives in some other buffer or is assembled on the fly
+into the play surface (DC4's stage region = black because the scene
+command's bitmap draw = sequenced behind the still-unlocated state).
+
+WHAT IS ON SCREEN AND WORKING (all captured):
+- The theater stage (the starfield, the footlights, the apron)
+- The marquee panels
+- THE LIVE SCRIPT DIALOG: the SCENE/NARRATOR/GARY/SUSAN lines
+  executing in the green pane (the stacking works; only the SCENE
+  line shows a double-draw remnant)
+- The play's script = executing; the input = working; the exit =
+  clean
+
+THE NEXT SESSION'S TWO ITEMS (unchanged in substance):
+1. The dialog pane's double-draw remnant (the SCENE line) — find the
+   pane's clear
+2. The scene bitmap's assembly target: instrument the engine's
+   scene-draw call (the script's scene command -> the decompress ->
+   the blit) — the handler chain runs through seg068_1251 (the cel
+   loader) and seg069 (the streamer); the decode/blit call after the
+   load = the last untraced link

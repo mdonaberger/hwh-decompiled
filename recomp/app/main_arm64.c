@@ -287,7 +287,17 @@ static void hwh_exit_dump(void) {
     if (fp) { fwrite(g_pal, 1, 1024, fp); fclose(fp); }
     FILE *fi = fopen("/tmp/hwh_gidx_final.raw", "wb");
     if (fi) { fwrite(g_idx, 1, 291200, fi); fclose(fi); }
-    fprintf(stderr, "[exitdump] 4014 hi/lo + pal + g_idx written\n");
+    /* the scene buffers: scn9 (4019:BA) and scn11 (401C:E6) = the
+     * scene-bitmap assembly targets (the census showed them filling) */
+    if (cc->sel_base[0x4019]) {
+        FILE *f9 = fopen("/tmp/hwh_scn9_final.bin", "wb");
+        if (f9) { fwrite(cc->mem + cc->sel_base[0x4019] + 0xBA, 1, 291200, f9); fclose(f9); }
+    }
+    if (cc->sel_base[0x401C]) {
+        FILE *f11 = fopen("/tmp/hwh_scn11_final.bin", "wb");
+        if (f11) { fwrite(cc->mem + cc->sel_base[0x401C] + 0xE6, 1, 291200, f11); fclose(f11); }
+    }
+    fprintf(stderr, "[exitdump] 4014 hi/lo + pal + g_idx + scn9/scn11 written\n");
 }
 
 int main(int argc, char *argv[]) {
