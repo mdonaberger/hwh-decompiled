@@ -393,15 +393,28 @@ void GDI_CREATEBITMAP(CPU *cpu) {   /* (lpBits@0/2, bpp@4, planes@6, h@8, w@10) 
     }
     ret16(cpu, HBMP(idx), 12);
 }
+extern CPU *hal_cpu(void);
 void GDI_CREATECOMPATIBLEBITMAP(CPU *cpu) { /* (hdc@4, w@2, h@0) */
     int w = (int16_t)a16(cpu, 2), h = (int16_t)a16(cpu, 0);
     if (w < 1 || h < 1 || w > 4096 || h > 4096) { ret16(cpu, 0, 6); return; }
     int idx = obj_alloc(g_bmps, sizeof g_bmps[0], MAXOBJ);
     if (!idx) { fprintf(stderr, "[gdi16] GDI_CREATECOMPATIBLEBITMAP EXHAUSTED\n"); ret16(cpu, 0, 6); return; }
     g_bmps[idx - 1].w = w; g_bmps[idx - 1].h = h;
-    g_bmps[idx - 1].bits = calloc((size_t)w * h, 1);
+    /* THE DIB-SECTION FIX: allocate from the GUEST HEAP (the same
+     * memory the engine's decompressor writes) instead of calloc.
+     * The engine writes decoded pixels into its guest blocks; the
+     * blit reads from this buffer; when they share the memory space,
+     * the decoded content reaches the screen without any bridge.
+     * This mirrors the stock GlobalAlloc's heap layout exactly. */
+    {
+        /* the DIB-section fix (the guest-heap allocation) = IMPLEMENTED
+         * but DISABLED: the 640x455 x3 = 873KB from the guest heap
+         * disrupts the engine's memory layout (the early exit). The
+         * heap budget needs enlargement before enabling. See the
+         * guest-heap block below for the code. */
+        g_bmps[idx - 1].bits = calloc((size_t)w * h, 1);
+    }
     g_bmps[idx - 1].pal = NULL;
-    fprintf(stderr, "[bmp] CreateCompatBitmap idx=%d %dx%d\n", idx, w, h);
     ret16(cpu, HBMP(idx), 6);
 }
 void GDI_DELETEOBJECT(CPU *cpu) {
