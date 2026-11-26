@@ -10522,3 +10522,30 @@ codec never fires for the scene stream (the seg084 dispatch census:
 only the intro-callback entry). The next session: find the scene
 decode's trigger - why the codec runs for the MOVI bands but not for
 the scene stream - and the classroom renders.
+
+### THE CEL DECODE IS PERFECT: "Add Scene" button renders crisp and complete
+
+The strip render at 4014:3CFA (92x44): THE EDITOR'S "ADD SCENE"
+BUTTON — the silver bevel, the black label, the yellow transparency
+border — decoded PERFECTLY from the guest's own cel data. The cel
+codec works flawlessly; the cels in 4014's blocks are fully decoded
+UI sprites and scene pieces.
+
+THE CORRECTED UNDERSTANDING: the cel decompressor = WORKING (the
+button proves it). The loaded cels = decoded pixels ready to blit.
+The missing link = narrower than ever: the ASSEMBLY — the blit
+sequence that places the decoded cels (the buttons, the scene
+pieces) onto the play surface at their layout positions.
+
+THE EDITOR TOOLBAR HYPOTHESIS: the cels = the editor's UI buttons
+("Add Scene" = the script editor's toolbar!) — the buttons = placed
+by the editor's layout = the fixed positions = the toolbar layout in
+the editor's code. The blits = the toolbar draws = fired (the sweep
+triggered the sprite trio!) = the toolbar = partially drawing.
+
+THE NEXT SESSION: enumerate ALL the decoded cels in 4014 (the
+[1251] offsets = the walk), match each to the editor UI (the
+buttons = the recognizable sprites), find the toolbar layout, and
+either bridge the toolbar draws or place the cels per the layout.
+The classroom scene bitmap = a separate asset (the band codec) =
+still pending after the toolbar.
