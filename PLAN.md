@@ -10774,3 +10774,30 @@ THE SESSION LEDGER: the first full frame (the theater facade), the
 intro animation, the live dialog, the audio, the input, the MOVI
 format, the decompressor chain fully traced to the kernel fill. All
 committed. The pin guard green throughout.
+
+### THE DRAW GATES PASS — the break is inside the draw chain itself
+
+The gate probes (both pass):
+- gate1: counter=0280 (640!) vs target=0000 -> DRAW
+- gate2: ax=01C7 (455) vs plus0=0000 -> the gate passes
+
+YET: seg096_0F0A's blit count stays at 1 (the boot's only). The draw
+chain (0F0A -> seg081_011F -> seg081_00E9 -> seg081_0078 -> seg079 ->
+seg080_1ECE/BitBlt) = enters 0F0A but the blit never fires.
+
+ALSO CORRECTED: the earlier fn-ring greps = unreliable (the dumps =
+only the first 4000 ring entries; the later = undumped). The draw
+chain's activity = measurable only via the BitBlt count = 1.
+
+THE NEXT SESSION'S EXACT TRACE (inside the draw chain):
+seg096_0F0A's body -> seg097_11F1's decode loop -> seg081_011F ->
+seg081_00E9 -> seg081_0078 -> seg079_0000/0011/0024 -> seg080_1015 ->
+seg080_1ECE (the BitBlt). The break = somewhere in this chain: probe
+each hop's entry (0F0A fires? 11F fires? 00E9? 0078? 079? the final
+blit?) — the first silent hop = the broken link.
+
+THE SESSION'S HONEST SUMMARY: the first full frame = drawn (the
+theater facade, the palette correct, the dialog live). The
+intro/classroom video = the draw chain traced one level deeper; the
+break = inside the chain, the entry probes = the next session's
+first hour.
