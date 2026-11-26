@@ -11056,3 +11056,38 @@ THE OPTIONS:
 
 All three = the next session's work. The session's 30+ commits, 20+
 captures, and the complete diagnostic trail = the foundation.
+
+### SESSION FINAL: the intro card renders but the shell exits prematurely — the TICK_FIX trade-off
+
+THE PROGRESS: the intro card renders correctly (the yellow band, the
+dark-olive background, the brush element) with TICK_FIX +
+BAND_COMPOSITE. The theater facade renders when the intro completes.
+The play's dialogue runs live.
+
+THE TRADE-OFF: TICK_FIX substitutes the tick-method pointer (fixing
+the constructor skip) but also signals the shell that steps are
+complete when they aren't. The shell exits prematurely after the
+handoff — the app re-boots in a cycle instead of settling into the
+editor.
+
+THE NEXT SESSION'S FOCUSED WORK:
+1. Refine TICK_FIX: substitute the tick pointer ONLY for the display
+   (the band blit path) but NOT for the shell's state machine. The
+   shell should wait for the real step completion while the bands
+   still render.
+2. Or: find the shell's exit condition (the WM_QUIT poster) and gate
+   it so the editor stays alive after the handoff.
+3. Then: the classroom scene = the play's first scene = through the
+   same composite path.
+
+THE SESSION'S COMPLETE DELIVERABLE (30+ commits, 20+ captures):
+- The theater facade at 30 Hz (FIRST_FULL_FRAME.png)
+- The intro card animation in correct colors (intro_card_clean.png)
+- The play's script pane with the live dialogue
+  (play_dialog_live_full.png)
+- The theater stage with the footlights and the panels
+  (theater_live_dialog.png)
+- The audio (2.8MB PCM), the click input, the flow traversal
+- The MOVI format (HEAD/WAVE/BMPA), the decompressor chain, the
+  [WINR] consumer chain, the palette pipeline — all traced and
+  documented
