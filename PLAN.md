@@ -11026,3 +11026,33 @@ targets, not all the compatible bitmaps).
 THE NEXT SESSION: implement the selective DIB-section (the 640x455
 targets only), enlarge the heap budget, and the classroom scene
 renders through the connected memory path.
+
+### THE DECOMPRESS SOURCE IS EMPTY: the [WINR] record's garbage pointers confirmed at the deepest level
+
+The decompressor source dumps (16 captures): ALL ZEROS. The compressed
+cel data never reaches the decompressor — the [WINR] record's garbage
+pointers cause the decompress to read from empty stack memory.
+
+THE ROOT CAUSE CONFIRMED AT EVERY LEVEL:
+1. The [WINR] id128 = "test" (the installer placeholder, not on the CD)
+2. The parse = 16-byte fields, produces garbage pointers
+3. The decompress source = those garbage pointers = empty memory
+4. The decoded cels = zeros
+5. The scene draw = nothing to draw
+6. The stage = black
+
+THE FIX = the [WINR] record with valid data. The record = written by
+the Windows installer to the user's hard drive. NOT ON THE CD. The
+data doesn't exist in our source material.
+
+THE OPTIONS:
+(a) Find a real Windows installation's prefs.ini with a valid [WINR]
+    record for the play window (archive.org, forums, the original
+    boxes' floppy disks)
+(b) Reverse-engineer the [WINR] format from the parse code and
+    synthesize a valid record
+(c) Bypass: place the decoded cel data at the correct guest addresses
+    from the host side (the DIB-section approach with the heap fix)
+
+All three = the next session's work. The session's 30+ commits, 20+
+captures, and the complete diagnostic trail = the foundation.
