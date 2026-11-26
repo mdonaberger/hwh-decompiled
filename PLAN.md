@@ -10748,3 +10748,29 @@ SESSION FINAL: the first full frame (the theater facade), the intro
 animation, the live dialog, the audio, the input, the MOVI format,
 the decompressor proven alive (the hook), and the transient
 lifecycle understood. All committed.
+
+### THE DECOMPRESSOR CORE FOUND: seg097_1040 -> seg061_148F (the kernel fill) -> seg097_11F1 (the loop)
+
+The decompress chain fully traced:
+seg085_0D2E/0D32 (the entry, the size = the first byte+1)
+  -> seg097_103C/1040 (the setup: the bounds checks vs 0x10000)
+    -> seg061_148F (THE KERNEL FILL — the same kernel family as the
+       timer dispatch; the args = the dest/src/size)
+    -> seg097_11F1 (the decode loop)
+
+THE KERNEL FILL = the decompression engine — the same seg061 kernel
+that drives the timers walks the decode. The cel codec = the kernel
+fill variant; the scene codec = the same family. ONE subsystem: the
+kernel's fill kernel IS the decompressor.
+
+THE NEXT SESSION'S HOOK (final form): instrument seg061_148F's entry
+(the args = the dest far ptr, the src far ptr, the size) — every
+fill call = visible: the timer walks, the decompressions, the blits.
+The decoded cel = the fill's dest after the return. The placement =
+the dest pointers across the decode sequence = the layout decoded
+from the fill call sequence itself.
+
+THE SESSION LEDGER: the first full frame (the theater facade), the
+intro animation, the live dialog, the audio, the input, the MOVI
+format, the decompressor chain fully traced to the kernel fill. All
+committed. The pin guard green throughout.
