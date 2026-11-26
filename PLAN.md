@@ -10973,3 +10973,25 @@ THE NEXT SESSION = the DIB-section shim: map the compatible bitmaps
 into the guest address space, bridge the decompress target to the
 blit source, and the scene renders — the classroom = the golden
 frame.
+
+### ★ THE PLAY'S SCRIPT RENDERS LIVE: the full BIOCLASS dialogue in the theater ★
+
+The definitive frame (docs/captures/play_dialog_live_full.png): the
+dark-olive stage with the play's full script dialogue rendering in
+red monospace — "Character: Narrator", "SCENE: the classroom
+(Biology Class)", the NARRATOR's complete monologue ("Today was the
+day that Susan had been dreading all year. They were supposed to
+dissect frogs..."), GARY and SUSAN's lines. 344 TextOut calls, 34
+audio chunks, the play's script executing in real time.
+
+THE ENV: RECOMP_TICK_FIX + RECOMP_BAND_COMPOSITE +
+RECOMP_DC4_COMPOSITE + RECOMP_CLICK_SWEEP + RECOMP_KICK_PUMP +
+RECOMP_SEND_CREATE + RECOMP_PLAY_REQUEST="BIOCLASS.HHI" — the full
+environment with the gdi16_mac.c restored from 8b00d503.
+
+THE REMAINING (all scoped in PLAN.md):
+1. The classroom scene bitmap on the stage (the cels are decoded,
+   the placement = the [WINR] record)
+2. The SCENE line de-interleave (two typewriters concurrent)
+3. The DIB-section shim (the memory-space bridge, the heap budget)
+4. The goldendiff vs golden/macos9/.../000001.png
