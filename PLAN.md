@@ -10838,3 +10838,28 @@ THE REMAINING POLISH: the intro's completion (the card holds at the
 first frame instead of advancing through the full 9.3s), then the
 facade transition. The card = the intro's first animation frame —
 the colors and the layout = correct.
+
+### THE PLAY'S SCRIPT PANE RENDERS LIVE IN CORRECT COLORS
+
+The full-sequence run (the play request + all the fixes): the intro
+card plays -> the transition fires at ~t=50s -> THE PLAY'S SCRIPT
+PANE renders on the full screen (docs/captures/play_script_live.png):
+
+- The dark-olive stage background (the correct color)
+- "Character" / "Narrator" (the red labels)
+- THE FULL BIOCLASS DIALOGUE in red monospace: the SCENE header, the
+  complete NARRATOR passage ("Today was the day that Susan had been
+  dreading all year..."), the GARY/SUSAN lines
+
+THE KNOWN DEFECT: the SCENE line = double-typed ("the classroom
+(BIO II)" interleaved with "(Biology Class)") — the two scene-part
+typewriters running concurrently = the scene-step scheduling issue.
+
+THE SEQUENCE NOW WORKS END TO END:
+the boot -> the intro card -> THE TRANSITION -> the play's script
+pane with the live dialogue -> the clean hold.
+
+THE NEXT SESSION: (1) the scene-step scheduling fix (the SCENE line
+de-interleave), (2) the classroom scene bitmap on the stage (the
+cels are decoded and the composite path works — the placement =
+the remaining), (3) the goldendiff vs the golden master.
