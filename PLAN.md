@@ -10378,3 +10378,23 @@ candidates: "BIOCLASS" (the play name), the empty string (the
 default), the 16-byte padded variants, the numeric forms. The parse's
 output instrumentation (seg082_0552's store) reads back the field
 semantics per iteration.
+
+### THE [WINR] EXPERIMENT LOOP WORKS: the value changes the render
+
+Candidate 1: id128 = "0,0,640,320" (the stage rect as numbers).
+RESULT: the render CHANGED — the card's top band now shows dense
+green/pink/blue/red decoration (vs the previous plain yellow band).
+The parse reads the value and the engine's render responds.
+
+The backup: /tmp/prefs_backup.ini (the original "test" state).
+
+THE LOOP (now proven): edit prefs.ini [WINR] id128 -> run -> capture
+-> compare. Each iteration ~60 s. The candidates queue:
+- The comma-separated variants (the order: x,y,w,h vs w,h,x,y)
+- The 16-byte padded text fields (the scanner's stride)
+- The numeric forms (the decimal vs the hex)
+- The window-name forms ("BIOCLASS", "STAGE")
+- The empty value (the engine's default)
+
+The parse-output probe (the [winr] ring + seg082_0552's store) reads
+back the field semantics per iteration.
