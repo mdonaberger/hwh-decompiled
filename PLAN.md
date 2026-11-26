@@ -10398,3 +10398,25 @@ THE LOOP (now proven): edit prefs.ini [WINR] id128 -> run -> capture
 
 The parse-output probe (the [winr] ring + seg082_0552's store) reads
 back the field semantics per iteration.
+
+### THE [WINR] PARSE DECODED ONE LEVEL DEEPER: a 16-byte-stride argument array
+
+The [wfield] census (the per-field probe in seg097_0486): the parse
+walks the CALLER'S ARGUMENT ARRAY with the 16-byte stride (the
+strpos values = the stack offsets: 05F2, 0038, 01B6, 0100, 0040,
+001C...), each field's first byte = 01 (the type tag). 193 census
+hits = the parse = called for MANY objects (not just id128) — the
+parse = the OBJECT SYSTEM's argument parser (the seg082/seg097 layer
+= the object framework, not the [WINR]-specific code).
+
+THE ARCHITECTURE PICTURE, FINAL: the [WINR] id128 value feeds the
+OBJECT SYSTEM's argument parser (16-byte tagged argument blocks).
+The play window's definition = the argument blocks = the object
+system's calling convention. The semantics = the object system's =
+decode via the type tags and the argument handlers (seg068_022A's
+store = the destination).
+
+THE NEXT SESSION: instrument seg068_022A's store (the destination
+buffer) to read the PARSED argument blocks, then correlate the type
+tags with the object handlers. The [WINR] value experiments continue
+in parallel (the loop = proven at 60 s per iteration).
