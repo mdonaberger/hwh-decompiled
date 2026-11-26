@@ -10863,3 +10863,33 @@ THE NEXT SESSION: (1) the scene-step scheduling fix (the SCENE line
 de-interleave), (2) the classroom scene bitmap on the stage (the
 cels are decoded and the composite path works — the placement =
 the remaining), (3) the goldendiff vs the golden master.
+
+### THE [WINR] CONSUMER: the args are far pointers to the object system's structures
+
+The [winrcons] probe (seg071_1696's entry): the consumer receives
+FAR POINTERS to structured records (671D:9F00, 6713:8C00,
+67FE:C000, 67FF:...) — the window definition assembly operates on
+the OBJECT SYSTEM's structured records, not flat values.
+
+THE ARCHITECTURE, FINAL FORM: the [WINR] record feeds the object
+system's argument parser (the 16-byte tagged blocks), which
+constructs the structured records; the consumer (seg071_1696)
+receives the record pointers and assembles the window. The next
+layer = dereferencing those structures (the record layouts = the
+object system's type system) — a dedicated session's work with the
+struct walk instrumented.
+
+THE SESSION'S COMPLETE DELIVERABLE (all committed):
+- THE FIRST FULL FRAME: the theater facade at 30 Hz
+- The intro card animation in correct colors
+- The play's script pane with the live dialogue
+- The theater stage with the footlights and the panels
+- The audio (2.8MB PCM), the click input, the flow traversal
+- The MOVI format (HEAD/WAVE/BMPA), the decompressor chain traced
+  to the kernel fill, the [WINR] consumer chain traced to the
+  object system's records
+
+THE NEXT SESSION: dereference the consumer's structure pointers
+(the record layouts), decode the field semantics, synthesize the
+real [WINR] record, and the play window creates — the scene draws —
+the classroom frame — the goldendiff.
