@@ -10606,3 +10606,35 @@ interleave (the scene-step scheduling); the intro's video bands
 render with correct colors now but the band-draw trigger is still
 gated — the proper full-motion intro needs the band blit rects from
 the MOVI stream.
+
+### ★ THE FIRST FULL FRAME IS DRAWN ★
+
+The complete theater facade — the game's opening screen — rendered
+from the guest's own decoded graphics at 30 Hz
+(docs/captures/FIRST_FULL_FRAME.png):
+
+- "Choose your setting" — the marquee, the 6 selection boxes, the
+  up/down arrows
+- "Choose your characters" — the 7 boxes, the arrows
+- The film-strip: the actor portrait cells
+- The pink-striped marquee panels
+- The sidewalk strip
+- THE HIGH LOGO: the varsity blue/white/gold lettering on the black
+  panel
+
+THE TWO FIXES THAT GOT HERE:
+1. THE PALETTE: GDI_CREATEPALETTE captured the guest's LOGPALETTE
+   into g_pal_pending but nothing applied it; the sticky splash
+   palette then overwrote everything every frame (the "red marching
+   pixels"). The pending palette now applies per present; the sticky
+   is removed.
+2. THE BAND COMPOSITE re-enabled with correct colors: the bands are
+   full-width slices (4x640x102 + 640x47 = 455 rows exactly).
+
+THE RUN: RECOMP_TICK_FIX=1 RECOMP_BAND_COMPOSITE=1 RECOMP_KICK_PUMP=1
+RECOMP_SEND_CREATE=1 ./work/arm64build/hwh16
+
+REMAINING POLISH: the band-to-row alignment (the noise band between
+the film-strip and the panels = the mid-transition slice offset),
+the SCENE line's double-type, the scene-step scheduling. The
+classroom play frame = the interactive path (the pickers -> PLAY).

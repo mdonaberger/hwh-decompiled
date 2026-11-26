@@ -132,8 +132,10 @@ void hwh_host_frame_pump(void) {
             }
         }
       }
-      extern int hwh_splash_pal_sticky(void); hwh_splash_pal_sticky();
-      extern int hwh_splash_repaint_if_empty(void); hwh_splash_repaint_if_empty(); }
+      /* the sticky splash palette REMOVED: it overwrote the guest's
+       * realized palette every frame (the "red marching pixels") — the
+       * guest's own CreatePalette -> g_pal_pending -> g_pal is the
+       * authoritative path now */ }
     { /* [VERIFY] the surface-object bridge probe: sample sel 4009:0210 (the
        * movie/scene surface the decoder writes) to see if the frame
        * content lives there instead of g_idx. */
@@ -156,7 +158,7 @@ void hwh_host_frame_pump(void) {
        * = glitch rain. The band blit must use the MOVI's own rects. */
       static const char *bcomp;
       if (!bcomp) bcomp = getenv("RECOMP_BAND_COMPOSITE");
-      if (bcomp && *bcomp && getenv("RECOMP_BAND_COMPOSITE") && 0) {
+      if (bcomp && *bcomp && g_surface_ready) {
           CPU *cc = hal_cpu();
           static const struct { uint16_t sel; uint32_t off; int row; } bands[] = {
               { 0x4028, 0x10,   0   },
