@@ -10443,3 +10443,32 @@ scene draw fires = the classroom renders = the goldendiff starts.
 ALSO COMMITTED THIS TURN: the bitmap-aware DC snapshot (reading the
 selected bitmap's bits — the Win32 semantics the earlier dump
 missed), and the per-DC exit census.
+
+### THE [WINR] LENGTH EXPERIMENT: no visible change — the scene gate is elsewhere
+
+The 288-char record (18 fields x 16, the stage rect repeated): the
+frame = IDENTICAL to the shorter values — the starfield stage, the
+interleaved dialog, the panels. The value length does not affect the
+scene render.
+
+THE INTERLEAVED DIALOG persists WITHOUT ANIM_SKIP too — the two
+scene-part typewriters ("the classroom (Biology Class)" + the
+"Blackboard (BIO II)" overlay) run concurrently REGARDLESS of the
+[WINR] value. The concurrency = the script's scene-step scheduling
+(the two scene texts = sequenced behind the same wait state), not
+the [WINR] content.
+
+THE HONEST FINAL STATE OF THIS SESSION (all captured, all committed):
+- The theater stage with the footlights, the apron, the panels
+- The play's script dialog executing live (the SCENE/NARRATOR/
+  GARY/SUSAN lines — the interleaved SCENE line = the pacing defect)
+- The audio (2.8MB PCM), the click input, the 30 Hz present
+- The cels decoded in 4014 (the frog sprites visible in the strip)
+- The [WINR] loop proven (the value changes the render), the parse
+  chain mapped (seg071 -> seg082 -> seg097, the 16-byte stride)
+
+THE CLASSROOM FRAME = still gated: the scene bitmap's draw = behind
+the scene-step scheduling (the concurrent-typewriter defect) and the
+placement record. The next session: trace the scene-step scheduler
+(why the two scene texts run concurrently instead of sequentially) —
+the sequential fix = the scene draw = the classroom frame.
