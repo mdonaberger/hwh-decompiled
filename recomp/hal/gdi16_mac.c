@@ -188,6 +188,29 @@ int hwh_dc4_dims(int *w, int *h) {
  * toolbar positions on the presented framebuffer — the editor's UI
  * sprites are decoded and live but their blit sequence is gated
  * upstream; this composites them so the editor's toolbar shows. */
+/* [VERIFY] the full bitmap inventory dump: every live bitmap written
+ * to /tmp/hwh_bm_N_<w>x<h>.raw at process exit, plus a manifest. */
+void hwh_bitmap_inventory_dump(void) {
+    FILE *mf = fopen("/tmp/hwh_bmp_manifest.txt", "w");
+    if (!mf) return;
+    for (int b = 0; b < MAXOBJ; b++) {
+        if (!g_bmps[b].used || !g_bmps[b].bits || g_bmps[b].w <= 0) continue;
+        fprintf(mf, "bmp %d: %dx%d bpp=%u live=%u backing=%04X:%04X\n",
+                b + 1, g_bmps[b].w, g_bmps[b].h, g_bmps[b].bpp,
+                g_bmps[b].live, g_bmps[b].lv_seg, g_bmps[b].lv_off);
+        char path[64];
+        snprintf(path, sizeof path, "/tmp/hwh_bm_%d_%dx%d.raw",
+                 b + 1, g_bmps[b].w, g_bmps[b].h);
+        FILE *f = fopen(path, "wb");
+        if (f) {
+            fwrite(g_bmps[b].bits, 1,
+                   (size_t)g_bmps[b].w * g_bmps[b].h, f);
+            fclose(f);
+        }
+    }
+    fclose(mf);
+    fprintf(stderr, "[inv] the bitmap inventory dumped\n");
+}
 int hwh_toolbar_composite(uint8_t *dst, int dstw, int dsth) {
     int placed = 0;
     int tx = dstw - 92 - 2;   /* the right edge = the toolbar column */
@@ -512,9 +535,12 @@ void GDI_BITBLT(CPU *cpu) {
                   nz, S.px ? S.w * S.h : -1);
       }
       if (dst_dc == 4) {
-          /* [VERIFY] DC4 = the play-surface child window: dump its buffer
-           * after the first blit so the play canvas's content is visible
-           * offline (the classroom hypothesis). */
+          { /* the mid-run inventory: the live cels exist only until the
+             * DeleteObject cleanup; dump once at the 4th play-surface
+             * blit when the cels are alive */
+            extern void hwh_bitmap_inventory_dump(void);
+            hwh_bitmap_inventory_dump();   /* the cels are transient (create->blit->delete per draw): dump at every blit, the files end up holding the last state */
+          }
           static int d4, d4n;
           struct gsurf D4 = dc_surface(4);
           d4n++;

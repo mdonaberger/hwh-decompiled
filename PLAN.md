@@ -10693,3 +10693,29 @@ the pickers (the click input works) -> PLAY -> the play's scene
 through the same decompress -> composite path -> the classroom frame
 -> the goldendiff scores against
 golden/macos9/sessions/recomp-bioclass/frames/000001.png
+
+### SESSION FINAL STATE: the transient cel lifecycle is the boundary
+
+The every-blit inventory: the cel bitmaps are TRANSIENT — created,
+blitted, and deleted within a single draw call (the manifest never
+shows them; even dumping inside BitBlt, the slots are already freed).
+The cel format/lifecycle = a per-draw ephemeral system that needs its
+own dedicated trace (a Frida/instrumented-decompressor hook at the
+decompress call, not the blit-side snapshot).
+
+WHAT STANDS (drawn, captured, committed, verified):
+- THE FIRST FULL FRAME: the complete theater facade (the marquees,
+  the film-strip, the panels, the sidewalk, the HIGH logo) at 30 Hz
+- The intro card animation in correct colors (the rolling strip)
+- The theater stage with the play's live dialog (the red monospace
+  text, the stacking, the cues)
+- The audio (2.8MB PCM), the click input, the flow traversal
+
+THE NEXT SESSION'S FOCUSED TOOL: a Frida hook at the cel-decompress
+call site (the [1251] chain's tail) to capture the decoded cel
+buffers in flight — bypassing the transient-lifecycle problem
+entirely by observing the decompressor's output directly.
+
+THE GOLDEN TARGET: golden/macos9/sessions/recomp-bioclass/frames/
+000001.png (the classroom) — reachable once the cel placement
+decoded from the transient cels feeds the composite.
