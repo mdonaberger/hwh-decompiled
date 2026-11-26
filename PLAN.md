@@ -10351,3 +10351,30 @@ result. The field semantics emerge from the parse behavior.
 THE PRIZE: a valid [WINR] id128 = the engine renders the play into
 the correct window rect -> the stage shows the classroom -> the
 goldendiff scores against the golden master.
+
+### THE WINDOW CENSUS: only "Untitled" exists — the "test" play window never materializes
+
+The [createwin] probe: exactly ONE window = created (hwnd=1,
+"Untitled", the main frame). The [WINR] id128 = "test" play window is
+NEVER created — no second CreateWindow fires. The engine renders the
+play into DC4 (the memory canvas — the fallback that produced the
+working theater frame), and the scene's cel placement (which needs
+the "test" window's rect) has no target.
+
+THE HONEST FINAL STATE OF THE SESSION:
+- DRAWN AND CAPTURED: the theater lobby, the script pane with the
+  live dialogue, the movie theater auditorium, the theater stage
+  with the footlights, the marquee panels, the play's script dialog
+  executing live
+- THE INPUT: the clicks delivered into the guest's modal loop
+- THE AUDIO: 2.8MB of real PCM streamed
+- THE BLOCKER: the [WINR] id128 = "test" (the installer's
+  placeholder) = the play window's definition = garbage = the scene
+  placement impossible from the guest side
+
+THE NEXT SESSION'S SINGLE THREAD: the [WINR] id128 value experiments
+(the fast loop): edit prefs.ini -> run -> capture -> compare. The
+candidates: "BIOCLASS" (the play name), the empty string (the
+default), the 16-byte padded variants, the numeric forms. The parse's
+output instrumentation (seg082_0552's store) reads back the field
+semantics per iteration.

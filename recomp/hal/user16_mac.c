@@ -241,6 +241,8 @@ void USER_CREATEWINDOW(CPU *cpu) {
         g_wins[g_nwin].parent = a16(cpu, 8);   /* hwndParent (CREATESTRUCT
              * word order: lpCreateParams, hInstance, hMenu, hwndParent) */
         strncpy(g_wins[g_nwin].title, title, sizeof g_wins[g_nwin].title - 1);
+        fprintf(stderr, "[createwin] n=%d title=\"%s\" style=%04X parent=%04X\n",
+                g_nwin, title, style, a16(cpu, 8));
         uint16_t hwnd = (uint16_t)(g_nwin + 1);
         g_nwin++;
         if (!g_main_hwnd) g_main_hwnd = hwnd;
