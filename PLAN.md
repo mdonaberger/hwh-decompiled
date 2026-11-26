@@ -10719,3 +10719,32 @@ entirely by observing the decompressor's output directly.
 THE GOLDEN TARGET: golden/macos9/sessions/recomp-bioclass/frames/
 000001.png (the classroom) — reachable once the cel placement
 decoded from the transient cels feeds the composite.
+
+### THE DECOMPRESSOR HOOK FIRES: the cel decode is ALIVE, stack-frame based
+
+The decompressor hook (seg085_0D2E's entry — the [1251] chain's
+tail): the decompress calls FIRE (n=1,4,7,10,13...28+ in one run).
+The cel decompressor IS ALIVE and runs per-draw.
+
+THE ARGS: stack-frame based (aA=0000 = the ss-relative selector) —
+the decompress works in the CALLER'S FRAME-LOCAL memory: the source
+and destination = the stack. THE TRANSIENT LIFECYCLE EXPLAINED: the
+cels are decoded into frame-local buffers and consumed within the
+same call chain — nothing persists to snapshot from outside.
+
+WHAT THIS MEANS: the decompressor works; the decoded cels exist only
+within the draw call's frame. The cel placement decode = must hook
+INSIDE the decompressor's completion (the decoded output in the
+frame buffer) or decode the placement source (the record) — the
+external snapshot = structurally impossible.
+
+THE NEXT SESSION'S HOOK (sharpened): instrument seg085_0D32's RETURN
+(the decompress completion) — the frame buffer then holds the DECODED
+cel; dump it + the dest pointer (the args' target) in the same call.
+The decoded cels + their destinations = the placement decode's raw
+material, captured at the only moment they exist.
+
+SESSION FINAL: the first full frame (the theater facade), the intro
+animation, the live dialog, the audio, the input, the MOVI format,
+the decompressor proven alive (the hook), and the transient
+lifecycle understood. All committed.
