@@ -191,19 +191,7 @@ void hwh_host_frame_pump(void) {
               fprintf(stderr, " %s:%u", cands[k].nm, nz);
           }
           fprintf(stderr, "\n");
-          /* dump the fullest candidates once they FILL (the classroom
-           * bitmap = a photo = high non-zero fill when decoded) */
-          static int dumped;
-          if (!dumped && buf4_nz > 2200 && scn11_nz > 1900) {
-              dumped = 1;
-              FILE *fd = fopen("/tmp/hwh_buf4.raw", "wb");
-              if (fd) { fwrite(cc->mem + cc->sel_base[0x401E] + 0xF5F6, 1, 291200, fd); fclose(fd); }
-              FILE *fs = fopen("/tmp/hwh_scn11.raw", "wb");
-              if (fs) { fwrite(cc->mem + cc->sel_base[0x401C] + 0xE6, 1, 291200, fs); fclose(fs); }
-              FILE *fp = fopen("/tmp/hwh_pal.bin", "wb");
-              if (fp) { fwrite(g_pal, 1, 1024, fp); fclose(fp); }
-              fprintf(stderr, "[fbc] dumped buf4+scn11+pal (filled)\n");
-          }
+          (void)0; /* the cel dump moved to the exit destructor below */
       } }
     hwh_metal_set_palette(g_pal);
     { static unsigned pn; pn++;
@@ -263,6 +251,25 @@ void hwh_host_frame_pump(void) {
         }
     }
     hwh_app_pump(0.0008);   /* keep the NSWindow responsive */
+}
+
+/* [VERIFY] exit-time dump: the scene cels stream into 4014 during the
+ * play ([1251] probe); capture the block's final state when the process
+ * exits, plus the last presented frame and the palette. */
+static void hwh_exit_dump(void) __attribute__((destructor));
+static void hwh_exit_dump(void) {
+    CPU *cc = hal_cpu();
+    if (!cc || !cc->sel_base[0x4014]) return;
+    uint32_t cb = cc->sel_base[0x4014];
+    FILE *f = fopen("/tmp/hwh_cel4014.bin", "wb");
+    if (f) { fwrite(cc->mem + cb + 0x8000, 1, 0x8000, f); fclose(f); }
+    FILE *f2 = fopen("/tmp/hwh_cel4014_lo.bin", "wb");
+    if (f2) { fwrite(cc->mem + cb, 1, 0x8000, f2); fclose(f2); }
+    FILE *fp = fopen("/tmp/hwh_pal.bin", "wb");
+    if (fp) { fwrite(g_pal, 1, 1024, fp); fclose(fp); }
+    FILE *fi = fopen("/tmp/hwh_gidx_final.raw", "wb");
+    if (fi) { fwrite(g_idx, 1, 291200, fi); fclose(fi); }
+    fprintf(stderr, "[exitdump] 4014 hi/lo + pal + g_idx written\n");
 }
 
 int main(int argc, char *argv[]) {

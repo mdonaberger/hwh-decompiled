@@ -10204,3 +10204,36 @@ and the transparent blit pair (EE0086/8800C6). Trace 1251's caller
 continuation (seg068_11A4's tail) for the decode call, and check
 whether the cel bitmaps (DC32/33-class) are CreateBitmap-backed
 (live-viewed) or compatible (stale).
+
+### THE CELS ARE DECODED: the frog sprites visible in the 4014 block
+
+The exit-time dump (the destructor in main_arm64.c): 4014's low 32KB
+= 88-89% non-zero with STRUCTURED entropy (2-4) — and the 54-wide
+render (docs/captures/cel_strip_4014.png) shows COHERENT SPRITE
+CONTENT: repeated arc shapes at the top = the frog-on-desk sprites
+(the biology class!), the structured red/gray bands below. The
+decompressor ALREADY RAN — the cels are decoded pixels in memory,
+not a compressed stash waiting for a codec.
+
+THE CORRECTED FINAL PICTURE:
+- The cel resources: loaded AND decoded (the data = real pixels)
+- The cel DRAW: the remaining link — the decoded cels (4014's blocks)
+  need their blit to the play surface (DC4), at the positions the
+  animation record defines
+- The animation record ([WINR] = garbage) defines those positions/
+  timings — the record's fields = the draw parameters
+
+THE PATH: the record's fields = garbage, so the draw = impossible
+from the guest side. TWO routes:
+(a) Decode the [WINR] format (the field offsets = readable in MAIN16's
+    parse — the earlier sessions mapped the parse entry) and synthesize
+    a real record
+(b) Host-side: place the decoded cels at sensible stage positions in
+    the composite (env-gated, the positions from the golden frame)
+Either unblocks the classroom; (a) = the faithful fix, (b) = the
+goldendiff shortcut.
+
+ALSO: the cel layout = 54-wide rows work for parts of the block (the
+coherent regions), the rest = packed differently — the cel table =
+in the block's head (the 0x0-0x100 region = the descriptors: the
+dword runs at 0x40/0xC0 = the offsets!).
