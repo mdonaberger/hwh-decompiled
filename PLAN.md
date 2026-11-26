@@ -10638,3 +10638,35 @@ REMAINING POLISH: the band-to-row alignment (the noise band between
 the film-strip and the panels = the mid-transition slice offset),
 the SCENE line's double-type, the scene-step scheduling. The
 classroom play frame = the interactive path (the pickers -> PLAY).
+
+### THE INTRO PLAYS IN CORRECT COLORS: the palette fix + the band composite
+
+The time-series captures (docs/captures/intro_playing_*.png): the
+intro card renders with the CORRECT colors and ANIMATES — the
+film-strip decoration band changes between frames (the pink dashes
+at t=18s -> the green dashes at t=28s = the rolling film-strip!), the
+paintbrush ellipse animates, and the sequence lands on the theater
+facade (the 344KB rich frame at t=38s = the completed flow).
+
+THE MOVI FORMAT DECODED (the band-header capture, the [bandhdr]
+probe): the stream = ASCII-typed bands — **HEAD** (the 910-byte file
+header), **WAVE** (the audio chunks), **BMPA** (the video bitmap
+bands, the size in the last word — verified: the next read position
+matches size+8 exactly). The interleaved WAVE/BMPA = the classic
+chunked-movie layout.
+
+THE FULL FIX CHAIN THAT GOT THE INTRO ON SCREEN:
+1. The movie file restored (extracted/Hob_Logo.wmo from the ISO)
+2. TICK_FIX (the tick-method pointer the constructor skips)
+3. THE PALETTE: the pending LOGPALETTE applied per present + the
+   sticky splash saboteur REMOVED (the red marching pixels = the
+   stale palette mapping)
+4. The band composite: the decoded bands (the live-viewed bitmaps,
+   band6 = 99.9% fill) composited at the row offsets
+
+THE USER-VISIBLE RESULT: the intro video plays — the yellow card,
+the animated film-strip, the brush animation — then the theater
+facade. The remaining polish: the noise band (the mid-transition
+slice offset), the SCENE line's double-type, the scene-step
+scheduling, the classroom scene (the interactive path: the pickers
+-> PLAY -> the play's scene through the same composite).

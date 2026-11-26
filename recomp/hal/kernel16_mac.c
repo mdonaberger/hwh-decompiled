@@ -822,6 +822,17 @@ void KERNEL__HREAD(CPU *cpu) {
     if (f && base < c->mem_size) {
         if (n > c->mem_size - base) n = c->mem_size - base;
         got = (uint32_t)fread(c->mem + base, 1, n, f);
+        /* [VERIFY] the band-descriptor capture: the MOVI player reads an
+         * 8-byte band header into ds:72E4 before each band — the 4 words
+         * = the band's rect (the placement the composite needs!) */
+        if (n == 8 && bseg == 0x67 && boff == 0x72E4 && got == 8) {
+            fprintf(stderr, "[bandhdr] pos=%ld w0=%04X w1=%04X w2=%04X w3=%04X\n",
+                    fpos,
+                    (unsigned)mem_read16(c, bseg, boff),
+                    (unsigned)mem_read16(c, bseg, (uint16_t)(boff + 2)),
+                    (unsigned)mem_read16(c, bseg, (uint16_t)(boff + 4)),
+                    (unsigned)mem_read16(c, bseg, (uint16_t)(boff + 6)));
+        }
         fprintf(stderr, "[kernel16] _hread -> got=%u eof=%d err=%d newpos=%ld\n", got, feof(f), ferror(f), ftell(f));
         cpu->ax = (uint16_t)got; cpu->dx = (uint16_t)(got >> 16);
     } else {
