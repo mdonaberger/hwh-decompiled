@@ -126,6 +126,25 @@ static int dc_index(uint16_t hdc) {
  * out-of-bounds point — blits must clip against BOTH surfaces and handle
  * negative coordinates; a bitmap-selected DC is bitmap-sized, not 640×455). */
 struct gsurf { uint8_t *px; int w, h; };
+/* [VERIFY] the play-canvas snapshot: DC4 = the play surface (the child
+ * window's 640×455 canvas — the engine composites the scene strips and
+ * the actor cels into it). Returns 1 and fills dst when DC4 has a
+ * buffer; dst = W*H bytes. */
+int hwh_dc4_snapshot(uint8_t *dst, int dstlen) {
+    int di = dc_index(4);
+    if (di < 0) return 0;
+    if (!g_dcs[di].buf) return 0;
+    int w = g_dcs[di].w, h = g_dcs[di].h;
+    if (w != 640 || h != 455 || dstlen < w * h) return 0;
+    memcpy(dst, g_dcs[di].buf, (size_t)w * h);
+    return 1;
+}
+int hwh_dc4_dims(int *w, int *h) {
+    int di = dc_index(4);
+    if (di < 0 || !g_dcs[di].buf) { *w = *h = 0; return 0; }
+    *w = g_dcs[di].w; *h = g_dcs[di].h;
+    return 1;
+}
 static struct gsurf dc_surface(uint16_t hdc) {
     struct gsurf s = { NULL, 0, 0 };
     if (hdc == 5 || hdc == 3) { s.px = g_idx; s.w = 640; s.h = 455; return s; }

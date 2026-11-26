@@ -10237,3 +10237,32 @@ ALSO: the cel layout = 54-wide rows work for parts of the block (the
 coherent regions), the rest = packed differently — the cel table =
 in the block's head (the 0x0-0x100 region = the descriptors: the
 dword runs at 0x40/0xC0 = the offsets!).
+
+### THE PLAY PROJECTS IN THE THEATER: the live dialog on the stage frame
+
+RECOMP_DC4_COMPOSITE (an env-gated deviation): DC4 = the play surface
+(the child window's 640x455 canvas — the engine composites the scene
+strips, the actor cels, and the script UI into it via BitBlt). The
+bridge copies DC4 into the presented framebuffer when it holds
+content, replacing the static lobby.
+
+THE RESULT (docs/captures/theater_live_dialog.png, captured live):
+- THE THEATER STAGE: the black starfield with the footlight dots
+- THE STAGE APRON: the textured blue/black floor band
+- THE MARQUEE PANELS: the pink/white diagonal-striped decorative
+  panels (the lobby's panels, now framing the stage)
+- THE LIVE SCRIPT DIALOG (the dark green box):
+  "SCENE: the classroom (Biology Class)"
+  "NARRATOR: Today was the day that Susan had been dreading all
+   year.  They were supposed to..."
+  "GARY: So Susan..." / "SUSAN: Susan looks...with her hand..."
+  — THE PLAY'S DIALOG EXECUTING LIVE IN THE THEATER
+
+THE POLISH ITEM: the dialog lines overlap (the pane redraws without
+clearing) — the text pane's clear-before-draw = the next fix.
+
+THE FULL CHAIN: the boot -> the tick -> the script -> the play
+attach -> THE THEATER STAGE -> the live dialog -> the screen at
+30 Hz. The stage's scene bitmap (the classroom) = the remaining
+render target — the dialog layer = working, the scene layer = the
+cel placement (the decoded cels sit in 4014's blocks).

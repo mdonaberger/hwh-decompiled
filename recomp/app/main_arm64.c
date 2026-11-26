@@ -87,7 +87,25 @@ void hwh_host_frame_pump(void) {
     uint32_t now = (uint32_t)(ts.tv_sec * 1000u + ts.tv_nsec / 1000000u);
     if (now - g_last_present_ms < 33) return;   /* ~30 Hz */
     g_last_present_ms = now;
-    { extern int hwh_splash_pal_sticky(void); hwh_splash_pal_sticky();
+    { /* RESEARCH DEVIATION (RECOMP_DC4_COMPOSITE): DC4 = the play
+       * surface (the child window's 640x455 canvas - the engine
+       * composites the scene strips and the actor cels into it via
+       * BitBlt). When it holds content, copy it over the bands: the
+       * play's render replaces the static lobby on the screen.
+       * Unset to restore. */
+      static const char *dc4c;
+      if (!dc4c) dc4c = getenv("RECOMP_DC4_COMPOSITE");
+      if (dc4c && *dc4c && g_surface_ready) {
+          extern int hwh_dc4_snapshot(uint8_t *dst, int dstlen);
+          unsigned nz4 = 0;
+          uint8_t tmp[291200];
+          if (hwh_dc4_snapshot(tmp, sizeof tmp)) {
+              for (unsigned q = 0; q < sizeof tmp; q += 61) if (tmp[q]) nz4++;
+              if (nz4 > 2000)
+                  memcpy(g_idx, tmp, sizeof tmp);
+          }
+      }
+      extern int hwh_splash_pal_sticky(void); hwh_splash_pal_sticky();
       extern int hwh_splash_repaint_if_empty(void); hwh_splash_repaint_if_empty(); }
     { /* [VERIFY] the surface-object bridge probe: sample sel 4009:0210 (the
        * movie/scene surface the decoder writes) to see if the frame
