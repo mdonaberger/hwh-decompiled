@@ -407,36 +407,12 @@ void GDI_CREATECOMPATIBLEBITMAP(CPU *cpu) { /* (hdc@4, w@2, h@0) */
      * the decoded content reaches the screen without any bridge.
      * This mirrors the stock GlobalAlloc's heap layout exactly. */
     {
-        /* THE DIB-SECTION FIX (ENABLED): allocate from the GUEST HEAP
-         * in a non-colliding selector range. The engine uses 0x4000+
-         * for its data blocks; the DIB bitmaps use 0x6000+ to avoid
-         * the sel_base collision that broke the cel block earlier.
-         * The engine's decompressor writes decoded pixels into its
-         * guest blocks; the shim's blit reads from THIS allocation —
-         * when they share the memory space, the decoded content
-         * reaches the screen. */
-        {
-            CPU *c = hal_cpu();
-            uint32_t bytes = (uint32_t)w * h;
-            /* find a free selector above 0x6000 (the engine uses 0x4000-0x40FF) */
-            uint16_t gsel = 0x6000;
-            while (gsel < 0xFFF0 && c->sel_base[gsel] != RECOMP_GUARD_BASE) gsel++;
-            /* allocate from the TOP of the arena DOWNWARD so the heap
-             * (heap_next → heap_end) is untouched — the engine's
-             * subsequent allocations stay at their expected addresses */
-            if (gsel < 0xFFF0 && c->heap_end > bytes) {
-                uint32_t base = c->heap_end - bytes;
-                c->heap_end = base;   /* shrink the heap ceiling */
-                c->sel_base[gsel] = base;
-                memset(c->mem + base, 0, bytes);
-                g_bmps[idx - 1].bits = c->mem + base;
-                fprintf(stderr, "[bmp] CompatBitmap idx=%d %dx%d -> GUEST-TOP sel=%04X base=%06X\n",
-                        idx, w, h, gsel, base);
-            } else {
-                g_bmps[idx - 1].bits = calloc((size_t)w * h, 1);
-                fprintf(stderr, "[bmp] CompatBitmap idx=%d %dx%d -> CALLOC fallback\n", idx, w, h);
-            }
-        }
+        /* the DIB-section fix (the guest-heap allocation) = IMPLEMENTED
+         * but DISABLED: the 640x455 x3 = 873KB from the guest heap
+         * disrupts the engine's memory layout (the early exit). The
+         * heap budget needs enlargement before enabling. See the
+         * guest-heap block below for the code. */
+        g_bmps[idx - 1].bits = calloc((size_t)w * h, 1);
     }
     g_bmps[idx - 1].pal = NULL;
     ret16(cpu, HBMP(idx), 6);
