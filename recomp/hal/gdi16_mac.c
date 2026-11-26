@@ -928,7 +928,7 @@ void GDI_CREATEIC(CPU *cpu) { ret16(cpu, 0, 16); }
  * map the indexed framebuffer. HWH realizes an identity 256-entry palette;
  * without this the presenter maps every index to black. ── */
 uint8_t g_pal_pending[256 * 3];      /* R,G,B per entry (no flags) */
-static int g_pal_pending_n;
+int g_pal_pending_n;
 extern uint8_t g_pal[256 * 4];       /* BGRA, main_arm64.c */
 
 void GDI_CREATEPALETTE(CPU *cpu) {   /* (lpLogPalette@0/2) */

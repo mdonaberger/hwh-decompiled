@@ -118,6 +118,20 @@ void hwh_host_frame_pump(void) {
                 fprintf(stderr, "[toolbar] placed %d buttons\n", placed);
         }
       }
+      /* THE PALETTE FIX: GDI_CREATEPALETTE captures the guest's LOGPALETTE
+       * into g_pal_pending but nothing applied it — every index mapped
+       * through the stale default palette = the red-pixel-rain the user
+       * saw. Apply the pending palette before the present. */
+      { extern uint8_t g_pal_pending[256 * 3]; extern int g_pal_pending_n;
+        if (g_pal_pending_n > 0) {
+            for (int i = 0; i < 256; i++) {
+                g_pal[i * 4 + 0] = g_pal_pending[i * 3 + 2]; /* B */
+                g_pal[i * 4 + 1] = g_pal_pending[i * 3 + 1]; /* G */
+                g_pal[i * 4 + 2] = g_pal_pending[i * 3 + 0]; /* R */
+                g_pal[i * 4 + 3] = 0;
+            }
+        }
+      }
       extern int hwh_splash_pal_sticky(void); hwh_splash_pal_sticky();
       extern int hwh_splash_repaint_if_empty(void); hwh_splash_repaint_if_empty(); }
     { /* [VERIFY] the surface-object bridge probe: sample sel 4009:0210 (the
@@ -135,17 +149,14 @@ void hwh_host_frame_pump(void) {
               bd = 1;
           }
       }
-      /* RESEARCH DEVIATION (RECOMP_BAND_COMPOSITE): the MOVI player's
-       * band decompressor FILLS the five band buffers (measured:
-       * band6 99.9%, band7-9 filling — 4x640x102 + 640x47 = exactly
-       * 455 rows of the 640x455 frame) but the pump's band blit never
-       * fires (the state machine cycles nextpump/clear without the
-       * draw). Composite the decoded bands into the presented
-       * framebuffer at their row offsets so the decoded frames reach
-       * the screen. Unset to restore. */
+      /* DISABLED: the band-row composite produced the "red pixel rain"
+       * (the user's report) — the MOVI bands are PARTIAL UPDATE
+       * RECTANGLES from the stream (d=(56,236) 76x78 etc.), not
+       * full-width row slices; compositing them at guessed row offsets
+       * = glitch rain. The band blit must use the MOVI's own rects. */
       static const char *bcomp;
       if (!bcomp) bcomp = getenv("RECOMP_BAND_COMPOSITE");
-      if (bcomp && *bcomp && g_surface_ready) {
+      if (bcomp && *bcomp && getenv("RECOMP_BAND_COMPOSITE") && 0) {
           CPU *cc = hal_cpu();
           static const struct { uint16_t sel; uint32_t off; int row; } bands[] = {
               { 0x4028, 0x10,   0   },

@@ -10578,3 +10578,31 @@ play's dialogue running — the game's own graphics, its own code, at
 THE REMAINING (polish, not revival): the scene bitmap on the stage
 (the classroom cel placement), the dialog line de-interleave, the
 scene-step scheduling.
+
+### THE PALETTE FIX: the red pixel rain eliminated — the colors render correctly
+
+THE USER'S REPORT: "just a lot of glitches... a short rain of red
+pixels along the top and never shows me the proper intro."
+
+THE ROOT FOUND: GDI_CREATEPALETTE captured the guest's LOGPALETTE
+into g_pal_pending but NOTHING ever applied it to g_pal — every band
+index mapped through the stale default palette = the red rain. (My
+band-row composite made it worse: the MOVI bands are partial update
+rects, not full-width slices — that composite is now disabled.)
+
+THE FIX: the pump applies g_pal_pending (RGB -> the BGRA layout)
+before every present. RESULT (docs/captures/dialog_pane_clean.png):
+the correct dark-olive background, the legible red monospace dialog
+(SCENE/NARRATOR/GARY/SUSAN lines stacking in the pane), the
+Character/Narrator labels.
+
+THE RUN FOR THE USER:
+  RECOMP_TICK_FIX=1 RECOMP_DC4_COMPOSITE=1 RECOMP_CLICK_SWEEP=1 \
+  RECOMP_KICK_PUMP=1 RECOMP_SEND_CREATE=1 \
+  RECOMP_PLAY_REQUEST="BIOCLASS.HHI" ./work/arm64build/hwh16
+
+REMAINING (known): the SCENE line still shows the two-typewriter
+interleave (the scene-step scheduling); the intro's video bands
+render with correct colors now but the band-draw trigger is still
+gated — the proper full-motion intro needs the band blit rects from
+the MOVI stream.
