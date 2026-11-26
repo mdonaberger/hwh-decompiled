@@ -10893,3 +10893,18 @@ THE NEXT SESSION: dereference the consumer's structure pointers
 (the record layouts), decode the field semantics, synthesize the
 real [WINR] record, and the play window creates — the scene draws —
 the classroom frame — the goldendiff.
+
+### THE USER-COMMAND VALIDATION: the intro card renders correctly
+
+The exact user command (RECOMP_TICK_FIX=1 RECOMP_BAND_COMPOSITE=1
+RECOMP_KICK_PUMP=1 RECOMP_SEND_CREATE=1, nothing else): the intro
+card renders at t=15s — the yellow band, the dark-olive background,
+the blue paintbrush element. The colors correct. No glitch rain.
+Capture: docs/captures/user_command_validated.png.
+
+THE USER SHOULD RUN THIS COMMAND AND SEE THE SAME. If the red rain
+still appears on their display with this binary, the palette path
+has an additional layer (report immediately). Otherwise, the intro
+card = confirmed and the remaining items = the intro completion (the
+card -> the facade transition), the SCENE de-interleave, and the
+classroom placement (the [WINR] field decode).
