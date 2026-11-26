@@ -297,6 +297,21 @@ static void hwh_exit_dump(void) {
         FILE *f11 = fopen("/tmp/hwh_scn11_final.bin", "wb");
         if (f11) { fwrite(cc->mem + cc->sel_base[0x401C] + 0xE6, 1, 291200, f11); fclose(f11); }
     }
+    { extern int hwh_dcN_snapshot(uint16_t, uint8_t*, int);
+      extern int hwh_dcN_nonzero(uint16_t);
+      static uint8_t buf[291200];
+      for (unsigned dc = 1; dc <= 4; dc++) {
+          int nz = hwh_dcN_nonzero((uint16_t)dc);
+          fprintf(stderr, "[exitdump] DC%u nz/61=%d\n", dc, nz);
+          if (nz > 500) {
+              char path[64];
+              snprintf(path, sizeof path, "/tmp/hwh_dc%u_final.raw", dc);
+              if (hwh_dcN_snapshot((uint16_t)dc, buf, sizeof buf)) {
+                  FILE *f = fopen(path, "wb");
+                  if (f) { fwrite(buf, 1, 291200, f); fclose(f); }
+              }
+          }
+      } }
     fprintf(stderr, "[exitdump] 4014 hi/lo + pal + g_idx + scn9/scn11 written\n");
 }
 

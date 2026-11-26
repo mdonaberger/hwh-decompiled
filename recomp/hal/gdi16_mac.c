@@ -139,6 +139,44 @@ int hwh_dc4_snapshot(uint8_t *dst, int dstlen) {
     memcpy(dst, g_dcs[di].buf, (size_t)w * h);
     return 1;
 }
+/* the per-DC snapshot: the scene = possibly decoded into DC1/DC2 (the
+ * 640x455 compatible surfaces) rather than DC4 */
+int hwh_dcN_snapshot(uint16_t hdc, uint8_t *dst, int dstlen) {
+    int di = dc_index(hdc);
+    if (di < 0) return 0;
+    /* the bitmap-selected DC: the surface = the BITMAP's bits (Win32
+     * semantics — the DC's own buf = only for bitmap-less DCs) */
+    int b = g_dcs[di].cur_bmp;
+    if (b >= 0 && g_bmps[b].used) {
+        int w = g_bmps[b].w, h = g_bmps[b].h;
+        if (w != 640 || h != 455 || dstlen < w * h || !g_bmps[b].bits) return 0;
+        memcpy(dst, g_bmps[b].bits, (size_t)w * h);
+        return 1;
+    }
+    if (!g_dcs[di].buf) return 0;
+    int w = g_dcs[di].w, h = g_dcs[di].h;
+    if (w != 640 || h != 455 || dstlen < w * h) return 0;
+    memcpy(dst, g_dcs[di].buf, (size_t)w * h);
+    return 1;
+}
+int hwh_dcN_nonzero(uint16_t hdc) {
+    int di = dc_index(hdc);
+    if (di < 0) return -1;
+    int b = g_dcs[di].cur_bmp;
+    if (b >= 0 && g_bmps[b].used && g_bmps[b].bits) {
+        int w = g_bmps[b].w, h = g_bmps[b].h;
+        unsigned nz = 0;
+        for (unsigned q = 0; q < (unsigned)w * h; q += 61)
+            if (g_bmps[b].bits[q]) nz++;
+        return (int)nz;
+    }
+    if (!g_dcs[di].buf) return -1;
+    int w = g_dcs[di].w, h = g_dcs[di].h;
+    unsigned nz = 0;
+    for (unsigned q = 0; q < (unsigned)w * h; q += 61)
+        if (g_dcs[di].buf[q]) nz++;
+    return (int)nz;
+}
 int hwh_dc4_dims(int *w, int *h) {
     int di = dc_index(4);
     if (di < 0 || !g_dcs[di].buf) { *w = *h = 0; return 0; }

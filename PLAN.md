@@ -10420,3 +10420,26 @@ THE NEXT SESSION: instrument seg068_022A's store (the destination
 buffer) to read the PARSED argument blocks, then correlate the type
 tags with the object handlers. The [WINR] value experiments continue
 in parallel (the loop = proven at 60 s per iteration).
+
+### THE DC AUDIT: the scene draw call never fires — the placement record is the gate
+
+The bitmap-aware per-DC dumps (reading each DC's SELECTED BITMAP, not
+just the DC buffer): DC1-4's bitmaps = ALL ZERO at exit. The engine
+never draws the scene into ANY GDI surface — the TextOuts reach g_idx
+only through the DC3=g_idx alias, and no scene-bitmap blit exists in
+any surface.
+
+FINAL CONFIRMED ARCHITECTURE:
+- The cels: DECODED in 4014's blocks (the frog sprites visible)
+- The scene draw call: NEVER FIRES (no blit, no surface write)
+- The gate: the placement parameters = the [WINR]/animation record =
+  garbage ("test") — the engine cannot compute where to draw
+
+THE PATH FORWARD (unchanged but now fully verified): the [WINR]
+id128 value experiments (the 60-second loop) remain the single
+unblocking move. A valid record = the placement parameters = the
+scene draw fires = the classroom renders = the goldendiff starts.
+
+ALSO COMMITTED THIS TURN: the bitmap-aware DC snapshot (reading the
+selected bitmap's bits — the Win32 semantics the earlier dump
+missed), and the per-DC exit census.
