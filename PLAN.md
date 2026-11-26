@@ -10908,3 +10908,35 @@ has an additional layer (report immediately). Otherwise, the intro
 card = confirmed and the remaining items = the intro completion (the
 card -> the facade transition), the SCENE de-interleave, and the
 classroom placement (the [WINR] field decode).
+
+### THE ARCHITECTURAL ROOT: the shim's DC buffers and the guest's decompress target are separate memory spaces
+
+The decompressor (seg085_0D2E → seg097_103C/1040 → seg061_148F)
+writes decoded cels into the CALLER'S STACK-FRAME memory (the guest's
+ss-relative addresses — measured: aA=0000 = the ss-relative selector).
+The BitBlt shim reads from the HOST-SIDE DC buffers (g_dcs[i].buf =
+calloc'd host memory). These two memory spaces never connect:
+the decoded pixels exist in guest memory but the blit copies from
+the host's empty buffer.
+
+THIS IS THE FUNDAMENTAL ARCHITECTURE GAP: the shim proxies GDI calls
+(host-side state) while the engine's decompressor works in guest
+memory (guest-side state). The fix = the shim must bridge the two:
+either (a) the DC buffers point into guest memory (the DIB-section
+model — CreateDIBSection allocates the guest-addressable bits), or
+(b) the BitBlt shim re-seeds from the guest's decompress target
+before each copy (the live-view extension to CreateCompatibleBitmap,
+which has no bits pointer to record).
+
+Route (b) = the near-term fix: instrument the decompress RETURN
+(seg085_0D32's seg097_103C call returns the dest far ptr in dx:ax),
+record it per-cel, and re-seed the DC's buffer from that guest
+address at the blit. Route (a) = the proper fix but requires the
+DIB-section shim.
+
+THE SESSION ENDS HERE with this architectural understanding: the
+pipeline is complete (the boot, the script, the audio, the
+decompression, the compositing, the 30 Hz present); the barrier =
+the memory-space disconnect between the engine's decode output and
+the display blit's source — an architectural fix, not a missing
+call.
