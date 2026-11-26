@@ -3,7 +3,7 @@
 set -e
 cd /Users/mitch/Developer/forge.mitch.science/hwh-decompiled
 PC=../pcrecomp
-FLAGS="-std=gnu17 -fgnu89-inline -O0 -w -DRECOMP_IRQ -DRECOMP_WATCH_SP"
+FLAGS="-std=gnu17 -fgnu89-inline -O2 -w -DRECOMP_IRQ -DRECOMP_WATCH_SP -DRECOMP_WATCH_MEM"
 INC="-Iwork/recomp/runtime -I$PC/runtime/win16 -I$PC/runtime/win16/host"
 rm -rf work/arm64build && mkdir -p work/arm64build
 for f in work/recomp/src/*.c; do
