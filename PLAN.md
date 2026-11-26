@@ -10293,3 +10293,33 @@ THE NEXT SESSION'S TWO ITEMS (unchanged in substance):
    the blit) — the handler chain runs through seg068_1251 (the cel
    loader) and seg069 (the streamer); the decode/blit call after the
    load = the last untraced link
+
+### THE [WINR] DECODED BY NAME: WINDOW RECORD — the play window's rect
+
+The interleaved dialog persists without ANIM_SKIP = the root = the
+[WINR] record itself, and the name now decodes it: **WINR = WINDOW
+RECORD** — the definition of the play window's rectangle (the
+position/size the engine renders the play into).
+
+"test" = the installer's placeholder = the record = garbage = the
+engine renders into an invalid rect. THIS EXPLAINS THE REMAINING
+SYMPTOMS AT ONCE:
+- The interleaved dialog text: two scene-part typewriters drawing
+  into the same broken rect (the scene = "the classroom (Biology
+  Class)" + the "Blackboard (BIO II)" overlay — both typing
+  concurrently into the invalid window)
+- The stage scene missing: the scene bitmap renders INTO the play
+  window's rect; with the rect = garbage, the bitmap = clipped to
+  nothing
+- The animation record's fields = garbage: the same record family
+
+THE FIX = SYNTHESIZE A REAL [WINR]: the parse code (MAIN16's string
+split, reachable from seg065_17AD's step setup) reads the record's
+fields — the field count and widths = readable statically. A real
+record = the rect (likely "x,y,w,h" or a window descriptor) written
+into extracted/prefs.ini under the [WINR] key — then the engine
+parses a VALID window and renders the play into the full stage.
+
+THE NEXT SESSION'S SINGLE THREAD: decode the [WINR] parse (the field
+layout), synthesize the record in prefs.ini, and the scene renders —
+the classroom frame = the golden master comparison begins.
