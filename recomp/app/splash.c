@@ -90,8 +90,8 @@ int hwh_splash_load(void) {
         fseek(f, 4, SEEK_CUR);   /* skip the CRC */
         if (!memcmp(ch + 4, "IHDR", 4)) {
             w = png_read_u32(body); h = png_read_u32(body + 4);
-            /* expect 640x463, 8-bit depth, colortype 3 (indexed) */
-            if (w != SPLASH_W || h != SPLASH_H || body[8] != 8 || body[9] != 3) {
+            /* accept 640-wide, 8-bit indexed, any height ≤ 455 */
+            if (w != 640 || body[8] != 8 || body[9] != 3 || h > 455) {
                 fprintf(stderr, "[splash] unexpected IHDR %dx%d depth=%d ct=%d\n",
                         w, h, body[8], body[9]);
                 free(body); fclose(f); return -4;
@@ -158,9 +158,8 @@ int hwh_splash_load(void) {
     }
     memcpy(s_pal, g_pal, sizeof s_pal);
     s_active = 1;
-    /* the framebuffer is 640x455; the asset is 640x463 (8 rows taller —
-     * the Mac stage cropped the bottom). Copy the top 455 rows verbatim. */
-    memcpy(g_idx, img, (size_t)640 * 455);
+    /* the framebuffer is 640x455; copy min(h, 455) rows */
+    memcpy(g_idx, img, (size_t)640 * (h < 455 ? h : 455));
     memcpy(s_img, img, (size_t)640 * 455);
     free(img);
     fprintf(stderr, "[splash] loaded %s (%dx%d, %d palette entries) -> g_idx\n",
