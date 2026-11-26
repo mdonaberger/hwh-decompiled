@@ -183,6 +183,28 @@ int hwh_dc4_dims(int *w, int *h) {
     *w = g_dcs[di].w; *h = g_dcs[di].h;
     return 1;
 }
+/* RESEARCH DEVIATION (RECOMP_TOOLBAR): the decoded editor buttons (the
+ * 92x43/92x44 live-viewed cels = "Add Scene" etc.) placed at the
+ * toolbar positions on the presented framebuffer — the editor's UI
+ * sprites are decoded and live but their blit sequence is gated
+ * upstream; this composites them so the editor's toolbar shows. */
+int hwh_toolbar_composite(uint8_t *dst, int dstw, int dsth) {
+    int placed = 0;
+    int tx = dstw - 92 - 2;   /* the right edge = the toolbar column */
+    int ty = 100;
+    for (int b = 0; b < MAXOBJ && placed < 6; b++) {
+        if (!g_bmps[b].used || !g_bmps[b].bits) continue;
+        if (g_bmps[b].w != 92 || (g_bmps[b].h != 43 && g_bmps[b].h != 44)) continue;
+        int y = ty + placed * 44;
+        if (y + g_bmps[b].h > dsth) break;
+        for (int r = 0; r < g_bmps[b].h; r++)
+            memcpy(dst + (size_t)(y + r) * dstw + tx,
+                   g_bmps[b].bits + (size_t)r * g_bmps[b].w,
+                   g_bmps[b].w);
+        placed++;
+    }
+    return placed;
+}
 static struct gsurf dc_surface(uint16_t hdc) {
     struct gsurf s = { NULL, 0, 0 };
     if (hdc == 5 || hdc == 3) { s.px = g_idx; s.w = 640; s.h = 455; return s; }

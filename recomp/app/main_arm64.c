@@ -105,6 +105,19 @@ void hwh_host_frame_pump(void) {
                   memcpy(g_idx, tmp, sizeof tmp);
           }
       }
+      { /* RECOMP_TOOLBAR: the decoded editor buttons composited at the
+         * toolbar column (the cels are live and decoded; their blit
+         * sequence is gated upstream). Unset to restore. */
+        static const char *tb;
+        if (!tb) tb = getenv("RECOMP_TOOLBAR");
+        if (tb && *tb && g_surface_ready) {
+            extern int hwh_toolbar_composite(uint8_t *dst, int w, int h);
+            int placed = hwh_toolbar_composite(g_idx, 640, 455);
+            static unsigned tn;
+            if (placed && (tn++ % 120) == 0)
+                fprintf(stderr, "[toolbar] placed %d buttons\n", placed);
+        }
+      }
       extern int hwh_splash_pal_sticky(void); hwh_splash_pal_sticky();
       extern int hwh_splash_repaint_if_empty(void); hwh_splash_repaint_if_empty(); }
     { /* [VERIFY] the surface-object bridge probe: sample sel 4009:0210 (the

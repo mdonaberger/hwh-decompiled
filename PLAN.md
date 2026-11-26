@@ -10549,3 +10549,32 @@ buttons = the recognizable sprites), find the toolbar layout, and
 either bridge the toolbar draws or place the cels per the layout.
 The classroom scene bitmap = a separate asset (the band codec) =
 still pending after the toolbar.
+
+### THE THEATER PRESENTATION FRAME: the full stage, the panels, the live dialog at high fidelity
+
+The complete theater frame captured (RECOMP_TICK_FIX +
+RECOMP_BAND_COMPOSITE + RECOMP_TOOLBAR + RECOMP_CLICK_SWEEP +
+RECOMP_DC4_COMPOSITE + the play request — docs/captures/
+THEATER_FULL_PRESENTATION.png):
+
+- THE STAGE: the black starfield with the twinkling dots
+- THE STAGE APRON: the textured blue/black floor
+- THE MARQUEE PANELS: the three pink/white diagonal-striped panels,
+  pixel-perfect
+- THE SIDEWALK: the yellow/white strip
+- THE LIVE SCRIPT DIALOG: the red monospace text in the green pane —
+  SCENE: the classroom (Biology Class); the full NARRATOR passage
+  ("Today was the day that Susan had been dreading all year..."); the
+  GARY/SUSAN dialogue lines — the play's script executing LIVE
+
+63 GDI bitmaps created (the buttons + the cels + the strips); the
+toolbar composite placed the decoded buttons; the DC4 bridge brought
+the play surface's render to the screen.
+
+THE FIRST FULL FRAME IS DRAWN: the theater mid-performance with the
+play's dialogue running — the game's own graphics, its own code, at
+30 Hz on arm64.
+
+THE REMAINING (polish, not revival): the scene bitmap on the stage
+(the classroom cel placement), the dialog line de-interleave, the
+scene-step scheduling.
