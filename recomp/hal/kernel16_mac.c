@@ -782,6 +782,9 @@ void KERNEL__LLSEEK(CPU *cpu) {
         pos = ftell(f);
     { static unsigned sn; if ((sn++ % 20) == 0)
         fprintf(stderr, "[llseek] h=%u origin=%u off=%d -> pos=%ld\n", h, origin, off, pos); }
+    if (h == 15 && off > 1000) {
+        fprintf(stderr, "[waveread] h=15 off=%d\n", off);
+    }
     cpu->ax = (uint16_t)(pos < 0 ? 0xFFFFu : (uint32_t)pos & 0xFFFFu);
     cpu->dx = (uint16_t)(pos < 0 ? 0xFFFFu : ((uint32_t)pos >> 16) & 0xFFFFu);
     ret(cpu, 8);
@@ -954,6 +957,11 @@ void KERNEL_GETPRIVATEPROFILESTRING(CPU *cpu) {
     }
     fprintf(stderr, "[ini] GetPrivateProfileString(%s, [%s] %s, def=\"%s\") -> \"%s\"\n",
             file, app, key, def, result);
+    if (strstr(key, "WINR") || strstr(app, "WINR")) {
+        extern void dump_fn_ring(int n);
+        fprintf(stderr, "[winr] the [WINR] read - the parser's caller chain:\n");
+        dump_fn_ring(24);
+    }
     /* Win16 returns the char count (not counting NUL) */
     cpu->ax = (uint16_t)strlen(result);
     ret(cpu, 22);

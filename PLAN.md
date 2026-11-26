@@ -10323,3 +10323,31 @@ parses a VALID window and renders the play into the full stage.
 THE NEXT SESSION'S SINGLE THREAD: decode the [WINR] parse (the field
 layout), synthesize the record in prefs.ini, and the scene renders —
 the classroom frame = the golden master comparison begins.
+
+### THE [WINR] FORMAT SKELETON: section [WINR], key id128, 16-byte text fields
+
+The [winr] caller trace (the ring dump at the GetPrivateProfileString
+read): seg071_148F (the initiator) -> the seg061 profile layer. The
+read = section [WINR], key id128 — THE PLAY WINDOW'S RECORD (window
+id 128).
+
+The parse chain: seg071_149D (the alloc: `mov ax,0x12` + the dword
+`shl eax,1` = x2 sizing) -> seg082_054E/0552 -> seg097_05E2 ->
+seg097_0486 = THE FIELD SCANNER: walks the value with a **16-byte
+stride** (`add dword ss:[bp+6], 0x10`), the terminator checks (the
+byte at [bp+0xC] and the 0xFFFF limit), per-field via seg061_45D6.
+
+"test" = ONE truncated field = the record = garbage because the
+CD's prefs.ini = the minimal file (the real [WINR] = written by the
+Windows installer, not on the CD).
+
+THE SYNTHESIS EXPERIMENT (next): write a plausible [WINR] id128
+value into extracted/prefs.ini — 16-byte text fields, e.g. the
+window name/rect pieces — and instrument the parse's OUTPUT (where
+seg082_0552 stores the parsed fields) to read back what the engine
+expected. Each iteration = edit prefs.ini -> run -> read the parse
+result. The field semantics emerge from the parse behavior.
+
+THE PRIZE: a valid [WINR] id128 = the engine renders the play into
+the correct window rect -> the stage shows the classroom -> the
+goldendiff scores against the golden master.
