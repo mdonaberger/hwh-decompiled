@@ -11532,4 +11532,49 @@ gate, not a shim gap: the 17-export shim, the sidecar spawn and the sync-entry
 posting are already in `recomp/hal/svtts_mac.c` and answered correctly for
 `SVOpenSpeech`.
 
-Uncommitted now: `work/recomp/src/seg065.c`, `work/drive.sh`, `PLAN.md`.
+### The speech object's method table (measured 2026-11-26)
+
+The narration player is ONE object built at boot by `seg076_05C4`
+(`work/recomp/src/seg076.c:752`; its `[reg]` probe reads `n=1` in a 70 s drive)
+and it installs a seven-entry far-pointer method table at `seg076.c:1200-1220`:
+
+| slot | target | dispatch site in the lift |
+|---|---|---|
+| `+0x324` | `seg099:09CD` | `seg043.c:5857`, `seg053.c:3396` (`call far word es:[bx+0x324]`) |
+| `+0x328` | `seg099:0A12` | `seg043.c:5870`, `seg053.c:3409` |
+| `+0x32C` | `seg099:0A4A` | none - unlifted |
+| `+0x330` | `seg099:0A62` | none - unlifted |
+| `+0x334` | `seg099:0A9C` = the `SVNarrate` wrapper | **none - unlifted: the TTS gate** |
+| `+0x338` | `seg099:0AD6` | `seg043.c:5967`, `seg053.c:2548` |
+| `+0x33C` | `seg062:15F4` | MAIN16 seg 23 (file `0x3a71a`) |
+
+The existing dispatchers decode inside MAIN16 as seg 40 `40:20C6/20E8/2194`
+and seg 50 - the two copies the lift calls `seg043`/`seg053`. A byte scan of
+HH16.EXE, MAIN16.DLL and UNMAIN16.DLL across all 16 addressing forms (plus
+`lea`/`add` of the immediate `0x334` and slot-offset tables in the images)
+finds no displacement form for `+0x32C/+0x330/+0x334`, so those three slots
+are entered through a computed address in code the lift has not recovered -
+this is `HHI_FORMAT.md:269` "playback applier ... behind vtable dispatch,
+unlocated", now localized to one slot.
+
+Runtime evidence (`/tmp/hh_tts/dsp/run.log`, 6.7 M dispatch lines, 70 s): the
+pumped `seg076` methods are `004C:00F0/013D/0198` (2 calls each), `1B20` (8),
+`1B4A` (14); the pumped `seg099` methods are `0987`/`099F` (2 each - the base
+vtable getters at `+0x34`). `0063:0A9C`, i.e. `SVNarrate`, appears zero times.
+The first 90 step visits (`RECOMP_DUMP_RECORD=1`) are all `ANIM` records
+(stride `0x2EC`, durations 2/746/757 ms) - the opening staging plus strip
+decodes - and each record's `+0x20/+0x22` is a code pointer into the
+interpreter stream (`4009:05B0` -> `4009:07A8`).
+
+With `RECOMP_PAINT_AT_OPEN=140` the theater opens at `t0=8913 ms` (against
+~17 s unpinned) and the run reports `SVTextToPhon calls: 1` - the narration's
+opening line - while `SVNarrate` stays at 0.
+
+**Law:** our narration speaks one line per play-open through `SVTextToPhon`
+(the phoneme query); the golden masters' per-line narration is `SVNarrate`,
+entered at secondary-table slot `+0x334`. Closing the TTS item is a lift
+coverage extension - recover the one site that dispatches `+0x334` in the
+MAIN16 segment family that owns `seg043`/`seg053` - not a shim change.
+
+Uncommitted now: `work/recomp/src/seg065.c` (the `RECOMP_DUMP_RECORD` type
+probe), `PLAN.md`.
