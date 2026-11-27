@@ -1,11 +1,13 @@
-/* svtts_mac.c — macOS HAL: the SoftVoice speech engine (SVTTS.DLL + SVTRAN.DLL).
+/* svtts_mac.c — macOS HAL: the SoftVoice speech surface (SVTTS.DLL, and
+ * SVTRAN.DLL lifted beside the game).
  *
  * HH16 does not import the speech engine. SpeechInit (lift seg099_022D)
  * LoadLibrary's "SVTTS.dll" and "SVTRAN.dll" and resolves 17 names by
  * GetProcAddress into a slot table at ds:0x8DC0; every call goes through a
- * slot. This file IS that pair of DLLs: GetProcAddress hands back
- * FFF0:<0x200 + index> for each of the 17 names and dispatch_kernel_export
- * routes the call here.
+ * slot. GetProcAddress hands back FFF0:<0x200 + index> for each of the 17
+ * names and dispatch_kernel_export routes the call here. Sixteen names are
+ * answered by this file; SVTextToPhon, the one the translator owns, is
+ * svtran.dll's own export, run from its lift (recomp/hal/svtran_lift.c).
  *
  * law: docs/speech-protocol.md — read from the lifted call sites and from
  * the two DLLs themselves. The points that shape this file:
@@ -23,9 +25,10 @@
  *    50 ms timer (timeSetEvent(50, 10, ..., TIME_PERIODIC), svtts 1:2a37)
  *    posts each due entry as the registered "SVSyncMessages" message to
  *    the window. With flags bit 3 Hollywood High receives 1008 (value =
- *    the record's mouth class) whenever that class changes, and 1001 when
- *    the last buffer has played. No marker token exists in its play files,
- *    so 1003/1007 never fire there.
+ *    the record's mouth class) whenever that class changes, 1007 once per
+ *    `{{usync 1}}` mark MAIN16 writes in front of every spoken chunk (the
+ *    translator passes it on as `{usync 1}`), and 1001 when the last buffer
+ *    has played. 1003 never fires there.
  *  - SVAbort resets the device and pumps the completions itself, so an
  *    aborted job posts 1001 before the call returns (svtts 1:d21e).
  *  - SVPause/SVResume keep markers aligned with the audio: the DLL turns
@@ -55,6 +58,7 @@
 
 #include "cpu.h"
 #include "svtts_mac.h"
+#include "svtran_lift.h"
 
 extern CPU *hal_cpu(void);                          /* cpu_platform.c */
 extern uint32_t hal_timegettime_ms(void);           /* kernel16_mac.c */
@@ -331,6 +335,7 @@ static int sv_spawn(void) {
     close(in[0]); close(out[1]);
     if (pid < 0) { close(in[1]); close(out[0]); return -1; }
     g_sv_wr = in[1]; g_sv_rd = out[0]; g_sv_pid = pid;
+    if (sv_logging()) fprintf(stderr, "[svtts] speech engine started: pid %d, %s\n", (int)pid, path);
     return 0;
 }
 
@@ -354,7 +359,7 @@ static int rd_fill(struct sv_rd *r) {
     struct pollfd p = { r->fd, POLLIN, 0 };
     for (;;) {
         int32_t left = (int32_t)(g_rd_deadline - hal_timegettime_ms());
-        if (left <= 0) return -1;
+        if (left <= 0) { errno = ETIMEDOUT; return -1; }
         int rc = poll(&p, 1, left);
         if (rc > 0) break;
         if (rc < 0 && errno == EINTR) continue;
@@ -450,153 +455,31 @@ static void sv_close(CPU *cpu) {
     if (sv_logging()) fprintf(stderr, "[svtts] SVCloseSpeech\n");
 }
 
-/* svtran.dll's character classes (DGROUP 0x643, file 0x44363): 0x01/0x81
- * upper-case letters, 0x02/0x82 lower-case, 0x84 digits, 0x10 punctuation
- * (the braces of embedded commands included), 0x48 space, 0x28 line
- * breaks and tabs, 0x20 the control range, 0x00 everything from 0x80. */
-static const uint8_t SVTRAN_CLASS[256] = {
-    0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x28, 0x28, 0x28, 0x28, 0x28, 0x20, 0x20,
-    0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20,
-    0x48, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10,
-    0x84, 0x84, 0x84, 0x84, 0x84, 0x84, 0x84, 0x84, 0x84, 0x84, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10,
-    0x10, 0x81, 0x81, 0x81, 0x81, 0x81, 0x81, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
-    0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x10, 0x10, 0x10, 0x10, 0x10,
-    0x10, 0x82, 0x82, 0x82, 0x82, 0x82, 0x82, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02,
-    0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0x10, 0x10, 0x10, 0x10, 0x20,
-};
-/* svtran.dll's high-character table (cs 0x1c2c, 91 words for 0xa2..0xfc):
- * 1 where the entry is 1cfe — the accented letters and money signs pass
- * verbatim — 0 where it is 1ce2, the general path that spaces them. */
-static const uint8_t SVTRAN_HIGH[91] = {
-    1, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0,
-    1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0,
-    0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 1,
-};
-
-/* One byte through the normalizer, svtran 1:1beb-1:1d03: lower case to
- * upper (1:1c0f), the high table's letters verbatim (1:1c16-1:1c26,
- * 1:1cfe), ']' a space unless the language allows embedded commands
- * (1:1ce2-1:1cee), anything else without a class bit in 0x57 a space
- * (1:1cf4-1:1cee). */
-static uint8_t svtran_normalize(uint8_t c, uint32_t language) {
-    uint8_t cls = SVTRAN_CLASS[c];
-    if (cls & 0x02) return (uint8_t)(c - 0x20);
-    if (c >= 0xA2 && c <= 0xFC && SVTRAN_HIGH[c - 0xA2]) return c;
-    if (c == ']' && !(language & 4)) return ' ';
-    return (cls & 0x57) ? c : ' ';
-}
-
 static void sv_text_to_phon(CPU *cpu) {
     /* SVTextToPhon(DWORD handle, DWORD language, LPSTR buf, DWORD size,
-     * LPSTR text), svtran.dll 1:1b30. Decoded and kept: a non-zero handle
-     * is validated (1:1b47-1:1b61); the text goes through the normalizer
-     * into a work buffer that starts with a space (1:1bdd-1:1d10); buf is
-     * cleared and one byte of size held back for its terminator
-     * (1:1d13-1:1d20); every space-delimited word then takes ' ' and the
-     * word's output (1:1e30, 1:1e46) as long as two bytes of size remain;
-     * when they do not, the last separator is terminated and the answer is
-     * 0xffff - the bytes consumed before that word (1:1e2d, 1:1f5c-1:1f84),
-     * which HH16 reports as "Speech: svText2Phon" (seg099_0866). Otherwise
-     * the answer is 0 (1:1f91).
-     *
-     * A word that opens with "{{" and closes with "}}" is an embedded
-     * command (1:1fa0): cx + 2 bytes of size, cx counting from the body
-     * to the first "}" (1:1ffa-1:202f); what is copied starts at the
-     * SECOND "{" and runs through that first "}" (1:1fe0, 1:2042), so
-     * one brace drops at each end, and the body is lower-cased
-     * (1:2061-1:208e). MAIN16's " {{usync 1}} " therefore reaches
-     * SVNarrate as " {usync 1} ". Measured against the lifted DLL by
-     * tools/svtran_difftest.py. The keyword is not checked: "{{x}}"
-     * passes as "{x}".
-     *
-     * NOT decoded: the stages that rewrite an ordinary word (1:4c7e,
-     * 1:20b4, 1:3172, 1:27b8, 1:2fa4, 1:2664). The real DLL spells each
-     * word phonetically there, removes digits, gives symbols words of
-     * its own ("#" → NAH4MBER) and strips braces from inside a word — a
-     * typed "{usync 1}" is SPOKEN as "you-sync" — where this stand-in
-     * hands the word on as the normalizer left it
-     * [VERIFY-svtran-word-stages]; hwh-tts does the spelling from the
-     * word (tools/svtran_oracle.sh prints the real law). Also undecoded:
-     * how a stage itself stops at the end of buf. HH16 reads buf no
-     * further than its first byte (seg099_06c6) and hands it to
-     * SVNarrate; the sidecar is given exactly this buffer, capped at
-     * SV_TEXT_MAX. */
-    uint16_t handle = a16(cpu, 0);
-    uint32_t language = a32(cpu, 4), size = a32(cpu, 8);
+     * LPSTR text) is svtran.dll's own export (segment 1, 0x1B30), run from
+     * the lifted DLL (tools/svtran_lift.sh; recomp/hal/svtran_lift.c): its
+     * normalizer, its per-word stages and its answers are the code, not a
+     * reading of it. What it writes is what SVNarrate's Win16 streamer
+     * reads — phonetic spellings, digits removed, symbols with spellings of
+     * their own, and MAIN16's " {{usync 1}} " as " {usync 1} " (svtran
+     * 1:1fa0 copies a `{{...}}` word from the second brace, lower-cased).
+     * HH16 reads buf no further than its first byte (seg099_06c6); the
+     * sidecar is handed the buffer, capped at SV_TEXT_MAX.
+     * tools/svtran_oracle.sh prints it for any line of text. */
+    if (svtran_text_to_phon(cpu) != 0) { cpu->ax = SV_ERR_ALLOC; cpu->dx = 0; return; }
     uint16_t boff = a16(cpu, 12), bseg = a16(cpu, 14);
-    uint16_t toff = a16(cpu, 16), tseg = a16(cpu, 18);
-    static uint8_t work[SV_TEXT_MAX + 2];  /* a leading space, the text, a NUL */
-    uint32_t remaining = bseg && size ? size - 1 : 0, out = 0, sep = 0, ret = 0;
-    unsigned wn = 1, si = 1, tn = 0;
-    if (handle && handle != g_sv_handle) { cpu->ax = SV_ERR_HANDLE; cpu->dx = 0; return; }
-    work[0] = ' ';
-    if (tseg) {
-        for (; wn < sizeof work - 1; wn++) {
-            uint8_t ch = mem_read8(cpu, tseg, (uint16_t)(toff + wn - 1));
-            if (!ch) break;
-            work[wn] = svtran_normalize(ch, language);
-        }
-    }
-    work[wn] = 0;
-    if (bseg) mem_write8(cpu, bseg, boff, 0);
-    for (;;) {
-        while (work[si] == ' ') si++;            /* 1:1d28 */
-        if (!work[si]) break;                    /* 1:1d3c: no word left */
-        uint32_t consumed = si - 1;              /* 1:1d3f */
-        if ((int32_t)remaining < 2) {            /* 1:1e1c-1:1e2d: buf is full */
-            ret = 0xFFFFFFFFu - consumed;
-            break;
-        }
-        remaining -= 1;                          /* 1:1e46: the separator */
-        sep = out;
-        mem_write8(cpu, bseg, (uint16_t)(boff + out++), ' ');
-        unsigned close = si;
-        if (work[si] == '{' && work[si + 1] == '{') {   /* 1:1fcd: an embedded command */
-            close = si + 2;                             /* 1:1ffa: up to the first "}}" */
-            while (work[close] && !(work[close] == '}' && work[close + 1] == '}')) close++;
-            if (!work[close]) close = si;               /* unterminated: an ordinary word (1:200a) */
-        }
-        if (close > si) {
-            uint32_t n = close - si;          /* cx + 2: the second "{", the body, the first "}" */
-            if ((int64_t)remaining < (int64_t)n) {   /* 1:2026: no room */
-                ret = 0xFFFFFFFFu - consumed;
-                break;
-            }
-            remaining -= n;
-            for (uint32_t k = 1; k <= n; k++) {      /* 1:2042: from the second "{" */
-                uint8_t c = work[si + k];
-                if (SVTRAN_CLASS[c] & 0x01) c = (uint8_t)(c + 0x20);   /* 1:207d: the body lower-cased */
-                mem_write8(cpu, bseg, (uint16_t)(boff + out++), c);
-            }
-            si = close + 2;
-        } else {
-            while (work[si] && work[si] != ' ') {
-                if ((int32_t)remaining < 2) break;   /* the stage stops at buf's end */
-                remaining -= 1;
-                mem_write8(cpu, bseg, (uint16_t)(boff + out++), work[si]);
-                si++;
-            }
-            if (work[si] && work[si] != ' ') {       /* the word did not fit */
-                ret = 0xFFFFFFFFu - consumed;
-                break;
-            }
-        }
-    }
-    /* 1:1f78: a full buf is terminated at the last separator, so it holds
-     * only the words that fit; otherwise at the last word's end */
-    if (ret) out = sep;
-    if (bseg) mem_write8(cpu, bseg, (uint16_t)(boff + out), 0);
-    /* the sidecar gets what SVNarrate's Win16 streamer would have read */
-    for (; tn < SV_TEXT_MAX && bseg; tn++) {
-        uint8_t ch = mem_read8(cpu, bseg, (uint16_t)(boff + tn));
+    unsigned n = 0;
+    for (; n < SV_TEXT_MAX && bseg; n++) {
+        uint8_t ch = mem_read8(cpu, bseg, (uint16_t)(boff + n));
         if (!ch) break;
-        g_sv_text[tn] = (char)ch;
+        g_sv_text[n] = (char)ch;
     }
-    g_sv_text[tn] = 0;
-    cpu->ax = (uint16_t)ret; cpu->dx = (uint16_t)(ret >> 16);
+    g_sv_text[n] = 0;
     if (sv_logging())
         fprintf(stderr, "[svtts] SVTextToPhon(language=%u, size=%u) -> %04X:%04X \"%s\"\n",
-                (unsigned)language, (unsigned)size, (unsigned)cpu->ax, (unsigned)cpu->dx, g_sv_text);
+                (unsigned)a32(cpu, 4), (unsigned)a32(cpu, 8), (unsigned)cpu->ax, (unsigned)cpu->dx,
+                g_sv_text);
     if (sv_logging()) { extern const char *g_fn_ring[]; extern unsigned g_fn_ring_pos;
         fprintf(stderr, "[svtts]   callers:");
         for (int k = 28; k > 0; k--) { const char *nm = g_fn_ring[(g_fn_ring_pos - (unsigned)k) & 4095]; fprintf(stderr, " %s", nm ? nm : "?"); }
@@ -613,8 +496,9 @@ static uint16_t le16(const unsigned char *p) {
 /* The sidecar did not answer as the protocol says: it is gone or broken.
  * Drop it (the next call starts a fresh one) and report the DLL's own
  * allocation failure. */
-static uint16_t sv_engine_lost(void) {
-    fprintf(stderr, "[svtts] the speech engine did not answer — restarting it\n");
+static uint16_t sv_engine_lost(const char *where) {
+    fprintf(stderr, "[svtts] the speech engine did not answer (%s; %s) — restarting it\n",
+            where, strerror(errno));
     sv_kill();
     return SV_ERR_ALLOC;
 }
@@ -632,14 +516,14 @@ static uint16_t sv_synthesize(void) {
         n += snprintf(req + n, sizeof req - (size_t)n, "narrate=%u\ntext=%s\n",
                       (unsigned)(g_sv_flags & 0xFFFFu), g_sv_text);
     if (n < 0 || (size_t)n >= sizeof req) return SV_ERR_PHONEME;
-    if (wr_all(g_sv_wr, req, (size_t)n) != 0) return sv_engine_lost();
+    if (wr_all(g_sv_wr, req, (size_t)n) != 0) return sv_engine_lost("write");
 
     struct sv_rd r;
     memset(&r, 0, sizeof r);
     r.fd = g_sv_rd;
     g_rd_deadline = hal_timegettime_ms() + 10000;
     char line[96];
-    if (rd_line(&r, line, sizeof line) < 0) return sv_engine_lost();
+    if (rd_line(&r, line, sizeof line) < 0) return sv_engine_lost("first line");
     uint16_t code = 0;
     if (sscanf(line, "error=%hu", &code) == 1) {
         int idx = code >= SV_ERR_BASE && code < SV_ERR_BASE + 22 ? code - SV_ERR_BASE : 22;
@@ -647,9 +531,10 @@ static uint16_t sv_synthesize(void) {
         return code ? code : SV_ERR_ALLOC;
     }
     unsigned ticks = 0, nsync = 0, wav_len = 0;
-    if (sscanf(line, "duration_ticks=%u", &ticks) != 1) return sv_engine_lost();
-    if (rd_line(&r, line, sizeof line) != 0 || sscanf(line, "sync=%u", &nsync) != 1 || nsync > 65535)
-        return sv_engine_lost();
+    if (sscanf(line, "duration_ticks=%u", &ticks) != 1) return sv_engine_lost("duration line");
+    /* rd_line answers a line's length, negative when the engine failed */
+    if (rd_line(&r, line, sizeof line) < 0 || sscanf(line, "sync=%u", &nsync) != 1 || nsync > 65535)
+        return sv_engine_lost("sync line");
     if (nsync > g_notes_cap) {
         struct sv_note *grown = realloc(g_notes, nsync * sizeof *grown);
         if (!grown) return SV_ERR_ALLOC;
@@ -659,21 +544,21 @@ static uint16_t sv_synthesize(void) {
     for (unsigned k = 0; k < nsync; k++) {
         unsigned long long sample = 0;
         unsigned message = 0, value = 0;
-        if (rd_line(&r, line, sizeof line) != 0 ||
+        if (rd_line(&r, line, sizeof line) < 0 ||
             sscanf(line, "n %llu %u %u", &sample, &message, &value) != 3 ||
             message > 0xFFFF || value > 0xFFFF)
-            return sv_engine_lost();
+            return sv_engine_lost("a sync entry");
         g_notes[k].sample = sample;
         g_notes[k].message = (uint16_t)message;
         g_notes[k].value = (uint16_t)value;
     }
-    if (rd_line(&r, line, sizeof line) != 0 || sscanf(line, "wav_len=%u", &wav_len) != 1 ||
+    if (rd_line(&r, line, sizeof line) < 0 || sscanf(line, "wav_len=%u", &wav_len) != 1 ||
         wav_len < 44 || wav_len > (16u << 20))
-        return sv_engine_lost();
+        return sv_engine_lost("wav length line");
 
     unsigned char *wav = malloc(wav_len);     /* the job's buffer: no queue is alive now */
     if (!wav) return SV_ERR_ALLOC;
-    if (rd_bytes(&r, wav, wav_len) != 0) { free(wav); return sv_engine_lost(); }
+    if (rd_bytes(&r, wav, wav_len) != 0) { free(wav); return sv_engine_lost("wav bytes"); }
     /* the canonical header the session writes: RIFF/WAVE, PCM mono 16-bit */
     uint32_t rate = le32(wav + 24);
     if (memcmp(wav, "RIFF", 4) != 0 || memcmp(wav + 8, "WAVE", 4) != 0 ||

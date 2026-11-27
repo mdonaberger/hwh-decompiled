@@ -21,6 +21,7 @@
 #include "mem_layout.h"
 #include "win16.h"
 #include "runtime_api.h"
+#include "svtran_lift.h"
 
 /* ── The CPU instance ── */
 static CPU g_cpu;
@@ -204,6 +205,15 @@ int hal_boot_modules(void) {
  * the dispatch, and the lifted function manages its own frame. */
 int recomp_dispatch_lookup(CPU *cpu, uint16_t seg, uint16_t off);  /* _dispatch.c */
 
+/* A lifted call: the translator's lift keeps a table of its own for the
+ * selectors it was rebased onto (svtran_lift.h); everything else is the
+ * app's lift. */
+static int lifted_lookup(CPU *cpu, uint16_t seg, uint16_t off) {
+    return seg > SVTRAN_SEL_BASE && seg <= SVTRAN_SEL_BASE + SVTRAN_NUM_SEG
+        ? svtran_dispatch_lookup(cpu, seg, off)
+        : recomp_dispatch_lookup(cpu, seg, off);
+}
+
 /* ── Interrupt-time tick (RECOMP_IRQ) ──
  * The lifted code ticks at function entries and loop back-edges. When the
  * budget drains, recomp_tick resets the budget and prints the registers
@@ -361,7 +371,7 @@ void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
         fprintf(stderr, "[disp] far %04X:%04X (entry)\n", seg, off);
     int hit = (seg == 0xFFF0)
         ? dispatch_kernel_export(cpu, off)
-        : recomp_dispatch_lookup(cpu, seg, off);
+        : lifted_lookup(cpu, seg, off);
     if (log_disp)
         fprintf(stderr, "[disp] far %04X:%04X -> ax=%04X%s\n",
                 seg, off, cpu->ax, hit ? "" : " MISS");
@@ -414,7 +424,7 @@ void dispatch_near(CPU *cpu, uint16_t seg, uint16_t off) {
     if (log_disp < 0) log_disp = getenv("RECOMP_LOG_DISPATCH") ? 1 : 0;
     if (log_disp)
         fprintf(stderr, "[disp] near %04X:%04X (entry)\n", seg, off);
-    int hit = recomp_dispatch_lookup(cpu, seg, off);
+    int hit = lifted_lookup(cpu, seg, off);
     if (log_disp)
         fprintf(stderr, "[disp] near %04X:%04X -> ax=%04X%s\n",
                 seg, off, cpu->ax, hit ? "" : " MISS");

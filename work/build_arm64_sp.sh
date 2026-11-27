@@ -28,7 +28,16 @@ compile_every() {
 }
 
 compile_every work/recomp/src/*.c
-compile_every recomp/hal/*.c recomp/game.c recomp/app/main_arm64.c recomp/app/splash.c
+# recomp/hal/svtran_lift.c compiles with the translator's own headers below
+HAL_SRC=""
+for f in recomp/hal/*.c; do case "$f" in */svtran_lift.c) ;; *) HAL_SRC="$HAL_SRC $f" ;; esac; done
+compile_every $HAL_SRC recomp/game.c recomp/app/main_arm64.c recomp/app/splash.c
+# the SoftVoice translator, lifted beside the game (tools/svtran_lift.sh): the
+# speech surface's SVTextToPhon is its export
+[ -f work/svtran_lift/mem_image.bin ] || tools/svtran_lift.sh
+. tools/svtran_objects.sh
+svtran_compile "$OUT"
+svtran_wait "$OUT"
 clang -c -O0 -w -DRECOMP_IRQ -DRECOMP_WATCH_SP -fobjc-arc $INC recomp/app/app_shell.mm \
   -o "$OUT/app_shell.o"
 clang -c -O0 -w -DRECOMP_IRQ -DRECOMP_WATCH_SP -fobjc-arc $INC -Irecomp/present \

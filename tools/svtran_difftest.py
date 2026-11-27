@@ -1,30 +1,19 @@
 #!/usr/bin/env python3
-"""svtran_difftest.py — measure recomp/hal/svtts_mac.c's SVTextToPhon against
-the real svtran.dll.
+"""svtran_difftest.py — the app's SVTextToPhon against the lifted translator.
 
-tools/svtran_oracle.sh lifts the real translator and answers every input line
-twice: through the lifted export, then through the app's stand-in. The two
-buffers are not meant to be equal — the real one holds phonetic spellings, the
-stand-in hands its words to hwh-tts, which does the spelling itself — so this
-script compares what the two share, on the input class where that is the whole
-contract (words of letters and MAIN16's ``{{usync N}}`` marks):
-
-  * the answer in DX:AX (0, or 0xFFFF - bytes consumed when buf runs out);
-  * buf empty exactly when the real one is;
-  * one buffer field per word, the marks' fields verbatim and in place.
-
-Lines with a stray brace (``{{`` that never closes, a lone ``{``) are compared
-on the answer and emptiness only: the real translator strips braces from
-inside a word in stages the stand-in does not carry. So are symbols and
-digits, which it rewrites too ("#" → NAH4MBER, digits removed); read their
-real law with tools/svtran_oracle.sh.
+tools/svtran_oracle.sh answers every input line twice: through the lifted
+svtran.dll export directly, and through the speech surface HH16 calls
+(recomp/hal/svtts_mac.c -> svtran_text_to_phon -> the same lifted code). The
+two must agree byte for byte — the answer in DX:AX and the whole buffer — so
+what this guards is the plumbing: the guest's frame handed on, the DLL's
+DGROUP loaded for the call, and what the sidecar is handed being what the
+Win16 streamer would have read.
 
     python3 tools/svtran_difftest.py            # the built-in corpus
     python3 tools/svtran_difftest.py -v         # print every mismatch
 """
 import os
 import random
-import re
 import subprocess
 import sys
 
@@ -32,61 +21,52 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORDS = ("the", "day", "Susan", "had", "been", "dreading", "all", "year", "They",
          "were", "supposed", "to", "dissect", "frogs", "in", "her", "biology",
          "class", "However", "animal", "lover", "believes", "Today", "was")
-# A command's spelling runs on with no separator ("/HEH5LOW" overwrites it):
-# put the separator back before comparing fields.
-ATTACHED = re.compile(r"(\{[^{}]*\})(?=\S)")
+SYMBOLS = list("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~")
 
 
 def corpus():
-    """(name, text, whole) triples: fixed edge cases, then seeded chunks.
-    whole = False compares the answer and emptiness only."""
+    """Input lines: fixed edge cases, every symbol, then seeded random text."""
     fixed = [
-        ("empty", "", True),
-        ("space", " ", True),
-        ("spaces", "     ", True),
-        ("tab", "\t", True),
-        ("one word", "hello", True),
-        ("One Word", "Hello World", True),
-        ("lead space", " Hello World", True),
-        ("trail space", "Hello World  ", True),
-        ("MAIN16's first chunk",
-         " {{usync 1}} Today was the day that Susan had been dreading all year.", True),
-        ("two chunks",
-         " {{usync 1}} They were supposed to dissect frogs. {{usync 1}}  However, "
-         "{{usync 1}}  Susan is an animal lover.", True),
-        ("mark only", " {{usync 1}} ", True),
-        ("mark no space", "{{usync 1}}Hello", True),
-        ("mark at end", "Hello {{usync 1}}", True),
-        ("two marks", "{{usync 1}}{{usync 2}} Hello world", True),
-        ("mark operand wide", " {{usync 65535}} Hello", True),
-        ("upper mark", " {{USYNC 1}} Hello world", True),
-        ("any keyword", " {{x}} Hello world", True),
-        ("mixed case", "tOdAy WaS tHe DaY", True),
-        ("tabs", "Today\twas\tthe day", True),
-        ("long", " ".join(["dreading"] * 60), True),
-        ("unterminated mark", " {{usync 1 Hello world", False),
-        ("bare braces", "{{ Hello world", False),
-        ("lone brace", "{ Hello world", False),
-        ("brace inside a word", "x{{usync 1}} hello", False),
+        "", " ", "     ", "\t", "hello", "Hello World", " Hello World", "Hello World  ",
+        # MAIN16's chunks
+        " {{usync 1}} Today was the day that Susan had been dreading all year.",
+        " {{usync 1}} They were supposed to dissect frogs. {{usync 1}}  However, "
+        "{{usync 1}}  Susan is an animal lover.",
+        " {{usync 1}} ", "{{usync 1}}Hello", "Hello {{usync 1}}",
+        "{{usync 1}}{{usync 2}} Hello world", " {{usync 65535}} Hello",
+        " {{USYNC 1}} Hello world", " {{x}} Hello world", " {{ embed}} Hello world",
+        " {{usync 1 Hello world", "{{ Hello world", "{ Hello world", "x{{usync 1}} hello",
+        "{usync 1} hello", "{wordsync 1} hello", "a{b", "a}b", "}} hello", "{{}} hello",
+        "tOdAy WaS tHe DaY", "Today\twas\tthe day", " ".join(["dreading"] * 60),
+        # the play's own constructs
+        "Blood! This counted as 20% of their final grade, and with a C minus in the class.",
+        "I have 2 cats and 10 dogs.", "20th 20x b2b C++ $5.00 1,000 3.14 12, 13; 14?",
+        "Mr. Smith, Dr. Jones, e.g., etc., U.S.A. 1996!", "Don't can't I'll we've it's well-known",
     ]
+    for s in SYMBOLS:
+        fixed += ["one%sstwo" % s, "one %s two" % s]
     rng = random.Random(1996)
     out = []
-    for k in range(200):
+    for k in range(150):
         text, n = "", rng.randint(0, 12)
         for i in range(n):
             if i and rng.random() < 0.3:
                 text += " {{usync %d}} " % rng.randint(1, 9)
+            elif i and rng.random() < 0.15:
+                text += " " + rng.choice(SYMBOLS) + rng.choice((" ", "", " "))
             else:
                 text += rng.choice((" ", "  ", "\t"))
             w = rng.choice(WORDS)
             text += w if rng.random() < 0.5 else w.lower()
-        out.append(("random %d" % k, text, True))
+            if rng.random() < 0.1:
+                text += rng.choice(".,!?;:0123456789")
+        out.append(text)
     return fixed + out
 
 
-def run(texts, size="0x2000"):
+def run(texts):
     env = dict(os.environ, SVTRAN_DIFFTEST="1")
-    p = subprocess.run(["tools/svtran_oracle.sh", "1", size], cwd=ROOT, env=env,
+    p = subprocess.run(["tools/svtran_oracle.sh", "1"], cwd=ROOT, env=env,
                        input="".join(t + "\n" for t in texts).encode("latin-1"),
                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True)
     # each answer is one line: tag, answer, buffer
@@ -99,47 +79,17 @@ def run(texts, size="0x2000"):
     return pairs
 
 
-def fields(buf):
-    """The buffer's fields: its words, the leading separator dropped."""
-    buf = ATTACHED.sub(r"\1 ", buf)
-    if buf.startswith(" "):
-        buf = buf[1:]
-    return [f for f in buf.split(" ") if f]
-
-
-def compare(real_ret, real_buf, shim_ret, shim_buf, whole):
-    """The differences between one real answer and the stand-in's."""
-    diffs = []
-    if real_ret != shim_ret:
-        diffs.append("answer %s vs %s" % (real_ret, shim_ret))
-    if (real_buf == "") != (shim_buf == ""):
-        diffs.append("empty %s vs %s" % (real_buf == "", shim_buf == ""))
-    if not whole:
-        return diffs
-    rf, sf = fields(real_buf), fields(shim_buf)
-    if len(rf) != len(sf):
-        diffs.append("%d fields vs %d" % (len(rf), len(sf)))
-    else:
-        for i, (r, s) in enumerate(zip(rf, sf)):
-            if (r.startswith("{") or s.startswith("{")) and r != s:
-                diffs.append("field %d: %r vs %r" % (i, r, s))
-    return diffs
-
-
 def main():
     verbose = "-v" in sys.argv[1:]
-    cases = corpus()
-    pairs = run([t for _, t, _ in cases])
+    texts = corpus()
+    pairs = run(texts)
     bad = 0
-    for (name, text, whole), (rr, rb, sr, sb) in zip(cases, pairs):
-        diffs = compare(rr, rb, sr, sb, whole)
-        if diffs:
+    for text, (rr, rb, sr, sb) in zip(texts, pairs):
+        if (rr, rb) != (sr, sb):
             bad += 1
             if verbose or bad <= 25:
-                print("MISMATCH %-22s %r\n   real %s %r\n   shim %s %r\n   %s"
-                      % (name, text, rr, rb, sr, sb, "; ".join(diffs)))
-    print("%d lines, %d agree (%d on fields and marks too), %d differ"
-          % (len(cases), len(cases) - bad, sum(1 for _, _, w in cases if w) , bad))
+                print("MISMATCH %r\n   real %s %r\n   shim %s %r" % (text, rr, rb, sr, sb))
+    print("%d lines, %d agree byte for byte, %d differ" % (len(texts), len(texts) - bad, bad))
     return 1 if bad else 0
 
 

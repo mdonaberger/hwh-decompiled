@@ -27,6 +27,7 @@
 
 /* The pcrecomp runtime — portable C, compiled natively for arm64. */
 #include "../hal/cpu_platform.h"
+#include "../hal/svtran_lift.h"
 
 #define W 640
 #define H 460
@@ -575,6 +576,9 @@ int main(int argc, char *argv[]) {
 
     /* 2) Boot each DLL's LibMain in load order */
     if (hal_boot_modules() != 0) return 1;
+    /* the SoftVoice translator, lifted beside the game's modules: the speech
+     * surface's SVTextToPhon is its export (recomp/hal/svtran_lift.c) */
+    if (svtran_boot() != 0) return 1;
 
     if (getenv("RECOMP_FN_COUNT")) {   /* per-function census, reported at exit */
         extern int g_fncount; g_fncount = 1;

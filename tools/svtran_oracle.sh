@@ -12,11 +12,11 @@
 #   tools/svtran_oracle.sh [LANGUAGE] [SIZE] < lines.txt
 #
 # One output line per input line: "<dx>:<ax>\t<buf>" — the export's answer
-# and what it wrote. This is the measured reference for recomp/hal/svtts_mac.c's
-# stand-in and for hwh-tts's text stages.
+# and what it wrote. This is the measured reference for hwh-tts: the sidecar
+# reads this buffer.
 #
-# kernel16_mac.c takes a few declarations from the game lift's generated
-# runtime_api.h (svtran imports fewer KERNEL names); -include supplies them.
+# kernel16_mac.c takes one declaration from the game lift's generated
+# runtime_api.h (svtran imports fewer KERNEL names); -include supplies it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PC=../pcrecomp
@@ -27,7 +27,7 @@ BIN=$O/svtran_oracle
 rebuild=0
 for f in tools/svtran_oracle.c tools/svtran_oracle_kernels.h tools/svtran_oracle.sh \
          recomp/hal/kernel16_mac.c recomp/hal/cpu_platform.c recomp/hal/missing_stubs.c \
-         recomp/hal/svtts_mac.c; do
+         recomp/hal/svtts_mac.c recomp/hal/svtran_lift.c recomp/hal/svtran_lift.h; do
     [ -f "$BIN" ] && [ "$f" -nt "$BIN" ] && rebuild=1
 done
 [ -f "$BIN" ] || rebuild=1
@@ -42,9 +42,9 @@ if [ "$rebuild" = 1 ]; then
     mkdir -p "$O" && rm -f "$O"/*.o
     INC="-I$W/runtime -Iwork/recomp/runtime -I$PC/runtime/win16 -I$PC/runtime/win16/host -Irecomp/hal"
     FLAGS="-std=gnu17 -fgnu89-inline -O2 -w -DRECOMP_IRQ -DRECOMP_WATCH_SP -DRECOMP_WATCH_MEM"
-    # _win16_stubs.c is not linked: the host defines the three imports it
-    # answers and already carries the rest of what it defines
-    for f in "$W"/src/*.c recomp/hal/cpu_platform.c recomp/hal/svtts_mac.c tools/svtran_oracle.c; do
+    # _win16_stubs.c is not linked: the HAL carries everything it defines
+    for f in "$W"/src/*.c recomp/hal/cpu_platform.c recomp/hal/svtran_lift.c \
+             recomp/hal/svtts_mac.c tools/svtran_oracle.c; do
         [ "$(basename "$f")" = "_win16_stubs.c" ] && continue
         clang -c $FLAGS $INC "$f" -o "$O/$(basename "${f%.c}").o"
     done

@@ -13,6 +13,7 @@
 #include <string.h>
 #include <stdint.h>
 #include <time.h>
+#include "svtran_lift.h"
 
 #include "cpu.h"
 #include "runtime_api.h"
@@ -172,6 +173,125 @@ void KERNEL_GLOBALSIZE(CPU *cpu) {           /* (hMem@0) → DWORD size in DX:AX
         }
     }
     cpu->ax = 0; cpu->dx = 0;
+    ret(cpu, 2);
+}
+
+/* ── KERNEL: the local heap ──
+ * LocalAlloc / LocalReAlloc / LocalFree / LocalSize: the local heap of the
+ * caller's DGROUP, the NE header's heap+stack tail of its auto data segment.
+ * HH16's own modules never import these; svtran.dll's Borland runtime does.
+ * Blocks are fixed and the handle is the near offset; the bookkeeping stays
+ * on the host side so a guest overrun cannot corrupt the heap's own links.
+ * law: pcrecomp runtime/win16/host/win16_impl.c (KERNEL: local heap). */
+#define LH_MAX 1024
+typedef struct { uint16_t ds, lo, hi, n; uint16_t off[LH_MAX], size[LH_MAX]; } LocalHeap;
+static LocalHeap g_lheap[4];
+static LocalHeap *lheap(CPU *cpu) {
+    for (int i = 0; i < 4; i++) if (g_lheap[i].ds == cpu->ds) return &g_lheap[i];
+    uint16_t lo = 0, hi = 0;
+    int known = 0;
+    for (int i = 0; i < RECOMP_NUM_MODULES && !known; i++) {
+        const RecompModule *m = &RECOMP_MODULES[i];
+        /* a row on rebased selectors (a lift beside the game's) is not
+         * indexed by this table: svtran_local_heap knows it */
+        if (!m->dgroup || m->dgroup > RECOMP_NUM_SEG || m->dgroup != cpu->ds) continue;
+        /* the segment after DGROUP starts where it ends; the last one ends
+         * at the guard region */
+        uint32_t end = m->dgroup < RECOMP_NUM_SEG ? SEG_SEGMENT_BASE[m->dgroup + 1] : RECOMP_GUARD_BASE;
+        uint32_t total = end - SEG_SEGMENT_BASE[m->dgroup];
+        uint32_t want = (uint32_t)m->heap + m->stack;
+        hi = (uint16_t)(total > 0xFFF0 ? 0xFFF0 : total);
+        lo = (uint16_t)(((total > want ? total - want : 0x100) + 15) & 0xFFF0);
+        known = 1;
+    }
+    /* a module lifted beside the game's owns its own layout (svtran_lift.c) */
+    if (!known && !svtran_local_heap(cpu->ds, &lo, &hi)) return NULL;
+    for (int k = 0; k < 4; k++) if (!g_lheap[k].ds) {
+        LocalHeap *h = &g_lheap[k];
+        h->ds = cpu->ds;
+        h->lo = lo;
+        h->hi = hi;
+        return h;
+    }
+    return NULL;
+}
+static uint16_t lh_alloc(CPU *cpu, LocalHeap *h, uint16_t bytes, int zero) {
+    uint16_t need = (uint16_t)(((bytes ? bytes : 1) + 3) & ~3u), at = h->lo;
+    if (h->n >= LH_MAX) return 0;
+    int i = 0;
+    for (; i < h->n; i++) {                       /* table is sorted by offset */
+        if ((uint32_t)at + need <= h->off[i]) break;
+        at = (uint16_t)(h->off[i] + ((h->size[i] + 3) & ~3u));
+    }
+    if ((uint32_t)at + need > h->hi) return 0;
+    memmove(&h->off[i + 1], &h->off[i], (size_t)(h->n - i) * sizeof h->off[0]);
+    memmove(&h->size[i + 1], &h->size[i], (size_t)(h->n - i) * sizeof h->size[0]);
+    h->off[i] = at; h->size[i] = bytes ? bytes : 1; h->n++;
+    if (zero) for (uint16_t k = 0; k < need; k++) mem_write8(cpu, h->ds, (uint16_t)(at + k), 0);
+    return at;
+}
+static int lh_find(LocalHeap *h, uint16_t off) {
+    for (int i = 0; i < h->n; i++) if (h->off[i] == off) return i;
+    return -1;
+}
+static void lh_free(LocalHeap *h, int i) {
+    memmove(&h->off[i], &h->off[i + 1], (size_t)(h->n - i - 1) * sizeof h->off[0]);
+    memmove(&h->size[i], &h->size[i + 1], (size_t)(h->n - i - 1) * sizeof h->size[0]);
+    h->n--;
+}
+void KERNEL_LOCALALLOC(CPU *cpu) {          /* (wFlags@2, wBytes@0) -> near handle */
+    uint16_t bytes = a16(cpu, 0), flags = a16(cpu, 2);
+    LocalHeap *h = lheap(cpu);
+    cpu->ax = h ? lh_alloc(cpu, h, bytes, flags & 0x40) : 0;
+    ret(cpu, 4);
+}
+void KERNEL_LOCALFREE(CPU *cpu) {           /* (hMem@0) -> 0 on success */
+    LocalHeap *h = lheap(cpu); uint16_t m = a16(cpu, 0);
+    int i = h ? lh_find(h, m) : -1;
+    if (i >= 0) lh_free(h, i);
+    cpu->ax = i >= 0 ? 0 : m;
+    ret(cpu, 2);
+}
+void KERNEL_LOCALSIZE(CPU *cpu) {
+    LocalHeap *h = lheap(cpu); int i = h ? lh_find(h, a16(cpu, 0)) : -1;
+    cpu->ax = i >= 0 ? h->size[i] : 0;
+    ret(cpu, 2);
+}
+void KERNEL_LOCALREALLOC(CPU *cpu) {        /* (hMem@4, wBytes@2, wFlags@0) */
+    uint16_t flags = a16(cpu, 0), bytes = a16(cpu, 2), m = a16(cpu, 4);
+    LocalHeap *h = lheap(cpu); int i = h ? lh_find(h, m) : -1;
+    cpu->ax = 0;
+    if (i >= 0) {
+        uint16_t old = h->size[i];
+        lh_free(h, i);
+        uint16_t n = lh_alloc(cpu, h, bytes, 0);
+        if (!n) {
+            n = lh_alloc(cpu, h, old, 0);    /* failed: keep the old block */
+        } else {
+            uint16_t keep = old < bytes ? old : bytes;
+            if (n != m) {
+                if (n < m) for (uint16_t k = 0; k < keep; k++)
+                    mem_write8(cpu, h->ds, (uint16_t)(n + k), mem_read8(cpu, h->ds, (uint16_t)(m + k)));
+                else for (int k = keep - 1; k >= 0; k--)
+                    mem_write8(cpu, h->ds, (uint16_t)(n + k), mem_read8(cpu, h->ds, (uint16_t)(m + k)));
+            }
+            if ((flags & 0x40) && bytes > old)
+                for (uint16_t k = old; k < bytes; k++) mem_write8(cpu, h->ds, (uint16_t)(n + k), 0);
+            cpu->ax = n;
+        }
+    }
+    ret(cpu, 6);
+}
+
+/* GetVersion() -> AX = Windows version, DX = DOS version: Windows 3.10,
+ * DOS 5.00 (the reference host's answer). */
+void KERNEL_GETVERSION(CPU *cpu) { cpu->ax = 0x0A03; cpu->dx = 0x0005; ret(cpu, 0); }
+
+/* LockSegment(seg) -> the segment, locked; -1 means the caller's DS. Nothing
+ * moves in the flat arena, so there is nothing to lock. */
+void KERNEL_LOCKSEGMENT(CPU *cpu) {
+    uint16_t s = a16(cpu, 0);
+    cpu->ax = s == 0xFFFF ? cpu->ds : s;
     ret(cpu, 2);
 }
 
