@@ -1,9 +1,10 @@
 /* svtran_oracle.c — the real svtran.dll's SVTextToPhon, run on stdin lines.
  *
- * The translator is lifted on its own (tools/svtran_oracle.sh -> the repo's
- * NE lift into work/svtran_oracle) and linked with the app's CPU host and
- * KERNEL shim (recomp/hal/cpu_platform.c, kernel16_mac.c), so the export
- * runs on the same INITTASK / GlobalAlloc the game's lifted code does. Each
+ * The translator is lifted on its own and rebased (tools/svtran_lift.sh ->
+ * work/svtran_lift: the tree the arm64 build compiles) and linked with the
+ * app's CPU host, KERNEL shims and loader (recomp/hal/cpu_platform.c,
+ * kernel16_mac.c, missing_stubs.c, svtran_lift.c), so the export runs on the
+ * same INITTASK / GlobalAlloc / LocalAlloc the game's lifted code does. Each
  * input line becomes one call:
  *
  *   SVTextToPhon(DWORD handle, DWORD language, LPSTR buf, DWORD size, LPSTR text)
@@ -13,7 +14,7 @@
  * buffer, and recomp/hal/svtts_mac.c's export is its plumbing.
  *
  * usage: svtran_oracle [IMAGE] [LANGUAGE] [SIZE]
- *        (default work/svtran_oracle/mem_image.bin, 1, 0x2000)
+ *        (default work/svtran_lift/mem_image.bin, 1, 0x2000)
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -32,11 +33,7 @@ extern void KERNEL_GLOBALALLOC(CPU *cpu);
 extern void KERNEL_GLOBALFREE(CPU *cpu);
 extern void KERNEL_GLOBALSIZE(CPU *cpu);
 
-/* svtran.dll exports: seg 1, movable entries (NE entry table). */
-#define SVTRAN_SEG        1
-#define SVTRAN_TEXTTOPHON 0x1B30
-
-/* Scratch selectors outside the module's 1..31 and the runtime's 0x4000+ heap. */
+/* Scratch selectors outside the module's range and the runtime's 0x4000+ heap. */
 #define SEL_TEXT  0x3000
 #define SEL_BUF   0x3001
 #define SEL_STACK 0x3002
@@ -117,12 +114,12 @@ int recomp_dispatch_lookup(CPU *cpu, uint16_t seg, uint16_t off) {
 /* ── The oracle ── */
 
 int main(int argc, char **argv) {
-    const char *img = argc > 1 ? argv[1] : "work/svtran_oracle/mem_image.bin";
+    const char *img = argc > 1 ? argv[1] : "work/svtran_lift/mem_image.bin";
     uint32_t language = argc > 2 ? (uint32_t)strtoul(argv[2], NULL, 0) : 1;
     uint32_t size = argc > 3 ? (uint32_t)strtoul(argv[3], NULL, 0) : 0x2000;
 
     if (hal_load_image(img) != 0) return 1;
-    if (hal_boot_modules() != 0) return 2;
+    if (svtran_boot() != 0) return 2;
     CPU *c = hal_cpu();
 
     /* three 64 KiB scratch segments at the bottom of the runtime heap */

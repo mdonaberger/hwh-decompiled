@@ -1,13 +1,12 @@
 #!/bin/bash
 # tools/svtran_oracle.sh — run the REAL svtran.dll SVTextToPhon on stdin lines.
 #
-# Lifts svtran.dll on its own with the repo's NE lift — into
-# work/svtran_oracle, never into work/recomp, whose lifted tree carries live
-# probes — and links it with the app's CPU host (recomp/hal/cpu_platform.c)
-# and KERNEL shims (recomp/hal/kernel16_mac.c), so the export runs on the same
-# INITTASK / GlobalAlloc the game's lifted code does. The app's speech shim
-# (recomp/hal/svtts_mac.c) is linked in too: SVTRAN_DIFFTEST=1 answers every
-# line a second time through it.
+# Runs svtran.dll exactly as the arm64 app does: tools/svtran_lift.sh lifts it
+# on its own and rebases it (work/svtran_lift — never work/recomp, whose lifted
+# tree carries live probes), and this links that tree with the app's CPU host,
+# KERNEL shims and loader (recomp/hal/cpu_platform.c, kernel16_mac.c,
+# missing_stubs.c, svtran_lift.c). SVTRAN_DIFFTEST=1 answers every line a
+# second time through the app's speech surface (recomp/hal/svtts_mac.c).
 #
 #   tools/svtran_oracle.sh [LANGUAGE] [SIZE] < lines.txt
 #
@@ -20,7 +19,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PC=../pcrecomp
-W=work/svtran_oracle
+W=work/svtran_lift
 O=$W/build
 BIN=$O/svtran_oracle
 
@@ -31,11 +30,9 @@ for f in tools/svtran_oracle.c tools/svtran_oracle_kernels.h tools/svtran_oracle
     [ -f "$BIN" ] && [ "$f" -nt "$BIN" ] && rebuild=1
 done
 [ -f "$BIN" ] || rebuild=1
-if [ ! -f "$W/mem_image.bin" ] || [ svtran.dll -nt "$W/mem_image.bin" ]; then
-    rm -rf "$W"
-    PCRECOMP_WIN16_IMPORTS=$PWD/analysis/win16_imports.json \
-    python3 "$PC/tools/ne/ne_link.py" --work "$W" \
-        --shims recomp/shims --shims "$PC/runtime/win16/host" svtran.dll
+if [ ! -f "$W/mem_image.bin" ] || [ svtran.dll -nt "$W/mem_image.bin" ] \
+   || [ tools/svtran_rebase.py -nt "$W/mem_image.bin" ]; then
+    tools/svtran_lift.sh
     rebuild=1
 fi
 if [ "$rebuild" = 1 ]; then
@@ -45,7 +42,7 @@ if [ "$rebuild" = 1 ]; then
     # _win16_stubs.c is not linked: the HAL carries everything it defines
     for f in "$W"/src/*.c recomp/hal/cpu_platform.c recomp/hal/svtran_lift.c \
              recomp/hal/svtts_mac.c tools/svtran_oracle.c; do
-        [ "$(basename "$f")" = "_win16_stubs.c" ] && continue
+        case "$(basename "$f")" in _win16_stubs.c) continue ;; esac
         clang -c $FLAGS $INC "$f" -o "$O/$(basename "${f%.c}").o"
     done
     clang -c $FLAGS $INC -include tools/svtran_oracle_kernels.h recomp/hal/kernel16_mac.c \

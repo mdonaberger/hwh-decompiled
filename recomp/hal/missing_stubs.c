@@ -719,3 +719,15 @@ void USER_WVSPRINTF(CPU *cpu) {
 }
 void WIN87EM___FPMATH(CPU *cpu)
     { fprintf(stderr, "[shim] WIN87EM___FPMATH\n"); ret16(cpu, 0, 0); }
+
+/* ── The imports of svtran.dll, lifted beside the game (tools/svtran_lift.sh)
+ * ── KERNEL.DOS3CALL is INT 21h on the guest's registers; the lifted site
+ * pushes its own far return first. FATALEXIT ends the task. SVTTS.27 is
+ * SVWARP, the query the translator makes for a non-zero voice handle before
+ * it translates (svtran 1:1b50): HH16 passes handle 0, so play never
+ * reaches it, and there is no decoded answer to give. */
+void KERNEL_DOS3CALL(CPU *cpu) { ret_raw(cpu, 0); dos_int21(cpu); }
+void KERNEL_FATALEXIT(CPU *cpu)
+    { fprintf(stderr, "[stub] KERNEL.FATALEXIT: exit code %u\n", (unsigned)cpu->ax); exit(3); }
+void SVTTS_Ord27(CPU *cpu)
+    { fprintf(stderr, "[stub] SVTTS.SVWARP (ordinal 27): reached with a non-zero handle\n"); ret16(cpu, 0, 2); }
