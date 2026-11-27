@@ -11777,3 +11777,74 @@ the translator's buffer shape), doc mentions in `sv/phonemize/mod.rs`,
 `sv/engine.rs`, `sv/fn08.rs`, `sv/sync.rs`, and `docs/speech-protocol.md`
 §5.4, which said 1007 never fires: it does, once per mark.
 
+## 2026-11-27 (later): svtran.dll runs in the app — the first speaking play
+
+**The translator is lifted beside the game.** The app's own lift
+(`work/recomp`) cannot be regenerated without losing the probes its tree
+carries (21 lifted segments have them), so svtran.dll is lifted on its own
+(`tools/svtran_lift.sh` → `work/svtran_lift`: 1145 functions, 0.00 %
+unresolved) and rebased onto selectors 0x2000..0x201E
+(`tools/svtran_rebase.py`). A segment's selector is baked in FOUR places —
+the image's far pointers (73 words, shifted through `gen_image.sel_value`),
+the `SEG_n` macros, the dispatch table's case constants, and the segment
+literal of every indirect near call (21 sites) — and the rebase moves all
+four. The fourth was found the hard way: a control run (an unshifted lift
+through the same loader) spelled its words and the shifted one did not; the
+trace showed `dispatch_near(cpu, 1, …)` missing. Every lifted function is
+renamed `svt_segNNN_XXXX`; the image is embedded as C.
+
+**The HAL carries it** (`recomp/hal/svtran_lift.c` / `.h`): `svtran_boot()`
+copies the image into the runtime heap, maps its selectors and runs its
+entry point on the guard region's 64 KB, as `hal_boot_modules` runs a DLL's;
+`dispatch_far` / `dispatch_near` route its selector range to its own table;
+`kernel16_mac.c` gains the local heap (`LocalAlloc` / `LocalReAlloc` /
+`LocalFree` / `LocalSize`), `GetVersion` and `LockSegment`, which HH16's
+modules never import; `missing_stubs.c` answers `DOS3CALL`, `Fatalexit` and
+`SVTTS.27` — `SVWARP`, reached only with a non-zero handle, which HH16 never
+passes. **`SVTextToPhon` is the DLL's own export now**: the hand-decoded
+stand-in is gone from `recomp/hal/svtts_mac.c`; the export hands the lifted
+function a copy of the guest's frame and gives the sidecar its buffer.
+
+**Measured.** The rebased lift answers as the plain lift did (an eight-line
+reference corpus, identical). `tools/svtran_difftest.py` now demands byte
+equality between the export and the speech surface: 250 lines, 250 agree —
+every symbol in two positions, digits, stray braces, marks.
+
+**The sidecar reads the buffer** (hwh-tts). `SvEngine::speak_translated`
+slices the spelled text as the Win16 slicer does and reads each field through
+the builder's char map (`parse_spelling`), a `{usync N}` mark on the first
+phone after it. The number and symbol stages the port lacked are never
+reached from the game: svtran.dll does them. `speak_with_marks` is gone; the
+mark tests use the translator's own spellings as fixtures (8 tests, 192 lib
+tests, all green).
+
+**A latent shim bug surfaced with the first good answer**: three `rd_line`
+checks took a line's length for a failure, so every response that got past
+its first line was dropped and the sidecar killed. No earlier response had —
+each had been an error on its first line. Fixed; the failure path now names
+where the engine stopped answering.
+
+**The drive** (BIOCLASS, `RECOMP_CMD_POST=72`, `RECOMP_AUDIO=0`, 110 s, the
+launcher env of the entry above): `[boot] SVTRAN (lifted beside the game)
+init returned (ax=0001)`; `SVTextToPhon(language=1, size=8192) -> 0000:0000
+" {usync 1} TAXDEY4 )WAXZ DHAX DEY4 DHAET SUW4ZUN /HAED BIN DREH5DIHNX AO5L
+YIY5R. {usync 1} DHEY )WER SAXPOW5ZT …"`; `SVNarrate(flags=0008, hwnd=0001,
+handle=0001)` → `engine: 220546 samples (20004 ms), 600 ticks, 259 posts`
+(voice=6 rate=170 pitch=110); then the dialogue advances on each utterance's
+end, each character in its own voice — `" {usync 1} SOW SUW4ZUN, {usync 1}"`
+(voice=17 rate=175), `" {usync 1} AAR YUW REH4DIY TAX KAH5P AH5P MIH5STER
+FRAA5GIY? {usync 1}"` — and `sv-session: served 19 request(s)` at exit, no
+`Speech:` box. **The first time a play narrates in the lift.** Not yet
+checked: the same run with the audio device on, and the caption / highlight
+against the golden session now that speech paces the play.
+
+Changes in this step: `tools/svtran_lift.sh`, `tools/svtran_rebase.py`,
+`tools/svtran_oracle.{c,sh}`, `tools/svtran_difftest.py`,
+`recomp/hal/svtran_lift.{c,h}` (new), `recomp/hal/{svtts_mac.c,kernel16_mac.c,
+missing_stubs.c,cpu_platform.c}`, `recomp/app/main_arm64.c`,
+`work/build_arm64_sp.sh`, `work/build_incr.sh`, `work/svtran_objects.sh`
+(untracked build scripts), `port/crates/hwh-tts/src/sv/{engine.rs,
+phonemize/mod.rs,bin/sv-session.rs}`, `port/crates/hwh-tts/tests/user_sync.rs`,
+`docs/speech-protocol.md` §5.4.
+
+

@@ -298,6 +298,16 @@ So with HH16's `flags = 8`, speech reaches the engine through three
 messages: `1008` on each mouth-class change, `1007` on each mark, and
 `1001` at the end. `1003` (flag `0x20`) never fires.
 
+**Where the arm64 port stands on this export.** There `SVTextToPhon` is
+svtran.dll itself: the DLL is lifted beside the game's modules
+(`tools/svtran_lift.sh`, `recomp/hal/svtran_lift.c`) and the speech surface
+hands the streamer its buffer. What it writes is phonetic spellings with the
+marks as `{usync N}` — digits removed, symbols with spellings of their own
+(`#` → `NAH4MBER`), `!` as `.` — and the sidecar reads that buffer
+(`SvEngine::speak_translated`). `tools/svtran_oracle.sh` prints it for any
+line of text; `tools/svtran_difftest.py` checks the surface against the
+export, byte for byte.
+
 ### 5.5 The mouth table (svtts.dll DGROUP `0x1A0B`, stride `0x1A`, byte-exact)
 
 Indexed by phoneme code (the code space is the one the Win32 builder's
