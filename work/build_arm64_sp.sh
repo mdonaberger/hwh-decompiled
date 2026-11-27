@@ -1,6 +1,10 @@
 #!/bin/bash
-# Full arm64-native rebuild with the SP watch (bring-up tooling)
+# Full arm64-native rebuild with the SP watch (bring-up tooling).
+# Builds into a unique directory and swaps it in only when every compile
+# and the link succeeded, so concurrent builds never clobber each other and
+# a failed build never replaces the last good binary.
 set -e
+set -o pipefail
 cd /Users/mitch/Developer/forge.mitch.science/hwh-decompiled
 PC=../pcrecomp
 FLAGS="-std=gnu17 -fgnu89-inline -O2 -w -DRECOMP_IRQ -DRECOMP_WATCH_SP -DRECOMP_WATCH_MEM"

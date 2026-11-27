@@ -22,11 +22,11 @@
 static id<MTLDevice>           g_dev;
 static id<MTLCommandQueue>     g_q;
 static CAMetalLayer *          g_layer;
-static id<MTLTexture>          g_idx;   /* R8Uint      640x455 */
+static id<MTLTexture>          g_idx;   /* R8Uint      640x460 */
 static id<MTLTexture>          g_lut;   /* BGRA8Unorm  256x1   */
-static id<MTLTexture>          g_off;   /* BGRA8Unorm  640x455 (headless target) */
+static id<MTLTexture>          g_off;   /* BGRA8Unorm  640x460 (headless target) */
 static id<MTLRenderPipelineState> g_pso;
-static uint8_t                 g_back[640 * 455 * 4];
+static uint8_t                 g_back[640 * 460 * 4];
 static int                     g_headless;
 static int                     g_capture_on;
 
@@ -53,7 +53,7 @@ vertex VOut vs(uint vid [[vertex_id]]) {
 fragment float4 fs(VOut in [[stage_in]],
                    texture2d<uint>  idxTex [[texture(0)]],
                    texture2d<float> lut    [[texture(1)]]) {
-    uint2 tc = uint2(in.uv * float2(640.0, 455.0));
+    uint2 tc = uint2(in.uv * float2(640.0, 460.0));
     uint idx = idxTex.read(tc).r;
     return lut.read(uint2(idx, 0));
 }
@@ -68,7 +68,7 @@ int hwh_metal_init(void *ns_view) {
 
     MTLTextureDescriptor *di = [MTLTextureDescriptor
         texture2DDescriptorWithPixelFormat:MTLPixelFormatR8Uint
-        width:640 height:455 mipmapped:NO];
+        width:640 height:460 mipmapped:NO];
     di.usage = MTLTextureUsageShaderRead;
     g_idx = [g_dev newTextureWithDescriptor:di];
 
@@ -80,7 +80,7 @@ int hwh_metal_init(void *ns_view) {
 
     MTLTextureDescriptor *doff = [MTLTextureDescriptor
         texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
-        width:640 height:455 mipmapped:NO];
+        width:640 height:460 mipmapped:NO];
     doff.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
     g_off = [g_dev newTextureWithDescriptor:doff];
 
@@ -105,7 +105,7 @@ int hwh_metal_init(void *ns_view) {
         CAMetalLayer *layer = [CAMetalLayer layer];
         layer.device       = g_dev;
         layer.pixelFormat  = MTLPixelFormatBGRA8Unorm;
-        layer.drawableSize = CGSizeMake(640, 455);
+        layer.drawableSize = CGSizeMake(640, 460);
         layer.contentsScale = 1.0;          /* pixel-deterministic present */
         layer.maximumDrawableCount = 3;
         layer.displaySyncEnabled = YES;
@@ -142,10 +142,10 @@ static void encode_into(id<MTLCommandBuffer> cb, id<MTLTexture> dst) {
     [enc endEncoding];
 }
 
-int hwh_metal_present(const uint8_t *idx_640x455) {
-    [g_idx replaceRegion:MTLRegionMake2D(0, 0, 640, 455)
+int hwh_metal_present(const uint8_t *idx_640x460) {
+    [g_idx replaceRegion:MTLRegionMake2D(0, 0, 640, 460)
               mipmapLevel:0
-                withBytes:idx_640x455
+                withBytes:idx_640x460
               bytesPerRow:640];
 
     id<MTLCommandBuffer> cb = [g_q commandBuffer];
@@ -160,7 +160,7 @@ int hwh_metal_present(const uint8_t *idx_640x455) {
             [cb waitUntilCompleted];
             [g_off getBytes:g_back
                 bytesPerRow:640 * 4
-                  fromRegion:MTLRegionMake2D(0, 0, 640, 455)
+                  fromRegion:MTLRegionMake2D(0, 0, 640, 460)
              mipmapLevel:0];
             return 0;
         }
@@ -173,7 +173,7 @@ int hwh_metal_present(const uint8_t *idx_640x455) {
     [cb waitUntilCompleted];
     [g_off getBytes:g_back
         bytesPerRow:640 * 4
-          fromRegion:MTLRegionMake2D(0, 0, 640, 455)
+          fromRegion:MTLRegionMake2D(0, 0, 640, 460)
          mipmapLevel:0];
     return 0;
 }

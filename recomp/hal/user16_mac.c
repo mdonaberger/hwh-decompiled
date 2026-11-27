@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include <unistd.h>
 
 #include "cpu.h"
 #include "runtime_api.h"
@@ -54,8 +55,11 @@ static void read_asciiz(CPU *cpu, uint16_t seg, uint16_t off, char *out, int max
  * tracked but their rendering is the engine's job. */
 #define MAXWIN 512
 #define WEXTRA 64
-static struct { int created; int visible; char title[64]; uint16_t style, ctrlid, parent; } g_wins[MAXWIN];
+static struct { int created; int visible; char title[64]; uint16_t style, ctrlid, parent;
+                int x, y, w, h; } g_wins[MAXWIN];
 static int g_nwin;
+static int win_index(uint16_t hwnd);
+static void win_client_size(int i, int *w, int *h);
 /* per-window extra bytes, indexed by the guest's hwnd (up to 64K values)
  * (the ObjectWindows TWindow* lives at offset 0) */
 static uint8_t g_wextra[65536][WEXTRA]; /* 4 MB — sparse in effect */
@@ -72,6 +76,9 @@ static void g_ww_census(void) {
 }
 static uint16_t g_hwnd_proc_seg[65536], g_hwnd_proc_off[65536];
 uint16_t g_main_hwnd;          /* the first frame window (read by mmsystem_mac.c) */
+/* The moment the play window got its "*.HHI" title (USER_SETWINDOWTEXT
+ * stamps it; the sweep and the child-click arms gate on it). */
+uint32_t g_title_hhi_ms;
 
 /* ── Message queue ──
  * A simple ring buffer for the guest's PeekMessage/GetMessage. The host
@@ -121,34 +128,43 @@ static int msg_pop(struct guest_msg *out) {
  * and starves the scheduler. min=max=0 = no filter (Win16 semantics). */
 static int g_d950_pops;             /* the qwave burst drain counter */
 static uint32_t g_last_d950_ms;
+/* hand queued message #i (offset from the head) to the guest */
+static void msg_take(struct guest_msg *out, int i, int remove, uint16_t min, uint16_t max) {
+    extern uint32_t hal_timegettime_ms(void);
+    struct guest_msg *m = &g_msgq[(g_msg_head + i) % MSGQ];
+    *out = *m;
+    { /* [VERIFY] throwaway: queue handout trace */
+      static int pn;
+      if (pn++ < 4000) {
+        fprintf(stderr, "[pop] hwnd=%04X msg=%04X rem=%d min=%04X max=%04X\n",
+                m->hwnd, m->msg, remove, min, max);
+      }
+      if (m->msg == 0xD950) { g_d950_pops++; g_last_d950_ms = hal_timegettime_ms(); } }
+    if (remove) {
+        for (int j = i; j > 0; j--)
+            g_msgq[(g_msg_head + j) % MSGQ] = g_msgq[(g_msg_head + j - 1) % MSGQ];
+        g_msg_head++;
+    }
+}
 static int msg_pop_filtered(struct guest_msg *out, uint16_t min, uint16_t max,
                             int remove, uint16_t hwnd_filter) {
-    extern uint32_t hal_timegettime_ms(void);
     int n = g_msg_tail - g_msg_head;
+    int paint = -1;                     /* the first eligible WM_PAINT, if any */
     for (int i = 0; i < n; i++) {
         struct guest_msg *m = &g_msgq[(g_msg_head + i) % MSGQ];
         int in_range = (min == 0 && max == 0) || (m->msg >= min && m->msg <= max);
         int hwnd_ok = (hwnd_filter == 0) || (m->hwnd == hwnd_filter)
                       || (m->hwnd == 0);   /* thread messages pass any filter */
         if (!in_range || !hwnd_ok) continue;
-        *out = *m;
-        { /* [VERIFY] throwaway: queue handout trace */
-          static int pn;
-          if (pn++ < 4000) {
-            extern void dump_fn_ring(int n);
-            if (m->msg == 0x03BC)
-                dump_fn_ring(96);   /* what led up to WOM_DONE */
-            fprintf(stderr, "[pop] hwnd=%04X msg=%04X rem=%d min=%04X max=%04X\n",
-                    m->hwnd, m->msg, remove, min, max);
-          }
-          if (m->msg == 0xD950) { g_d950_pops++; g_last_d950_ms = hal_timegettime_ms(); } }
-        if (remove) {
-            for (int j = i; j > 0; j--)
-                g_msgq[(g_msg_head + j) % MSGQ] = g_msgq[(g_msg_head + j - 1) % MSGQ];
-            g_msg_head++;
-        }
+        /* WM_PAINT (0x000F) is the lowest-priority message: Windows generates
+         * it only once nothing else is pending. An eligible WM_PAINT is held
+         * back while any other eligible message is still queued, so deferred
+         * work (restoring saved regions, timer tasks) runs before painting. */
+        if (m->msg == 0x000F) { if (paint < 0) paint = i; continue; }
+        msg_take(out, i, remove, min, max);
         return 1;
     }
+    if (paint >= 0) { msg_take(out, paint, remove, min, max); return 1; }
     return 0;
 }
 
@@ -240,9 +256,15 @@ void USER_CREATEWINDOW(CPU *cpu) {
         g_wins[g_nwin].visible = 0;
         g_wins[g_nwin].parent = a16(cpu, 8);   /* hwndParent (CREATESTRUCT
              * word order: lpCreateParams, hInstance, hMenu, hwndParent) */
+        g_wins[g_nwin].x = (int16_t)a16(cpu, 16);   /* x, y: 0 when CW_USEDEFAULT */
+        g_wins[g_nwin].y = (int16_t)a16(cpu, 14);
+        g_wins[g_nwin].w = (int16_t)a16(cpu, 12);   /* cx, cy */
+        g_wins[g_nwin].h = (int16_t)a16(cpu, 10);
+        if (g_wins[g_nwin].x == -32768) { g_wins[g_nwin].x = 0; g_wins[g_nwin].y = 0; }
         strncpy(g_wins[g_nwin].title, title, sizeof g_wins[g_nwin].title - 1);
-        fprintf(stderr, "[createwin] n=%d title=\"%s\" style=%04X parent=%04X\n",
-                g_nwin, title, style, a16(cpu, 8));
+        fprintf(stderr, "[createwin] n=%d class=\"%s\" title=\"%s\" style=%04X parent=%04X at (%d,%d) %dx%d\n",
+                g_nwin, cls, title, style, a16(cpu, 8),
+                g_wins[g_nwin].x, g_wins[g_nwin].y, g_wins[g_nwin].w, g_wins[g_nwin].h);
         uint16_t hwnd = (uint16_t)(g_nwin + 1);
         g_nwin++;
         if (!g_main_hwnd) g_main_hwnd = hwnd;
@@ -337,16 +359,17 @@ void USER_SHOWWINDOW(CPU *cpu) {
 /* ── GETCLIENTRECT(hwnd@4, lpRect@0/2) ── */
 void USER_GETCLIENTRECT(CPU *cpu) {
     /* GetClientRect(hwnd, lpRect) — pascal left-to-right: lpRect@0/2,
-     * hwnd@4 (frame 6). The old a32(4) read hwnd|caller-word<<16 as the
-     * rect pointer and the guest's RECT was never written — a candidate
-     * for the 428x102 / 3163x60 composite geometry. law: seg063_019F. */
-    uint16_t roff = a16(cpu, 0), rseg = a16(cpu, 2);
-    (void)a16(cpu, 4);   /* hwnd */
+     * hwnd@4 (frame 6): the window's own client size. law: seg063_019F. */
+    uint16_t roff = a16(cpu, 0), rseg = a16(cpu, 2), hwnd = a16(cpu, 4);
+    int i = win_index(hwnd), w = 640, h = 460;
+    if (i >= 0 && g_wins[i].w > 0 && g_wins[i].h > 0) win_client_size(i, &w, &h);
+    { static int cn;
+      if (cn++ < 4) fprintf(stderr, "[clientrect] hwnd=%u %dx%d\n", hwnd, w, h); }
     if (rseg) {
         wr16(cpu, rseg, roff, 0);
         wr16(cpu, rseg, (uint16_t)(roff + 2), 0);
-        wr16(cpu, rseg, (uint16_t)(roff + 4), 640);
-        wr16(cpu, rseg, (uint16_t)(roff + 6), 455);
+        wr16(cpu, rseg, (uint16_t)(roff + 4), (uint16_t)w);
+        wr16(cpu, rseg, (uint16_t)(roff + 6), (uint16_t)h);
     }
     ret16(cpu, 1, 6);
 }
@@ -375,7 +398,7 @@ void USER_BEGINPAINT(CPU *cpu) {
         wr16(cpu, pseg, (uint16_t)(poff + 4), 0);  /* rcPaint.left */
         wr16(cpu, pseg, (uint16_t)(poff + 6), 0);  /* rcPaint.top */
         wr16(cpu, pseg, (uint16_t)(poff + 8), 640); /* rcPaint.right */
-        wr16(cpu, pseg, (uint16_t)(poff + 10), 455); /* rcPaint.bottom */
+        wr16(cpu, pseg, (uint16_t)(poff + 10), 460); /* rcPaint.bottom */
         for (int i = 12; i < 32; i += 2) wr16(cpu, pseg, (uint16_t)(poff + i), 0);
     }
     msg_remove_paint(hwnd);  /* BeginPaint validates the update region */
@@ -406,24 +429,35 @@ static void msg_write_full(CPU *cpu, uint16_t mseg, uint16_t moff,
     wr16(cpu, mseg, (uint16_t)(moff + 16), (uint16_t)((m->lParam >> 16) & 0xFFFF)); /* pt.y */
 }
 
+static int g_quit_posted;       /* PostQuitMessage was called: WM_QUIT is pending */
 void USER_GETMESSAGE(CPU *cpu) {
     /* GetMessage(lpMsg, hWnd, min, max) — mirrored frame like Peek:
      * max@0, min@2, hWnd@4, lpMsg@6/8 (frame 10; purge 10 is right). */
-    hwh_host_frame_pump();                   /* 30 Hz present + NSRunLoop */
+    extern uint32_t hal_timegettime_ms(void);
     uint16_t fmax = a16(cpu, 0), fmin = a16(cpu, 2);
     uint16_t fhwnd = a16(cpu, 4);
     uint16_t mseg = a16(cpu, 8), moff = a16(cpu, 6);
     struct guest_msg m;
-    if (msg_pop_filtered(&m, fmin, fmax, 1, fhwnd)) {
-        if (mseg)
-            msg_write_full(cpu, mseg, moff, &m, hal_timegettime_ms());
-        cpu->ax = m.msg;
-    } else {
-        if (mseg) {
-            for (int i = 0; i < 10; i += 2) wr16(cpu, mseg, (uint16_t)(moff + i), 0);
+    uint32_t idle_since = 0;
+    int reported = 0;
+    for (;;) {
+        hwh_host_frame_pump();               /* timers, 30 Hz present, NSRunLoop */
+        if (msg_pop_filtered(&m, fmin, fmax, 1, fhwnd)) break;
+        /* An empty queue does not return: Win16 GetMessage waits for input, a
+         * timer or a posted message. (0 is WM_QUIT's own value, and the
+         * guest's `or ax, ax / je` reads it as exactly that.) */
+        if (g_quit_posted) { g_quit_posted = 0; cpu->ax = 0; ret(cpu, 10); return; }
+        uint32_t now = hal_timegettime_ms();
+        if (!idle_since) idle_since = now;
+        else if (!reported && now - idle_since >= 3000) {
+            reported = 1;
+            fprintf(stderr, "[getmsg] idle: no message for 3 s\n");
         }
-        cpu->ax = 0;
+        usleep(2000);
     }
+    if (mseg)
+        msg_write_full(cpu, mseg, moff, &m, hal_timegettime_ms());
+    cpu->ax = m.msg;
     ret(cpu, 10);
 }
 void USER_PEEKMESSAGE(CPU *cpu) {
@@ -558,18 +592,18 @@ void USER_DISPATCHMESSAGE(CPU *cpu) {
     push16(cpu, 0x0000);
     { /* [VERIFY] throwaway: the MM_WOM_DONE handler's body trace */
       static int d3n;
-      if (msg == 0x03BC && d3n < 2) {
+      if (msg == 0x03BD && d3n < 2) {   /* MM_WOM_DONE: seg095_12E3 → seg089_0F9B */
         d3n++;
-        fprintf(stderr, "[d3bc] dispatching MM_WOM_DONE hwnd=%u\n", hwnd);
+        fprintf(stderr, "[d3bd] dispatching MM_WOM_DONE hwnd=%u\n", hwnd);
         extern void dump_fn_ring(int n);
         static const uint16_t keys[] = { 0x2016, 0x2022, 0x2024, 0x2040,
                                          0x2044, 0x11F6, 0x40FF };
         for (unsigned k = 0; k < 7; k++)
-            fprintf(stderr, "[d3bc] pre  ds:%04X = %04X\n", keys[k],
+            fprintf(stderr, "[d3bd] pre  ds:%04X = %04X\n", keys[k],
                     mem_read16(cpu, cpu->ds, keys[k]));
         dispatch_far(cpu, g_wndproc_seg, g_wndproc_off);
         for (unsigned k = 0; k < 7; k++)
-            fprintf(stderr, "[d3bc] post ds:%04X = %04X\n", keys[k],
+            fprintf(stderr, "[d3bd] post ds:%04X = %04X\n", keys[k],
                     mem_read16(cpu, cpu->ds, keys[k]));
         dump_fn_ring(120);
         cpu->ax = 0;
@@ -622,12 +656,14 @@ static int g_kick_done;
 extern uint32_t hal_timegettime_ms(void);
 
 void mmac_pump_due(void);
+void svtts_pump(void);     /* svtts_mac.c */
 extern void trace_window_poll(void);
 extern CPU *g_cpup;
 extern uint32_t g_first_present_ms;
 uint16_t hal_engine_ds(void) { return g_engine_ds; }
 void hal_pump_timers(void) {
     mmac_pump_due();        /* qwave buffer-complete D950 posts */
+    svtts_pump();           /* the speech engine's marker timer and job end (svtts_mac.c) */
     trace_window_poll();    /* the play-map trace window */
     uint32_t now = hal_timegettime_ms();
     /* [VERIFY] Experiment A: the synthetic click. The Mac original opens
@@ -650,10 +686,35 @@ void hal_pump_timers(void) {
         msg_push(hw, 0x0202 /* WM_LBUTTONUP */, 0, ((uint32_t)cy << 16) | cx);
         fprintf(stderr, "[click] synthetic click posted to hwnd=%u at %u,%u\n", hw, cx, cy);
     }
-    /* [VERIFY] Experiment B: the wave-out completion wake. The qwave
-     * burst (7x D950) drains the opening audio; the playback-complete
-     * message (MM_WOM_DONE = 0x03BC) is what the wndproc's 0x3BD-bounded
-     * dispatch expects next. */
+    { /* RECOMP_CLICK_SCRIPT="t:x,y;t:x,y;…": clicks at client coordinates
+         * (the 640×460 window space), each `t` seconds after the play
+         * opened (the "*.HHI" title stamp), in order. A purposeful driver
+         * for the editor's real controls — e.g. "3:576,126;8:131,445" =
+         * the Theater button, then the play triangle on the projector —
+         * in place of the blind sweep below. */
+      static const char *script; static int idx, primed; static uint32_t due;
+      if (!script) script = getenv("RECOMP_CLICK_SCRIPT");
+      if (script && *script && g_title_hhi_ms && g_main_hwnd) {
+          unsigned t; int x, y;
+          if (!primed) {
+              primed = 1;
+              if (sscanf(script, "%u:%d,%d", &t, &x, &y) == 3) due = g_title_hhi_ms + t * 1000u;
+          } else if (due && (int32_t)(now - due) >= 0) {
+              const char *p = script;
+              for (int k = 0; k < idx && p; k++) { p = strchr(p, ';'); if (p) p++; }
+              if (p && sscanf(p, "%u:%d,%d", &t, &x, &y) == 3) {
+                  msg_push(g_main_hwnd, 0x0200, 0, ((uint32_t)y << 16) | (uint16_t)x);
+                  msg_push(g_main_hwnd, 0x0201, 1, ((uint32_t)y << 16) | (uint16_t)x);
+                  msg_push(g_main_hwnd, 0x0202, 0, ((uint32_t)y << 16) | (uint16_t)x);
+                  fprintf(stderr, "[script] click %d at %d,%d (t+%us)\n", idx, x, y, t);
+                  idx++;
+                  const char *q = strchr(p, ';');
+                  if (q && sscanf(q + 1, "%u:%d,%d", &t, &x, &y) == 3) due = g_title_hhi_ms + t * 1000u;
+                  else due = 0;
+              } else due = 0;
+          }
+      }
+    }
     { /* RECOMP_CLICK_SWEEP: sweep a grid across the window (3 s per
          * cell) after the idle gate — the editor's buttons respond to
          * clicks somewhere. */
@@ -666,8 +727,11 @@ void hal_pump_timers(void) {
       static const char *swp; static int sweep_i;
       static uint32_t sweep_next;
       extern uint32_t g_first_present_ms;
+      extern uint32_t g_title_hhi_ms;
+      uint32_t arm_ms = g_title_hhi_ms ? g_title_hhi_ms
+                        : g_first_present_ms + 6000;
       if (getenv("RECOMP_CLICK_SWEEP") && g_main_hwnd
-          && g_first_present_ms && now - g_first_present_ms > 6000
+          && arm_ms && now - arm_ms > 2000
           && (int32_t)(now - sweep_next) >= 0 && sweep_i < 16) {
           sweep_next = now + 8000;
           uint16_t cx = sx[sweep_i], cy = sy[sweep_i];
@@ -705,12 +769,6 @@ void hal_pump_timers(void) {
           }
       }
     }
-    if (getenv("RECOMP_SEND_WOMDONE") && !g_synth_click_done
-        && g_d950_pops >= 7 && now - g_last_d950_ms > 3000 && g_main_hwnd) {
-        g_synth_click_done = 1;
-        msg_push(g_main_hwnd, 0x03BC /* MM_WOM_DONE */, 1, 0);
-        fprintf(stderr, "[womdone] MM_WOM_DONE posted to hwnd=%u\n", g_main_hwnd);
-    }
     /* [VERIFY] pump-schedule kick at the idle gate (the qwave event the
      * host doesn't model would arm this): seg072_0287 sets 0x1312 = the
      * pump runs seg077_00F6 (the task chain) on the next engine pass. */
@@ -739,7 +797,8 @@ void hal_pump_timers(void) {
       static uint32_t next_child;
       static int child_i;
       if (getenv("RECOMP_CLICK_CHILDREN") && g_main_hwnd
-          && g_d950_pops >= 2 && now - g_first_present_ms > 6000
+          && g_d950_pops >= 2 && g_title_hhi_ms
+          && now - g_title_hhi_ms > 2000
           && (int32_t)(now - next_child) >= 0 && child_i < 7) {
           next_child = now + 2000;
           uint16_t child_hwnd = (uint16_t)(2 + child_i);
@@ -975,7 +1034,31 @@ void USER_SETTIMER(CPU *cpu) {   /* (lpTimerFunc@0/2, elapse@4, id@6, hwnd@8) */
     fprintf(stderr, "[shim] SetTimer(hwnd=%04X id=%u %ums)\n", hwnd, id, ms);
     ret16(cpu, 1, 10);
 }
-void USER_POSTQUITMESSAGE(CPU *cpu) { ret16(cpu, 0, 2); }
+/* PostQuitMessage(nExitCode@0): no window gets it — the next GetMessage
+ * returns 0. Win16 purge 2. */
+/* RECOMP_KEEP_ALIVE=<ms>: the shell posts WM_QUIT when it considers the
+ * play's handoff finished (~tick 506 of BIOCLASS), which truncates the
+ * capture. Keep the message loop alive for that many milliseconds so the
+ * play runs its full length; the quit then takes effect as usual. */
+void USER_POSTQUITMESSAGE(CPU *cpu) {
+    (void)a16(cpu, 0);
+    static const char *ka;
+    if (!ka) ka = getenv("RECOMP_KEEP_ALIVE");
+    if (ka && *ka) {
+        static uint32_t t0, last_log;
+        uint32_t now = hal_timegettime_ms();
+        if (!t0) t0 = now;
+        if (now - t0 < (uint32_t)atoi(ka) && now - last_log > 2000) {
+            last_log = now;
+            fprintf(stderr, "[keepalive] WM_QUIT suppressed @%ums (of %sms)\n",
+                    now - t0, ka);
+            ret16(cpu, 0, 2);
+            return;
+        }
+    }
+    g_quit_posted = 1;
+    ret16(cpu, 0, 2);
+}
 
 /* ── Misc (safe defaults) ── */
 void USER_DEFWINDOWPROC(CPU *cpu) {
@@ -987,6 +1070,7 @@ void USER_DEFWINDOWPROC(CPU *cpu) {
 }
 void USER_LOADCURSOR(CPU *cpu) { ret16(cpu, 1, 6); }
 void USER_LOADICON(CPU *cpu) { ret16(cpu, 1, 6); }
+/* USER_SETWINDOWTEXT stamps g_title_hhi_ms (file scope) on "*.HHI". */
 void USER_SETWINDOWTEXT(CPU *cpu) {
     { /* [VERIFY] throwaway: log the title text (the document-open names
          * the window — the stall point names itself here) */
@@ -1003,6 +1087,10 @@ void USER_SETWINDOWTEXT(CPU *cpu) {
           buf[k] = 0;
           fprintf(stderr, "[settext] #%u hwnd=%u text=\"%s\"\n",
                   n, a16(cpu, 4), buf);
+          { extern uint32_t hal_timegettime_ms(void);
+            if (k > 4 && buf[k-4] == '.' && buf[k-3] == 'H'
+                && buf[k-2] == 'H' && buf[k-1] == 'I')
+                g_title_hhi_ms = hal_timegettime_ms(); }
       }
     }
     ret16(cpu, 1, 6);
@@ -1018,7 +1106,10 @@ void USER_GETCURSORPOS(CPU *cpu) { ret(cpu, 4); }
 void USER_GETKEYSTATE(CPU *cpu) { ret16(cpu, 0, 2); }
 void USER_GETASYNCKEYSTATE(CPU *cpu) { ret16(cpu, 0, 2); }
 void USER_GETKEYBOARDSTATE(CPU *cpu) { ret(cpu, 4); }
-void USER_FILLRECT(CPU *cpu) { ret16(cpu, 1, 8); }
+void USER_FILLRECT(CPU *cpu) {              /* (hDC@0, lprc@2/4, hBrush@6) */
+    extern void gdi_fillrect(CPU *cpu);     /* gdi16_mac.c, beside the DC model */
+    gdi_fillrect(cpu);
+}
 void USER_GETMENU(CPU *cpu) { ret16(cpu, 0, 2); }
 void USER_CREATEMENU(CPU *cpu) { ret16(cpu, 1, 0); }
 void USER_DESTROYMENU(CPU *cpu) { ret16(cpu, 1, 2); }
@@ -1026,7 +1117,33 @@ void USER_APPENDMENU(CPU *cpu) { ret16(cpu, 1, 10); }
 void USER_CHECKMENUITEM(CPU *cpu) { ret16(cpu, 0, 6); }
 void USER_ENABLEMENUITEM(CPU *cpu) { ret16(cpu, 0, 6); }
 void USER_GETMENUITEMCOUNT(CPU *cpu) { ret16(cpu, 0, 2); }
-void USER_FINDWINDOW(CPU *cpu) { ret16(cpu, 0, 8); }
+/* FindWindow(lpClassName@0/2, lpWindowName@4/6) — the engine caches
+ * this into ds:0x1570 for the wave-callback sink (seg081_1245). Match
+ * the shim's main window by title; NULL class + a name = the engine
+ * asking for the frame window. */
+void USER_FINDWINDOW(CPU *cpu) {
+    uint16_t cn_off = a16(cpu, 0), cn_seg = a16(cpu, 2);
+    uint16_t wn_off = a16(cpu, 4), wn_seg = a16(cpu, 6);
+    (void)cn_off;
+    if (wn_seg) {
+        char want[48]; unsigned k = 0;
+        for (; k < 44; k++) {
+            uint8_t ch = mem_read8(cpu, wn_seg, (uint16_t)(wn_off + k));
+            if (ch == 0) break;
+            want[k] = (char)(ch >= 0x20 && ch < 0x7F ? ch : '?');
+        }
+        want[k] = 0;
+        if (k) {
+            /* the shim owns exactly one frame window; a non-empty name
+             * request resolves to it (the engine looks up "Hollywood
+             * High", the exact title it set through SetWindowText). */
+            fprintf(stderr, "[findwindow] \"%s\" -> %u\n", want, g_main_hwnd);
+            ret16(cpu, g_main_hwnd, 8);
+            return;
+        }
+    }
+    ret16(cpu, 0, 8);
+}
 void USER_CLIENTTOSCREEN(CPU *cpu) { ret16(cpu, 1, 6); }
 void USER_CREATEDIALOG(CPU *cpu) { ret16(cpu, 0, 12); }
 void USER_ENDIALOG(CPU *cpu) { ret16(cpu, 1, 4); }
@@ -1175,3 +1292,110 @@ void USER_SENDMESSAGE(CPU *cpu) {
 uint32_t hal_last_msg_time(void) { return g_last_msg_time; }
 uint16_t hal_last_msg_pt_x(void) { return g_last_msg_pt_x; }
 uint16_t hal_last_msg_pt_y(void) { return g_last_msg_pt_y; }
+
+/* ── System metrics (Win16 indices) and the window frame ──
+ * A 640×480 screen with the standard frame. The engine sizes its own frame
+ * window as W = client + 2×border, H = client + caption + border (measured:
+ * 640×940 while the caption metric stood at a placeholder 480, 642×479 with
+ * the real values — both a 640×460 client, which is what the golden window
+ * measures), so a top-level window's client rectangle is its window
+ * rectangle less the same frame. */
+#define SYS_CAPTION_H 18
+#define SYS_FRAME     4
+#define SYS_BORDER    1
+#define SYS_SCROLL    16
+#define SYS_MENU_H    18
+uint16_t hal_system_metric(int idx) {
+    switch (idx) {
+    case 0: return 640;                  /* SM_CXSCREEN */
+    case 1: return 480;                  /* SM_CYSCREEN */
+    case 2: case 3: return SYS_SCROLL;   /* SM_CXVSCROLL, SM_CYHSCROLL */
+    case 4: return SYS_CAPTION_H;        /* SM_CYCAPTION */
+    case 5: case 6: return SYS_BORDER;   /* SM_CXBORDER, SM_CYBORDER */
+    case 7: case 8: return SYS_FRAME;    /* SM_CXDLGFRAME, SM_CYDLGFRAME */
+    case 9: case 10: return 0;           /* scrollbar thumb sizes */
+    case 11: case 12: return 32;         /* SM_CXICON, SM_CYICON */
+    case 13: case 14: return 32;         /* SM_CXCURSOR, SM_CYCURSOR */
+    case 15: return SYS_MENU_H;          /* SM_CYMENU */
+    case 16: return 640;                 /* SM_CXFULLSCREEN */
+    case 17: return 480 - SYS_MENU_H;    /* SM_CYFULLSCREEN */
+    case 18: return 0;                   /* SM_CYKANJIWINDOW */
+    case 19: return 1;                   /* SM_MOUSEPRESENT */
+    case 20: return 0;                   /* SM_DEBUG */
+    case 32: case 33: return SYS_FRAME;  /* SM_CXFRAME, SM_CYFRAME (sizing frame) */
+    default: return 0;
+    }
+}
+void USER_GETSYSTEMMETRICS(CPU *cpu) { ret16(cpu, hal_system_metric((int16_t)a16(cpu, 0)), 2); }
+/* the client size of a window: a top-level window's window size less the frame */
+static void win_client_size(int i, int *w, int *h) {
+    *w = g_wins[i].w; *h = g_wins[i].h;
+    if (!g_wins[i].parent) { *w -= 2 * SYS_BORDER; *h -= SYS_CAPTION_H + SYS_BORDER; }
+}
+/* ── Window geometry ──
+ * Screen coordinates start at the frame window's client corner (the app's
+ * one top-level window); a child's place is its parent's client origin plus
+ * its own (x, y). The rectangle returned is the client rectangle. */
+static int win_index(uint16_t hwnd) {
+    return (hwnd >= 1 && hwnd <= (uint16_t)g_nwin && g_wins[hwnd - 1].created) ? (int)hwnd - 1 : -1;
+}
+static int win_client_rect(uint16_t hwnd, int *l, int *t, int *r, int *b) {
+    int i = win_index(hwnd);
+    if (i < 0) return 0;
+    int w, h;
+    win_client_size(i, &w, &h);
+    int x = g_wins[i].x, y = g_wins[i].y;
+    if (hwnd == g_main_hwnd) { x = 0; y = 0; }   /* the frame window's client corner is the origin */
+    if (g_wins[i].parent) {
+        int pl = 0, pt = 0, pr, pb;
+        win_client_rect(g_wins[i].parent, &pl, &pt, &pr, &pb);
+        x += pl; y += pt;
+    }
+    *l = x; *t = y; *r = x + w; *b = y + h;
+    return 1;
+}
+/* GetWindowRect(hwnd@4, lpRect@0/2): the whole window, in screen coordinates */
+void USER_GETWINDOWRECT(CPU *cpu) {
+    uint16_t roff = a16(cpu, 0), rseg = a16(cpu, 2), hwnd = a16(cpu, 4);
+    int l = 0, t = 0, r = 640, b = 460;
+    int ok = win_client_rect(hwnd, &l, &t, &r, &b);
+    if (rseg) {
+        wr16(cpu, rseg, roff, (uint16_t)l);
+        wr16(cpu, rseg, (uint16_t)(roff + 2), (uint16_t)t);
+        wr16(cpu, rseg, (uint16_t)(roff + 4), (uint16_t)r);
+        wr16(cpu, rseg, (uint16_t)(roff + 6), (uint16_t)b);
+    }
+    ret16(cpu, ok, 6);
+}
+/* ScreenToClient(hWnd@4, POINT far@0/2): the point becomes client-relative */
+void USER_SCREENTOCLIENT(CPU *cpu) {
+    uint16_t poff = a16(cpu, 0), pseg = a16(cpu, 2), hwnd = a16(cpu, 4);
+    int l, t, r, b;
+    if (pseg && win_client_rect(hwnd, &l, &t, &r, &b)) {
+        wr16(cpu, pseg, poff, (uint16_t)((int16_t)mem_read16(cpu, pseg, poff) - l));
+        wr16(cpu, pseg, (uint16_t)(poff + 2), (uint16_t)((int16_t)mem_read16(cpu, pseg, (uint16_t)(poff + 2)) - t));
+    }
+    ret16(cpu, 1, 6);
+}
+/* MoveWindow(hWnd@10, x@8, y@6, w@4, h@2, repaint@0) */
+void USER_MOVEWINDOW(CPU *cpu) {
+    int i = win_index(a16(cpu, 10));
+    if (i >= 0) {
+        g_wins[i].x = (int16_t)a16(cpu, 8); g_wins[i].y = (int16_t)a16(cpu, 6);
+        g_wins[i].w = (int16_t)a16(cpu, 4); g_wins[i].h = (int16_t)a16(cpu, 2);
+    }
+    ret16(cpu, 1, 12);
+}
+/* SetWindowPos(hWnd@12, hWndInsertAfter@10, x@8, y@6, cx@4, cy@2, flags@0):
+ * SWP_NOSIZE 1, SWP_NOMOVE 2, SWP_HIDEWINDOW 0x40, SWP_SHOWWINDOW 0x80 */
+void USER_SETWINDOWPOS(CPU *cpu) {
+    uint16_t flags = a16(cpu, 0);
+    int i = win_index(a16(cpu, 12));
+    if (i >= 0) {
+        if (!(flags & 0x0002)) { g_wins[i].x = (int16_t)a16(cpu, 8); g_wins[i].y = (int16_t)a16(cpu, 6); }
+        if (!(flags & 0x0001)) { g_wins[i].w = (int16_t)a16(cpu, 4); g_wins[i].h = (int16_t)a16(cpu, 2); }
+        if (flags & 0x0040) g_wins[i].visible = 0;
+        if (flags & 0x0080) g_wins[i].visible = 1;
+    }
+    ret16(cpu, 1, 14);
+}

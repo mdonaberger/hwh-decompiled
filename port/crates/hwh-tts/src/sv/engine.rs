@@ -118,6 +118,19 @@ pub use super::record::PhonemeRecord;
 /// the 17-slot/T4 parameter state. Defined in [`super::frames`].
 pub use super::frames::Frame;
 
+/// One played frame record with its sample position — defined in
+/// [`super::sync`], which also states which `SVSyncMessages` the SoftVoice
+/// streamer derives from it.
+pub use super::sync::SyncMark;
+
+/// A rendered utterance: the audio and the frame marks on its timeline.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Utterance {
+    pub audio: SynthAudio,
+    /// In timeline order; each `sample` indexes `audio`'s samples.
+    pub marks: Vec<SyncMark>,
+}
+
 /// The text→phoneme stage seam (L8 fills this: svtran.dll rule tables +
 /// the SVENG32 rule-text pool → 32-B records).
 pub trait PhonemeSource {
@@ -594,7 +607,7 @@ impl VoiceEngine for SvEngine {
 }
 
 impl SvEngine {
-    fn synthesize(&self, text: &str, voice: &VoiceSpec) -> Result<SynthAudio, String> {
+    fn render(&self, text: &str, voice: &VoiceSpec) -> Result<(SynthAudio, Vec<SyncMark>), String> {
         let _ = voice; // vt→personality mapping is golden-side (L5)
         // The FULL grounded chain (ticket L10/L11): text → sentences
         // (the slicer 0x1c00ea30) → spelling/records (L8/L11) → the per-
@@ -613,6 +626,7 @@ impl SvEngine {
         }
         let mut renderer = self.renderer.borrow_mut();
         let mut all: Vec<f32> = Vec::new();
+        let mut marks: Vec<SyncMark> = Vec::new();
         let last = sentences.len() - 1;
         // THE PER-UTTERANCE INIT (round 121): the binary's 0x1c0063a3 init
         // fires at EVERY utterance — the first one of the process too. The
@@ -680,6 +694,14 @@ impl SvEngine {
                 })
                 .collect();
             let events = super::fn08::emit_utterance(&recs, &ctx, &classes);
+            // the frame marks for this sentence, placed where its samples land
+            let before = marks.len();
+            marks.extend(super::sync::sync_marks(&events, DEFAULT_SAMPLE_RATE, all.len() as u64));
+            // the default generation is the Win16 engine Hollywood High
+            // shipped with; its mouth column differs from the 1998 one
+            if !self.params.reference_generation_1998 {
+                super::sync::retarget_mouth_win16(&mut marks[before..]);
+            }
             let bytes = renderer.render_events(&events, si == last);
             // 16-bit little-endian words → f32 -1..1 (the seam's SynthAudio law)
             all.extend(
@@ -692,7 +714,30 @@ impl SvEngine {
                     .map(|w| w / 32768.0),
             );
         }
-        Ok(SynthAudio { sample_rate: DEFAULT_SAMPLE_RATE, samples: all })
+        Ok((SynthAudio { sample_rate: DEFAULT_SAMPLE_RATE, samples: all }, marks))
+    }
+
+    /// [`VoiceEngine::speak`]'s chain without the frame marks.
+    fn synthesize(&self, text: &str, voice: &VoiceSpec) -> Result<SynthAudio, String> {
+        self.render(text, voice).map(|(audio, _)| audio)
+    }
+
+    /// The utterance with its frame marks: the same chain as
+    /// [`VoiceEngine::speak`], plus where each played frame sits on the
+    /// sample timeline and the record facts the SoftVoice streamer turns
+    /// into `SVSyncMessages` ([`super::sync`]). A mark's `sample` indexes
+    /// `Utterance::audio`'s samples. The sentinel renders with no marks.
+    ///
+    /// # Errors
+    /// The same surfaces as `speak`.
+    pub fn speak_with_marks(&self, text: &str, voice: &VoiceSpec) -> Result<Utterance, String> {
+        match Self::parse_sentinel(text) {
+            Some(r) => r.map(|ms| {
+                let audio = Self::sentinel_silence(ms);
+                Utterance { audio, marks: Vec::new() }
+            }),
+            None => self.render(text, voice).map(|(audio, marks)| Utterance { audio, marks }),
+        }
     }
 }
 

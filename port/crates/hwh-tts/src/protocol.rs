@@ -1,14 +1,23 @@
 //! The engine protocol SPEC — the subprocess contract engines implement.
 //!
-//! ## The contract (v1, this crate is normative)
+//! ## The contract (v2; this crate is normative)
 //!
-//! A TTS engine is a process speaking this line protocol over stdio, one
-//! request/response pair per synthesis:
+//! A TTS engine is a process speaking this line protocol over stdio. The
+//! session is STATEFUL — one engine lives for the whole session, because
+//! the SoftVoice renderer carries state across utterances — with one
+//! request/response pair per utterance.
 //!
-//! **Request** (UTF-8 lines on the engine's stdin):
+//! **Request** (UTF-8 lines on the engine's stdin; the `text=` line ends it):
 //! ```text
 //! voice=<v>\n        — engine voice identity (personality name or id)
 //! vt=<n>\n           — the original voiceType from `Char:` lines (1–10)
+//! sv_<name>=<n>\n    — optional: any of the nine SVSet* values HH16 applies
+//!                      before a line (personality, rate, pitch, f0_range,
+//!                      f0_perturb, av_bias, vowel_factor, voicing_mode,
+//!                      f0_style); an absent line leaves the value unchanged
+//! narrate=<flags>\n   — optional: SVNarrate's flags
+//!                      (docs/speech-protocol.md §5.1); absent = 8,
+//!                      Hollywood High's value
 //! text=<...>\n       — single-line speech text (paras never contain \n;
 //!                      \n inside text is a protocol error)
 //! ```
@@ -16,14 +25,26 @@
 //! **Response** (on the engine's stdout):
 //! ```text
 //! duration_ticks=<n>\n   — the tick-law duration (duration.rs)
+//! sync=<k>\n             — k notification lines follow
+//! n <sample> <message> <value>\n                      × k
 //! wav_len=<m>\n          — byte length of the WAV payload that follows
 //! <m raw bytes>          — canonical PCM WAV (mono, 16-bit LE)
 //! ```
+//! or, when the engine cannot speak the text, the single line
+//! `error=<code>\n` carrying a SoftVoice error code ([`crate::voice::ERROR_TEXTS`]).
+//!
+//! A sync line is one `SVSyncMessages` post the SoftVoice streamer would
+//! make for this utterance under the request's narrate flags
+//! ([`crate::sv::sync::notifications`]): the sample it becomes due at, the
+//! wParam, and the word the receiver reads at `lParam + 8`. The
+//! end-of-utterance message (1001) is not a record fact — the host posts
+//! it when playback finishes. A response without a `sync=` block still
+//! decodes, with no lines.
 //!
 //! DELTA vs the L5 ticket sketch ("response = WAV bytes + duration_ticks"):
 //! a trailing unframed line after raw bytes cannot be located by a reader
-//! that streams; the SAME two facts are prefix-framed instead. All content
-//! of the ticket sketch is preserved. (`voice=`,`vt=` request lines are
+//! that streams; the SAME facts are prefix-framed instead. All content of
+//! the ticket sketch is preserved. (`voice=`, `vt=` request lines are
 //! exactly as specified there.)
 //!
 //! Relationship to the other seams (CEO integration note):
@@ -36,7 +57,65 @@
 
 use crate::duration::frames_to_ticks;
 
-/// One synthesis request (the three protocol fields).
+/// The nine `SVSet*` values HH16 applies before every line
+/// (`docs/speech-protocol.md` §2). Each is an optional request line;
+/// `None` leaves the engine's value unchanged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SvParams {
+    pub personality: Option<i32>,
+    pub rate: Option<i32>,
+    pub pitch: Option<i32>,
+    pub f0_range: Option<i32>,
+    pub f0_perturb: Option<i32>,
+    pub av_bias: Option<i32>,
+    pub vowel_factor: Option<i32>,
+    pub voicing_mode: Option<i32>,
+    pub f0_style: Option<i32>,
+}
+
+impl SvParams {
+    /// The present `(line name, value)` pairs, in HH16's setter order —
+    /// personality first, the engine's personality-first reset law.
+    #[must_use]
+    pub fn lines(self) -> Vec<(&'static str, i32)> {
+        let all = [
+            ("personality", self.personality),
+            ("rate", self.rate),
+            ("pitch", self.pitch),
+            ("f0_range", self.f0_range),
+            ("f0_perturb", self.f0_perturb),
+            ("av_bias", self.av_bias),
+            ("vowel_factor", self.vowel_factor),
+            ("voicing_mode", self.voicing_mode),
+            ("f0_style", self.f0_style),
+        ];
+        all.into_iter().filter_map(|(n, v)| v.map(|v| (n, v))).collect()
+    }
+
+    /// Store one `sv_<name>` line's value; `false` for an unknown name.
+    pub fn set(&mut self, name: &str, value: i32) -> bool {
+        let slot = match name {
+            "personality" => &mut self.personality,
+            "rate" => &mut self.rate,
+            "pitch" => &mut self.pitch,
+            "f0_range" => &mut self.f0_range,
+            "f0_perturb" => &mut self.f0_perturb,
+            "av_bias" => &mut self.av_bias,
+            "vowel_factor" => &mut self.vowel_factor,
+            "voicing_mode" => &mut self.voicing_mode,
+            "f0_style" => &mut self.f0_style,
+            _ => return false,
+        };
+        *slot = Some(value);
+        true
+    }
+}
+
+/// The `SVNarrate` flags Hollywood High passes (`seg099_05D4` pushes 8):
+/// the notification class whose message is wParam 1008, the mouth class.
+pub const NARRATE_FLAGS_HH16: u32 = 8;
+
+/// One synthesis request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Request {
     /// Engine voice identity (personality name, engine-specific id).
@@ -45,56 +124,209 @@ pub struct Request {
     pub vt: u8,
     /// Single-line speech text.
     pub text: String,
+    /// The optional `sv_<name>=` parameter lines.
+    pub sv: SvParams,
+    /// `SVNarrate`'s flags — which notification classes the engine asks
+    /// for. Hollywood High always passes [`NARRATE_FLAGS_HH16`].
+    pub narrate: u32,
 }
 
-/// Encode a request: the three lines, in protocol order.
+/// Encode a request: `voice=`, `vt=`, the present parameter lines,
+/// `narrate=`, then the `text=` line that ends it.
+///
+/// # Errors
+/// A newline in the text or the voice name.
 pub fn encode_request(r: &Request) -> Result<Vec<u8>, String> {
     if r.text.contains('\n') {
         return Err("protocol: text must be single-line (found \\n)".into());
     }
-    Ok(format!(
-        "voice={}\nvt={}\ntext={}\n",
-        r.voice, r.vt, r.text
-    )
-    .into_bytes())
+    if r.voice.contains('\n') {
+        return Err("protocol: voice must be single-line (found \\n)".into());
+    }
+    let mut out = format!("voice={}\nvt={}\n", r.voice, r.vt).into_bytes();
+    for (name, value) in r.sv.lines() {
+        out.extend_from_slice(format!("sv_{name}={value}\n").as_bytes());
+    }
+    out.extend_from_slice(format!("narrate={}\n", r.narrate).as_bytes());
+    out.extend_from_slice(format!("text={}\n", r.text).as_bytes());
+    Ok(out)
 }
 
-/// A parsed response: the reported duration + the WAV payload.
+/// Decode one request: its lines through the `text=` line (a trailing
+/// newline is optional). The three-line v1 form decodes with no parameters
+/// and [`NARRATE_FLAGS_HH16`].
+///
+/// # Errors
+/// Non-UTF-8 bytes, a missing or malformed line, an unknown `sv_` name.
+pub fn decode_request(bytes: &[u8]) -> Result<Request, String> {
+    let text = std::str::from_utf8(bytes).map_err(|e| format!("protocol: request is not UTF-8: {e}"))?;
+    let mut lines = text.split('\n');
+    fn field<'a>(line: Option<&'a str>, name: &str) -> Result<&'a str, String> {
+        let line = line.ok_or_else(|| format!("protocol: request is missing its {name}= line"))?;
+        line.strip_prefix(name).ok_or_else(|| format!("protocol: expected {name}=, got {line:?}"))
+    }
+    let voice = field(lines.next(), "voice=")?.to_owned();
+    let vt: u8 = field(lines.next(), "vt=")?
+        .parse()
+        .map_err(|_| "protocol: bad vt=".to_string())?;
+    let mut sv = SvParams::default();
+    let mut narrate = NARRATE_FLAGS_HH16;
+    let text = loop {
+        let line = lines.next().ok_or("protocol: request has no text= line")?;
+        if let Some(t) = line.strip_prefix("text=") {
+            break t.to_owned();
+        }
+        if let Some(f) = line.strip_prefix("narrate=") {
+            narrate = f.parse().map_err(|_| "protocol: bad narrate=".to_string())?;
+            continue;
+        }
+        let param = line
+            .strip_prefix("sv_")
+            .ok_or_else(|| format!("protocol: unexpected request line {line:?}"))?;
+        let (name, value) = param
+            .split_once('=')
+            .ok_or_else(|| format!("protocol: parameter line {line:?} has no value"))?;
+        let v: i32 = value.parse().map_err(|_| format!("protocol: bad value for sv_{name}"))?;
+        if !sv.set(name, v) {
+            return Err(format!("protocol: unknown parameter sv_{name}"));
+        }
+    };
+    Ok(Request { voice, vt, text, sv, narrate })
+}
+
+/// One sync line: an `SVSyncMessages` post with the sample it becomes due at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Notification {
+    /// The sample playback must have reached (16-bit mono).
+    pub sample: u64,
+    /// The wParam: 1003..=1008.
+    pub message: u16,
+    /// The word the receiver reads at `lParam + 8`.
+    pub value: u16,
+}
+
+/// A parsed response: the reported duration, the sync lines, the WAV payload.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Response {
     pub duration_ticks: u32,
     /// Raw canonical PCM WAV bytes (`wav_len` long).
     pub wav: Vec<u8>,
+    /// The notification lines (empty for a response without a `sync=` block).
+    pub sync: Vec<Notification>,
+}
+
+/// Canonical PCM WAV: a 44-byte header plus `samples` as 16-bit LE mono.
+#[must_use]
+pub fn canonical_wav(samples: &[i16], rate: u32) -> Vec<u8> {
+    let data_len = (samples.len() * 2) as u32;
+    let mut v = Vec::with_capacity(44 + data_len as usize);
+    v.extend_from_slice(b"RIFF");
+    v.extend_from_slice(&(36 + data_len).to_le_bytes());
+    v.extend_from_slice(b"WAVEfmt ");
+    v.extend_from_slice(&16u32.to_le_bytes()); // fmt chunk size
+    v.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    v.extend_from_slice(&1u16.to_le_bytes()); // mono
+    v.extend_from_slice(&rate.to_le_bytes());
+    v.extend_from_slice(&(rate * 2).to_le_bytes()); // byte rate
+    v.extend_from_slice(&2u16.to_le_bytes()); // block align
+    v.extend_from_slice(&16u16.to_le_bytes()); // bits
+    v.extend_from_slice(b"data");
+    v.extend_from_slice(&data_len.to_le_bytes());
+    v.extend(samples.iter().flat_map(|s| s.to_le_bytes()));
+    v
+}
+
+/// The response framing: header lines, then the WAV payload.
+#[must_use]
+pub fn encode_response(resp: &Response) -> Vec<u8> {
+    use std::fmt::Write as _;
+    let mut head = format!("duration_ticks={}\nsync={}\n", resp.duration_ticks, resp.sync.len());
+    for n in &resp.sync {
+        writeln!(head, "n {} {} {}", n.sample, n.message, n.value)
+            .expect("writing to a String cannot fail");
+    }
+    let mut v = head.into_bytes();
+    v.extend_from_slice(format!("wav_len={}\n", resp.wav.len()).as_bytes());
+    v.extend_from_slice(&resp.wav);
+    v
+}
+
+/// The engine's failure frame: `error=<code>` with a SoftVoice error code.
+#[must_use]
+pub fn encode_error(code: u16) -> Vec<u8> {
+    format!("error={code}\n").into_bytes()
+}
+
+/// The error code of a failure frame that has arrived in full.
+#[must_use]
+pub fn decode_error(buf: &[u8]) -> Option<u16> {
+    let rest = buf.strip_prefix(b"error=")?;
+    let end = rest.iter().position(|&b| b == b'\n')?;
+    std::str::from_utf8(&rest[..end]).ok()?.parse().ok()
+}
+
+fn header_line<'a>(buf: &'a [u8], pos: &mut usize) -> Result<&'a [u8], String> {
+    let end = buf[*pos..]
+        .iter()
+        .position(|&b| b == b'\n')
+        .ok_or("protocol: truncated header")?;
+    let line = &buf[*pos..*pos + end];
+    *pos += end + 1;
+    Ok(line)
+}
+
+fn header_number(line: &[u8], field: &str) -> Result<u64, String> {
+    let val = line
+        .strip_prefix(field.as_bytes())
+        .ok_or_else(|| format!("protocol: expected {field}, got {:?}", String::from_utf8_lossy(line)))?;
+    std::str::from_utf8(val)
+        .map_err(|e| format!("protocol: bad {field} value: {e}"))?
+        .parse()
+        .map_err(|e| format!("protocol: bad {field} value: {e}"))
 }
 
 /// Decode a response from a byte stream prefix. Returns the response and
 /// how many bytes it consumed — the session reader keeps the remainder.
+/// The `sync=` block is optional.
+///
+/// # Errors
+/// A truncated or malformed header, or a payload shorter than `wav_len`.
 pub fn decode_response(buf: &[u8]) -> Result<(Response, usize), String> {
     let mut pos = 0usize;
-    let mut duration_ticks = None;
-    let mut wav_len = None;
-    for field in ["duration_ticks=", "wav_len="] {
-        let line_end = buf[pos..]
-            .iter()
-            .position(|&b| b == b'\n')
-            .ok_or_else(|| format!("protocol: truncated header before {field:?}"))?;
-        let line = &buf[pos..pos + line_end];
-        let val = line
-            .strip_prefix(field.as_bytes())
-            .ok_or_else(|| format!("protocol: expected {field:?}, got {:?}", String::from_utf8_lossy(line)))?;
-        let n: usize = std::str::from_utf8(val)
-            .map_err(|e| format!("protocol: bad {field:?} value: {e}"))?
+    let duration_ticks = u32::try_from(header_number(header_line(buf, &mut pos)?, "duration_ticks=")?)
+        .map_err(|_| "protocol: duration_ticks > u32")?;
+    let mut sync = Vec::new();
+    let mut line = header_line(buf, &mut pos)?;
+    if let Some(count) = line.strip_prefix(b"sync=") {
+        let count: usize = std::str::from_utf8(count)
+            .map_err(|e| format!("protocol: bad sync= value: {e}"))?
             .parse()
-            .map_err(|e| format!("protocol: bad {field:?} value: {e}"))?;
-        pos += line_end + 1;
-        if field == "duration_ticks=" {
-            duration_ticks = Some(u32::try_from(n).map_err(|_| "protocol: duration_ticks > u32")?);
-        } else {
-            wav_len = Some(n);
+            .map_err(|e| format!("protocol: bad sync= value: {e}"))?;
+        for _ in 0..count {
+            let l = header_line(buf, &mut pos)?;
+            let body = l
+                .strip_prefix(b"n ")
+                .ok_or_else(|| format!("protocol: expected a sync line, got {:?}", String::from_utf8_lossy(l)))?;
+            let text = std::str::from_utf8(body).map_err(|e| format!("protocol: bad sync line: {e}"))?;
+            let mut fields = text.split(' ');
+            let mut next = || -> Result<u64, String> {
+                fields
+                    .next()
+                    .ok_or_else(|| "protocol: short sync line".to_string())?
+                    .parse()
+                    .map_err(|e| format!("protocol: bad sync field: {e}"))
+            };
+            let sample = next()?;
+            let message = u16::try_from(next()?).map_err(|_| "protocol: sync message > u16")?;
+            let value = u16::try_from(next()?).map_err(|_| "protocol: sync value > u16")?;
+            if fields.next().is_some() {
+                return Err("protocol: long sync line".into());
+            }
+            sync.push(Notification { sample, message, value });
         }
+        line = header_line(buf, &mut pos)?;
     }
-    let duration_ticks = duration_ticks.ok_or("protocol: missing duration_ticks")?;
-    let wav_len = wav_len.ok_or("protocol: missing wav_len")?;
+    let wav_len = usize::try_from(header_number(line, "wav_len=")?).map_err(|_| "protocol: wav_len > usize")?;
     if buf.len() < pos + wav_len {
         return Err(format!(
             "protocol: truncated wav payload (want {wav_len}, have {})",
@@ -103,7 +335,7 @@ pub fn decode_response(buf: &[u8]) -> Result<(Response, usize), String> {
     }
     let wav = buf[pos..pos + wav_len].to_vec();
     pos += wav_len;
-    Ok((Response { duration_ticks, wav }, pos))
+    Ok((Response { duration_ticks, wav, sync }, pos))
 }
 
 /// Validate the WAV payload's header is canonical PCM (the response
@@ -300,13 +532,13 @@ mod tests {
     use super::*;
 
     fn req(voice: &str, vt: u8, text: &str) -> Request {
-        Request { voice: voice.into(), vt, text: text.into() }
+        Request { voice: voice.into(), vt, text: text.into(), sv: SvParams::default(), narrate: NARRATE_FLAGS_HH16 }
     }
 
     #[test]
     fn request_roundtrip_shape() {
         let bytes = encode_request(&req("Gary", 2, "Hello world")).unwrap();
-        assert_eq!(bytes, b"voice=Gary\nvt=2\ntext=Hello world\n");
+        assert_eq!(bytes, b"voice=Gary\nvt=2\nnarrate=8\ntext=Hello world\n");
     }
 
     #[test]
@@ -316,8 +548,8 @@ mod tests {
 
     #[test]
     fn response_roundtrip_and_trailing_bytes() {
-        let wav = canonical_wav(22_050, 735); // 1 tick of audio
-        let mut stream = encode_response(1, &wav);
+        let wav = silence(22_050, 735); // 1 tick of audio
+        let mut stream = encode_response(&resp(1, wav.clone(), Vec::new()));
         stream.extend_from_slice(b"voice=next\n"); // session pipelining
         let (resp, used) = decode_response(&stream).unwrap();
         assert_eq!(resp.duration_ticks, 1);
@@ -329,17 +561,17 @@ mod tests {
 
     #[test]
     fn truncated_payloads_error() {
-        let wav = canonical_wav(22_050, 735);
-        let full = encode_response(1, &wav);
+        let wav = silence(22_050, 735);
+        let full = encode_response(&resp(1, wav, Vec::new()));
         assert!(decode_response(&full[..full.len() - 1]).is_err());
         assert!(decode_response(&full[..10]).is_err());
     }
 
     #[test]
     fn wav_validator_checks_the_contract() {
-        assert_eq!(validate_wav(&canonical_wav(44_100, 100)).unwrap(), 44_100);
+        assert_eq!(validate_wav(&silence(44_100, 100)).unwrap(), 44_100);
         assert!(validate_wav(b"RIFFshort").is_err());
-        let mut stereo = canonical_wav(22_050, 100);
+        let mut stereo = silence(22_050, 100);
         stereo[22] = 2;
         assert!(validate_wav(&stereo).is_err());
     }
@@ -378,33 +610,104 @@ mod tests {
         assert_eq!(cache_key("Hello world", "Gary"), h.finish_hex());
     }
 
-    // --- test helpers (the same canonical WAV the demo engine emits) ---
-
-    /// 44-byte canonical PCM WAV header + `frames` silent 16-bit samples.
-    pub(crate) fn canonical_wav(rate: u32, frames: usize) -> Vec<u8> {
-        let data_len = (frames * 2) as u32;
-        let mut v = Vec::with_capacity(44 + data_len as usize);
-        v.extend_from_slice(b"RIFF");
-        v.extend_from_slice(&(36 + data_len).to_le_bytes());
-        v.extend_from_slice(b"WAVEfmt ");
-        v.extend_from_slice(&16u32.to_le_bytes()); // fmt chunk size
-        v.extend_from_slice(&1u16.to_le_bytes()); // PCM
-        v.extend_from_slice(&1u16.to_le_bytes()); // mono
-        v.extend_from_slice(&rate.to_le_bytes());
-        let byte_rate = rate * 2;
-        v.extend_from_slice(&byte_rate.to_le_bytes());
-        v.extend_from_slice(&2u16.to_le_bytes()); // block align
-        v.extend_from_slice(&16u16.to_le_bytes()); // bits
-        v.extend_from_slice(b"data");
-        v.extend_from_slice(&data_len.to_le_bytes());
-        v.resize(44 + data_len as usize, 0);
-        v
+    fn resp(ticks: u32, wav: Vec<u8>, sync: Vec<Notification>) -> Response {
+        Response { duration_ticks: ticks, wav, sync }
     }
 
-    /// The response framing for a WAV payload (what an engine writes).
-    pub(crate) fn encode_response(duration_ticks: u32, wav: &[u8]) -> Vec<u8> {
-        let mut v = format!("duration_ticks={duration_ticks}\nwav_len={}\n", wav.len()).into_bytes();
-        v.extend_from_slice(wav);
-        v
+    fn silence(rate: u32, frames: usize) -> Vec<u8> {
+        canonical_wav(&vec![0i16; frames], rate)
+    }
+
+    #[test]
+    fn request_with_parameters_round_trips_in_hh16_setter_order() {
+        let mut r = req("Gary", 2, "Hello world");
+        r.sv.rate = Some(150);
+        r.sv.personality = Some(3);
+        r.sv.f0_style = Some(2);
+        r.narrate = 0x1F;
+        let bytes = encode_request(&r).unwrap();
+        assert_eq!(
+            bytes,
+            b"voice=Gary\nvt=2\nsv_personality=3\nsv_rate=150\nsv_f0_style=2\nnarrate=31\ntext=Hello world\n".to_vec()
+        );
+        assert_eq!(decode_request(&bytes).unwrap(), r);
+        // the final newline is the writer's choice
+        assert_eq!(decode_request(&bytes[..bytes.len() - 1]).unwrap(), r);
+    }
+
+    #[test]
+    fn the_three_line_request_still_decodes_with_hh16s_flags() {
+        let r = decode_request(b"voice=Male\nvt=1\ntext=Hi, I'm Gary.\n").unwrap();
+        assert_eq!(r, req("Male", 1, "Hi, I'm Gary."));
+        assert_eq!(r.narrate, 8);
+    }
+
+    #[test]
+    fn malformed_requests_are_rejected() {
+        assert!(decode_request(b"voice=Male\ntext=x\n").is_err(), "vt= is required");
+        assert!(decode_request(b"voice=Male\nvt=300\ntext=x\n").is_err(), "vt must fit a u8");
+        assert!(decode_request(b"voice=Male\nvt=1\nsv_bogus=1\ntext=x\n").is_err());
+        assert!(decode_request(b"voice=Male\nvt=1\nsv_rate=fast\ntext=x\n").is_err());
+        assert!(decode_request(b"voice=Male\nvt=1\nnarrate=many\ntext=x\n").is_err());
+        assert!(decode_request(b"voice=Male\nvt=1\n").is_err(), "no text= line");
+        assert!(decode_request(b"voice=Male\nvt=1\nbogus=1\ntext=x\n").is_err());
+    }
+
+    #[test]
+    fn sync_lines_round_trip_and_a_v1_response_still_decodes() {
+        let wav = silence(22_050, 735); // 1 tick of audio
+        let sync = vec![
+            Notification { sample: 0, message: 1008, value: 1 },
+            Notification { sample: 364, message: 1008, value: 7 },
+        ];
+        let mut stream = encode_response(&resp(1, wav.clone(), sync.clone()));
+        stream.extend_from_slice(b"voice=next\n"); // session pipelining
+        let (out, used) = decode_response(&stream).unwrap();
+        assert_eq!(out, resp(1, wav, sync));
+        assert_eq!(&stream[used..], b"voice=next\n");
+        response_is_consistent(&out).unwrap();
+        // a v1 frame carries no sync= block
+        let wav = silence(22_050, 735);
+        let v1: Vec<u8> = [b"duration_ticks=1\nwav_len=".as_slice(), wav.len().to_string().as_bytes(), b"\n", wav.as_slice()].concat();
+        let (out, used) = decode_response(&v1).unwrap();
+        assert_eq!(used, v1.len());
+        assert!(out.sync.is_empty());
+        assert_eq!(out.wav.len(), 44 + 735 * 2);
+    }
+
+    #[test]
+    fn a_sync_block_is_checked_field_by_field() {
+        let frame = |lines: &[u8]| -> Vec<u8> {
+            [b"duration_ticks=0\n".as_slice(), lines, b"wav_len=44\n".as_slice(), silence(22_050, 0).as_slice()].concat()
+        };
+        assert!(decode_response(&frame(b"sync=1\nn 0 1008\n")).is_err(), "two fields is short");
+        assert!(decode_response(&frame(b"sync=1\nn 0 70000 1\n")).is_err(), "message > u16");
+        assert!(decode_response(&frame(b"sync=1\nn 0 1008 70000\n")).is_err(), "value > u16");
+        assert!(decode_response(&frame(b"sync=1\nn 0 1008 1 9\n")).is_err(), "four fields is long");
+        assert!(decode_response(&frame(b"sync=2\nn 0 1008 1\n")).is_err(), "fewer lines than declared");
+        assert!(decode_response(&frame(b"sync=1\ns 0 1008 1\n")).is_err(), "not an n line");
+        assert!(decode_response(&frame(b"sync=x\n")).is_err());
+        let (out, used) = decode_response(&frame(b"sync=0\n")).unwrap();
+        assert!(out.sync.is_empty());
+        assert_eq!(used, frame(b"sync=0\n").len());
+    }
+
+    #[test]
+    fn error_frames_carry_the_engine_code() {
+        // 0x1B62 = "Parameter out of range" = decimal 7010, the code the
+        // sibling SDK's wrapper documents.
+        assert_eq!(encode_error(0x1B62), b"error=7010\n".to_vec());
+        assert_eq!(decode_error(b"error=7010\n"), Some(0x1B62));
+        assert_eq!(decode_error(b"error=70"), None, "the frame has not arrived yet");
+        assert_eq!(decode_error(b"duration_ticks=1\n"), None);
+    }
+
+    #[test]
+    fn canonical_wav_carries_the_samples_little_endian() {
+        let w = canonical_wav(&[0, 1, -1, i16::MIN, i16::MAX], 11_025);
+        assert_eq!(validate_wav(&w).unwrap(), 11_025);
+        assert_eq!(w.len(), 44 + 10);
+        assert_eq!(u32::from_le_bytes([w[40], w[41], w[42], w[43]]), 10);
+        assert_eq!(&w[44..], &[0, 0, 1, 0, 0xFF, 0xFF, 0, 0x80, 0xFF, 0x7F]);
     }
 }

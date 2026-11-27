@@ -46,23 +46,25 @@ void hwh_app_pump(double seconds) {
 }
 
 int hwh_write_png(const char *path, const uint8_t *rgb, int w, int h) {
-    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
-    CGDataProviderRef dp = CGDataProviderCreateWithData(
-        NULL, rgb, (size_t)w * h * 3, NULL);
-    CGImageRef img = CGImageCreate(w, h, 8, 24, w * 3, cs,
-                                   kCGImageAlphaNone, dp, NULL,
-                                   false, kCGRenderingIntentDefault);
-    NSURL *url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path]];
-    CGImageDestinationRef dst = CGImageDestinationCreateWithURL(
-        (CFURLRef)url, CFSTR("public.png"), 1, NULL);
-    int ok = -1;
-    if (dst) {
-        CGImageDestinationAddImage(dst, img, nil);
-        ok = CGImageDestinationFinalize(dst) ? 0 : -1;
-        CFRelease(dst);
+    @autoreleasepool {              /* also called from the capture thread */
+        CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+        CGDataProviderRef dp = CGDataProviderCreateWithData(
+            NULL, rgb, (size_t)w * h * 3, NULL);
+        CGImageRef img = CGImageCreate(w, h, 8, 24, w * 3, cs,
+                                       kCGImageAlphaNone, dp, NULL,
+                                       false, kCGRenderingIntentDefault);
+        NSURL *url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path]];
+        CGImageDestinationRef dst = CGImageDestinationCreateWithURL(
+            (CFURLRef)url, CFSTR("public.png"), 1, NULL);
+        int ok = -1;
+        if (dst) {
+            CGImageDestinationAddImage(dst, img, nil);
+            ok = CGImageDestinationFinalize(dst) ? 0 : -1;
+            CFRelease(dst);
+        }
+        if (img) CGImageRelease(img);
+        if (dp) CFRelease(dp);
+        if (cs) CFRelease(cs);
+        return ok;
     }
-    if (img) CGImageRelease(img);
-    if (dp) CFRelease(dp);
-    if (cs) CFRelease(cs);
-    return ok;
 }

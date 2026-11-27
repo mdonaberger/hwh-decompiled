@@ -24,39 +24,53 @@
 //! - `HH16.EXE` seg 1150 string table @file 0x740de: 17 decorated
 //!   GetProcAddress names — the game-facing signatures (`SVOpenSpeech@20`,
 //!   `SVTextToPhon@24`, …). 16 bind SVTTS; SVTextToPhon@24 binds SVTRAN.
+//! - HH16's call sites (lift `seg099`): the bytes pushed for each of the
+//!   17 calls, the slot table at `ds:0x8DC0`, and the window proc that
+//!   receives the DLL's `SVSyncMessages` (`seg099_0832`) — the full
+//!   protocol is recorded in `docs/speech-protocol.md`.
 //! - Personality table: 20 records × 72 B at svtts.dll file 0x16380
 //!   (stride 0x48), each word-0 = NUL name pointer into seg 4; plus the
 //!   SVGetErrorText error strings and the version stamp.
 //!
-//! [VERIFY] (decomp-side, not re-derivable from these binaries): the exact
-//! HH16 slot↔global binding beyond slot 2 (table `0x8dc0`, shutdown slot
-//! `0x8dc8` = `SVAbort@4` per ticket 019), the vt 1–10 → personality-index
-//! mapping, and the semantic meaning of individual personality words (raw
-//! values are grounded; field names are inference).
+//! [VERIFY] (decomp-side, not re-derivable from these binaries): the vt
+//! 1–10 → personality-index mapping, and the semantic meaning of
+//! individual personality words (raw values are grounded; field names are
+//! inference). The HH16 slot↔global binding is settled for all 17 slots
+//! (`surface::GAME_RESOLVE_ORDER`).
 //!
-//! ## Version delta (the reconciliation finding)
+//! ## Argument footprints (corrected 2026-11-26)
 //!
 //! The game resolves DECORATED names (`SVOpenSpeech@20`); the root DLLs
 //! export UNDECORATED ones (`SVOPENSPEECH`). Win16 `GetProcAddress` matches
 //! exactly (case-insensitive, no `@nn` stripping — Wine krnl386
 //! `NE_GetOrdinal` is the reference walk), so the era-shipped DLLs must have
-//! carried decorated table entries; the root copies are a different SDK
-//! generation with SMALLER argument footprints (setters `retf 4` vs the
-//! game's `@8`; OpenSpeech/Narrate `retf 0x10` vs `@20`). The game-facing
-//! `@nn` signatures are normative for this crate (`surface.rs`); the root
-//! copy's numbers are carried as `arg_bytes_root` evidence.
+//! carried decorated table entries. The `@nn` number is **`4 × parameter
+//! count`, not a stack size**: HH16 pushes 16 bytes for `SVOpenSpeech@20`
+//! (five parameters), 10 for `SVGetErrorText@12` (three), 4 for each
+//! `SVSet*@8` (two) and 2 for `SVCloseSpeech@4` (one). Those are exactly
+//! the root copies' `retf` immediates (16 / 10 / 4 / 2), so the root DLLs
+//! are the generation HH16 was built against. The earlier "version delta"
+//! finding compared the decoration with the root epilogue and is
+//! withdrawn; a callee that popped `@nn` bytes would have skewed the
+//! caller's stack by 4 bytes on every call. Both numbers stay visible in
+//! `surface.rs` (`arg_bytes_root` = `retf`, `arg_bytes_game` = pushed).
 //!
 //! ## Modules
 //!
 //! - [`surface`]: the export table — one row per ordinal, both name forms,
 //!   argument sizes, call-site behavior.
 //! - [`voice`]: the personality/profile model + error texts + version stamp.
-//! - [`protocol`]: the engine subprocess protocol (WAV over stdio) + the
-//!   synthesis-cache key law.
+//! - [`protocol`]: the engine subprocess protocol — the nine `SVSet*`
+//!   values and the text in; the `SVSyncMessages` posts and the WAV out —
+//!   plus the synthesis-cache key law.
 //! - [`duration`]: the tick law `floor(frames × 30 / rate)`.
+//! - [`sv::sync`]: the frame marks and the `SVSyncMessages` the SoftVoice
+//!   streamer derives from them.
 //!
-//! Binaries: `svtts-proto` — a protocol-honest demo engine (silence of
-//! computed length proves the protocol, not the voice) with `--self-check`.
+//! Binaries: `sv-session` — the real engine behind the protocol (one
+//! `SvEngine` per session; `--wav` renders one utterance for listening);
+//! `svtts-proto` — the protocol's demo engine (silence of computed length)
+//! with `--self-check`.
 
 pub mod duration;
 pub mod protocol;

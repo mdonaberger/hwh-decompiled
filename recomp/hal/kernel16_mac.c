@@ -17,6 +17,7 @@
 #include "cpu.h"
 #include "runtime_api.h"
 #include "mem_layout.h"
+#include "svtts_mac.h"
 
 extern CPU *hal_cpu(void);  /* cpu_platform.c */
 
@@ -56,14 +57,41 @@ void read_asciiz(CPU *cpu, uint16_t seg, uint16_t off, char *out, int max) {
  * loop (GetTickCount()+N, e.g. seg062_0B26) span forever. Default = the real
  * monotonic clock; HWH_DETERMINISTIC_TICK selects the +16 ms/call counter
  * (the stock's determinism mode) for golden runs. */
+/* RECOMP_CLOCK_SCALE=<num>/<den> (default 1): the golden masters ran the same
+ * code with the guest clock ~4.16x ahead of our real-time clock — measured
+ * twice and agreeing: (a) our play reaches the content the golden shows at
+ * tick 5310 already at our tick 1275 (5310/1275 = 4.16), and (b) the play's
+ * scene lands at our tick 1188 vs the golden's tick 0, needing 1188/285 =
+ * 4.17. Scaling the ONE clock (guest GetTickCount/timeGetTime, the pump's
+ * present gate, and the capture's tick stamp all read it) paces the play's
+ * content to the golden's 135-tick narration law and pulls the scene paint to
+ * ~tick 285. Present cadence and RECOMP_PRESENT_HZ are unchanged in kind: the
+ * gate is 33 guest-ms, so a 4.16x clock presents at ~125 real Hz.
+ * HWH_DETERMINISTIC_TICK (the +16 ms/call counter) is applied unscaled. */
 static uint32_t g_virt_ms = 0;
 uint32_t hal_timegettime_ms(void) {
     static int det = -1;
-    if (det < 0) det = getenv("HWH_DETERMINISTIC_TICK") ? 1 : 0;
+    static uint32_t num = 1, den = 1;
+    if (det < 0) {
+        det = getenv("HWH_DETERMINISTIC_TICK") ? 1 : 0;
+        const char *s = getenv("RECOMP_CLOCK_SCALE");
+        if (s && *s) {
+            unsigned long a = strtoul(s, (char **)&s, 10);
+            unsigned long b = (*s == '/') ? strtoul(s + 1, NULL, 10) : 1;
+            if (a && b) { num = (uint32_t)a; den = (uint32_t)b; }
+        }
+    }
     if (det) { g_virt_ms += 16; return g_virt_ms; }
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (uint32_t)(ts.tv_sec * 1000u + ts.tv_nsec / 1000000u);
+    /* Scale from the first call's base: the absolute monotonic ms (~1.33e9)
+     * times a 4.16 scale overflows uint32 and wraps, which scrambles the
+     * capture's tick stamps. */
+    static uint64_t base;
+    uint64_t ms = (uint64_t)(ts.tv_sec * 1000u + ts.tv_nsec / 1000000u);
+    if (!base) base = ms;
+    ms -= base;
+    return (uint32_t)(ms * num / den);
 }
 uint32_t hal_gettickcount_ms(void) { return hal_timegettime_ms(); }
 void hal_set_tick(uint32_t t) { g_virt_ms = t; }   /* Stage-1 pattern loop */
@@ -256,6 +284,8 @@ void MMSYSTEM_WAVEOUTWRITE(CPU *cpu);
 void MMSYSTEM_WAVEOUTRESET(CPU *cpu);
 void MMSYSTEM_WAVEOUTGETPOSITION(CPU *cpu);
 void MMSYSTEM_TIMEGETTIME(CPU *cpu);
+void MMSYSTEM_WAVEOUTMESSAGE(CPU *cpu);
+void MMSYSTEM_SNDPLAYSOUND(CPU *cpu);
 static const struct { const char *name; KernelExport fn; } MMSYSTEM_EXPORTS[] = {
     { "waveOutGetNumDevs",        MMSYSTEM_WAVEOUTGETNUMDEVS },
     { "waveOutGetDevCaps",        MMSYSTEM_WAVEOUTGETDEVCAPS },
@@ -266,61 +296,17 @@ static const struct { const char *name; KernelExport fn; } MMSYSTEM_EXPORTS[] = 
     { "waveOutWrite",             MMSYSTEM_WAVEOUTWRITE },
     { "waveOutReset",             MMSYSTEM_WAVEOUTRESET },
     { "waveOutGetPosition",       MMSYSTEM_WAVEOUTGETPOSITION },
-    { "waveOutMessage",           MMSYSTEM_WAVEOUTRESET },
+    { "waveOutMessage",           MMSYSTEM_WAVEOUTMESSAGE },
     { "timeGetTime",              MMSYSTEM_TIMEGETTIME },
-    { "sndPlaySound",             MMSYSTEM_WAVEOUTRESET },   /* silent success */
+    { "sndPlaySound",             MMSYSTEM_SNDPLAYSOUND },   /* nothing is played */
 };
 #define MMSYSTEM_NEXPORTS 12
 #define MMSYSTEM_ORD_BASE 0x100
 
-/* SVTTS exports (dispatch ordinals 0x200+): the 16-bit SoftVoice speech
- * surface the app resolves by name from LoadLibrary("SVTTS.dll").
- * STATIC table = only the imports observed in the boot log (the @N
- * suffix = the stdcall purge in bytes, matching the request). Every
- * OTHER SV* name takes the DYNAMIC path below, using the purge from
- * its own @N — guessed purges here would corrupt the guest stack when
- * the real request disagrees.
- * Return semantics are [VERIFY]: the observed failure mode was a NULL
- * function pointer, not a return value, so 0-as-success is inferred.
- * The synthesis backend is the RustVoiceTTS sidecar (repo goal); the
- * text captured on the speak paths is spooled to work/hostbuild/game/
- * speech.spool for that sidecar (its consumer mode does NOT exist
- * yet). */
-static void SVTTS_OpenSpeech(CPU *cpu) {
-    fprintf(stderr, "[svtts] SVOpenSpeech -> ok (sidecar mode)\n");
-    cpu->ax = 0; cpu->dx = 0;
-    cpu->sp += 4 + 20;
-}
-static void SVTTS_CloseSpeech(CPU *cpu) {
-    fprintf(stderr, "[svtts] SVCloseSpeech\n");
-    cpu->ax = 0; cpu->dx = 0;
-    cpu->sp += 4 + 4;
-}
-/* Generic pass-through for SV* imports the boot resolves lazily: the
- * caller pops its own frame via the recorded @N purge; 0 = success. */
-static void SVTTS_NoOp(CPU *cpu) {
-    cpu->ax = 0; cpu->dx = 0;
-    cpu->sp += 4;   /* + the @N purge, added by the resolver wrapper */
-}
-static const struct { const char *name; KernelExport fn; int purge; } SVTTS_EXPORTS[] = {
-    { "SVOpenSpeech",  SVTTS_OpenSpeech,  20 },
-    { "SVCloseSpeech", SVTTS_CloseSpeech,  4 },
-    { "SVAbort",       SVTTS_NoOp,         4 },
-};
-#define SVTTS_NEXPORTS 3
-#define SVTTS_ORD_BASE 0x200
-/* Dynamically-resolved SV* imports: the boot resolves the SoftVoice
- * surface lazily one name at a time (SVAbort, SVTextToPhon@24,
- * SVNarrate@20, ...). Any name carrying an @N purge registers here on
- * first sight and dispatches to the generic pass-through; names
- * without a purge stay unresolved (visible in the log) because the
- * stdcall frame size would be unknown. */
-#define SVTTS_DYN_BASE 0x220
-#define SVTTS_DYN_MAX  32
-static struct { char name[40]; int purge; } g_svdyn[SVTTS_DYN_MAX];
-static unsigned g_nsvdyn;
 /* LoadLibrary handle for SVTTS.dll / SVTRAN.dll (distinct from the
- * benign 0x0040 so GetProcAddress attributes the module). */
+ * benign 0x0040 so GetProcAddress attributes the module). The SoftVoice
+ * surface itself — the 17 exports HH16 resolves, and the engine behind
+ * them — is svtts_mac.c. */
 #define HMOD_SVTTS  0x0060
 #define HMOD_SVTRAN 0x0061
 
@@ -335,42 +321,8 @@ int dispatch_kernel_export(CPU *cpu, uint16_t off) {
         MMSYSTEM_EXPORTS[off - MMSYSTEM_ORD_BASE].fn(cpu);
         return 1;
     }
-    if (off >= SVTTS_ORD_BASE && off - SVTTS_ORD_BASE < SVTTS_NEXPORTS) {
-        int i = off - SVTTS_ORD_BASE;
-        if (SVTTS_EXPORTS[i].fn == SVTTS_NoOp)
-            cpu->sp += SVTTS_EXPORTS[i].purge;   /* the NoOp pops the @N frame */
-        SVTTS_EXPORTS[i].fn(cpu);
-        return 1;
-    }
-    if (off >= SVTTS_DYN_BASE && off - SVTTS_DYN_BASE < g_nsvdyn) {
-        int i = off - SVTTS_DYN_BASE;
-        /* opportunistic text capture: arg1 = a far ptr; spool it when it
-         * reads as printable text. SVTextToPhon takes the string first;
-         * SVNarrate takes phonemes (the heuristic may capture those too).
-         * Logged either way. */
-        uint16_t toff = mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4));
-        uint16_t tseg = mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 6));
-        if (tseg && tseg != 0xFFFF) {
-            char text[256]; unsigned k = 0; int printable = 0;
-            for (; k < 255; k++) {
-                uint8_t ch = mem_read8(cpu, tseg, (uint16_t)(toff + k));
-                if (ch == 0) break;
-                if (ch >= 0x20 && ch < 0x7F) printable++;
-                else if (ch < 0x20 && ch != '\t') { printable = 0; break; }
-            }
-            text[k] = 0;
-            if (printable >= 2) {
-                FILE *f = fopen("work/hostbuild/game/speech.spool", "a");
-                if (f) { fprintf(f, "%s %s\n", g_svdyn[i].name, text); fclose(f); }
-                fprintf(stderr, "[svtts] %s(\"%s\")\n", g_svdyn[i].name, text);
-            } else
-                fprintf(stderr, "[svtts] %s(<binary args>)\n", g_svdyn[i].name);
-        } else
-            fprintf(stderr, "[svtts] %s(<no text arg>)\n", g_svdyn[i].name);
-        cpu->ax = 0; cpu->dx = 0;
-        cpu->sp += (uint16_t)(4 + g_svdyn[i].purge);
-        return 1;
-    }
+    if (off >= SVTTS_ORD_BASE && off - SVTTS_ORD_BASE < SVTTS_NEXPORTS)
+        return svtts_dispatch(cpu, (uint16_t)(off - SVTTS_ORD_BASE));   /* svtts_mac.c: the SoftVoice surface */
     return 0;
 }
 
@@ -484,48 +436,24 @@ void KERNEL_GETPROCADDRESS(CPU *cpu) {       /* (hModule@4, lpProcName@0/2) */
             }
         }
     }
-    { /* SVTTS/SVTRAN dynamic imports: normalize the name (strip a leading
-       * '_' and any trailing '@N' stdcall purge) and match the table. */
-      uint16_t hmod = a16(cpu, 4);
-      if (hmod == HMOD_SVTTS || hmod == HMOD_SVTRAN) {
-          char base[64]; int b = 0;
-          const char *p = name;
-          if (*p == '_') p++;
-          for (; *p && *p != '@' && b < 63; p++) base[b++] = *p;
-          base[b] = 0;
-          for (int i = 0; i < SVTTS_NEXPORTS; i++) {
-              if (!strcmp(base, SVTTS_EXPORTS[i].name)) {
-                  cpu->ax = (uint16_t)(SVTTS_ORD_BASE + i);
-                  cpu->dx = 0xFFF0;
-                  fprintf(stderr, "[kernel16] GetProcAddress(h=%04X, %s) -> "
-                          "FFF0:%04X (SVTTS sidecar)\n", hmod, name, cpu->ax);
-                  ret(cpu, 6);
-                  return;
-              }
-          }
-          if (strchr(p, '@')) {   /* p stopped at '@'; the purge follows */
-              int purge = atoi(p + 1);
-              unsigned di;
-              for (di = 0; di < g_nsvdyn; di++)
-                  if (!strcmp(g_svdyn[di].name, base)) break;   /* dedup */
-              if (di == g_nsvdyn && g_nsvdyn < SVTTS_DYN_MAX) {
-                  snprintf(g_svdyn[di].name, sizeof g_svdyn[0].name, "%s", base);
-                  g_svdyn[di].purge = purge;
-                  g_nsvdyn++;
-                  fprintf(stderr, "[kernel16] GetProcAddress(h=%04X, %s) -> "
-                          "FFF0:%04X (SVTTS dynamic #%u, purge %d)\n",
-                          hmod, name, (uint16_t)(SVTTS_DYN_BASE + di), di, purge);
-              }
-              if (di < g_nsvdyn) {
-                  cpu->ax = (uint16_t)(SVTTS_DYN_BASE + di);
-                  cpu->dx = 0xFFF0;
-                  ret(cpu, 6);
-                  return;
-              }
-          }
-          fprintf(stderr, "[kernel16] GetProcAddress(SVTTS, %s) -> "
-                  "unresolved SV export\n", name);
-      }
+    { /* SVTTS.dll / SVTRAN.dll: the SoftVoice surface (svtts_mac.c). The
+       * export name is matched without a leading '_' or the "@nn"
+       * decoration (HH16 asks for "SVOpenSpeech@20"). */
+        uint16_t hmod = a16(cpu, 4), idx;
+        char base[64];
+        int b = 0;
+        const char *p = name;
+        if (*p == '_') p++;
+        for (; *p && *p != '@' && b < 63; p++) base[b++] = *p;
+        base[b] = 0;
+        if ((hmod == HMOD_SVTTS || hmod == HMOD_SVTRAN) && svtts_resolve(base, &idx)) {
+            cpu->ax = (uint16_t)(SVTTS_ORD_BASE + idx);
+            cpu->dx = 0xFFF0;
+            fprintf(stderr, "[kernel16] GetProcAddress(h=%04X, %s) -> FFF0:%04X (%s)\n",
+                    hmod, name, cpu->ax, base);
+            ret(cpu, 6);
+            return;
+        }
     }
     fprintf(stderr, "[kernel16] GetProcAddress(h=%04X, %s) -> 0000:0000\n",
             a16(cpu, 4), name);
@@ -826,10 +754,11 @@ void KERNEL__HREAD(CPU *cpu) {
          * 8-byte band header into ds:72E4 before each band — the 4 words
          * = the band's rect (the placement the composite needs!) */
         if (n == 8 && bseg == 0x67 && boff == 0x72E4 && got == 8) {
-            fprintf(stderr, "[bandhdr] pos=%ld w0=%04X w1=%04X w2=%04X w3=%04X\n",
-                    fpos,
-                    (unsigned)mem_read16(c, bseg, boff),
-                    (unsigned)mem_read16(c, bseg, (uint16_t)(boff + 2)),
+            extern uint32_t hal_timegettime_ms(void);
+            fprintf(stderr, "[bandhdr] t=%u pos=%ld %c%c%c%c w2=%04X w3=%04X\n",
+                    hal_timegettime_ms(), fpos,
+                    mem_read8(c, bseg, boff), mem_read8(c, bseg, (uint16_t)(boff + 1)),
+                    mem_read8(c, bseg, (uint16_t)(boff + 2)), mem_read8(c, bseg, (uint16_t)(boff + 3)),
                     (unsigned)mem_read16(c, bseg, (uint16_t)(boff + 4)),
                     (unsigned)mem_read16(c, bseg, (uint16_t)(boff + 6)));
         }

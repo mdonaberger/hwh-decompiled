@@ -3,10 +3,9 @@
 //! It implements `hwh_tts::protocol` end-to-end with a trivial built-in
 //! source: SILENCE OF COMPUTED LENGTH. That is honest on purpose — it
 //! proves the protocol, the duration law, and the WAV contract; it does
-//! NOT prove the voice (the SVTTS voice law is golden-only data,
-//! PLAN.md:233-238). Any real engine (a Win16 DLL clone via an emulator,
-//! the Lej77 windows-text-to-speech CLI, macOS `say`) slots in by
-//! implementing the same three request lines + framed response.
+//! NOT prove the voice. The real engine behind the same protocol is the
+//! `sv-session` binary (`sv::engine`); this one stays as the contract's
+//! executable check.
 //!
 //! Modes:
 //! - (default)      serve requests on stdin until EOF (session protocol)
@@ -17,7 +16,9 @@ use std::io::{BufRead, Write};
 
 use hwh_tts::duration::frames_to_ticks;
 use hwh_tts::protocol::{
-    cache_key, decode_response, encode_request, response_is_consistent, validate_wav, Request,
+    cache_key, canonical_wav, decode_request, decode_response, encode_request, encode_response,
+    response_is_consistent, validate_wav, Notification, NARRATE_FLAGS_HH16, Request, Response,
+    SvParams,
 };
 use hwh_tts::surface::{GAME_RESOLVE_ORDER, SVTTS_EXPORTS, SVTRAN_EXPORTS};
 
@@ -33,61 +34,30 @@ fn demo_duration_ticks(text: &str) -> u32 {
     frames_to_ticks(frames, RATE).max(1)
 }
 
-/// Canonical PCM WAV: mono 16-bit LE, `frames` silent samples.
-fn silence_wav(frames: u32) -> Vec<u8> {
-    let data_len = frames * 2;
-    let mut v = Vec::with_capacity(44 + data_len as usize);
-    v.extend_from_slice(b"RIFF");
-    v.extend_from_slice(&(36 + data_len).to_le_bytes());
-    v.extend_from_slice(b"WAVEfmt ");
-    v.extend_from_slice(&16u32.to_le_bytes());
-    v.extend_from_slice(&1u16.to_le_bytes());
-    v.extend_from_slice(&1u16.to_le_bytes());
-    v.extend_from_slice(&RATE.to_le_bytes());
-    v.extend_from_slice(&(RATE * 2).to_le_bytes());
-    v.extend_from_slice(&2u16.to_le_bytes());
-    v.extend_from_slice(&16u16.to_le_bytes());
-    v.extend_from_slice(b"data");
-    v.extend_from_slice(&data_len.to_le_bytes());
-    v.resize(44 + data_len as usize, 0);
-    v
-}
-
 /// The engine half of the protocol: request bytes → response bytes.
 /// Same function the serve loop and --self-check exercise.
 fn handle_request(bytes: &[u8]) -> Result<Vec<u8>, String> {
-    let lines: Vec<&[u8]> = bytes.split(|&b| b == b'\n').collect();
-    if lines.len() < 3 || lines[2].is_empty() {
-        return Err("protocol: need voice=/vt=/text= lines".into());
-    }
-    let field = |i: usize, name: &str| -> Result<String, String> {
-        std::str::from_utf8(lines[i])
-            .map_err(|e| format!("protocol: bad utf-8 in {name}: {e}"))?
-            .strip_prefix(name)
-            .map(|s| s.to_owned())
-            .ok_or_else(|| format!("protocol: expected {name} line"))
-    };
-    let r = Request {
-        voice: field(0, "voice=")?,
-        vt: field(1, "vt=")?.parse().map_err(|_| "protocol: bad vt")?,
-        text: field(2, "text=")?,
-    };
+    let r = decode_request(bytes)?;
     let ticks = demo_duration_ticks(&r.text);
-    let frames = ticks * RATE / 30;
-    let wav = silence_wav(frames);
-    let mut out = format!("duration_ticks={ticks}\nwav_len={}\n", wav.len()).into_bytes();
-    out.extend_from_slice(&wav);
-    Ok(out)
+    let frames = ticks as u64 * u64::from(RATE) / 30;
+    let wav = canonical_wav(&vec![0i16; usize::try_from(frames).unwrap_or(usize::MAX)], RATE);
+    Ok(encode_response(&Response { duration_ticks: ticks, wav, sync: Vec::<Notification>::new() }))
 }
 
 fn self_check() -> Result<(), String> {
     println!("svtts-proto --self-check");
 
-    // 1. Request codec: the exact three-line form.
-    let r = Request { voice: "Male".into(), vt: 2, text: "Hi, I'm Gary.".into() };
+    // 1. Request codec: voice, vt, narrate, text.
+    let r = Request {
+        voice: "Male".into(),
+        vt: 2,
+        text: "Hi, I'm Gary.".into(),
+        sv: SvParams::default(),
+        narrate: NARRATE_FLAGS_HH16,
+    };
     let bytes = encode_request(&r)?;
-    assert_eq!(bytes, b"voice=Male\nvt=2\ntext=Hi, I'm Gary.\n");
-    println!("PASS request encode ({} B, three protocol lines)", bytes.len());
+    assert_eq!(bytes, b"voice=Male\nvt=2\nnarrate=8\ntext=Hi, I'm Gary.\n");
+    println!("PASS request encode ({} B, four protocol lines)", bytes.len());
 
     // 2. Engine round-trip: encode → handle → decode → payload validate.
     let out = handle_request(&bytes)?;
@@ -124,6 +94,7 @@ fn self_check() -> Result<(), String> {
             .find(|x| x.name_game == Some(name))
             .ok_or_else(|| format!("game name {name} binds no export row"))?;
         assert_eq!(row.arg_bytes_game, Some(arg));
+        assert_eq!(row.arg_bytes_root, row.arg_bytes_game, "{name}: the root DLL pops what HH16 pushes");
         bound += 1;
     }
     println!(
@@ -142,7 +113,7 @@ fn print_exports() {
     println!("== svtts.dll (30 ordinals; entries as seg:off in the root copy)");
     for x in SVTTS_EXPORTS {
         println!(
-            "  {:2}  {:20} {:9} root(retf)={:?} game={:?}/@{:?}  {:?}",
+            "  {:2}  {:20} {:9} root(retf)={:?} game={:?} pushes={:?}  {:?}",
             x.ordinal,
             x.name,
             x.entry,
@@ -155,7 +126,7 @@ fn print_exports() {
     println!("== svtran.dll (5 ordinals)");
     for x in SVTRAN_EXPORTS {
         println!(
-            "  {:2}  {:20} {:9} root(retf)={:?} game={:?}/@{:?}  {:?}",
+            "  {:2}  {:20} {:9} root(retf)={:?} game={:?} pushes={:?}  {:?}",
             x.ordinal,
             x.name,
             x.entry,
@@ -167,24 +138,31 @@ fn print_exports() {
     }
     println!("== HH16 resolve order (17 names, seg 1150 @0x740de)");
     for (i, (name, arg)) in GAME_RESOLVE_ORDER.iter().enumerate() {
-        println!("  slot {:2}  0x{:04x}+{:2}  {} (@{})", i, 0x8dc0 + 4 * i as u16, 4 * i, name, arg);
+        println!("  slot {:2}  0x{:04x}+{:2}  {} (pushes {} B)", i, 0x8dc0 + 4 * i as u16, 4 * i, name, arg);
     }
 }
 
+/// Serve until EOF. A request is complete when a `text=` line has arrived.
 fn serve() -> Result<(), String> {
     let stdin = std::io::stdin();
     let mut out = std::io::stdout();
     let mut pending: Vec<u8> = Vec::new();
     let mut count = 0usize;
-    for line in stdin.lock().split(b'\n') {
-        let line = line.map_err(|e| format!("stdin: {e}"))?;
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        let n = stdin
+            .lock()
+            .read_until(b'\n', &mut line)
+            .map_err(|e| format!("stdin: {e}"))?;
+        if n == 0 {
+            break;
+        }
+        let is_text = line.strip_prefix(b"text=").is_some();
         pending.extend_from_slice(&line);
-        pending.push(b'\n');
-        // A request ends at its text= line — the third protocol line.
-        if pending.split(|&b| b == b'\n').count() >= 4 {
+        if is_text {
             let resp = handle_request(&pending)?;
-            out.write_all(&resp)
-                .map_err(|e| format!("stdout: {e}"))?;
+            out.write_all(&resp).map_err(|e| format!("stdout: {e}"))?;
             out.flush().map_err(|e| format!("stdout: {e}"))?;
             pending.clear();
             count += 1;

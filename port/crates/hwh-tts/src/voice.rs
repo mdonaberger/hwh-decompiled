@@ -176,36 +176,68 @@ pub fn personality_index(name: &str) -> Option<u16> {
         .map(|i| i as u16 + 1)
 }
 
-/// `SVGetErrorText`'s string table (NUL strings at file 0x17bd4, in table
-/// order). The engine's error code indexes into this — with EMPTY slots at
-/// the positions shown, so engine codes are NOT dense; the exact
-/// index→text map needs the runtime pointer pass [VERIFY]. Sequence and
-/// wording are grounded.
+/// `SVGETERRORTEXT`'s string table (svtts.dll 1:ce90): 23 far pointers at
+/// DGROUP `0x31EE`, one per error code from [`ERROR_CODE_BASE`]. The
+/// function indexes `code - ERROR_CODE_BASE`, uses index `0x16` ("Error
+/// index out of range") for anything outside `0..=0x15` and for that case
+/// itself returns `0x1B62`. Code 0 answers "No error". Verified against the
+/// DLL's own return paths: `0x1B5A` is the `LocalAlloc` failure,
+/// `0x1B5F` / `0x1B60` the `waveOutPrepareHeader` / `waveOutWrite`
+/// failures, `0x1B61` the handle check every export starts with,
+/// `0x1B62` the setters' out-of-range answer, `0x1B66` narrate-while-busy.
 pub const ERROR_TEXTS: [&str; 23] = [
     "No error",
-    "",
     "Phoneme code error",
-    "",
     "Can't allocate necessary memory",
     "Internal Error - Can't allocate COEF memory",
     "Internal Error - Can't allocate waveform header",
     "Internal Error - Can't allocate waveform data block",
     "Internal Error - Can't lock memory block",
-    "",
     "Internal Error - waveOutPrepareHeader error",
     "Internal Error - waveOutWrite error",
     "Invalid speech engine handle",
-    "",
     "Parameter out of range",
-    "",
     "No waveOut devices installed",
-    "",
     "Audio format not supported",
-    "",
     "Can't open waveOut device",
     "Speech device busy",
     "Embedded command error",
+    "Override abort failed",
+    "Internal Error - Can't create window",
+    "Can't open user dictionary",
+    "Premature EOF on user dictionary",
+    "Format error in user dictionary",
+    "Evaluation period has expired (demo versions only)",
+    "Error index out of range",
 ];
+
+/// The first error code in [`ERROR_TEXTS`]: `ERROR_CODE_BASE + i` is row `i`.
+pub const ERROR_CODE_BASE: u16 = 0x1B58;
+/// `0x1B62` — "Parameter out of range" (the code, not the text), and
+/// `SVGETERRORTEXT`'s own return code for a code outside the table.
+pub const ERR_CODE_PARAM_OUT_OF_RANGE: u16 = 0x1B62;
+/// `0x1B61` — "Invalid speech engine handle".
+pub const ERR_INVALID_HANDLE: u16 = 0x1B61;
+/// `0x1B66` — "Speech device busy" (narrate while a job is active).
+pub const ERR_DEVICE_BUSY: u16 = 0x1B66;
+/// The last table row's text (`SVGETERRORTEXT` index `0x16`).
+pub const ERR_INDEX_OUT_OF_RANGE_TEXT: &str = ERROR_TEXTS[22];
+/// Row 10's text — the parameter modules' grounded "out of range" string.
+pub const ERR_PARAM_OUT_OF_RANGE_TEXT: &str = ERROR_TEXTS[10];
+
+/// `SVGETERRORTEXT`'s text law: `(text, return code)`. A code inside the
+/// table answers its row and returns 0; any other non-zero code answers the
+/// last row and returns `0x1B62`.
+#[must_use]
+pub fn error_text(code: u32) -> (&'static str, u16) {
+    if code == 0 {
+        return (ERROR_TEXTS[0], 0);
+    }
+    match u16::try_from(code).ok().and_then(|c| c.checked_sub(ERROR_CODE_BASE)) {
+        Some(i) if usize::from(i) < ERROR_TEXTS.len() - 1 => (ERROR_TEXTS[usize::from(i)], 0),
+        _ => (ERR_INDEX_OUT_OF_RANGE_TEXT, ERR_CODE_PARAM_OUT_OF_RANGE),
+    }
+}
 
 /// The `SVGETVERSIONINFO` build stamp (file 0x17ebc, NUL strings): the root
 /// copy is the SoftVoice evaluation build delivered to Hollywood High's
@@ -319,10 +351,28 @@ mod tests {
     }
 
     #[test]
-    fn error_table_carries_the_grounding_markers() {
+    fn error_table_is_the_dll_pointer_table_in_code_order() {
+        // svtts.dll DGROUP 0x31EE, 23 far pointers; SVGETERRORTEXT (1:ce90)
+        // indexes `code - 0x1B58` and answers index 0x16 for anything else.
         assert_eq!(ERROR_TEXTS[0], "No error");
-        assert_eq!(ERROR_TEXTS[12], "Invalid speech engine handle");
-        assert_eq!(ERROR_TEXTS[22], "Embedded command error");
-        assert!(ERROR_TEXTS.contains(&""), "sparse slots are carried");
+        assert_eq!(ERROR_TEXTS[9], "Invalid speech engine handle");   // 0x1B61
+        assert_eq!(ERROR_TEXTS[10], ERR_PARAM_OUT_OF_RANGE_TEXT);     // 0x1B62
+        assert_eq!(ERROR_TEXTS[14], "Speech device busy");            // 0x1B66
+        assert_eq!(ERROR_TEXTS[15], "Embedded command error");        // 0x1B67
+        assert_eq!(ERROR_TEXTS[22], ERR_INDEX_OUT_OF_RANGE_TEXT);
+        assert!(!ERROR_TEXTS.contains(&""), "the DLL table has no empty slots");
+        assert_eq!(ERR_CODE_PARAM_OUT_OF_RANGE, ERROR_CODE_BASE + 10);
+    }
+
+    #[test]
+    fn error_text_follows_svgeterrortext() {
+        // code 0 → "No error"; 0x1B58..=0x1B6D → that row, return 0.
+        assert_eq!(error_text(0), ("No error", 0));
+        assert_eq!(error_text(u32::from(ERROR_CODE_BASE)), ("No error", 0));
+        assert_eq!(error_text(u32::from(ERROR_CODE_BASE) + 0x15), (ERROR_TEXTS[0x15], 0));
+        // outside the range → the last row, and the call itself fails 0x1B62
+        assert_eq!(error_text(1), (ERR_INDEX_OUT_OF_RANGE_TEXT, ERR_CODE_PARAM_OUT_OF_RANGE));
+        assert_eq!(error_text(u32::from(ERROR_CODE_BASE) + 0x16), (ERR_INDEX_OUT_OF_RANGE_TEXT, ERR_CODE_PARAM_OUT_OF_RANGE));
+        assert_eq!(error_text(0x1D50), (ERR_INDEX_OUT_OF_RANGE_TEXT, ERR_CODE_PARAM_OUT_OF_RANGE));
     }
 }

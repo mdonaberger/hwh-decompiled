@@ -73,7 +73,9 @@ pub struct T4Record {
 /// `sel == 0 → keep previous` fallback, 0x1c205afa-0x1c205b08, seeded 1 at
 /// the fn08 init 0x1c204a15). Extracted from the female table 0x1c24e918;
 /// the male table 0x1c24f448 carries the IDENTICAL column (byte-diffed,
-/// 110/110) — the selector is family-independent.
+/// 110/110) — the selector is family-independent. It is the mouth class
+/// the SoftVoice streamer posts as `SVSyncMessages` 1008 (`sv::sync`);
+/// the Win16 engine's column differs at one code ([`T4_SEL_WIN16_DIFF`]).
 pub const T4_SEL: [u8; 110] = [
     0, 1, 1, 1, 1, 0, 0, 0, 0, 7, 7, 7, 7, 8, 8, 8,
     8, 5, 6, 5, 5, 4, 4, 6, 6, 6, 6, 1, 6, 6, 9, 8,
@@ -83,6 +85,26 @@ pub const T4_SEL: [u8; 110] = [
     6, 1, 6, 9, 6, 6, 9, 1, 6, 9, 1, 6, 5, 6, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0,
 ];
+
+/// The same column in the Win16 engine — the one Hollywood High shipped
+/// with (svtts.dll DGROUP: byte +23 of the 26-byte record at
+/// `0x1A0E + 26·(code − 1)`, name first, feature dword next). That table's
+/// feature dwords equal [`T4_PHONEMES`]' at every row it covers (codes
+/// 0..=93), and its selector column equals [`T4_SEL`] everywhere but T
+/// (0x52): 9 there — the class D has — where the 1998 engine says 6.
+/// The Win16 table ends at code 93.
+pub const T4_SEL_WIN16_DIFF: [(u8, u8); 1] = [(0x52, 9)];
+
+/// The selector column of the Win16 engine: [`T4_SEL`] with
+/// [`T4_SEL_WIN16_DIFF`] applied.
+#[must_use]
+pub fn t4_sel_win16(code: u16) -> u8 {
+    let code = code.min(u16::try_from(T4_SEL.len() - 1).unwrap_or(0));
+    T4_SEL_WIN16_DIFF
+        .iter()
+        .find(|(c, _)| u16::from(*c) == code)
+        .map_or(T4_SEL[usize::from(code)], |&(_, sel)| sel)
+}
 
 /// T4 — all 110 records, indexed by phoneme code.
 pub const T4_PHONEMES: [T4Record; 110] = [

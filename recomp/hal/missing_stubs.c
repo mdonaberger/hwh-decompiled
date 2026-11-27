@@ -9,6 +9,7 @@
 #include <dirent.h>
 #include <ctype.h>
 #include <unistd.h>
+#include <dlfcn.h>
 
 void read_asciiz(CPU *cpu, uint16_t seg, uint16_t off, char *out, int max);
 int map_guest_path(const char *g, char *host, int hostsz);
@@ -16,8 +17,48 @@ int map_guest_path(const char *g, char *host, int hostsz);
 static uint16_t a16(CPU *cpu, int off) {
     return mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4 + off));
 }
-static void ret(CPU *cpu, int purge) { cpu->sp += 4 + purge; }
-static void ret16(CPU *cpu, uint16_t v, int purge) { cpu->ax = v; ret(cpu, purge); }
+/* Census: name every stub the engine reaches (its first two calls), so the
+ * silent imports become a list to work from. The stubs are one-liners; this
+ * file is compiled with sibling calls disabled (build_arm64_sp.sh), or each
+ * stub would tail-jump here and lose its identity. */
+static struct { uintptr_t ra; unsigned n; } g_stub_seen[512];
+static int g_stub_nseen;
+static const char *stub_name(uintptr_t ra) {
+    Dl_info di;
+    return (dladdr((void *)ra, &di) && di.dli_sname) ? di.dli_sname : "?";
+}
+static void stub_note(void *ra) {
+    int i;
+    for (i = 0; i < g_stub_nseen && g_stub_seen[i].ra != (uintptr_t)ra; i++) {}
+    if (i == g_stub_nseen) {
+        if (g_stub_nseen == 512) return;
+        g_stub_seen[g_stub_nseen++].ra = (uintptr_t)ra;
+    }
+    if (++g_stub_seen[i].n <= 2) fprintf(stderr, "[stub] %s\n", stub_name((uintptr_t)ra));
+}
+/* at exit: how often the engine reached each stub, busiest first */
+__attribute__((destructor)) static void stub_report(void) {
+    fprintf(stderr, "[stub-summary] %d stubs reached\n", g_stub_nseen);
+    for (;;) {
+        unsigned best = 0;
+        int bi = -1;
+        for (int i = 0; i < g_stub_nseen; i++)
+            if (g_stub_seen[i].n > best) { best = g_stub_seen[i].n; bi = i; }
+        if (bi < 0) break;
+        fprintf(stderr, "[stub-summary] %8u %s\n", best, stub_name(g_stub_seen[bi].ra));
+        g_stub_seen[bi].n = 0;
+    }
+}
+__attribute__((noinline)) static void ret_raw(CPU *cpu, int purge) { cpu->sp += 4 + purge; }
+__attribute__((noinline)) static void ret(CPU *cpu, int purge) {
+    stub_note(__builtin_return_address(0));
+    ret_raw(cpu, purge);
+}
+__attribute__((noinline)) static void ret16(CPU *cpu, uint16_t v, int purge) {
+    stub_note(__builtin_return_address(0));
+    cpu->ax = v;
+    ret_raw(cpu, purge);
+}
 
 /* int 21h — bare INT-instruction call: the lifted site pushes no retaddr and
  * passes no stack args, so this must NOT touch cpu->sp (the stock host's
@@ -390,30 +431,6 @@ void USER_GETSCROLLRANGE(CPU *cpu)
     { fprintf(stderr, "[shim] USER_GETSCROLLRANGE\n"); ret16(cpu, 0, 12); }
 void USER_GETSUBMENU(CPU *cpu)
     { fprintf(stderr, "[shim] USER_GETSUBMENU\n"); ret16(cpu, 0, 4); }
-void USER_GETSYSTEMMETRICS(CPU *cpu) {
-    /* GetSystemMetrics(nIndex) — pascal, single arg @0 (frame 2). The
-     * lift sites pass SM_CXSCREEN=0 (seg080_1075, seg094_280) and
-     * SM_CYSCREEN=1 (seg080_1080); seg088_091B passes ax (dynamic).
-     * Win16 VGA = 640x480. Returning 0 made every layout computation
-     * start from zero (the 3163x60 / (496,1) geometry garbage). */
-    uint16_t idx = a16(cpu, 0);
-    uint16_t v;
-    switch (idx) {
-    case 0: v = 640; break;    /* SM_CXSCREEN */
-    case 1: v = 480; break;    /* SM_CYSCREEN */
-    case 2: v = 0; break;      /* SM_CXVSCROLL */
-    case 3: v = 0; break;      /* SM_CYHSCROLL */
-    case 4: v = 480; break;    /* SM_CYCAPTION (title+menu on Win16) */
-    case 5: v = 0; break;      /* SM_CXBORDER */
-    case 6: v = 0; break;      /* SM_CYBORDER */
-    case 7: v = 0; break;      /* SM_CXDLGFRAME */
-    case 8: v = 0; break;      /* SM_CYDLGFRAME */
-    case 11: v = 1; break;     /* SM_SWAPBUTTON */
-    case 19: v = 0; break;     /* SM_MOUSEPRESENT (we have no cursor) */
-    default: v = 0; break;
-    }
-    ret16(cpu, v, 2);
-}
 extern uint32_t hal_timegettime_ms(void);
 extern void hal_msg_push(uint16_t hwnd, uint16_t msg, uint16_t wparam, uint32_t lparam);
 /* GetTickCount → a real monotonic ms clock as a 32-bit DX:AX — the engine
@@ -429,21 +446,6 @@ void USER_GETTICKCOUNT(CPU *cpu) {
 }
 void USER_GETWINDOW(CPU *cpu)
     { fprintf(stderr, "[shim] USER_GETWINDOW\n"); ret16(cpu, 0, 4); }
-void USER_GETWINDOWRECT(CPU *cpu) {
-    /* GetWindowRect(hwnd, lpRect) — pascal left-to-right: lpRect@0/2,
-     * hwnd@4 (frame 6). The engine windows are 640x455 at (0,0) (the
-     * CreateWindow frame); returning without writing left the guest's
-     * RECT zeroed. */
-    uint16_t roff = a16(cpu, 0), rseg = a16(cpu, 2);
-    (void)a16(cpu, 4);
-    if (rseg) {
-        mem_write16(cpu, rseg, roff, 0);
-        mem_write16(cpu, rseg, (uint16_t)(roff + 2), 0);
-        mem_write16(cpu, rseg, (uint16_t)(roff + 4), 640);
-        mem_write16(cpu, rseg, (uint16_t)(roff + 6), 455);
-    }
-    ret16(cpu, 1, 6);
-}
 void USER_GETWINDOWTEXT(CPU *cpu)
     { fprintf(stderr, "[shim] USER_GETWINDOWTEXT\n"); ret16(cpu, 0, 8); }
 void USER_GLOBALADDATOM(CPU *cpu)
@@ -535,8 +537,6 @@ void USER_MESSAGEBOX(CPU *cpu) {
     }
     ret16(cpu, 0, 12);
 }
-void USER_MOVEWINDOW(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_MOVEWINDOW\n"); ret16(cpu, 0, 12); }
 void USER_OPENCLIPBOARD(CPU *cpu)
     { fprintf(stderr, "[shim] USER_OPENCLIPBOARD\n"); ret16(cpu, 0, 2); }
 void USER_POSTAPPMESSAGE(CPU *cpu)
@@ -570,6 +570,15 @@ void USER_REALIZEPALETTE(CPU *cpu) {
     }
     ret16(cpu, 1, 2);
 }
+/* RegisterWindowMessage's id law, shared with the speech surface: it posts
+ * under the id HH16 registered for "SVSyncMessages" (svtts_mac.c), so the
+ * id must come from here. A system id in 0xC000-0xFFFF, stable per string
+ * for the session. */
+uint16_t hal_register_window_message(const char *name) {
+    uint32_t h = 0xC000u;
+    for (int k = 0; name[k]; k++) h = h * 31u + (uint8_t)name[k];
+    return (uint16_t)(0xC000u | (h & 0x3FFFu));
+}
 void USER_REGISTERWINDOWMESSAGE(CPU *cpu) {
     /* RegisterWindowMessage returns a system id in 0xC000-0xFFFF, stable
      * per string for the session. The engine (seg089_08B2) stores it at
@@ -586,16 +595,12 @@ void USER_REGISTERWINDOWMESSAGE(CPU *cpu) {
         name[i] = c;
     }
     name[i] = 0;
-    uint32_t h = 0xC000u;
-    for (int k = 0; name[k]; k++) h = h * 31u + (uint8_t)name[k];
-    uint16_t id = (uint16_t)(0xC000u | (h & 0x3FFFu));
+    uint16_t id = hal_register_window_message(name);
     fprintf(stderr, "[shim] USER_REGISTERWINDOWMESSAGE(\"%s\") -> %04X\n", name, id);
     ret16(cpu, id, 4);
 }
 void USER_RELEASECAPTURE(CPU *cpu)
     { fprintf(stderr, "[shim] USER_RELEASECAPTURE\n"); ret16(cpu, 0, 0); }
-void USER_SCREENTOCLIENT(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_SCREENTOCLIENT\n"); ret16(cpu, 0, 6); }
 void USER_SCROLLDC(CPU *cpu)
     { fprintf(stderr, "[shim] USER_SCROLLDC\n"); ret16(cpu, 0, 20); }
 void USER_SELECTPALETTE(CPU *cpu)
@@ -627,8 +632,6 @@ void USER_SETSCROLLRANGE(CPU *cpu)
     { fprintf(stderr, "[shim] USER_SETSCROLLRANGE\n"); ret16(cpu, 0, 10); }
 void USER_SETWINDOWPLACEMENT(CPU *cpu)
     { fprintf(stderr, "[shim] USER_SETWINDOWPLACEMENT\n"); ret16(cpu, 0, 6); }
-void USER_SETWINDOWPOS(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_SETWINDOWPOS\n"); ret16(cpu, 0, 14); }
 void USER_SHOWCURSOR(CPU *cpu)
     { fprintf(stderr, "[shim] USER_SHOWCURSOR\n"); ret16(cpu, 0, 2); }
 void USER_SWAPMOUSEBUTTON(CPU *cpu)

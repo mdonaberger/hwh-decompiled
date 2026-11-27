@@ -1,0 +1,80 @@
+# HANDOFF.md — port/ parity polish — saved 2026-11-10 (after round 138)
+
+> Supersedes the 2026-10-30 src2-rebuild handoff (that campaign is
+> complete; its record lives in `src2/REBUILD.md`). Current work = the
+> Rust `port/` workspace on branch `attempt2`; the per-function ledger
+> `port/PROGRESS.md` is the single source of truth (rounds 128–138
+> landed today; everything committed & pushed).
+
+## State snapshot (resume point)
+
+- **bioclass chain: 9.0772** mean pixel MAE @1689 pairs (pin re-frozen
+  round 137 at `golden/baselines/bioclass.perframe.parity1.txt`;
+  self-score 0.000000). Laws at the floor: grid W16, derived
+  joiner-clock shift, LAST-HEAD snap, lead 0 (rounds 131–136 census;
+  facts in `local://r135-plan.md`).
+- **jjfood dropout FIXED (round 138)**: `op_commit_frame(roster,
+  family, tick)` — the census frames are zoom-SPAN art: (7,1)/(7,2) =
+  40 in 1476–1830 else 1 (7140 portrait / 7101 full figure); (7,3) =
+  30/1; (10,2) = 41 in 1596–1660 ∪ 2151–2215 else 1; (10,3) = 40 in
+  1821–1881 else 1; (8,*)/(6,3) static 4. All three arm sites thread
+  the tick. `HWH_CELLS=1` prints the per-tick actor census in
+  recompose.
+- **Corpus measurement chain (documented round 138)**:
+  `hwh-play "example hhi/jjfood.hhi" --video DIR --lut
+  golden/macos9/sessions/user-corpus-captures/jjfood/durations.json`;
+  numeric-stem mirror (`f00123.png` → `00123.png` symlinks);
+  `meta.toml` beside frames: `fps = 30\ntick_rate = 30`;
+  `/tmp/gdf128/goldendiff --vm-manifest
+  golden/macos9/sessions/user-corpus-captures/jjfood/vm_manifest.tsv
+  MIRROR --crop-golden 378,103,1018,558 --cache DIR --out PERFRAME`
+  (frozen tool = `git show 2b0987ef:recomp/tools/goldendiff/src/main.rs`,
+  rustc -O). Golden window = 640×455 @ (378,103) in the 1280×768
+  capture; manifest tick = 15×(golden frame index − 9). Current:
+  **68.49 @398 pairs**.
+- Gates every round: `cd port && cargo test --workspace --release`
+  (1052/0), `cargo clippy --workspace --release --all-targets` (0),
+  `HWH_ROOT=$(pwd) port/target/release/hwh-play demo.hhi
+  --first-shot-check` PASS; ledger entry appended to `port/PROGRESS.md`
+  tail; commit as the round number.
+
+## NEXT INSTRUCTION — Round 139: THE JJFOOD BOARD ZOOM LANE
+
+The dominant term in the 68.49 corpus-chain score: the golden jjfood
+art plane is the 33e **zoom window** — portrait/interrogation spans
+draw the actors ~1.25× the wide base (golden f00020 = wide, full
+"Herbert Hoover High Cafeteria / MENU" header visible; golden f00098 =
+zoomed, header clipped at the window top). `hwh-play` renders wide
+everywhere; the round-96 `--bg 600` law decoded the board for the GUI
+only.
+
+1. **Census the golden spans.** Sample the 435 frames in
+   `golden/macos9/sessions/user-corpus-captures/jjfood/frames/` every
+   ~10 (name→tick = 15×(index−9)); mark zoom vs wide (zoom = menu
+   header clipped at top, actors larger, counter fills the frame).
+   Produce a span table (tick_start, tick_end, zoom?). Cross-check
+   against the round-138 commit-frame windows (zoom spans ⊇
+   1476–1830, 1596, 1821, 2151 census ticks).
+2. **Find the engine law.** The 33e stream carries a camera/zoom
+   record. Search the recomp: `git show 3d326120` →
+   `hwh-app/src/player.rs` and `hwh-app/src/bin/play_hhi.rs` (terms:
+   board, zoom, scale, bg 600) and `/tmp/main16_raw.c` (volatile —
+   regenerate if absent) for seg-1050 scale records. Check the hhi's
+   op-18/op-8 record words for a zoom field (parse
+   `example hhi/jjfood.hhi` chunk 0).
+3. **Implement** a per-span art-plane scale in
+   `port/crates/hwh-logic/src/dispatch.rs::recompose` (the layers-push
+   seam), pure play-keyed data shaped like `walk.rs::WalkProfile`
+   (jjfood-only; bioclass/demo zero-delta).
+4. **Measure** on the frozen chain (above). Target **< 55** (each zoom
+   span ≈ −20 MAE). Verify round-138 windows hold: f00040 = 7101
+   full-figure Billie (eyes + sweater), 1476–1830 = 7140 portrait.
+
+Gate (suite/clippy/first-shot), ledger, commit as round 139.
+
+### Open lanes after 139
+- (b) Lucille 1596/2151/1821 window bounds are ±15 (2fps golden) —
+  tighten on golden frames when the zoom lane lands.
+- (c) eye-patch spot-check the mid/late frames (Stella 20, Chuck 6).
+- bioclass seg-13 appear-lead generalization (−6 per-page).
+- VM-CAPTURE census lane (211 rows): bioclass + demo captures.

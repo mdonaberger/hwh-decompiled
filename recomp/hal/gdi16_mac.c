@@ -1,6 +1,6 @@
 /* gdi16_mac.c — macOS HAL: the GDI surface for the first boot.
  *
- * The engine draws into an offscreen indexed framebuffer (640×455, one
+ * The engine draws into an offscreen indexed framebuffer (640×460, one
  * byte per pixel into g_idx, palette in g_pal) that the Metal presenter
  * reads to render. Every GDI draw primitive targets that buffer through
  * a simple DC model: each DC tracks a brush color, text color, pen, and
@@ -16,15 +16,35 @@
 
 #include "cpu.h"
 #include "runtime_api.h"
+#include "font_mac.h"
+
+/* [VERIFY] pixel watch (RECOMP_WATCH_PIX=x,y): every blit whose write covers
+ * the point logs what it did there and the guest call chain that issued it. */
+static int g_pw_x = -1, g_pw_y, g_pw_n;
+static void pix_watch(int x0, int y0, int w, int h, const char *what) {
+    if (g_pw_x < 0) {
+        const char *e = getenv("RECOMP_WATCH_PIX");
+        if (!e || sscanf(e, "%d,%d", &g_pw_x, &g_pw_y) != 2) { g_pw_x = -2; return; }
+    }
+    if (g_pw_x < 0 || g_pw_n >= 60) return;
+    if (w > 320 || h > 200) return;      /* the movie's full-width bands are not sprites */
+    if (w * h < 3000) return;            /* nor are the intro's small moving pieces */
+    if (g_pw_x < x0 || g_pw_x >= x0 + w || g_pw_y < y0 || g_pw_y >= y0 + h) return;
+    g_pw_n++;
+    fprintf(stderr, "[pixwatch] #%d %s covers (%d,%d) rect=(%d,%d %dx%d)\n",
+            g_pw_n, what, g_pw_x, g_pw_y, x0, y0, w, h);
+    extern void dump_fn_ring(int n);
+    dump_fn_ring(g_pw_n <= 6 ? 48 : 14);   /* deep for the first hits: the full caller chain */
+}
 
 extern void hal_set_tick(uint32_t t);
 extern uint32_t hal_get_tick(void);
 
 /* ── The framebuffer (shared with the Metal presenter) ──
- * 640×455 indexed, palette 256×4 (RGBA). Declared in the Stage-1
+ * 640×460 indexed, palette 256×4 (RGBA). Declared in the Stage-1
  * main.c — we extern them here so the GDI draws go to the same buffer
  * the Metal presenter reads. */
-extern uint8_t g_idx[640 * 455];
+extern uint8_t g_idx[640 * 460];
 extern uint8_t g_pal[256 * 4];
 
 /* ── Guest memory access helpers ── */
@@ -41,7 +61,16 @@ static void wr16(CPU *cpu, uint16_t s, uint16_t o, uint16_t v) { mem_write16(cpu
 /* ── DC model ──
  * Each DC tracks the current drawing state. DC 5 = the screen (the
  * framebuffer); other DCs = offscreen buffers (malloc'd bitmaps). */
-#define MAXDC 64    /* the engine leaks DCs (16 exhausted during boot) */
+/* The engine gives every drawn element its own memory DC (each movie band,
+ * each letter, each UI cel) and keeps it for reuse; a 64-entry table was
+ * exhausted 58 elements in, after which CreateCompatibleDC returned 0 and
+ * nothing else was ever drawn (the intro went blank; the editor and theater
+ * never drew a single cel). Backing buffers are allocated lazily — a DC
+ * with a selected bitmap never uses its own. */
+/* 256 keeps every DC handle (1..256) below the first real bitmap handle
+ * (0x0102): the engine passes DC handles to DeleteObject (see below), and
+ * the two kinds of handle must never be mistaken for one another. */
+#define MAXDC 256
 #define MAXOBJ 255  /* capped inside the 8-bit typed ranges (0x0100+idx etc.:
                      * idx ≥ 256 would collide with the next range) */
 static struct {
@@ -51,7 +80,12 @@ static struct {
     int w, h;
     uint32_t bk_color, txt_color;
     uint16_t bk_mode;
-    int cur_bmp;           /* selected bitmap index, -1 = none */
+    int cur_bmp;           /* selected bitmap index; 0 = the DC's default 1×1 bitmap */
+    int cur_font;          /* selected font table index, -1 = none (the 8×8 bitmap font) */
+    uint8_t txt_set, bk_set;   /* the engine set the text / background color on this DC */
+    int cur_brush;          /* selected brush table slot, -1 = the default white stock brush */
+    int vo_x, vo_y;        /* viewport origin (SetViewportOrgEx) */
+    int wo_x, wo_y;        /* window origin (SetWindowOrgEx) */
 } g_dcs[MAXDC];
 static int g_ndc;
 
@@ -62,6 +96,14 @@ static struct { int used; uint32_t color; } g_brushes[MAXOBJ];
 static struct { int used; uint32_t color; int style; } g_pens[MAXOBJ];
 static struct { int used; } g_rgn[MAXOBJ];
 
+/* ── Fonts ── typed handles 0x0400+idx; each entry wraps a face from fonts/
+ * (font_mac.c). A DC's cur_font selects one; text extent, metrics and
+ * rendering all follow it. */
+#define MAXFNT 64
+#define HFNT(i) ((uint16_t)(0x0400u + (uint16_t)(i)))
+static struct { int used; hwh_font_t *f; int weight, italic, underline; } g_fnts[MAXFNT];
+static uint8_t g_scr_txt_set, g_scr_bk_set;   /* the screen DC's color flags */
+
 /* ── Object helpers ── */
 static int obj_alloc(void *arr, int esz, int max) {
     char *a = (char *)arr;
@@ -71,17 +113,36 @@ static int obj_alloc(void *arr, int esz, int max) {
     return 0;
 }
 
+/* ── The DC default bitmap ──
+ * A new memory DC has a 1×1 monochrome bitmap selected. The engine relies
+ * on it after every draw (seg080_333F): `old := SelectObject(dc, strip)`;
+ * BitBlt; `SelectObject(dc, old)`; `DeleteObject(strip)`. Returning 0 for
+ * `old` (as this shim did) left the strip selected, the delete then failed,
+ * and every bitmap ever drawn leaked until the table was exhausted. Slot 0
+ * is reserved for the default; it is a stock object and cannot be deleted. */
+static uint8_t g_default_bmp_bits;
+static void bmp_ensure_default(void) {
+    if (!g_bmps[0].used) {
+        memset(&g_bmps[0], 0, sizeof g_bmps[0]);
+        g_bmps[0].used = 1; g_bmps[0].w = 1; g_bmps[0].h = 1;
+        g_bmps[0].bpp = 1; g_bmps[0].bits = &g_default_bmp_bits;
+    }
+}
+
 /* ── DC management ── */
 void GDI_CREATEDC(CPU *cpu) {               /* (lpDriverName@12/14, lpDeviceName@8/10, lpOutput@4/6, lpInitData@0/2) */
+    bmp_ensure_default();
     for (int i = 0; i < MAXDC; i++) {
         if (i == 4) continue;   /* handle 5 = the screen (g_idx), reserved */
         if (!g_dcs[i].used) {
             g_dcs[i].used = 1;
             g_dcs[i].is_screen = 0;
-            g_dcs[i].buf = calloc(640 * 455, 1);
-            g_dcs[i].w = 640; g_dcs[i].h = 455;
+            g_dcs[i].buf = NULL;            /* lazily allocated on first use */
+            g_dcs[i].w = 640; g_dcs[i].h = 460;
             g_dcs[i].bk_color = 0xFFFFFF; g_dcs[i].txt_color = 0;
-            g_dcs[i].bk_mode = 1; g_dcs[i].cur_bmp = -1;
+            g_dcs[i].bk_mode = 1; g_dcs[i].cur_bmp = 0;
+            g_dcs[i].cur_font = -1; g_dcs[i].cur_brush = -1; g_dcs[i].txt_set = g_dcs[i].bk_set = 0;
+            g_dcs[i].vo_x = g_dcs[i].vo_y = g_dcs[i].wo_x = g_dcs[i].wo_y = 0;
             ret16(cpu, (uint16_t)(i + 1), 16);
             return;
         }
@@ -89,15 +150,18 @@ void GDI_CREATEDC(CPU *cpu) {               /* (lpDriverName@12/14, lpDeviceName
     ret16(cpu, 0, 16);
 }
 void GDI_CREATECOMPATIBLEDC(CPU *cpu) {     /* (hdc@0) */
+    bmp_ensure_default();
     for (int i = 0; i < MAXDC; i++) {
         if (i == 4) continue;   /* handle 5 = the screen (g_idx), reserved */
         if (!g_dcs[i].used) {
             g_dcs[i].used = 1;
             g_dcs[i].is_screen = 0;
-            g_dcs[i].buf = calloc(640 * 455, 1);
-            g_dcs[i].w = 640; g_dcs[i].h = 455;
+            g_dcs[i].buf = NULL;            /* lazily allocated on first use */
+            g_dcs[i].w = 640; g_dcs[i].h = 460;
             g_dcs[i].bk_color = 0xFFFFFF; g_dcs[i].txt_color = 0;
-            g_dcs[i].bk_mode = 1; g_dcs[i].cur_bmp = -1;
+            g_dcs[i].bk_mode = 1; g_dcs[i].cur_bmp = 0;
+            g_dcs[i].cur_font = -1; g_dcs[i].cur_brush = -1; g_dcs[i].txt_set = g_dcs[i].bk_set = 0;
+            g_dcs[i].vo_x = g_dcs[i].vo_y = g_dcs[i].wo_x = g_dcs[i].wo_y = 0;
             ret16(cpu, (uint16_t)(i + 1), 2);
             return;
         }
@@ -122,12 +186,88 @@ static int dc_index(uint16_t hdc) {
     if (hdc >= 1 && hdc <= MAXDC && g_dcs[hdc - 1].used) return hdc - 1;
     return -1;
 }
+/* ── Coordinate origins ──
+ * The engine sets a memory DC's viewport origin to (−rect.left, −rect.top)
+ * for each strip, then blits with ONE rect as both the source and the
+ * destination (seg080_0DA3 → seg080_1ECE): the source DC's origin is what
+ * maps that rect onto the strip bitmap's (0,0). law: seg080.c:8127.
+ * With the origins dropped, every strip after the first read from rows
+ * that do not exist in its bitmap (the intro showed 1 band of 5).
+ * Logical → device: device = logical − window origin + viewport origin
+ * (MM_TEXT). The screen DC (handle 5) has no table slot of its own. */
+static int g_scr_vo_x, g_scr_vo_y, g_scr_wo_x, g_scr_wo_y;
+static void dc_org_get(uint16_t hdc, int window, int *x, int *y) {
+    int *vx, *vy;
+    if (hdc == 5) { vx = window ? &g_scr_wo_x : &g_scr_vo_x; vy = window ? &g_scr_wo_y : &g_scr_vo_y; }
+    else {
+        int i = dc_index(hdc);
+        if (i < 0) { *x = 0; *y = 0; return; }
+        vx = window ? &g_dcs[i].wo_x : &g_dcs[i].vo_x;
+        vy = window ? &g_dcs[i].wo_y : &g_dcs[i].vo_y;
+    }
+    *x = *vx; *y = *vy;
+}
+static void dc_org_set(uint16_t hdc, int window, int x, int y) {
+    if (hdc == 5) {
+        if (window) { g_scr_wo_x = x; g_scr_wo_y = y; } else { g_scr_vo_x = x; g_scr_vo_y = y; }
+        return;
+    }
+    int i = dc_index(hdc);
+    if (i < 0) return;
+    if (window) { g_dcs[i].wo_x = x; g_dcs[i].wo_y = y; } else { g_dcs[i].vo_x = x; g_dcs[i].vo_y = y; }
+}
+static void dc_to_device(uint16_t hdc, int *x, int *y) {
+    int vx = 0, vy = 0, wx = 0, wy = 0;
+    dc_org_get(hdc, 0, &vx, &vy);
+    dc_org_get(hdc, 1, &wx, &wy);
+    *x += vx - wx; *y += vy - wy;
+}
+
+/* ── Colors and brushes ──
+ * COLORREF → 8-bpp palette index. PALETTEINDEX() (0x0100xxxx) and
+ * PC_EXPLICIT (0x0200xxxx) values carry the index; an RGB value is matched
+ * against the realized palette — the exact entry, else the nearest (law:
+ * GetNearestPaletteIndex). */
+static int colorref_to_index(uint32_t c) {
+    uint32_t fl = c & 0xFF000000u;
+    if (fl == 0x01000000u || fl == 0x02000000u) return (int)(c & 0xFFu);
+    int R = (int)(c & 0xFFu), G = (int)((c >> 8) & 0xFFu), B = (int)((c >> 16) & 0xFFu);
+    int best = 0; long bestd = -1;
+    for (int i = 0; i < 256; i++) {
+        long dr = R - g_pal[i * 4 + 2], dg = G - g_pal[i * 4 + 1], db = B - g_pal[i * 4];
+        long d = dr * dr + dg * dg + db * db;
+        if (bestd < 0 || d < bestd) { bestd = d; best = i; }
+    }
+    return best;
+}
+/* Stock brushes occupy the top three slots of the brush table, so they have
+ * ordinary typed handles that CreateSolidBrush can never hand out. On an
+ * 8-bpp device the white brush is palette index 255 and the black brush
+ * index 0 — the game's "white" is whatever its palette holds at 255. */
+#define STOCK_WHITE_SLOT (MAXOBJ - 3)
+#define STOCK_BLACK_SLOT (MAXOBJ - 2)
+#define STOCK_NULL_SLOT  (MAXOBJ - 1)
+static void brushes_ensure_stock(void) {
+    if (g_brushes[STOCK_NULL_SLOT].used) return;
+    g_brushes[STOCK_WHITE_SLOT].used = 1; g_brushes[STOCK_WHITE_SLOT].color = 0x010000FFu;
+    g_brushes[STOCK_BLACK_SLOT].used = 1; g_brushes[STOCK_BLACK_SLOT].color = 0x01000000u;
+    g_brushes[STOCK_NULL_SLOT].used = 1;  g_brushes[STOCK_NULL_SLOT].color = 0xFFFFFFFFu;
+}
+/* brush handle → palette index; -1 = paints nothing */
+static int brush_index(uint16_t hb) {
+    brushes_ensure_stock();
+    if ((hb & 0xFF00u) != 0x0200u) return -1;
+    int i = (int)(hb & 0xFFu) - 1;
+    if (i < 0 || i >= MAXOBJ || !g_brushes[i].used) return -1;
+    if (g_brushes[i].color == 0xFFFFFFFFu) return -1;
+    return colorref_to_index(g_brushes[i].color);
+}
 /* A blit surface: the pixel buffer plus its true bounds (the advisory's
  * out-of-bounds point — blits must clip against BOTH surfaces and handle
- * negative coordinates; a bitmap-selected DC is bitmap-sized, not 640×455). */
+ * negative coordinates; a bitmap-selected DC is bitmap-sized, not 640×460). */
 struct gsurf { uint8_t *px; int w, h; };
 /* [VERIFY] the play-canvas snapshot: DC4 = the play surface (the child
- * window's 640×455 canvas — the engine composites the scene strips and
+ * window's 640×460 canvas — the engine composites the scene strips and
  * the actor cels into it). Returns 1 and fills dst when DC4 has a
  * buffer; dst = W*H bytes. */
 int hwh_dc4_snapshot(uint8_t *dst, int dstlen) {
@@ -135,7 +275,7 @@ int hwh_dc4_snapshot(uint8_t *dst, int dstlen) {
     if (di < 0) return 0;
     if (!g_dcs[di].buf) return 0;
     int w = g_dcs[di].w, h = g_dcs[di].h;
-    if (w != 640 || h != 455 || dstlen < w * h) return 0;
+    if (w != 640 || h != 460 || dstlen < w * h) return 0;
     memcpy(dst, g_dcs[di].buf, (size_t)w * h);
     return 1;
 }
@@ -147,15 +287,15 @@ int hwh_dcN_snapshot(uint16_t hdc, uint8_t *dst, int dstlen) {
     /* the bitmap-selected DC: the surface = the BITMAP's bits (Win32
      * semantics — the DC's own buf = only for bitmap-less DCs) */
     int b = g_dcs[di].cur_bmp;
-    if (b >= 0 && g_bmps[b].used) {
+    if (b >= 1 && g_bmps[b].used) {
         int w = g_bmps[b].w, h = g_bmps[b].h;
-        if (w != 640 || h != 455 || dstlen < w * h || !g_bmps[b].bits) return 0;
+        if (w != 640 || h != 460 || dstlen < w * h || !g_bmps[b].bits) return 0;
         memcpy(dst, g_bmps[b].bits, (size_t)w * h);
         return 1;
     }
     if (!g_dcs[di].buf) return 0;
     int w = g_dcs[di].w, h = g_dcs[di].h;
-    if (w != 640 || h != 455 || dstlen < w * h) return 0;
+    if (w != 640 || h != 460 || dstlen < w * h) return 0;
     memcpy(dst, g_dcs[di].buf, (size_t)w * h);
     return 1;
 }
@@ -163,7 +303,7 @@ int hwh_dcN_nonzero(uint16_t hdc) {
     int di = dc_index(hdc);
     if (di < 0) return -1;
     int b = g_dcs[di].cur_bmp;
-    if (b >= 0 && g_bmps[b].used && g_bmps[b].bits) {
+    if (b >= 1 && g_bmps[b].used && g_bmps[b].bits) {
         int w = g_bmps[b].w, h = g_bmps[b].h;
         unsigned nz = 0;
         for (unsigned q = 0; q < (unsigned)w * h; q += 61)
@@ -230,12 +370,33 @@ int hwh_toolbar_composite(uint8_t *dst, int dstw, int dsth) {
 }
 static struct gsurf dc_surface(uint16_t hdc) {
     struct gsurf s = { NULL, 0, 0 };
-    if (hdc == 5 || hdc == 3) { s.px = g_idx; s.w = 640; s.h = 455; return s; }
+    if (hdc == 5 || hdc == 3) {
+        s.px = g_idx; s.w = 640; s.h = 460;
+        { /* [VERIFY] the screen-draw trace (RECOMP_LOG_SCREEN=1): who fetches the screen
+           * surface and when — the MOVI player's frame blits arrive as
+           * "096_0ECE 080_1ECA 080_1ECE". */
+          extern uint32_t hal_timegettime_ms(void);
+          extern char *getenv(const char *);
+          static int on = -1, left;
+          if (on < 0) { on = getenv("RECOMP_LOG_SCREEN") != 0; left = 1500; }
+          if (on && left-- > 0) {
+              fprintf(stderr, "[scr] t=%u hdc=%u from:", hal_timegettime_ms(), hdc);
+              for (int k = 4; k > 0; k--) {
+                  const char *nm = g_fn_ring[(g_fn_ring_pos - (unsigned)k) & (RECOMP_FN_RING_SIZE - 1)];
+                  fprintf(stderr, " %s", nm ? nm + 3 : "?");
+              }
+              fprintf(stderr, "\n");
+          } }
+        return s;
+    }
     int i = dc_index(hdc);
     if (i < 0) return s;
     int b = g_dcs[i].cur_bmp;
-    if (b >= 0 && g_bmps[b].used) { s.px = g_bmps[b].bits; s.w = g_bmps[b].w; s.h = g_bmps[b].h; }
-    else { s.px = g_dcs[i].buf; s.w = 640; s.h = 455; }
+    if (b >= 1 && g_bmps[b].used) { s.px = g_bmps[b].bits; s.w = g_bmps[b].w; s.h = g_bmps[b].h; }
+    else {
+        if (!g_dcs[i].buf) g_dcs[i].buf = calloc(640 * 460, 1);
+        s.px = g_dcs[i].buf; s.w = 640; s.h = 460;
+    }
     return s;
 }
 /* dc_pixels kept for the single-surface writers (PatBlt fills) */
@@ -243,6 +404,25 @@ static uint8_t *dc_pixels(uint16_t hdc) {
     return dc_surface(hdc).px;
 }
 
+/* FillRect(hDC@0, lprc@2/4, hBrush@6) → int; purge 8. A USER entry point in
+ * Win16 — the engine's generic control-background fill (seg080_1821: the
+ * control's rect and its brush). With it a no-op, a control's old text
+ * stayed under its new text. Implemented here beside the DC model. */
+void gdi_fillrect(CPU *cpu) {
+    uint16_t hdc = a16(cpu, 0), rseg = a16(cpu, 4), roff = a16(cpu, 2);
+    int color = brush_index(a16(cpu, 6));
+    struct gsurf D = dc_surface(hdc);
+    if (color >= 0 && D.px && rseg) {
+        int l = (int16_t)mem_read16(cpu, rseg, roff), t = (int16_t)mem_read16(cpu, rseg, (uint16_t)(roff + 2));
+        int r = (int16_t)mem_read16(cpu, rseg, (uint16_t)(roff + 4)), b = (int16_t)mem_read16(cpu, rseg, (uint16_t)(roff + 6));
+        dc_to_device(hdc, &l, &t); dc_to_device(hdc, &r, &b);
+        if (l < 0) l = 0; if (t < 0) t = 0;
+        if (r > D.w) r = D.w; if (b > D.h) b = D.h;
+        for (int y = t; y < b; y++)
+            if (r > l) memset(D.px + (size_t)y * D.w + l, color, (size_t)(r - l));
+    }
+    ret16(cpu, 1, 8);
+}
 /* ── The shared DIB decoder ──
  * Flat-addressed (sel_base) so >64 KB DIBs don't wrap the 16-bit offsets,
  * clipped to both the DIB and the destination surface, with the source
@@ -356,11 +536,46 @@ static int dib_blit(struct gsurf *D, int dx, int dy, int dw, int dh,
 #define HPEN_H(i) ((uint16_t)(0x0300u + (uint16_t)(i)))
 #define BMPIDX(h) ((h) & 0xFFu)
 
+/* Device-dependent bitmaps are stored one byte per pixel. Their rows arrive
+ * WORD-aligned and packed (1-bpp = the sprite masks, 4-bpp = 16-color art),
+ * so they are unpacked on the way in and packed on the way out. (A flat
+ * byte copy once read a mask's packed rows as pixels: eight set bits became
+ * eight white pixels and the mask whited out its whole sprite rectangle.) */
+static int ddb_stride(int w, int bpp) { return ((w * bpp + 15) >> 4) << 1; }
+static void bmp_unpack(uint8_t *dst, int w, int h, int bpp, const uint8_t *src) {
+    int stride = ddb_stride(w, bpp);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            uint8_t v;
+            if (bpp == 1) v = (src[(size_t)y * stride + (x >> 3)] >> (7 - (x & 7))) & 1;
+            else if (bpp == 4) { uint8_t b = src[(size_t)y * stride + (x >> 1)]; v = (x & 1) ? (b & 0x0F) : (b >> 4); }
+            else v = src[(size_t)y * stride + x];
+            dst[(size_t)y * w + x] = v;
+        }
+}
+static void bmp_pack(const uint8_t *src, int w, int h, int bpp, uint8_t *dst) {
+    int stride = ddb_stride(w, bpp);
+    memset(dst, 0, (size_t)stride * h);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            uint8_t v = src[(size_t)y * w + x];
+            if (bpp == 1) dst[(size_t)y * stride + (x >> 3)] |= (uint8_t)((v & 1) << (7 - (x & 7)));
+            else if (bpp == 4) dst[(size_t)y * stride + (x >> 1)] |= (uint8_t)((x & 1) ? (v << 4) : (v >> 4));
+            else dst[(size_t)y * stride + x] = v;
+        }
+}
+/* refresh a bitmap's pixels from its backing store (CreateBitmap's lpBits, or
+ * a block the engine keeps decoding into after the call) */
+static void bmp_seed(int bi, const uint8_t *src) {
+    if (g_bmps[bi].bpp < 8) bmp_unpack(g_bmps[bi].bits, g_bmps[bi].w, g_bmps[bi].h, g_bmps[bi].bpp, src);
+    else memcpy(g_bmps[bi].bits, src, (size_t)g_bmps[bi].w * g_bmps[bi].h);
+}
 void GDI_CREATEBITMAP(CPU *cpu) {   /* (lpBits@0/2, bpp@4, planes@6, h@8, w@10) */
     int w = (int16_t)a16(cpu, 10), h = (int16_t)a16(cpu, 8);
     uint16_t boff = a16(cpu, 0), bseg = a16(cpu, 2);
     uint8_t bpp = (uint8_t)a16(cpu, 4);
     if (w < 1 || h < 1 || w > 4096 || h > 4096) { ret16(cpu, 0, 12); return; }
+    bmp_ensure_default();
     int idx = obj_alloc(g_bmps, sizeof g_bmps[0], MAXOBJ);
     if (!idx) { fprintf(stderr, "[gdi16] GDI_CREATEBITMAP EXHAUSTED\n"); ret16(cpu, 0, 12); return; }
     g_bmps[idx - 1].w = w; g_bmps[idx - 1].h = h;
@@ -387,9 +602,7 @@ void GDI_CREATEBITMAP(CPU *cpu) {   /* (lpBits@0/2, bpp@4, planes@6, h@8, w@10) 
         g_bmps[idx - 1].lv_off = boff;
         g_bmps[idx - 1].live = 1;
         uint8_t *src = gflat(cpu, bseg, boff);
-        if (src)
-            for (int i = 0; i < w * h; i++)
-                g_bmps[idx - 1].bits[i] = src[i];
+        if (src) bmp_seed(idx - 1, src);
     }
     ret16(cpu, HBMP(idx), 12);
 }
@@ -397,6 +610,7 @@ extern CPU *hal_cpu(void);
 void GDI_CREATECOMPATIBLEBITMAP(CPU *cpu) { /* (hdc@4, w@2, h@0) */
     int w = (int16_t)a16(cpu, 2), h = (int16_t)a16(cpu, 0);
     if (w < 1 || h < 1 || w > 4096 || h > 4096) { ret16(cpu, 0, 6); return; }
+    bmp_ensure_default();
     int idx = obj_alloc(g_bmps, sizeof g_bmps[0], MAXOBJ);
     if (!idx) { fprintf(stderr, "[gdi16] GDI_CREATECOMPATIBLEBITMAP EXHAUSTED\n"); ret16(cpu, 0, 6); return; }
     g_bmps[idx - 1].w = w; g_bmps[idx - 1].h = h;
@@ -420,7 +634,41 @@ void GDI_CREATECOMPATIBLEBITMAP(CPU *cpu) { /* (hdc@4, w@2, h@0) */
 void GDI_DELETEOBJECT(CPU *cpu) {
     uint16_t h = a16(cpu, 0);
     uint16_t range = h & 0xFF00u, i = h & 0xFFu;
-    if (range == 0x0100u && i >= 1 && i <= MAXOBJ && g_bmps[i - 1].used) {
+    if (range == 0x0400u) {                   /* a font from CreateFontIndirect */
+        int fi = (int)i - 1;
+        if (fi >= 0 && fi < MAXFNT) g_fnts[fi].used = 0;
+        ret16(cpu, 1, 2);
+        return;
+    }
+    bmp_ensure_default();
+    /* The strip path releases its per-draw memory DC by passing the DC
+     * handle itself to DeleteObject (seg080_3381: `push si; call
+     * DeleteObject`, si = CreateCompatibleDC's result). Recycle such a DC
+     * instead of letting the numbers climb forever. Only a DC left on its
+     * default bitmap qualifies: a DC still holding a cached strip bitmap
+     * must stay alive with it. */
+    if (h >= 1 && h <= MAXDC && h < HBMP(2) && h != 5
+        && g_dcs[h - 1].used && !g_dcs[h - 1].is_screen
+        && g_dcs[h - 1].cur_bmp == 0) {
+        if (g_dcs[h - 1].buf) { free(g_dcs[h - 1].buf); g_dcs[h - 1].buf = NULL; }
+        g_dcs[h - 1].used = 0;
+        ret16(cpu, 1, 2);
+        return;
+    }
+    if (range == 0x0100u && i == 1) { ret16(cpu, 0, 2); return; }   /* the stock default */
+    if (range == 0x0100u && i >= 2 && i <= MAXOBJ && g_bmps[i - 1].used) {
+        /* Win16 semantics: an object still selected into a DC cannot be
+         * deleted — the call fails and the slot stays live. The engine
+         * reselects the DC's default bitmap first (seg080_333F), so a
+         * refusal here is a genuine misuse, not the normal path. */
+        for (unsigned d = 0; d < MAXDC; d++) {
+            if (g_dcs[d].used && g_dcs[d].cur_bmp == (int)(i - 1)) {
+                fprintf(stderr, "[gdi16] DeleteObject bmp#%d REFUSED (selected in DC%u)\n",
+                        i - 1, d + 1);
+                ret16(cpu, 0, 2);
+                return;
+            }
+        }
         free(g_bmps[i - 1].bits);
         memset(&g_bmps[i - 1], 0, sizeof g_bmps[i - 1]);
     } else if (range == 0x0200u && i >= 1 && i <= MAXOBJ) {
@@ -453,15 +701,39 @@ void GDI_CREATEPEN(CPU *cpu) {              /* (style@4, width@2, color@0) */
 void GDI_SELECTOBJECT(CPU *cpu) {           /* (hdc@2, hobj@0) → previous */
     uint16_t hdc = a16(cpu, 2), hobj = a16(cpu, 0);
     int di = dc_index(hdc);
+    if ((hobj & 0xFF00u) == 0x0400u) {        /* a font */
+        int fi = (int)(hobj & 0xFFu) - 1;
+        if (di >= 0 && fi >= 0 && fi < MAXFNT && g_fnts[fi].used) {
+            int prev = g_dcs[di].cur_font;
+            g_dcs[di].cur_font = fi;
+            ret16(cpu, (uint16_t)(prev >= 0 ? HFNT(prev + 1) : 0), 4);
+            return;
+        }
+    }
+    if (di >= 0 && (hobj & 0xFF00u) == 0x0200u) {        /* a brush */
+        brushes_ensure_stock();
+        int bi = (int)(hobj & 0xFFu) - 1;
+        if (bi >= 0 && bi < MAXOBJ && g_brushes[bi].used) {
+            int prev = g_dcs[di].cur_brush;
+            g_dcs[di].cur_brush = bi;
+            ret16(cpu, (uint16_t)(prev >= 0 ? HBRUSH_H(prev + 1) : HBRUSH_H(STOCK_WHITE_SLOT + 1)), 4);
+            return;
+        }
+    }
+    bmp_ensure_default();
     if (di >= 0 && (hobj & 0xFF00u) == 0x0100u) {   /* bitmaps only */
         uint16_t i = BMPIDX(hobj);
         if (i >= 1 && i <= MAXOBJ && g_bmps[i - 1].used) {
             int prev = g_dcs[di].cur_bmp;
             g_dcs[di].cur_bmp = i - 1;
-            fprintf(stderr, "[sel] DC%u <- bmp %d (%dx%d live=%u)\n",
-                    hdc, i, g_bmps[i - 1].w, g_bmps[i - 1].h,
-                    g_bmps[i - 1].live);
-            ret16(cpu, (uint16_t)(prev >= 0 ? HBMP(prev + 1) : 0), 4);
+            if (i > 1)
+                fprintf(stderr, "[sel] DC%u <- bmp %d (%dx%d live=%u)\n",
+                        hdc, i, g_bmps[i - 1].w, g_bmps[i - 1].h,
+                        g_bmps[i - 1].live);
+            /* the previous object: a real bitmap, or the stock default
+             * (slot 0) — the handle the engine reselects to release the
+             * strip for deletion */
+            ret16(cpu, (uint16_t)(prev >= 0 ? HBMP(prev + 1) : HBMP(1)), 4);
             return;
         }
     }
@@ -470,25 +742,151 @@ void GDI_SELECTOBJECT(CPU *cpu) {           /* (hdc@2, hobj@0) → previous */
 }
 
 /* ── GetStockObject ── */
-void GDI_GETSTOCKOBJECT(CPU *cpu) { ret16(cpu, 1, 2); }
+/* GetStockObject(index@0) → handle; purge 2. The engine asks for
+ * WHITE_BRUSH(0), BLACK_BRUSH(4), NULL_BRUSH(5) and the fixed fonts
+ * (14, 15). The brushes get their reserved typed handles; anything else
+ * gets a non-zero handle the shim does not otherwise track. */
+void GDI_GETSTOCKOBJECT(CPU *cpu) {
+    brushes_ensure_stock();
+    switch (a16(cpu, 0)) {
+        case 0: ret16(cpu, HBRUSH_H(STOCK_WHITE_SLOT + 1), 2); return;   /* WHITE_BRUSH */
+        case 4: ret16(cpu, HBRUSH_H(STOCK_BLACK_SLOT + 1), 2); return;   /* BLACK_BRUSH */
+        case 5: ret16(cpu, HBRUSH_H(STOCK_NULL_SLOT + 1), 2); return;    /* NULL_BRUSH */
+        default: ret16(cpu, 1, 2); return;
+    }
+}
 
 /* ── Color/attribute setters ── */
-void GDI_SETBKCOLOR(CPU *cpu) { ret16(cpu, 0, 6); }
-void GDI_SETTEXTCOLOR(CPU *cpu) { ret16(cpu, 0, 6); }
-void GDI_SETBKMODE(CPU *cpu) { ret16(cpu, 1, 4); }
+/* SetBkColor(hdc@4, colorref@2/0) → previous COLORREF in DX:AX; purge 6.
+ * SetTextColor(hdc@4, colorref@2/0) → previous; purge 6. Stored per DC:
+ * the color→monochrome blit rule (a color pixel equal to the destination
+ * DC's background color maps to 0) and the text color both read them. The
+ * screen DC (handle 5, aliased as 3 in dc_surface) has its own slot. */
+static uint32_t g_scr_bk, g_scr_txt;
+static void gdi_set_color(CPU *cpu, int text) {
+    uint16_t hdc = a16(cpu, 4);
+    uint32_t c = a32(cpu, 0), old = 0;
+    int di = dc_index(hdc);
+    if (di >= 0) {
+        uint32_t *slot = text ? &g_dcs[di].txt_color : &g_dcs[di].bk_color;
+        old = *slot; *slot = c;
+        if (text) g_dcs[di].txt_set = 1; else g_dcs[di].bk_set = 1;
+    } else if (hdc == 5) {
+        uint32_t *slot = text ? &g_scr_txt : &g_scr_bk;
+        old = *slot; *slot = c;
+        if (text) g_scr_txt_set = 1; else g_scr_bk_set = 1;
+    }
+    { static unsigned tn, bn;
+      if ((text ? tn++ : bn++) < 10)
+          fprintf(stderr, "[gdi16] %s(DC%u, %06X)\n", text ? "SetTextColor" : "SetBkColor", hdc, (unsigned)c); }
+    cpu->dx = (uint16_t)(old >> 16);
+    ret16(cpu, (uint16_t)old, 6);
+}
+void GDI_SETBKCOLOR(CPU *cpu) { gdi_set_color(cpu, 0); }
+void GDI_SETTEXTCOLOR(CPU *cpu) { gdi_set_color(cpu, 1); }
+/* SetBkMode(hdc@2, mode@0) → previous mode; purge 4. 1 = TRANSPARENT,
+ * 2 = OPAQUE (TextOut fills its background rectangle first). */
+void GDI_SETBKMODE(CPU *cpu) {
+    int di = dc_index(a16(cpu, 2));
+    uint16_t old = 1;
+    if (di >= 0) { old = g_dcs[di].bk_mode; g_dcs[di].bk_mode = a16(cpu, 0); }
+    ret16(cpu, old, 4);
+}
 void GDI_SETSTRETCHBLTMODE(CPU *cpu) { ret16(cpu, 1, 4); }
 
 /* ── GetDeviceCaps ── */
 void GDI_GETDEVICECAPS(CPU *cpu) {
     uint16_t cap = a16(cpu, 0);
-    /* HORZRES=8 → 640, VERTRES=10 → 455, BITSPIXEL=12 → 8, PLANES=14 → 1 */
+    /* HORZRES=8 → 640, VERTRES=10 → 460, BITSPIXEL=12 → 8, PLANES=14 → 1 */
     switch (cap) {
         case 8: ret16(cpu, 640, 4); break;
-        case 10: ret16(cpu, 455, 4); break;
+        case 10: ret16(cpu, 460, 4); break;
         case 12: ret16(cpu, 8, 4); break;
         case 14: ret16(cpu, 1, 4); break;
         default: ret16(cpu, 0, 4);
     }
+}
+
+/* ── Shared blit helpers: the live-view re-seed and the source-bpp
+ * test, used by BitBlt AND StretchBlt (a stale copy would fill the
+ * stage present with creation-time intro pixels; the 1-bpp mask
+ * expansion is what the SRCAND/SRCPAINT sprite path relies on). ── */
+static void blt_seed_live(CPU *cpu) {
+    for (int bi = 0; bi < MAXOBJ; bi++) {
+        if (!g_bmps[bi].used || !g_bmps[bi].live) continue;
+        uint8_t *src = gflat(cpu, g_bmps[bi].lv_seg, g_bmps[bi].lv_off);
+        int n = g_bmps[bi].w * g_bmps[bi].h;
+        if (!src || n <= 0) continue;
+        if (g_bmps[bi].bpp < 8) bmp_seed(bi, src);       /* packed rows: always re-read */
+        else if (memcmp(g_bmps[bi].bits, src, (size_t)n) != 0)
+            memcpy(g_bmps[bi].bits, src, (size_t)n);
+    }
+}
+
+/* the palette index a DC's brush paints with; -1 = it paints nothing (hollow) */
+static int dc_brush_index(int di) {
+    if (di < 0 || g_dcs[di].cur_brush < 0) return 0xFF;      /* default: the white stock brush */
+    return brush_index(HBRUSH_H(g_dcs[di].cur_brush + 1));
+}
+/* Color → monochrome blits turn the source DC's background color into white
+ * (1) and every other color into black; an unset background is white. */
+static uint8_t dc_bk_index(uint16_t hdc) {
+    int i = dc_index(hdc);
+    if (i >= 0 && g_dcs[i].bk_set) return (uint8_t)colorref_to_index(g_dcs[i].bk_color);
+    return 0xFF;
+}
+/* A raster op by its 8-bit index — bits 16–23 of the DWORD the API takes
+ * (SRCCOPY is 0xCC0020). The index is a truth table whose bit number is
+ * written D S P with D the LEAST significant: bit (P<<2 | S<<1 | D) gives the
+ * result for that (dest, src, pattern) triple — so 0xEE (SRCPAINT) is dest OR
+ * source, and only the PAT ops read the pattern. (Read the bits the other way
+ * round and SRCPAINT becomes "source OR pattern": a white brush then bleeds
+ * through every transparent pixel of a masked sprite.) The pattern is the
+ * destination DC's solid brush; with a hollow brush any op that reads the
+ * pattern leaves the destination alone. */
+static int rop_needs_pattern(uint32_t code) {
+    for (unsigned bit = 0; bit < 4; bit++)
+        if (((code >> bit) & 1u) != ((code >> (bit | 4u)) & 1u)) return 1;
+    return 0;
+}
+static uint8_t rop3(uint32_t code, uint8_t d, uint8_t s, int p) {
+    if (p < 0) return rop_needs_pattern(code) ? d : rop3(code, d, s, 0);
+    uint8_t r = 0;
+    for (int b = 0; b < 8; b++) {
+        unsigned bit = ((((unsigned)p >> b) & 1u) << 2) | ((((unsigned)s >> b) & 1u) << 1) | ((unsigned)(d >> b) & 1u);
+        r |= (uint8_t)(((code >> bit) & 1u) << b);
+    }
+    return r;
+}
+#define ROP_LEAVE 0x100u              /* an op with no known meaning: the pixel stays */
+/* the 8-bit op index of the DWORD an API was handed. A bare low word (no
+ * index in bits 16–23) is mapped through the Win16 constants' low words. */
+static uint32_t rop_index(uint32_t rop) {
+    if (rop >> 16) return (rop >> 16) & 0xFFu;
+    switch (rop & 0xFFFFu) {
+    case 0x0020u: case 0x0022u: return 0xCCu;      /* SRCCOPY */
+    case 0x0086u: return 0xEEu;                    /* SRCPAINT */
+    case 0x00C6u: return 0x88u;                    /* SRCAND */
+    case 0x0046u: return 0x66u;                    /* SRCINVERT */
+    case 0x0328u: case 0x0044u: return 0x44u;      /* SRCERASE */
+    case 0x0008u: case 0x0033u: return 0x33u;      /* NOTSRCCOPY */
+    case 0x00A6u: case 0x0011u: return 0x11u;      /* NOTSRCERASE */
+    case 0x00CAu: case 0x00C0u: return 0xC0u;      /* MERGECOPY */
+    case 0x0226u: case 0x00BBu: return 0xBBu;      /* MERGEPAINT */
+    case 0x0021u: case 0x00F0u: return 0xF0u;      /* PATCOPY */
+    case 0x0A09u: case 0x00FBu: return 0xFBu;      /* PATPAINT */
+    case 0x0049u: case 0x005Au: return 0x5Au;      /* PATINVERT */
+    case 0x0009u: case 0x0055u: return 0x55u;      /* DSTINVERT */
+    case 0x0042u: return 0x00u;                    /* BLACKNESS */
+    case 0x0062u: case 0x00FFu: return 0xFFu;      /* WHITENESS */
+    default: return ROP_LEAVE;
+    }
+}
+static int blt_src_mono(uint16_t src_dc) {
+    int i = dc_index(src_dc);
+    if (i >= 0 && g_dcs[i].cur_bmp >= 1 && g_bmps[g_dcs[i].cur_bmp].used)
+        return (g_bmps[g_dcs[i].cur_bmp].bpp == 1);
+    return 0;
 }
 
 /* ── The critical blit: BitBlt (src dc, src x/y, w, h, dst dc, dst x/y, rop) ──
@@ -501,33 +899,18 @@ void GDI_BITBLT(CPU *cpu) {
      * rop@2:0 — the guest's blit pushes rop last (a16(0)=0x20, the
      * 0xCC0020 SRCCOPY low word, measured at seg080_1ECE). */
     uint16_t dst_dc = a16(cpu, 18);
-    int16_t dx = (int16_t)a16(cpu, 16), dy = (int16_t)a16(cpu, 14);
+    int dx = (int16_t)a16(cpu, 16), dy = (int16_t)a16(cpu, 14);
     uint16_t w = a16(cpu, 12), h = a16(cpu, 10);
     uint16_t src_dc = a16(cpu, 8);
-    int16_t sx = (int16_t)a16(cpu, 6), sy = (int16_t)a16(cpu, 4);
+    int sx = (int16_t)a16(cpu, 6), sy = (int16_t)a16(cpu, 4);
     uint32_t rop = ((uint32_t)a16(cpu, 2) << 16) | (uint32_t)a16(cpu, 0);
-
-    { /* LIVE VIEW re-seed: every guest-backed bitmap refreshes from the
-       * guest memory before the blit, so a cel the engine decompressed
-       * after CreateBitmap reaches the screen with its real pixels.
-       * law: the cel-decompressor fix, PLAN.md the buffer census. */
-      for (int bi = 0; bi < MAXOBJ; bi++) {
-          if (!g_bmps[bi].used || !g_bmps[bi].live) continue;
-          uint8_t *src = gflat(cpu, g_bmps[bi].lv_seg, g_bmps[bi].lv_off);
-          if (!src) continue;
-          int n = g_bmps[bi].w * g_bmps[bi].h;
-          if (n <= 0) continue;
-          /* refresh only when the guest copy actually differs (cheap
-           * early-out on the first 16 bytes) */
-          int same = 1;
-          for (int i = 0; i < 16 && i < n; i++)
-              if (g_bmps[bi].bits[i] != src[i]) { same = 0; break; }
-          if (!same)
-              for (int i = 0; i < n; i++)
-                  g_bmps[bi].bits[i] = src[i];
-      }
-    }
     struct gsurf D = dc_surface(dst_dc), S = dc_surface(src_dc);
+    blt_seed_live(cpu);
+    /* logical → device: the destination uses its own DC's origins; the
+     * source rectangle uses the SOURCE DC's (the strip DC's viewport
+     * origin maps the shared rect onto the strip bitmap's (0,0)). */
+    dc_to_device(dst_dc, &dx, &dy);
+    dc_to_device(src_dc, &sx, &sy);
     { static int n; static unsigned seen[8] = {0,0,0,0,0,0,0,0}; int seen_n = 8;
       int known = 0;
       for (int k = 0; k < seen_n; k++) if (seen[k] == (unsigned)(rop & 0xFFFFFF)) { known = 1; break; }
@@ -589,6 +972,16 @@ void GDI_BITBLT(CPU *cpu) {
               fprintf(stderr, "[blit3] #%d rop=%06X src=%04X d=(%d,%d) %dx%d s=(%d,%d) srcnz=%u/%d\n",
                       ++b3n, rop & 0xFFFFFF, src_dc, dx, dy, w, h, sx, sy,
                       nz, S.px ? S.w * S.h : -1);
+          /* ONE-SHOT A: the first band present (the intro's working
+           * generic image draw) — dump the call chain for the diff
+           * against the scene phase's missing step. */
+          if (w == 640 && h == 102) {
+              static int done_a;
+              if (!done_a) { done_a = 1;
+                  fprintf(stderr, "[ringA] first band present:\n");
+                  extern void dump_fn_ring(int n);
+                  dump_fn_ring(40); }
+          }
       }
     }
     if (D.px && S.px) {
@@ -607,43 +1000,80 @@ void GDI_BITBLT(CPU *cpu) {
          * SRCAND(0x8800C6) with a 1-bpp mask then SRCPAINT(0xEE0086) with
          * the sprite, NOTSRCCOPY(0x330008)/SRCCOPY(0xCC0020) elsewhere.
          * 1-bpp sources expand 0→0x00 / nonzero→0xFF. */
-        int mono = (src_dc >= 6) ? 0 : 0;   /* placeholder: bpp below */
-        /* resolve the src bitmap's bpp when the DC has one selected */
-        do {
-            int i = dc_index(src_dc);
-            if (i >= 0 && g_dcs[i].cur_bmp >= 0 && g_bmps[g_dcs[i].cur_bmp].used)
-                mono = (g_bmps[g_dcs[i].cur_bmp].bpp == 1);
-        } while (0);
+        int mono = blt_src_mono(src_dc);    /* a 1-bpp source: bytes 0/1 */
+        int dmono = blt_src_mono(dst_dc);   /* a 1-bpp destination: bytes 0/1 */
+        uint8_t bki = dc_bk_index(src_dc);  /* color → mono: this index is white */
+        int pat = dc_brush_index(dc_index(dst_dc));
+        { /* [VERIFY] (RECOMP_LOG_MONOBLT=1): every blit a monochrome bitmap takes
+           * part in, both rectangles in device space, plus the source DC's
+           * "white" index and viewport origin */
+          static int want = -1, n;
+          if (want < 0) want = getenv("RECOMP_LOG_MONOBLT") ? 1 : 0;
+          int sdi = dc_index(src_dc);
+          int svx = (sdi >= 0) ? g_dcs[sdi].vo_x : 0, svy = (sdi >= 0) ? g_dcs[sdi].vo_y : 0;
+          if (want && (dmono || mono || (rop & 0xFFFFFFu) == 0x330008u) && n++ < 60)
+              fprintf(stderr, "[monoblt] #%d DC%u(%dx%d m=%d) d=(%d,%d %dx%d) <- DC%u(%dx%d m=%d) s=(%d,%d) rop=%06X bki=%02X vo=(%d,%d)\n",
+                      n, dst_dc, D.w, D.h, dmono, dx, dy, w, h,
+                      src_dc, S.w, S.h, mono, sx, sy, rop & 0xFFFFFF, bki, svx, svy);
+        }
         uint16_t op16 = (uint16_t)(rop >> 16);
+        { /* [VERIFY] throwaway (RECOMP_DUMP_MASK=1): the engine draws a
+           * sprite as SRCPAINT-from-one-DC then SRCAND-from-another; dump
+           * both sources of the first pairs on the frame to see which is
+           * the mask, and what the key color is. */
+          static int pre, post, want = -1;
+          if (want < 0) want = getenv("RECOMP_DUMP_MASK") ? 1 : 0;
+          extern uint32_t g_title_hhi_ms;   /* set once the play is open */
+          int is_pair = (op16 == 0xEE00u || op16 == 0x8800u);
+          int n_done = g_title_hhi_ms ? post : pre;
+          { static int once;
+            if (!once && want && is_pair) { once = 1;
+                fprintf(stderr, "[pairchk] first pair blit: title=%u dst=%u op=%04X mono=%d S=%dx%d D=%dx%d\n",
+                        g_title_hhi_ms, dst_dc, op16, mono, S.w, S.h, D.w, D.h); } }
+          if (want && is_pair && dst_dc == 3 && n_done < 8) {
+              int first = (op16 == 0xEE00u);
+              char p[96];
+              snprintf(p, sizeof p, "/tmp/hwh_pair_%s_%02d_%s_%dx%d.bin",
+                       g_title_hhi_ms ? "post" : "pre", n_done / 2, first ? "A" : "B", S.w, S.h);
+              FILE *f = fopen(p, "wb");
+              if (f) { fwrite(S.px, 1, (size_t)S.w * S.h, f); fclose(f); }
+              unsigned nff = 0, nz = 0;
+              for (int q = 0; q < S.w * S.h; q++) { if (S.px[q] == 0xFF) nff++; if (S.px[q]) nz++; }
+              fprintf(stderr, "[pairdump] %s #%d %s src=DC%u mono=%d %dx%d at(%d,%d) %dx%d nonzero=%u/%u eqFF=%u -> %s\n",
+                      g_title_hhi_ms ? "post" : "pre", n_done / 2, first ? "A(SRCPAINT)" : "B(SRCAND) ", src_dc, mono, S.w, S.h,
+                      dx, dy, w, h, nz, (unsigned)(S.w * S.h), nff, p);
+              if (g_title_hhi_ms) post++; else pre++;
+          }
+        }
+        uint8_t pw_before = 0;       /* the watch point's destination before the blit */
+        int pw_hit = (g_pw_x >= dx0 && g_pw_x < dx0 + w0 && g_pw_y >= dy0 && g_pw_y < dy0 + h0);
+        int pw_dbg = pw_hit && g_pw_n < 12 && getenv("RECOMP_WATCH_PIX");
+        if (pw_hit)
+            pw_before = D.px[(size_t)g_pw_y * D.w + g_pw_x];
         for (int r = 0; r < h0; r++)
             for (int c = 0; c < w0; c++) {
                 uint8_t sv = S.px[(size_t)(sy0 + r) * S.w + (sx0 + c)];
                 if (mono) sv = sv ? 0xFF : 0x00;
+                else if (dmono) sv = (sv == bki) ? 0xFF : 0x00;
                 size_t di = (size_t)(dy0 + r) * D.w + (dx0 + c);
-                uint8_t dv = D.px[di];
-                if (op16) {
-                    switch (op16) {                                  /* dword rops */
-                    case 0xCC00u: dv = sv; break;                    /* SRCCOPY */
-                    case 0xEE00u: dv = sv | dv; break;               /* SRCPAINT */
-                    case 0x8800u: dv = sv & dv; break;               /* SRCAND  */
-                    case 0x3300u: dv = (uint8_t)~sv; break;          /* NOTSRCCOPY */
-                    default: dv = sv; break;
-                    }
-                } else {                                             /* word rops */
-                    switch (rop & 0xFFFFu) {
-                    case 0x0022u: dv = sv; break;                    /* SRCCOPY */
-                    case 0x0086u: dv = sv | dv; break;               /* SRCPAINT */
-                    case 0x00C6u: dv = sv & dv; break;               /* SRCAND  */
-                    case 0x0033u: dv = (uint8_t)~sv; break;          /* DSTINVERT-ish */
-                    case 0x0008u: dv = (uint8_t)~sv; break;          /* NOTSRCCOPY */
-                    case 0x0042u: dv = 0x00; break;                  /* BLACKNESS */
-                    case 0x00FFu: dv = 0xFF; break;                  /* WHITENESS */
-                    case 0x0055u: dv = (uint8_t)~dv; break;          /* DSTINVERT */
-                    default: dv = sv; break;
-                    }
-                }
-                D.px[di] = dv;
+                uint8_t dpre = D.px[di];
+                uint8_t dv = dmono ? (dpre ? 0xFF : 0x00) : dpre;
+                uint32_t code = rop_index(rop);
+                if (code != ROP_LEAVE) dv = rop3(code, dv, sv, pat);
+                D.px[di] = dmono ? (uint8_t)(dv ? 1 : 0) : dv;
+                if (pw_dbg && dx0 + c == g_pw_x && dy0 + r == g_pw_y)
+                    fprintf(stderr, "[pwstep] raw=%02X sv=%02X dv %02X->%02X (pre-loop %02X) di=%zu (D %dx%d @%p) src=(%d,%d) S@%p mono=%d dmono=%d\n",
+                            S.px[(size_t)(sy0 + r) * S.w + (sx0 + c)], sv, dpre, dv, pw_before, di, D.w, D.h, (void *)D.px,
+                            sx0 + c, sy0 + r, (void *)S.px, mono, dmono);
             }
+        { char what[128];
+          int px = sx0 + (g_pw_x - dx0), py = sy0 + (g_pw_y - dy0);
+          int in = pw_hit && px >= 0 && px < S.w && py >= 0 && py < S.h;
+          snprintf(what, sizeof what, "BitBlt rop=%06X DC%u->DC%u %dx%d mono=%d S[%d,%d]=%02X D %02X->%02X",
+                   rop & 0xFFFFFF, src_dc, dst_dc, S.w, S.h, mono, px, py,
+                   in ? S.px[(size_t)py * S.w + px] : 0xAB,
+                   pw_before, pw_hit ? D.px[(size_t)g_pw_y * D.w + g_pw_x] : 0xAB);
+          pix_watch(dx0, dy0, w0, h0, what); }
     }
     ret16(cpu, 1, 20);
 }
@@ -652,23 +1082,32 @@ void GDI_BITBLT(CPU *cpu) {
  * purge 14; law: the stock's win32_backend.c:1299 b_ret(cpu,14)) ── */
 void GDI_PATBLT(CPU *cpu) {
     uint16_t hdc = a16(cpu, 12);
-    int16_t x = (int16_t)a16(cpu, 10), y = (int16_t)a16(cpu, 8);
+    int x = (int16_t)a16(cpu, 10), y = (int16_t)a16(cpu, 8);
     uint16_t w = a16(cpu, 6), h = a16(cpu, 4);
     uint32_t rop = a32(cpu, 0);
+    dc_to_device(hdc, &x, &y);          /* logical → device */
     struct gsurf D = dc_surface(hdc);
     if (D.px) {
-        /* rop==BLACKNESS(0x00000042) fills 0; WHITENESS 0xFF; else the low
-         * byte as the fill index (bring-up approximation) */
-        uint8_t fill = (rop == 0x00000042u) ? 0 : (rop == 0x000000FFu) ? 0xFF
-                       : (uint8_t)(rop & 0xFF);
+        /* a real raster op over (dest, 0, brush): BLACKNESS, WHITENESS, PATCOPY,
+         * PATINVERT, DSTINVERT, PATPAINT … */
+        uint32_t code = rop_index(rop);
+        int pat = dc_brush_index(dc_index(hdc));
         int x0 = x, y0 = y, w0 = w, h0 = h;
         if (x0 < 0) { w0 += x0; x0 = 0; }
         if (y0 < 0) { h0 += y0; y0 = 0; }
         if (x0 + w0 > D.w) w0 = D.w - x0;
         if (y0 + h0 > D.h) h0 = D.h - y0;
+        int dmono = blt_src_mono(hdc);
         for (int r = 0; r < h0; r++)
-            for (int c = 0; c < w0; c++)
-                D.px[(size_t)(y0 + r) * D.w + (x0 + c)] = fill;
+            for (int c = 0; c < w0; c++) {
+                size_t di = (size_t)(y0 + r) * D.w + (x0 + c);
+                uint8_t dv = dmono ? (D.px[di] ? 0xFF : 0x00) : D.px[di];
+                uint8_t nv = rop3(code, dv, 0, pat);
+                D.px[di] = dmono ? (uint8_t)(nv ? 1 : 0) : nv;
+            }
+        { char what[80];
+          snprintf(what, sizeof what, "PatBlt rop=%06X DC%u brush=%d", rop & 0xFFFFFF, hdc, pat);
+          pix_watch(x0, y0, w0, h0, what); }
     }
     ret16(cpu, 1, 14);
 }
@@ -779,26 +1218,64 @@ static const unsigned char g_font8x8[96][8] = {
 static void gdi_text_blit(uint16_t hdc, int x, int y, const char *text) {
     struct gsurf D = dc_surface(hdc);
     if (!D.px || !D.w || !D.h) return;
-    for (const char *p = text; *p; p++, x += 8) {
-        unsigned char c = (unsigned char)*p;
-        if (c < 32 || c > 126) c = '?';
-        for (int row = 0; row < 8; row++) {
-            unsigned char bits = g_font8x8[c - 32][row];
-            int py = y + row;
+    int di = dc_index(hdc);
+    /* the text color: the engine's SetTextColor when it set one on this DC,
+     * else the bright index the bring-up bitmap font always used */
+    uint8_t col = 0x0F;
+    if (di >= 0 && g_dcs[di].txt_set) col = (uint8_t)colorref_to_index(g_dcs[di].txt_color);
+    hwh_font_t *f = (di >= 0 && g_dcs[di].cur_font >= 0) ? g_fnts[g_dcs[di].cur_font].f : NULL;
+    int n = (int)strlen(text);
+    if (!f) {                                  /* no font selected: the 8×8 bitmap font */
+        for (const char *p = text; *p; p++, x += 8) {
+            unsigned char c = (unsigned char)*p;
+            if (c < 32 || c > 126) c = '?';
+            for (int row = 0; row < 8; row++) {
+                unsigned char bits = g_font8x8[c - 32][row];
+                int py = y + row;
+                if (py < 0 || py >= D.h) continue;
+                for (int ccol = 0; ccol < 8; ccol++) {
+                    int px = x + ccol;
+                    if (px < 0 || px >= D.w) continue;
+                    if (bits & (1u << ccol)) D.px[py * D.w + px] = col;
+                }
+            }
+        }
+        return;
+    }
+    int h, adv = hwh_font_extent(f, (const uint8_t *)text, n);
+    hwh_font_metrics(f, &h, NULL, NULL, NULL, NULL, NULL);
+    if (adv <= 0 || h <= 0) return;
+    if (di >= 0 && g_dcs[di].bk_mode == 2 && g_dcs[di].bk_set) {   /* OPAQUE */
+        uint8_t bg = (uint8_t)colorref_to_index(g_dcs[di].bk_color);
+        for (int r = 0; r < h; r++) {
+            int py = y + r;
             if (py < 0 || py >= D.h) continue;
-            for (int col = 0; col < 8; col++) {
-                int px = x + col;
-                if (px < 0 || px >= D.w) continue;
-                if (bits & (1u << col))
-                    D.px[py * D.w + px] = 0x0F;   /* a bright palette index */
+            for (int c = 0; c < adv; c++) {
+                int px = x + c;
+                if (px >= 0 && px < D.w) D.px[py * D.w + px] = bg;
             }
         }
     }
+    int stride = adv + 1;
+    uint8_t *mask = calloc((size_t)h * stride, 1);
+    if (!mask) return;
+    hwh_font_draw(f, (const uint8_t *)text, n, mask, stride);
+    for (int r = 0; r < h; r++) {
+        int py = y + r;
+        if (py < 0 || py >= D.h) continue;
+        for (int c = 0; c < adv; c++) {
+            int px = x + c;
+            if (px < 0 || px >= D.w) continue;
+            if (mask[r * stride + c]) D.px[py * D.w + px] = col;
+        }
+    }
+    free(mask);
 }
 
 void GDI_TEXTOUT(CPU *cpu) {
     uint16_t hdc = a16(cpu, 10);
-    int16_t x = (int16_t)a16(cpu, 8), y = (int16_t)a16(cpu, 6);
+    int x = (int16_t)a16(cpu, 8), y = (int16_t)a16(cpu, 6);
+    dc_to_device(hdc, &x, &y);          /* logical → device */
     uint16_t count = a16(cpu, 0);
     uint16_t soseg = a16(cpu, 4), sooff = a16(cpu, 2);
     char text[256];
@@ -812,7 +1289,7 @@ void GDI_TEXTOUT(CPU *cpu) {
         { static unsigned cn; cn++;
           if ((cn % 10) == 1) {
               unsigned nz = 0;
-              for (unsigned q = 0; q < 291200; q += 100) if (g_idx[q]) nz++;
+              for (unsigned q = 0; q < 294400; q += 100) if (g_idx[q]) nz++;
               fprintf(stderr, "[fb-after-text] cn=%u g_idx nz/100=%u\n", cn, nz);
           } }
     }
@@ -832,6 +1309,7 @@ void GDI_STRETCHDIBITS(CPU *cpu) {
     int dx = (int16_t)a16(cpu, 28), dy = (int16_t)a16(cpu, 26);
     int dw = a16(cpu, 24), dh = a16(cpu, 22);
     int sx = (int16_t)a16(cpu, 20), sy = (int16_t)a16(cpu, 18);
+    dc_to_device(hdc, &dx, &dy);        /* logical → device (no source DC) */
     uint16_t bfseg = a16(cpu, 10), bfoff = a16(cpu, 8);
     uint16_t biseg = a16(cpu, 6), bioff = a16(cpu, 4);
 
@@ -884,12 +1362,16 @@ void GDI_SETDIBITSTODEVICE(CPU *cpu) {
     int dx = (int16_t)a16(cpu, 24), dy = (int16_t)a16(cpu, 22);
     int sw = (int16_t)a16(cpu, 20), sh = (int16_t)a16(cpu, 18);
     int sx = (int16_t)a16(cpu, 16), sy = (int16_t)a16(cpu, 14);
+    dc_to_device(hdc, &dx, &dy);        /* logical → device (no source DC) */
     uint16_t bfseg = a16(cpu, 8), bfoff = a16(cpu, 6);
     uint16_t biseg = a16(cpu, 4), bioff = a16(cpu, 2);
     struct gsurf D = dc_surface(hdc);
     struct gdib S;
     if (dib_decode_header(cpu, biseg, bioff, &S) != 0) { ret16(cpu, 0, 28); return; }
     uint8_t *bits = gflat(cpu, bfseg, bfoff);
+    { static int sn; if (sn++ < 12)
+        fprintf(stderr, "[setd2d] #%d hdc=%04X d=(%d,%d) %dx%d s=(%d,%d) hdr=%dx%d bpp=%d bits=%04X:%04X\n",
+                sn, hdc, dx, dy, sw, sh, sx, sy, S.w, S.h, S.bpp, bfseg, bfoff); }
     int rows = dib_blit(&D, dx, dy, sw, sh, &S, bits, sx, sy);
     ret16(cpu, (uint16_t)rows, 28);
 }
@@ -947,9 +1429,11 @@ void GDI_CREATEDIBITMAP(CPU *cpu) {
     (void)hdc; (void)init_hi;
     struct gdib S;
     if (dib_decode_header(cpu, biseg, bioff, &S) != 0) { ret16(cpu, 0, 20); return; }
+    bmp_ensure_default();
     int idx = obj_alloc(g_bmps, sizeof g_bmps[0], MAXOBJ);
     if (!idx) { fprintf(stderr, "[gdi16] CreateDIBitmap EXHAUSTED\n"); ret16(cpu, 0, 20); return; }
-    g_bmps[idx-1].w = S.w; g_bmps[idx-1].h = S.h; g_bmps[idx-1].bpp = 8;
+    g_bmps[idx-1].w = S.w; g_bmps[idx-1].h = S.h;
+    g_bmps[idx-1].bpp = (S.bpp == 1) ? 1 : 8;   /* dib_blit keeps 1-bpp as 0/1 bytes */
     g_bmps[idx-1].bits = calloc((size_t)S.w * S.h, 1);
     g_bmps[idx-1].pal = NULL;
     if (init_lo & 4 /* CBM_INIT */) {
@@ -959,9 +1443,86 @@ void GDI_CREATEDIBITMAP(CPU *cpu) {
     }
     ret16(cpu, HBMP(idx), 20);
 }
-void GDI_GETBITMAPBITS(CPU *cpu) { ret16(cpu, 0, 10); }
+/* GetBitmapBits(hbm@8, dwCount@4/6, lpvBits@0/2) — purge 10. The
+ * engine's strip blitter reads each bitmap back into its own scratch
+ * after BitBlt/SelectObject (seg080's five call sites); with the old
+ * no-op stub every readback yielded nothing and the composed rows
+ * never reached the present. Copy min(count, w*h) bytes out. */
+void GDI_GETBITMAPBITS(CPU *cpu) {
+    uint16_t h = a16(cpu, 8);
+    uint32_t count = ((uint32_t)a16(cpu, 6) << 16) | a16(cpu, 4);
+    uint16_t boff = a16(cpu, 0), bseg = a16(cpu, 2);
+    uint16_t range = h & 0xFF00u; int i = (int)(h & 0xFFu) - 1;
+    if (range != 0x0100u || i < 0 || i >= MAXOBJ || !g_bmps[i].used
+        || !g_bmps[i].bits || !bseg || !cpu->sel_base[bseg]) {
+        ret16(cpu, 0, 10);
+        return;
+    }
+    { /* live re-seed: the guest may have re-decoded into the backing */
+      if (g_bmps[i].live) {
+          uint8_t *src = gflat(cpu, g_bmps[i].lv_seg, g_bmps[i].lv_off);
+          if (src && g_bmps[i].w * g_bmps[i].h > 0) bmp_seed(i, src);
+      }
+      int w = g_bmps[i].w, h = g_bmps[i].h;
+      uint8_t *dst = cpu->mem + cpu->sel_base[bseg] + boff;
+      uint32_t cpy;
+      if (g_bmps[i].bpp < 8) {                     /* packed rows, WORD-aligned */
+          int stride = ddb_stride(w, g_bmps[i].bpp);
+          uint8_t *packed = malloc((size_t)stride * h);
+          if (!packed) { ret16(cpu, 0, 10); return; }
+          bmp_pack(g_bmps[i].bits, w, h, g_bmps[i].bpp, packed);
+          cpy = count < (uint32_t)stride * h ? count : (uint32_t)stride * h;
+          memcpy(dst, packed, cpy);
+          free(packed);
+      } else {
+          int n = w * h;
+          cpy = count < (uint32_t)n ? count : (uint32_t)n;
+          memcpy(dst, g_bmps[i].bits, cpy);
+      }
+      { static int gn; if (gn++ < 6)
+          fprintf(stderr, "[getbb] bmp#%d %dx%d count=%u copied=%u -> %04X:%04X\n",
+                  i, g_bmps[i].w, g_bmps[i].h, count, cpy, bseg, boff); }
+      ret16(cpu, (uint16_t)cpy, 10);
+      cpu->dx = (uint16_t)(cpy >> 16);
+      return;
+    }
+}
 void GDI_GETOBJECT(CPU *cpu) { ret16(cpu, 0, 8); }
-void GDI_CREATEFONTINDIRECT(CPU *cpu) { ret16(cpu, 1, 4); }
+/* CreateFontIndirect(lpLogFont@0/2) → font handle; purge 4. LOGFONT:
+ * lfHeight@0, lfWidth@2, lfEscapement@4, lfOrientation@6, lfWeight@8,
+ * lfItalic@10, lfUnderline@11, lfStrikeOut@12, …, lfFaceName@18[32]. The
+ * face, height and weight pick a fonts/ file (font_mac.c). A face that
+ * cannot be loaded yields an untracked handle, so text falls back to the
+ * bitmap font. */
+void GDI_CREATEFONTINDIRECT(CPU *cpu) {
+    uint16_t lseg = a16(cpu, 2), loff = a16(cpu, 0);
+    char face[32];
+    unsigned k = 0;
+    int height = 0, weight = 400, italic = 0, underline = 0;
+    if (lseg) {
+        height = (int16_t)mem_read16(cpu, lseg, loff);
+        weight = (int16_t)mem_read16(cpu, lseg, (uint16_t)(loff + 8));
+        italic = mem_read8(cpu, lseg, (uint16_t)(loff + 10));
+        underline = mem_read8(cpu, lseg, (uint16_t)(loff + 11));
+        for (; k < sizeof face - 1; k++) {
+            uint8_t ch = mem_read8(cpu, lseg, (uint16_t)(loff + 18 + k));
+            if (!ch) break;
+            face[k] = (char)ch;
+        }
+    }
+    face[k] = 0;
+    hwh_font_t *f = hwh_font_open(face, height, weight, italic, underline);
+    int idx = 0;
+    if (f) {
+        for (int i = 0; i < MAXFNT; i++) if (!g_fnts[i].used) { idx = i + 1; break; }
+        if (idx) {
+            g_fnts[idx - 1].used = 1; g_fnts[idx - 1].f = f;
+            g_fnts[idx - 1].weight = weight; g_fnts[idx - 1].italic = italic;
+            g_fnts[idx - 1].underline = underline;
+        }
+    }
+    ret16(cpu, idx ? HFNT(idx) : 1, 4);
+}
 void GDI_CREATEIC(CPU *cpu) { ret16(cpu, 0, 16); }
 /* ── The palette: capture the guest's LOGPALETTE so the Metal presenter can
  * map the indexed framebuffer. HWH realizes an identity 256-entry palette;
@@ -1004,11 +1565,23 @@ void GDI_GETTEXTEXTENT(CPU *cpu) { /* (hdc@6, lpStr@2/4, count@0) → DX:AX exte
     uint16_t hdc = a16(cpu, 6);
     uint16_t so = a16(cpu, 2), ss = a16(cpu, 4);
     uint16_t count = a16(cpu, 0);
-    (void)hdc;
-    /* bring-up width: ~4 px per glyph, height 8 (law: the stock returns the
-     * real GetTextExtentPoint32 cx/cy) */
-    cpu->ax = (uint16_t)(4 * count);
-    cpu->dx = 8;
+    int di = dc_index(hdc);
+    hwh_font_t *f = (di >= 0 && g_dcs[di].cur_font >= 0) ? g_fnts[g_dcs[di].cur_font].f : NULL;
+    if (f) {                                  /* the DC's font: its real advance */
+        uint8_t buf[256];
+        unsigned n = count < sizeof buf ? count : sizeof buf;
+        for (unsigned k = 0; k < n; k++) buf[k] = mem_read8(cpu, ss, (uint16_t)(so + k));
+        int h;
+        cpu->ax = (uint16_t)hwh_font_extent(f, buf, (int)n);
+        hwh_font_metrics(f, &h, NULL, NULL, NULL, NULL, NULL);
+        cpu->dx = (uint16_t)h;
+    } else {
+        /* the 8×8 bitmap font's true cell — runs placed by extent must not
+         * overlap (the old 4 px estimate drew every other run over the
+         * previous one) */
+        cpu->ax = (uint16_t)(8u * count);
+        cpu->dx = 8;
+    }
     ret(cpu, 8);
 }
 void GDI_GETTEXTMETRICS(CPU *cpu) {
@@ -1018,28 +1591,40 @@ void GDI_GETTEXTMETRICS(CPU *cpu) {
      * tmWeight=400. Returning 1 with the struct unfilled left the
      * guest's metrics zeroed (menu text layout garbage). */
     uint16_t toff = a16(cpu, 0), tseg = a16(cpu, 2);
-    (void)a16(cpu, 4);
-    if (tseg) {
-        wr16(cpu, tseg, (uint16_t)(toff + 0), 16);   /* tmHeight */
-        wr16(cpu, tseg, (uint16_t)(toff + 2), 13);   /* tmAscent */
-        wr16(cpu, tseg, (uint16_t)(toff + 4), 3);    /* tmDescent */
-        wr16(cpu, tseg, (uint16_t)(toff + 6), 0);    /* tmInternalLeading */
-        wr16(cpu, tseg, (uint16_t)(toff + 8), 0);    /* tmExternalLeading */
-        wr16(cpu, tseg, (uint16_t)(toff + 10), 8);   /* tmAveCharWidth */
-        wr16(cpu, tseg, (uint16_t)(toff + 12), 8);   /* tmMaxCharWidth */
-        wr16(cpu, tseg, (uint16_t)(toff + 14), 400); /* tmWeight */
-        mem_write8(cpu, tseg, (uint16_t)(toff + 16), 0); /* tmItalic */
-        mem_write8(cpu, tseg, (uint16_t)(toff + 17), 0); /* tmUnderlined */
-        mem_write8(cpu, tseg, (uint16_t)(toff + 18), 0); /* tmStruckOut */
-        mem_write8(cpu, tseg, (uint16_t)(toff + 19), 0); /* tmFirstChar */
-        mem_write8(cpu, tseg, (uint16_t)(toff + 20), 0); /* tmLastChar placeholder */
-        mem_write8(cpu, tseg, (uint16_t)(toff + 21), 0); /* tmDefaultChar */
-        mem_write8(cpu, tseg, (uint16_t)(toff + 22), 0); /* tmBreakChar */
-        mem_write8(cpu, tseg, (uint16_t)(toff + 23), 1); /* tmPitchAndFamily: fixed */
-        mem_write8(cpu, tseg, (uint16_t)(toff + 24), 0); /* tmCharSet */
-        wr16(cpu, tseg, (uint16_t)(toff + 25), 16);  /* tmOverhang */
-        wr16(cpu, tseg, (uint16_t)(toff + 27), 16);  /* tmDigitizedAspectX */
-        wr16(cpu, tseg, (uint16_t)(toff + 29), 16);  /* tmDigitizedAspectY */
+    { int di = dc_index(a16(cpu, 4));
+      hwh_font_t *f = (di >= 0 && g_dcs[di].cur_font >= 0) ? g_fnts[g_dcs[di].cur_font].f : NULL;
+      /* the DC's font's metrics; without a font, the 8×8 bitmap font's cell */
+      int h = 8, asc = 6, desc = 2, lead = 0, aw = 8, mw = 8, wt = 400, ital = 0, und = 0;
+      if (f) {
+          hwh_font_metrics(f, &h, &asc, &desc, &lead, &aw, &mw);
+          wt = g_fnts[g_dcs[di].cur_font].weight;
+          ital = g_fnts[g_dcs[di].cur_font].italic;
+          und = g_fnts[g_dcs[di].cur_font].underline;
+      }
+      if (tseg) {
+        wr16(cpu, tseg, (uint16_t)(toff + 0), (uint16_t)h);      /* tmHeight */
+        wr16(cpu, tseg, (uint16_t)(toff + 2), (uint16_t)asc);    /* tmAscent */
+        wr16(cpu, tseg, (uint16_t)(toff + 4), (uint16_t)desc);   /* tmDescent */
+        wr16(cpu, tseg, (uint16_t)(toff + 6), 0);                /* tmInternalLeading */
+        wr16(cpu, tseg, (uint16_t)(toff + 8), (uint16_t)lead);   /* tmExternalLeading */
+        wr16(cpu, tseg, (uint16_t)(toff + 10), (uint16_t)aw);    /* tmAveCharWidth */
+        wr16(cpu, tseg, (uint16_t)(toff + 12), (uint16_t)mw);   /* tmMaxCharWidth */
+        wr16(cpu, tseg, (uint16_t)(toff + 14), (uint16_t)wt);   /* tmWeight */
+        mem_write8(cpu, tseg, (uint16_t)(toff + 16), (uint8_t)!!ital); /* tmItalic */
+        mem_write8(cpu, tseg, (uint16_t)(toff + 17), (uint8_t)!!und);  /* tmUnderlined */
+        mem_write8(cpu, tseg, (uint16_t)(toff + 18), 0);         /* tmStruckOut */
+        mem_write8(cpu, tseg, (uint16_t)(toff + 19), 0);         /* tmFirstChar */
+        mem_write8(cpu, tseg, (uint16_t)(toff + 20), 255);       /* tmLastChar */
+        mem_write8(cpu, tseg, (uint16_t)(toff + 21), 0);         /* tmDefaultChar */
+        mem_write8(cpu, tseg, (uint16_t)(toff + 22), 32);        /* tmBreakChar */
+        /* tmPitchAndFamily: the bitmap font is fixed-pitch modern; a real
+         * font is variable pitch */
+        mem_write8(cpu, tseg, (uint16_t)(toff + 23), (uint8_t)(f ? 1 : 0x30));
+        mem_write8(cpu, tseg, (uint16_t)(toff + 24), 0);         /* tmCharSet: ANSI */
+        wr16(cpu, tseg, (uint16_t)(toff + 25), 0);               /* tmOverhang */
+        wr16(cpu, tseg, (uint16_t)(toff + 27), 96);              /* tmDigitizedAspectX */
+        wr16(cpu, tseg, (uint16_t)(toff + 29), 96);              /* tmDigitizedAspectY */
+      }
     }
     ret16(cpu, 1, 6);
 }
@@ -1054,10 +1639,53 @@ void GDI_UNREALIZEOBJECT(CPU *cpu) { ret16(cpu, 1, 2); }
 void GDI_GETSYSTEMPALETTEENTRIES(CPU *cpu) { ret16(cpu, 0, 10); }
 void GDI_GETSYSTEMPALETTEUSE(CPU *cpu) { ret16(cpu, 0, 2); }
 void GDI_SETSYSTEMPALETTEUSE(CPU *cpu) { ret16(cpu, 0, 4); }
-void GDI_GETVIEWPORTORGEX(CPU *cpu) { ret(cpu, 6); }
-void GDI_GETWINDOWORGEX(CPU *cpu) { ret(cpu, 6); }
-void GDI_SETVIEWPORTORGEX(CPU *cpu) { ret(cpu, 10); }
-void GDI_SETWINDOWORGEX(CPU *cpu) { ret(cpu, 10); }
+/* ── Coordinate origins. Argument law for these (and every shim entry):
+ * the engine pushes API arguments LEFT TO RIGHT, so the first parameter
+ * sits at the TOP of the argument area (law: BitBlt's hdcDst@18 … rop@2:0;
+ * seg080_3278's `push hdc / push X / push Y / push NULL`). ── */
+/* GetViewportOrgEx(hdc@4, lpPoint@2/0) → POINT {x, y}; purge 6. */
+void GDI_GETVIEWPORTORGEX(CPU *cpu) {
+    uint16_t oseg = a16(cpu, 2), ooff = a16(cpu, 0);
+    int x = 0, y = 0;
+    dc_org_get(a16(cpu, 4), 0, &x, &y);
+    if (oseg) { wr16(cpu, oseg, ooff, (uint16_t)x); wr16(cpu, oseg, (uint16_t)(ooff + 2), (uint16_t)y); }
+    ret16(cpu, 1, 6);
+}
+/* GetWindowOrgEx(hdc@4, lpPoint@2/0) → POINT {x, y}; purge 6. */
+void GDI_GETWINDOWORGEX(CPU *cpu) {
+    uint16_t oseg = a16(cpu, 2), ooff = a16(cpu, 0);
+    int x = 0, y = 0;
+    dc_org_get(a16(cpu, 4), 1, &x, &y);
+    if (oseg) { wr16(cpu, oseg, ooff, (uint16_t)x); wr16(cpu, oseg, (uint16_t)(ooff + 2), (uint16_t)y); }
+    ret16(cpu, 1, 6);
+}
+/* SetViewportOrgEx(hdc@8, X@6, Y@4, lpPoint@2/0) → BOOL; purge 10.
+ * The engine passes X = −rect.left, Y = −rect.top (seg080_3278). */
+void GDI_SETVIEWPORTORGEX(CPU *cpu) {
+    uint16_t hdc = a16(cpu, 8);
+    int x = (int16_t)a16(cpu, 6), y = (int16_t)a16(cpu, 4);
+    uint16_t oseg = a16(cpu, 2), ooff = a16(cpu, 0);
+    int ox = 0, oy = 0;
+    dc_org_get(hdc, 0, &ox, &oy);
+    if (oseg) { wr16(cpu, oseg, ooff, (uint16_t)ox); wr16(cpu, oseg, (uint16_t)(ooff + 2), (uint16_t)oy); }
+    dc_org_set(hdc, 0, x, y);
+    { static int n; if (n++ < 12)
+        fprintf(stderr, "[gdi16] SetViewportOrgEx(DC%u, %d, %d) old=(%d,%d)\n", hdc, x, y, ox, oy); }
+    ret16(cpu, 1, 10);
+}
+/* SetWindowOrgEx(hdc@8, X@6, Y@4, lpPoint@2/0) → BOOL; purge 10. */
+void GDI_SETWINDOWORGEX(CPU *cpu) {
+    uint16_t hdc = a16(cpu, 8);
+    int x = (int16_t)a16(cpu, 6), y = (int16_t)a16(cpu, 4);
+    uint16_t oseg = a16(cpu, 2), ooff = a16(cpu, 0);
+    int ox = 0, oy = 0;
+    dc_org_get(hdc, 1, &ox, &oy);
+    if (oseg) { wr16(cpu, oseg, ooff, (uint16_t)ox); wr16(cpu, oseg, (uint16_t)(ooff + 2), (uint16_t)oy); }
+    dc_org_set(hdc, 1, x, y);
+    { static int n; if (n++ < 12)
+        fprintf(stderr, "[gdi16] SetWindowOrgEx(DC%u, %d, %d) old=(%d,%d)\n", hdc, x, y, ox, oy); }
+    ret16(cpu, 1, 10);
+}
 
 /* GDI.65 CreateRectRgnIndirect — region handle from a RECT struct */
 void GDI_CREATERECTRGNINDIRECT(CPU *cpu) { ret16(cpu, 1, 4); }
@@ -1070,13 +1698,60 @@ void GDI_GETCLIPBOX(CPU *cpu) {
         wr16(cpu, rs, ro, 0);
         wr16(cpu, rs, (uint16_t)(ro + 2), 0);
         wr16(cpu, rs, (uint16_t)(ro + 4), 640);
-        wr16(cpu, rs, (uint16_t)(ro + 6), 455);
+        wr16(cpu, rs, (uint16_t)(ro + 6), 460);
     }
     ret16(cpu, 1, 6);
 }
 
 /* GDI.35 StretchBlt — silent (the offscreen buffer is empty pre-activity) */
-void GDI_STRETCHBLT(CPU *cpu) { ret16(cpu, 1, 24); }
+/* StretchBlt (Borland order, purge 24 — law: seg063_0724's pushes):
+ * hdcDest@22, xDest@20, yDest@18, wDest@16, hDest@14, hdcSrc@12,
+ * xSrc@10, ySrc@8, wSrc@6, hSrc@4, rop@2:0. Equal sizes = the BitBlt
+ * path; otherwise nearest-neighbour. The engine's generic rect-to-rect
+ * blit (seg063) and the strip blitter (seg080) route through here —
+ * with the old success-only stub every such draw vanished. */
+void GDI_STRETCHBLT(CPU *cpu) {
+    uint16_t dst_dc = a16(cpu, 22);
+    int dx = (int16_t)a16(cpu, 20), dy = (int16_t)a16(cpu, 18);
+    uint16_t dw = a16(cpu, 16), dh = a16(cpu, 14);
+    uint16_t src_dc = a16(cpu, 12);
+    int sx = (int16_t)a16(cpu, 10), sy = (int16_t)a16(cpu, 8);
+    uint16_t sw = a16(cpu, 6), sh = a16(cpu, 4);
+    uint32_t rop = ((uint32_t)a16(cpu, 2) << 16) | (uint32_t)a16(cpu, 0);
+    dc_to_device(dst_dc, &dx, &dy);      /* logical → device */
+    dc_to_device(src_dc, &sx, &sy);
+    { static int sn; if (sn++ < 12)
+        fprintf(stderr, "[stretchblt] #%d rop=%06X dst=%04X (%d,%d) %ux%u <- src=%04X (%d,%d) %ux%u\n",
+                sn, rop & 0xFFFFFF, dst_dc, dx, dy, dw, dh, src_dc, sx, sy, sw, sh); }
+    blt_seed_live(cpu);
+    int mono = blt_src_mono(src_dc);
+    struct gsurf D = dc_surface(dst_dc), S = dc_surface(src_dc);
+    if (D.px && S.px && sw && sh && dw && dh) {
+        uint32_t code = rop_index(rop);
+        int dmono = blt_src_mono(dst_dc);
+        uint8_t bki = dc_bk_index(src_dc);
+        int pat = dc_brush_index(dc_index(dst_dc));
+        for (int r = 0; r < (int)dh; r++) {
+            int sr = sy + (int)((uint32_t)r * sh / dh);
+            if (sr < 0 || sr >= S.h) continue;
+            for (int c = 0; c < (int)dw; c++) {
+                int sc = sx + (int)((uint32_t)c * sw / dw);
+                if (sc < 0 || sc >= S.w) continue;
+                int dr = dy + r, dc2 = dx + c;
+                if (dr < 0 || dr >= D.h || dc2 < 0 || dc2 >= D.w) continue;
+                uint8_t sv = S.px[(size_t)sr * S.w + sc];
+                if (mono) sv = sv ? 0xFF : 0x00;
+                else if (dmono) sv = (sv == bki) ? 0xFF : 0x00;
+                size_t di = (size_t)dr * D.w + dc2;
+                uint8_t dpre = D.px[di];
+                uint8_t dv = dmono ? (dpre ? 0xFF : 0x00) : dpre;
+                if (code != ROP_LEAVE) dv = rop3(code, dv, sv, pat);
+                D.px[di] = dmono ? (uint8_t)(dv ? 1 : 0) : dv;
+            }
+        }
+    }
+    ret16(cpu, 1, 24);
+}
 
 /* KERNEL.16 GlobalRealloc — same handle (bump allocator never moves blocks) */
 extern struct { uint32_t base, size; uint16_t sel; } g_heap[512];

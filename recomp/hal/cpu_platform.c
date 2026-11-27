@@ -14,10 +14,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <dlfcn.h>
 
 #include "cpu.h"
 #include "segments.h"
 #include "mem_layout.h"
+#include "win16.h"
 #include "runtime_api.h"
 
 /* ── The CPU instance ── */
@@ -214,6 +216,50 @@ int g_recomp_tick_budget = 1 << 20;   /* ~1M function entries per tick */
  * Dump the registers once (bring-up evidence), then keep going. */
 void recomp_tick(CPU *cpu) {
     g_recomp_tick_budget = 1 << 20;
+    /* RECOMP_EXIT_AFTER_MS=<ms>: exit(0) once the run has been going
+     * that long — a CLEAN exit so the exit dumps ([exitdump], the scene
+     * layers, the [rle] census report) and every atexit hook run.
+     * `timeout`'s SIGTERM skips all of them. */
+    { static uint32_t exit_after; static uint32_t t0;
+      if (!exit_after) {
+          const char *e = getenv("RECOMP_EXIT_AFTER_MS");
+          if (e) exit_after = (uint32_t)strtoul(e, NULL, 10);
+          t0 = hal_timegettime_ms();
+      }
+      if (exit_after && hal_timegettime_ms() - t0 >= exit_after) {
+          fprintf(stderr, "[exitafter] clean exit at %u ms\n",
+                  hal_timegettime_ms() - t0);
+          exit(0);
+      }
+    }
+    { /* THE REFILL WATCHER (RECOMP_WATCH_BUF=seg): the scene's decode
+       * buffer (411A, 0x1100 bytes) is consumed once and never refilled,
+       * stalling the composition. Poll the block's head each tick burst;
+       * on change, log the burst with the fn-ring tail (the filler). */
+      static const char *bseg_env; static uint16_t bseg; static uint32_t bnext;
+      static uint8_t prevh[64];
+      if (!bseg_env) { bseg_env = getenv("RECOMP_WATCH_BUF");
+          if (bseg_env) bseg = (uint16_t)strtoul(bseg_env, NULL, 16); }
+      if (bseg && cpu->sel_base[bseg] && (int32_t)(hal_timegettime_ms() - bnext) >= 0) {
+          bnext = hal_timegettime_ms() + 200;
+          const uint8_t *cur = cpu->mem + cpu->sel_base[bseg];
+          if (memcmp(prevh, cur, sizeof prevh) != 0) {
+              static uint32_t blast;
+              if (hal_timegettime_ms() - blast > 1000) {
+                  blast = hal_timegettime_ms();
+                  fprintf(stderr, "[bufw] %04X head: %02X%02X%02X%02X%02X%02X%02X%02X ring:",
+                          bseg, cur[0], cur[1], cur[2], cur[3],
+                          cur[4], cur[5], cur[6], cur[7]);
+                  for (int k = 8; k > 0; k--) {
+                      const char *nm = g_fn_ring[(g_fn_ring_pos - (unsigned)k) & 4095];
+                      fprintf(stderr, " %s", nm ? nm + 3 : "?");
+                  }
+                  fprintf(stderr, "\n");
+              }
+              memcpy(prevh, cur, sizeof prevh);
+          }
+      }
+    }
     static int shown;
     if (shown++ < 40)
         fprintf(stderr,
@@ -293,19 +339,21 @@ void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
     if (seg == 0x59) { static unsigned m59n; if ((m59n++ % 20) == 0) fprintf(stderr, "[mov59] dispatch %04X:%04X n=%u\n", seg, off, m59n); }
     if (seg == 0x54) { static unsigned m54n; if ((m54n++ % 50) == 1) fprintf(stderr, "[dec54] dispatch %04X:%04X n=%u\n", seg, off, m54n); }
     if (seg == 0x44) { static unsigned m44n; if ((m44n++ % 10) == 1) fprintf(stderr, "[cmd44] dispatch %04X:%04X n=%u\n", seg, off, m44n); }
-    { /* [VERIFY] first-dispatch object dump: the tick dispatch's object fields, so the VMT
-       * contents are visible at tick #1 (400C:00D2 +0x20 held 004E:04CE in the working build). */
+    { /* [VERIFY] first-tick object dump: the object whose method is called
+       * through the vector at es:[bx+0x20] (seg072_0243's tick), so its
+       * fields are visible at tick #1 (400C:00D2 +0x20 held 004E:04CE in
+       * the working boot). */
       static int dumped;
-      if (!dumped && seg == 0 && off == 0x2010) {
+      if (!dumped && seg == mem_read16(cpu, cpu->es, (uint16_t)(cpu->bx + 0x22))
+          && off == mem_read16(cpu, cpu->es, (uint16_t)(cpu->bx + 0x20))) {
           uint16_t os = mem_read16(cpu, cpu->ds, 0x6352);
           uint16_t oo = mem_read16(cpu, cpu->ds, 0x6350);
           dumped = 1;
-          if (os && cpu->sel_base[os]) {
-              fprintf(stderr, "[obj1st] 6350=%04X:%04X dispatch=%04X:%04X fields:", os, oo, seg, off);
-              for (int w = 0; w < 0x30; w += 2)
-                  fprintf(stderr, " +%X=%04X", w, mem_read16(cpu, os, (uint16_t)(oo + w)));
-              fprintf(stderr, "\n");
-          }
+          fprintf(stderr, "[obj1st] vector=%04X:%04X ds=%04X es:bx=%04X:%04X 6350=%04X:%04X fields(es:bx):",
+                  seg, off, cpu->ds, cpu->es, cpu->bx, os, oo);
+          for (int w = 0; w < 0x30; w += 2)
+              fprintf(stderr, " +%X=%04X", w, mem_read16(cpu, cpu->es, (uint16_t)(cpu->bx + w)));
+          fprintf(stderr, "\n");
       } }
     static int log_disp = -1;
     if (log_disp < 0) log_disp = getenv("RECOMP_LOG_DISPATCH") ? 1 : 0;
@@ -333,10 +381,29 @@ void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
             cpu->sp = (uint16_t)(cpu->sp + 4);
             return;
         }
-        if (!(seg == 0 && off == 0x2010))   /* the movie-mode marker misses every tick; rate-limit the spam */
-            fprintf(stderr, "[dispatch] far MISS seg=%u off=%04X (caller ret %p)\n",
-                    seg, off, __builtin_return_address(0));
-        cpu->sp = (uint16_t)(cpu->sp + 4);
+        {   /* a MISS is a call to a target the lifter never emitted: name the
+             * caller (host symbol + the guest far-return frame on the emulated
+             * stack) and rate-limit per target, so a spin cannot flood the log */
+            static struct { uint32_t key; unsigned n; } miss[24];
+            static unsigned other;
+            uint32_t key = ((uint32_t)seg << 16) | off;
+            unsigned i, *cnt = &other;
+            for (i = 0; i < 24 && miss[i].key; i++)
+                if (miss[i].key == key) { cnt = &miss[i].n; break; }
+            if (i < 24 && !miss[i].key) { miss[i].key = key; cnt = &miss[i].n; }
+            (*cnt)++;
+            if (*cnt <= 4 || *cnt % 500000 == 0) {
+                Dl_info di;
+                void *ra = __builtin_return_address(0);
+                const char *sym = (dladdr(ra, &di) && di.dli_sname) ? di.dli_sname : "?";
+                fprintf(stderr, "[dispatch] far MISS %04X:%04X x%u from %s+0x%lx "
+                        "(guest %04X:%04X words %04X %04X %04X)\n", seg, off, *cnt, sym,
+                        (unsigned long)((uintptr_t)ra - (uintptr_t)di.dli_saddr),
+                        cpu->ss, cpu->sp, mem_read16(cpu, cpu->ss, cpu->sp),
+                        mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 2)),
+                        mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4)));
+            }
+        }
     }
 }
 
@@ -365,10 +432,9 @@ void dispatch_near(CPU *cpu, uint16_t seg, uint16_t off) {
 /* ── Public accessors ── */
 CPU *hal_cpu(void) { return &g_cpu; }
 
-void hal_cleanup(void) {
-    free(g_cpu.sel_base);
-    free(g_cpu.mem);
-}
+/* The guest arena stays mapped until process exit: exit-time readers (the
+ * destructor dumps, atexit hooks) still walk guest memory. */
+void hal_cleanup(void) {}
 
 /* ── Runtime symbols that cpu.h declares as extern ── */
 const char *g_fn_ring[4096];
@@ -439,7 +505,7 @@ void recomp_div0(const char *op) {
 }
 
 /* ── The framebuffer (shared with the Metal presenter) ── */
-uint8_t g_idx[640 * 455];
+uint8_t g_idx[640 * 460];
 uint8_t g_pal[256 * 4];
 
 void recomp_sel_write(uint16_t seg, uint16_t off, uint16_t val) { (void)seg; (void)off; (void)val; }

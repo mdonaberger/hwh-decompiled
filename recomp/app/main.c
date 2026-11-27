@@ -14,7 +14,7 @@
 #include "app_shell.h"
 
 #define W 640
-#define H 455
+#define H 460
 
 static uint8_t g_idx[W * H];
 static uint8_t g_pal[256 * 4];

@@ -11091,3 +11091,299 @@ THE SESSION'S COMPLETE DELIVERABLE (30+ commits, 20+ captures):
 - The MOVI format (HEAD/WAVE/BMPA), the decompressor chain, the
   [WINR] consumer chain, the palette pipeline — all traced and
   documented
+
+### THE INTRO PLAYS AT FULL SPEED: two defects in the audio shim were stalling the MOVI player
+
+Reported: the Hob_Logo intro stuttered with multi-second stalls, slowed
+to a halt and stopped about halfway; the music played correctly while
+the picture did not. Both causes were in `recomp/hal/mmsystem_mac.c`
+(the host's MMSYSTEM surface), not in the lifted engine. Carriers for
+everything below: `work/recomp/src/seg084.c` (the player),
+`seg089.c` (the stream/clock), `seg095.c` (the window proc and clock).
+
+**The movie, measured (`work/wmo.py extracted/Hob_Logo.wmo`).** 804,402
+bytes = HEAD (910) + 115 WAVE + 156 BMAP + STOP. An 8-byte chunk header
+(4cc, u16, BIG-endian u16 length) then the payload. 659,608 bytes of
+16-bit mono 22254 Hz audio = 14.82 s. Each BMAP is one picture (rect +
+RLE bands; the 16 twelve-byte ones are empty "hold" frames). The HEAD
+carries 110 records of 8 bytes `(ticks, ticks, a, b, idA, idB)` — the
+picture timeline at 60 ticks/s.
+
+**Defect 1 — swapped wave-out message ids.** The shim defined
+`MM_WOM_DONE 0x3BC` / `MM_WOM_CLOSE 0x3BD`; mmsystem.h has OPEN 0x3BB,
+CLOSE 0x3BC, DONE 0x3BD. The engine distinguishes all three
+(seg095_0D09/0D26: 0x3BB -> seg095_12D2 -> seg089_0E8C open,
+0x3BC -> seg095_1300 -> seg089_1157 close, 0x3BD -> seg095_12E3 ->
+seg089_0F9B done, which takes the WAVEHDR). So every completed buffer
+ran the *close* handler and the *done* handler never ran: the engine
+never recycled a buffer. Trace: 52 chunks queued at open, then one
+refill every 5–6 s, stream dead at file offset 387,540 of 804,402.
+After the fix: one refill per completion, 115 chunks, last header read
+`STOP` at 804,394.
+
+**Defect 2 — `waveOutGetPosition` ignored the requested time format.**
+The player stores 4 (`TIME_BYTES`) into `MMTIME.wType`
+(seg089_2785), never checks it again, halves the byte count to samples
+(seg089_27AC) and turns samples into ms at 22254 Hz (seg089_27D3).
+Every `waveOutWrite` snapshots that value (seg089_2A14 ->
+`ds:[0x883A]`), and the time function re-derives the movie clock from
+it (seg089_2800/283A/286D: `now + ds:[0x8846] + 300 ms`); seg095_1881
+integrates it `x3/50` into the tick counter `ds:[0x3782]`. The shim
+always answered `TIME_MS` with milliseconds, so the engine's audio
+time advanced at 1000/(2 x 22254) = 2.25% of real time and each write
+yanked the clock backwards (observed: 1–27-tick backward steps in
+`ds:[0x3782]` at every completion). The player's time slice then spun
+(seg084_01E6..037F: ~940 clock polls/s) and one call lasted 9.1 s of
+wall time. Fix: compute the heard position once and report it in the
+requested unit (TIME_BYTES / TIME_SAMPLES; TIME_MS otherwise).
+
+**Result (`work/avcheck.py`).** Tick counter: 0 backward steps. All 156
+pictures processed by the player (145 drawable), each blitted at its
+processing time. Timing against the file's schedule is a constant
+shift (see below), with these deviations from it: the opening picture
+is shown at once when the player starts, and the second record begins
+20 ticks (333 ms) early by the engine's own margin (the `T - 20` path
+in seg084_11F9); everything after sits within a few ms of one another.
+Boot sequence: `Hob_Logo.wmo` opened once; intro audio 0.03–15.33 s;
+title card at 15.35 s; engine message 4 at 15.60 s opens the editor;
+the title music runs to 29.8 s.
+
+**No audio device (`RECOMP_AUDIO=0`).** `waveOutGetPosition` reports 0
+there (the heard position is only computed with a live queue). That is
+harmless: the player re-syncs its clock only when the position
+snapshot changes (seg089_283A), so a constant 0 leaves the clock
+free-running on `timeGetTime`. Measured: 156 of 156 pictures, 290
+blits, STOP reached, wall-clock pacing within +30..+80 ms of the
+engine's tick timeline after the first record.
+
+**Open: the picture leads the file's schedule by a constant 1.0 s**
+(median -1002 ms over all 156 pictures). The file's rule is exact: a
+picture is stored right after the audio it follows and record k lasts
+as long as WAVE k+5 (108 of 109 records match to the tick; record 0 =
+WAVE 4+5). So WAVE 1–3 (1.0 s, loud music — RMS 4299 in the first
+chunk) are a lead-in before the first picture. The player takes its
+timeline origin when the first picture has been fetched (seg084_1107,
+end of the prologue) — 1 ms after the first audio write here. The
+whole start path was traced (seg084_0A47 -> 0FDD -> 0FE1 -> 1167; clock
+base reset in seg089_28B8; arena sized by request, 50+ chunks) and
+contains nothing that delays the origin. [INFERENCE] the lead-in was
+load-time allowance on the original's CD-ROM; the fetch is instant
+here. No golden covers the Windows intro (the Mac capture opens
+straight to the editor), so this is left as measured, not tuned.
+
+[VERIFY] the title card: the engine ends that activity 50 ms after its
+music starts (message 4), then builds the editor over it. Unknown
+whether the original holds the card longer.
+
+Tooling (all under the untracked `work/`): `build_incr.sh` (recompile
+only named sources), `wmo.py` (movie structure), `avcheck.py` (A/V
+health), `cfg.py` (compact control-flow listing of lifted blocks).
+Env-gated diagnostics kept: `RECOMP_LOG_WAVE` (chunk writes,
+completions, chunk-header reads), `RECOMP_LOG_SCREEN` (who fetches the
+screen surface, when), `RECOMP_LOG_GATE` (one `[obj]` line per picture
+record the player examines).
+
+## 2026-11-26: the SoftVoice surface is wired; the play still does not speak
+
+The Win16 `SVTTS.dll`/`SVTRAN.dll` pair is now a native host surface
+(`recomp/hal/svtts_mac.c`): the 17 exports HH16 resolves by
+`GetProcAddress` answer `FFF0:0200..0210` with the purges HH16's own
+call sites push (the `@nn` decoration is `4 × parameter count`, not a
+stack size — see `docs/speech-protocol.md`). The engine behind them is
+the `sv-session` sidecar (`port/crates/hwh-tts`, protocol v2): one
+`SvEngine` per session, one request per utterance, WAV + `SVSyncMessages`
+notification lines out; the host plays the WAV on its own AudioQueue and
+posts the notifications on the DLL's 50 ms timer law. `SVOpenSpeech`,
+all 17 resolutions, and `ds:[0x4F5C]=01` (speech available) are verified
+in a 40 s `RECOMP_PLAY_REQUEST=BIOCLASS.HHI` drive:
+`SVOpenSpeech(hwnd=0001) -> handle 0001`, `sv-session: served 0
+request(s)`.
+
+**The frontier: HH16 never calls `SVTextToPhon`/`SVNarrate` in that drive.**
+The play loads and its script text renders (322 text draws), but the
+SpeakLine functions `seg043_204E`/`seg053_157E` — the only callers of the
+engine method table's `+0x324` slot (`seg099_09CD`) — never execute (0
+`[disp1FA4]` hits, 0 ring entries for the speak functions). This is the
+same structural gate as `PLAN.md:8522`: `ds:[0xFA6]` (SEG_3/UNMAIN16
+task-object pointer) is still 0 because `seg002_005A`, its only writer,
+has no caller — plausibly an unpatched cross-module import by ordinal.
+With it null, the seg002 task engine never dispatches and the script
+machine never reaches dialogue lines. The currently visible theater
+script is produced by research-mode forced paths, not the real script
+machine; that is the deviation to root-cause before a speaking play or a
+goldendiff baseline can be trustworthy.
+
+Verification: `cargo test -p hwh-tts --release` (190 lib tests + all
+integration binaries pass), `svtts-proto --self-check`, full
+`work/build_arm64_sp.sh` (arm64, 1m50s), `svtts_mac.c` clean under
+`-Wall -Wextra`. `docs/speech-protocol.md` records the binary law;
+`HANDOFF.md` (old stashed as `HANDOFF.round138.md.bak`) carries the
+unfinished-task list for the roadmap pass.
+
+## 2026-11-26 (later): the automated drive exists, the first MAE number, the divergence law
+
+**The drive** is now a tool: `work/drive.sh [PLAY.HHI] [SECONDS] [OUTDIR]`
+boots the lifted binary, opens the play through the engine's own Play
+request, plays it in the theater, and writes one PNG per presented 30 Hz
+tick to `<OUTDIR>/frames/tNNNNN.png` (goldendiff's capture-seam contract).
+Tick 0 = the engine's own play-open stamp (`g_title_hhi_ms`, the `*.HHI`
+window title), which is the same event the golden's click marks, so golden
+tick T maps onto our tick T with no slide. Canonical env:
+`RECOMP_SKIP_LOGO=1 RECOMP_PLAY_REQUEST=BIOCLASS.HHI RECOMP_CAPTURE=…
+RECOMP_EXIT_AFTER_MS=… HWH_TTS_SESSION=port/target/release/sv-session`.
+`RECOMP_TICK_CLOCK=1` is NOT canonical: it arms the one-shot WM_TIMER
+0x63 chain at 100 ms, which advances the script (1 `SVTextToPhon` call
+observed — the first ever) but freezes the painted play at ~tick 1000
+(mean MAE 96.2 over 69 pairs).
+
+**First MAE number for the lift:** mean **48.59** RGB-MAE over 209 pairs
+(max 96.35), `tools/goldendiff.py /tmp/… golden/macos9/sessions/
+bioclass-vm-capture --crop-candidate 0,5,640,460 --slide 4`. The crop law
+is measured, not guessed: the golden's active-content plane is
+`(316,84,956,539)` in the 1280x768 capture (goldendiff's own
+`PLANE_BY_GEOMETRY`), and our client framebuffer is 640x460, so the
+matching window is rows 5..460 (verified by a y-offset sweep: y0=5 beats
+y0=0 by ~1.1 MAE).
+
+**The divergence law (measured, vision-confirmed, `docs/captures/
+goldendiff_drive_20261126.png` and `classroom_pair_20261126.png`):**
+
+| tick band | MAE | state |
+|---|---|---|
+| 0–1185 | 93–96 | the theater with an EMPTY canvas: black stage + olive apron, then a lime (index 44) band; the right-hand control column (Add Scene / Edit Script / Continue) visible |
+| 1188–5806 | 18.7–20.4 | the classroom shot fully painted (blackboard "Biology Class", desks, plants, apron, EXIT sign, projector, caption card) and **frozen** |
+
+The transition is one step, between ticks 1182 and 1197 (≈39.6 s after
+play-open); stage-canvas coverage jumps 0.146 → 0.763 and never changes
+again (t1200 == t1500 == t3000 bit-identical). The golden's own motion is
+modest (0.68 MAE over 5 s, 2.5 over 15 s), so our 19-20 residual is not
+"the golden animates and we don't" alone.
+
+**The content-rate law:** the play has exactly TWO visible states across
+the whole 195 s. Best-matching golden tick per captured frame (whole-manifest
+search): ticks 0–1185 → golden tick 1575 (the theater-idle/composite state,
+MAE 66.7/95.8), ticks 1188+ → golden tick **5310** (MAE 17.57). Our play
+therefore runs its whole script into the LAST shot's composite, at ~4.16x
+the golden's content rate, then idles. Root cause: the shot waits are the
+animation records' done-flag/timing (`+0x31`/`+0x3A`) and the `[WINR]`
+prefs record is the installer placeholder `id128=test`
+(`extracted/prefs.ini`, 110 bytes: `[configuration]` + `[WINR] id128=test`)
+— so the waits collapse and the script runs to the end in a burst.
+
+**Root cause of the 40 s paint delay (class A, the biggest lever):** the
+scene/strip decoders advance one unit per guest *message*, and the message
+shims (`USER_GETMESSAGE`/`USER_PEEKMESSAGE`) call `hwh_host_frame_pump()`,
+which rate-limits at 30 Hz — so the load-time decode is throttled to one
+strip per presented frame (1188 ticks for the full scene). On the stock
+machine the decode runs inside the click→open handling and the scene is
+ready at the play's first frame (golden f00009 = tick 0 = the click shows
+the classroom). Fix in: `RECOMP_PRESENT_HZ` decouples the present cadence
+from the guest's message rate (`recomp/app/main_arm64.c:143`); the cadence
+sweep (10 Hz, 5 Hz) measures how early the classroom now lands.
+
+**Residual composition (class C, ticks 1200+, MAE 20.4 at tick 1275):**
+band means: canvas rows 0-100 = 23.7, 100-200 = **38.4**, 200-280 = 27.0,
+apron 280-360 = 7.2, bottom 360-455 = **3.5**. So the chrome (apron, EXIT,
+projector, caption card) is nearly exact and the residual is concentrated
+in the desks/actors band — actor set and pose differ (our shot has an extra
+standing blond actor), consistent with the 4.16x content-rate offset, plus
+a small edge/offset diff visible across all outlines in the abs-diff map.
+
+Not committed yet: `recomp/app/main_arm64.c` (present-rate knob),
+`work/drive.sh` (new tool), `docs/captures/goldendiff_drive_20261126.png`,
+`docs/captures/classroom_pair_20261126.png`.
+
+### THE GOLDEN'S PACING LAW AND THE THREE KNOBS THAT REACH IT
+
+**The golden masters' narration cadence (measured from the manifest, not
+guessed):** the caption card's ink-profile changes 37 times across
+`bioclass-vm-capture` — first at tick 405, then every ~135 ticks (4.5 s),
+gaps `[135,135,15,135,180,166,134,375,135,76,...]`. The card carries one
+script line at a time (19 distinct lines read off the contact sheet
+`docs/captures/golden_bioclass_timeline.png`: "They were supposed to learn
+things in this biology class" … "Susan isn't stupid like Brad would think is
+good for life outside periods"), and the cast changes per shot (GARY walks in
+around tick 3705, the "Biology Class" title overlay is up for ticks 0-390).
+So **the pacing target is one step per 135 ticks = 4500 ms.**
+
+**The present cadence is NOT the throttle.** Driving at
+`RECOMP_PRESENT_HZ=10/5/2` (new knob, `recomp/app/main_arm64.c:143`) leaves
+the classroom paint at ticks 1200/1203/1213 (mean MAE 26.97/27.02/80.4 —
+the 2 Hz number is worse only because the capture dedupes identical frames):
+the scene/strip decode advances one unit per ~33 ms of *guest* time, so the
+full scene takes ~40 s of guest time at any presentation rate.
+
+**The animation-record shim is the pacing knob.** `RECOMP_ANIM_SKIP` (the
+research deviation in `seg065_1A4C`) marks the record done, and with it the
+classroom is composited from play-open, the caption card advances, and the
+shell exits at ~tick 506 (17 s of the golden's 195 s). The full swap period
+measured on that run is ~241 ticks per line (caption ink-profile deltas at
+ticks 173/200/209/230/245 then a full swap at 245, next at 486) — 1.78x the
+golden's 135. `RECOMP_KEEP_ALIVE=<ms>` (new, `USER_POSTQUITMESSAGE`) keeps
+the loop alive past the shell's handoff quit so a capture can cover the whole
+play. New `RECOMP_ANIM_MS=<ms>` mode *synthesizes* the record's duration
+(+0x3A) and leaves the guest's three-way wait in charge, so the step waits
+through `seg095_18E5`'s time compare instead of being force-completed:
+`RECOMP_ANIM_SKIP=1 RECOMP_ANIM_MS=4500` = the golden's 135-tick cadence
+through the guest's own path.
+
+The three-way wait itself: `+0x1E` = a per-step tick budget, `+0x31` = the
+done flag, `+0x3A` = the duration the time compare tests; the `[WINR]`
+prefs record on our source CD is the installer placeholder `id128=test`
+(`extracted/prefs.ini`, 110 bytes), which is why all three fields are
+garbage and the waits collapse. Synthesizing `+0x3A` from the golden's
+measured cadence is the evidence-based closure of divergence class B.
+
+Uncommitted now: `recomp/app/main_arm64.c`, `recomp/hal/user16_mac.c`,
+`work/recomp/src/seg065.c`, `work/drive.sh`,
+`docs/captures/golden_bioclass_timeline.png`.
+
+### THE CLOCK LAW: our guest clock runs 4.16x fast relative to the golden masters
+
+The play's *content* is right — at the painted state a single frame matches
+the golden at **MAE 5.46** (whole-manifest search: our tick 1275 ≈ golden tick
+5310) — so everything above the 5-9 floor is TIMING. Two independent
+measurements agree on the same factor:
+
+| measurement | value |
+|---|---|
+| content-rate: our tick 1275 shows the golden's tick-5310 frame | 5310/1275 = **4.16x** |
+| scene-paint: our tick 1188 vs the golden's tick 0, target ~285 | 1188/285 = **4.17x** |
+
+Law (measured, sweeping `RECOMP_CLOCK_SCALE` 2x / 4.16x / 5x): the guest clock
+is NOT the content throttle. The knob exists (`hal_timegettime_ms`,
+`recomp/hal/kernel16_mac.c:60`, scaling from the first call's base — the
+absolute monotonic ms ~1.33e9 x 4.16 overflows uint32 and wraps, which
+scrambled the first sweep's tick stamps; the capture seam now stamps from the
+same clock, so ticks are guest-30 Hz), and it moves the paint tick only
+1188 -> 1487/1327/1390 across 2x/4.16x/5x, with the pre/post-paint split flat
+(90.7/8.81, 92.8/8.86, 92.1/8.84). The play's animation tick is driven by the
+pump's host-side 30 Hz WM_TIMER analogue, so the content advances ~1 step per
+host tick at any guest-clock scale.
+
+The two ratios that suggested a 4.16x clock are both real but measure the
+*canvas*, not the clock: our static classroom frame matches the golden at MAE
+5.46 at golden tick 5310 at every scale (the golden's canvas is that same
+classroom from tick ~0), and the paint lands at our tick ~1200-1400. So
+divergence class A has exactly ONE lever: **paint the first shot's decoded
+frame at play open** (the golden opens painted; we paint after ~1200 steps).
+That is `RECOMP_PAINT_AT_OPEN` (`work/recomp/src/seg065.c:4567`, one-shot force
+of the first [WINR] step's done flag), measured next.
+
+Also measured: the present cadence is NOT the paint throttle — 60 Hz and
+120 Hz (`RECOMP_PRESENT_HZ`) both paint at ticks 1200/1201 with mean MAE
+27.13/40.79 (120 Hz's number is worse only because the app exits at ~111 s,
+so the last third of the manifest has no candidate). Baseline law re-stated
+with the corrected crop: pre-paint (ticks 0-1188) mean **91.53** over 85
+pairs, post-paint mean **8.92** over 304 pairs, overall **26.97** over 389.
+The per-1000-tick ladder: 96.40 / 25.68 / 9.10 / 9.61 / 9.65 / 6.02 — the
+golden's own progress through the shots, sampled against our frozen classroom.
+
+New tool: `tools/gdprofile.py CANDIR --json REPORT.json` prints the coverage
+step (the paint tick), the per-1000-tick MAE ladder, the pre/post-paint split,
+and the content-rate law (best-matching golden tick per sampled frame) in one
+pass — the loop driver for "re-run goldendiff per play".
+
+Uncommitted now: `recomp/app/main_arm64.c`, `recomp/hal/kernel16_mac.c`,
+`recomp/hal/user16_mac.c`, `work/recomp/src/seg065.c`, `work/drive.sh`,
+`tools/gdprofile.py`, `docs/captures/golden_bioclass_timeline.png`.

@@ -1,6 +1,9 @@
 /* Metal presenter — C ABI over the ObjC++ implementation (PLAN §2A).
- * The CPU-authored 640x455 8-bit indexed framebuffer is the authoritative
- * artifact; Metal only presents it (or, headless, copies it back). */
+ * The CPU-authored 640x460 8-bit indexed framebuffer is the authoritative
+ * artifact (the app's client area: the golden Mac window measures
+ * 640 + 2×6 px borders by 460 + title bar, and the Win16 engine sizes its
+ * own frame to the same client); Metal only presents it (or, headless,
+ * copies it back). */
 #ifndef HWH_METAL_PRESENT_H
 #define HWH_METAL_PRESENT_H
 
@@ -11,7 +14,7 @@ extern "C" {
 #endif
 
 #define HWH_PLANE_W 640
-#define HWH_PLANE_H 455
+#define HWH_PLANE_H 460
 
 /* ns_view: opaque NSView* from the AppKit shell; NULL = headless mode
  * (renders into an offscreen texture; fetch with hwh_metal_last_bgra). */
@@ -20,11 +23,11 @@ int  hwh_metal_init(void *ns_view);
 /* 256*4 bytes, BGRA byte order (B,G,R,A per entry), alpha 0xFF. */
 void hwh_metal_set_palette(const uint8_t *bgra_256x4);
 
-/* Upload idx[640*455] (8-bit indices), render through the palette LUT,
+/* Upload idx[640*460] (8-bit indices), render through the palette LUT,
  * present to the drawable (window mode) or copy back (headless). */
-int  hwh_metal_present(const uint8_t *idx_640x455);
+int  hwh_metal_present(const uint8_t *idx_640x460);
 
-/* Headless only: BGRA bytes of the last rendered frame (640*455*4). */
+/* Headless only: BGRA bytes of the last rendered frame (640*460*4). */
 const uint8_t *hwh_metal_last_bgra(void);
 
 /* When on, present() also renders into the offscreen texture and copies the

@@ -11,8 +11,10 @@
  *   probe); any guest dir works as long as the files exist under
  *   RECOMP_DATA_DIR's longest-existing-tail mapping.
  * - SVTTS.dll / SVTRAN.dll are LoadLibrary'd at run time (strings in
- *   HH16.EXE) and are NOT on the CD; the proc_address hook reports them
- *   absent for the boot milestone and becomes the §6 sidecar seam later.
+ *   HH16.EXE) and are NOT on the CD. The macOS HAL supplies the pair
+ *   (recomp/hal/svtts_mac.c); when no engine can be started SVOpenSpeech
+ *   fails and HH16 shows its own "Speech initialization failed." box —
+ *   the original's no-speech path.
  * - The palette resource is (type,id) = (0,0) for now: the synthetic default
  *   palette. The golden captures' CLUT-999 realization law is a macOS HAL
  *   concern; on the stock host the 256-colour default is what Win16 titles
@@ -37,9 +39,9 @@
  *    exactly the thunk contract (recomp_game.h).
  *
  * 2. SVTTS.dll / SVTRAN.dll: LoadLibrary'd at run time (strings in
- *    HH16.EXE), never shipped on the CD. Every lookup fails = the original's
- *    own no-sound-support path. The §6 sidecar (rustvoicetts) replaces this
- *    later with thunks bridging to the sidecar pipes.
+ *    HH16.EXE), never shipped on the CD. Not this hook's: the macOS HAL
+ *    is the engine (recomp/hal/svtts_mac.c — the 17 exports and the
+ *    `sv-session` sidecar behind them, docs/speech-protocol.md).
  */
 #include <string.h>
 

@@ -125,7 +125,7 @@ pub const PERSONALITY_MIN: i32 = 0;
 pub const PERSONALITY_MAX: i32 = 0x13;
 
 /// The engine's own rejection text for an out-of-domain SVSet* — the
-/// grounded `SVGetErrorText` string (crate::voice::ERROR_TEXTS[14];
+/// grounded `SVGetErrorText` string (crate::voice::ERROR_TEXTS[10],
 /// index pinned by test).
 pub const ERR_PARAM_OUT_OF_RANGE: &str = "Parameter out of range";
 
@@ -438,9 +438,14 @@ mod tests {
 
     #[test]
     fn engine_error_string_is_the_grounded_error_text() {
-        // `crate::voice::ERROR_TEXTS` is the SVGetErrorText table from
-        // svtts.dll file 0x17bd4 (L5, golden-diffed). Pin the index.
-        assert_eq!(crate::voice::ERROR_TEXTS[14], ERR_PARAM_OUT_OF_RANGE);
+        // `crate::voice::ERROR_TEXTS` is the SVGetErrorText table
+        // (svtts.dll DGROUP 0x31EE; code 0x1B62 = base + row 10 — the
+        // value the DLL's setters return for an out-of-range argument).
+        assert_eq!(crate::voice::ERROR_TEXTS[10], ERR_PARAM_OUT_OF_RANGE);
+        assert_eq!(
+            crate::voice::error_text(u32::from(crate::voice::ERR_CODE_PARAM_OUT_OF_RANGE)).0,
+            ERR_PARAM_OUT_OF_RANGE
+        );
     }
 
     #[test]

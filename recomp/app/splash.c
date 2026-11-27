@@ -17,7 +17,7 @@
 
 #define SPLASH_W 640
 #define SPLASH_H 463
-extern uint8_t g_idx[640 * 455];
+extern uint8_t g_idx[640 * 460];
 extern uint8_t g_pal[256 * 4];
 
 static int png_read_u32(const unsigned char *p) {
@@ -37,7 +37,7 @@ static int paeth(int a, int b, int c) {
  * replaces (RealizePalette overwrites g_pal at boot; without this the
  * full framebuffer renders as a solid wash of the guest's color 0) */
 static unsigned char s_pal[256 * 4];
-static unsigned char s_img[640 * 455];
+static unsigned char s_img[640 * 460];
 static int s_active;
 
 int hwh_splash_pal_sticky(void) {
@@ -90,8 +90,8 @@ int hwh_splash_load(void) {
         fseek(f, 4, SEEK_CUR);   /* skip the CRC */
         if (!memcmp(ch + 4, "IHDR", 4)) {
             w = png_read_u32(body); h = png_read_u32(body + 4);
-            /* accept 640-wide, 8-bit indexed, any height ≤ 455 */
-            if (w != 640 || body[8] != 8 || body[9] != 3 || h > 455) {
+            /* accept 640-wide, 8-bit indexed, any height ≤ 460 */
+            if (w != 640 || body[8] != 8 || body[9] != 3 || h > 460) {
                 fprintf(stderr, "[splash] unexpected IHDR %dx%d depth=%d ct=%d\n",
                         w, h, body[8], body[9]);
                 free(body); fclose(f); return -4;
@@ -158,9 +158,9 @@ int hwh_splash_load(void) {
     }
     memcpy(s_pal, g_pal, sizeof s_pal);
     s_active = 1;
-    /* the framebuffer is 640x455; copy min(h, 455) rows */
-    memcpy(g_idx, img, (size_t)640 * (h < 455 ? h : 455));
-    memcpy(s_img, img, (size_t)640 * 455);
+    /* the framebuffer is 640x460; copy min(h, 460) rows */
+    memcpy(g_idx, img, (size_t)640 * (h < 460 ? h : 460));
+    memcpy(s_img, img, (size_t)640 * 460);
     free(img);
     fprintf(stderr, "[splash] loaded %s (%dx%d, %d palette entries) -> g_idx\n",
             path, w, h, plte_n);

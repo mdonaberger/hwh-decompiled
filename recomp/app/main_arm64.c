@@ -16,6 +16,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include <signal.h>
+#include <pthread.h>
+#include <unistd.h>
+#include <sys/stat.h>
 
 #include "../hal/win16.h"
 #include "../present/metal_present.h"
@@ -25,7 +29,7 @@
 #include "../hal/cpu_platform.h"
 
 #define W 640
-#define H 455
+#define H 460
 
 /* The guest's GDI writes pixels here (the HAL's screen DC = DC 5). The
  * Metal presenter reads them through hwh_host_frame_pump() below. */
@@ -40,10 +44,61 @@ uint8_t g_pal[256 * 4];
 static uint32_t g_last_present_ms;
 uint32_t g_first_present_ms;   /* for the RECOMP_MENU_OPEN gate */
 static int g_surface_ready;
+volatile sig_atomic_t g_terminate;   /* SIGTERM/SIGINT seen: leave through the normal exit path */
+void on_terminate(int sig) { (void)sig; g_terminate = 1; }
+
+/* ── Frame capture writer ── the capture seam below queues frames; this thread
+ * encodes and writes them, so the engine's own timing is untouched. */
+#define CAP_Q 256
+static uint8_t *g_cap_q[CAP_Q];
+static unsigned g_cap_qn, g_cap_qrd;
+static pthread_mutex_t g_cap_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_cap_cv;
+static const char *g_cap_dir;
+static void *cap_writer(void *arg) {
+    (void)arg;
+    for (;;) {
+        pthread_mutex_lock(&g_cap_mu);
+        while (g_cap_qn == g_cap_qrd) pthread_cond_wait(&g_cap_cv, &g_cap_mu);
+        uint8_t *f = g_cap_q[g_cap_qrd++ % CAP_Q];
+        pthread_mutex_unlock(&g_cap_mu);
+        if (!f) break;                         /* the stop token */
+        uint32_t tick;
+        memcpy(&tick, f, 4);
+        char path[1024];
+        snprintf(path, sizeof path, "%s/frames/t%05u.png", g_cap_dir, tick);
+        if (hwh_write_png(path, f + 4, W, H) != 0)
+            fprintf(stderr, "[capture] could not write %s\n", path);
+        free(f);
+    }
+    return NULL;
+}
+static void cap_start(void) {
+    pthread_cond_init(&g_cap_cv, NULL);
+    pthread_t th;
+    pthread_create(&th, NULL, cap_writer, NULL);
+}
+static void cap_push(uint8_t *f) {
+    pthread_mutex_lock(&g_cap_mu);
+    if (g_cap_qn - g_cap_qrd < CAP_Q) {
+        g_cap_q[g_cap_qn++ % CAP_Q] = f;
+        pthread_cond_signal(&g_cap_cv);
+    } else {
+        free(f);                               /* the writer fell behind */
+    }
+    pthread_mutex_unlock(&g_cap_mu);
+}
+__attribute__((destructor)) static void cap_stop(void) {
+    if (!g_cap_qn) return;
+    cap_push(NULL);
+    for (int i = 0; i < 600 && g_cap_qrd < g_cap_qn; i++) usleep(20000);   /* ≤ 12 s */
+}
 
 void hwh_host_frame_pump(void) {
     extern void hal_pump_timers(void);
     hal_pump_timers();   /* WM_TIMER posts (the guest's armed timers) */
+    { extern volatile sig_atomic_t g_terminate;
+      if (g_terminate) { fprintf(stderr, "[exit] SIGTERM\n"); exit(0); } }
     { /* RECOMP_ANIM_SKIP: the research-mode animation-complete shim.
        * The play script's animation steps wait on the record's done
        * flag (+0x31) and the record's timing (+0x3A). The real [WINR]
@@ -85,7 +140,20 @@ void hwh_host_frame_pump(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     uint32_t now = (uint32_t)(ts.tv_sec * 1000u + ts.tv_nsec / 1000000u);
-    if (now - g_last_present_ms < 33) return;   /* ~30 Hz */
+    { /* The present cadence. 30 Hz is the port's tick law; RECOMP_PRESENT_HZ
+       * decouples it from the guest's message rate. The scene/strip decoders
+       * advance one unit per guest message, so a slower present cadence lets
+       * the guest's own message loop run the load-time decode in a burst (the
+       * stock behavior: the scene is ready at the play's first frame) instead
+       * of one strip per presented frame. */
+      static uint32_t period_ms;
+      if (!period_ms) {
+          const char *hz = getenv("RECOMP_PRESENT_HZ");
+          int h = hz ? atoi(hz) : 0;
+          period_ms = (h > 0 && h <= 1000) ? (uint32_t)(1000 / h) : 33;
+      }
+      if (now - g_last_present_ms < period_ms) return;
+    }
     g_last_present_ms = now;
     { /* RESEARCH DEVIATION (RECOMP_DC4_COMPOSITE): DC4 = the play
        * surface (the child window's 640x455 canvas - the engine
@@ -98,7 +166,7 @@ void hwh_host_frame_pump(void) {
       if (dc4c && *dc4c && g_surface_ready && 0) { /* DISABLED: masks the pump's missing frame blit */
           extern int hwh_dc4_snapshot(uint8_t *dst, int dstlen);
           unsigned nz4 = 0;
-          uint8_t tmp[291200];
+          uint8_t tmp[294400];
           if (hwh_dc4_snapshot(tmp, sizeof tmp)) {
               for (unsigned q = 0; q < sizeof tmp; q += 61) if (tmp[q]) nz4++;
               if (nz4 > 2000)
@@ -112,7 +180,7 @@ void hwh_host_frame_pump(void) {
         if (!tb) tb = getenv("RECOMP_TOOLBAR");
         if (tb && *tb && g_surface_ready) {
             extern int hwh_toolbar_composite(uint8_t *dst, int w, int h);
-            int placed = hwh_toolbar_composite(g_idx, 640, 455);
+            int placed = hwh_toolbar_composite(g_idx, 640, 460);
             static unsigned tn;
             if (placed && (tn++ % 120) == 0)
                 fprintf(stderr, "[toolbar] placed %d buttons\n", placed);
@@ -145,7 +213,7 @@ void hwh_host_frame_pump(void) {
           CPU *cc = hal_cpu();
           if (cc->sel_base[0x4009]) {
               unsigned nz = 0;
-              for (unsigned q = 0; q < 291200; q += 97)
+              for (unsigned q = 0; q < 294400; q += 97)
                   if (cc->mem[cc->sel_base[0x4009] + 0x210 + q]) nz++;
               fprintf(stderr, "[surf] 4009:0210 nz/100=%u of 3002 samples\\n", nz);
               bd = 1;
@@ -167,14 +235,14 @@ void hwh_host_frame_pump(void) {
               { 0x402A, 0xFD10, 306 },
               { 0x402B, 0xFC10, 408 },
           };
-          static uint8_t shadow[455 * 640];
+          static uint8_t shadow[460 * 640];
           static int shadow_valid;
           /* assemble the band image into the shadow, then diff against
            * the last composited frame: copy ONLY on a real band change,
            * so the guest's GDI-drawn UI layer (the captions, the picker
            * boxes) persists between band updates instead of being wiped
            * 30 times a second. */
-          static uint8_t frame[455 * 640];
+          static uint8_t frame[460 * 640];
           for (unsigned k = 0; k < sizeof bands / sizeof bands[0]; k++) {
               if (!cc->sel_base[bands[k].sel]) continue;
               int rows = (k == 4) ? 47 : 102;
@@ -207,7 +275,7 @@ void hwh_host_frame_pump(void) {
           buf4_nz = 0; scn11_nz = 0;
           fprintf(stderr, "[fbc] g_idx:");
           unsigned gz = 0;
-          for (unsigned q = 0; q < 291200; q += 97) if (g_idx[q]) gz++;
+          for (unsigned q = 0; q < 294400; q += 97) if (g_idx[q]) gz++;
           fprintf(stderr, " %u", gz);
           static const struct { uint16_t sel; uint32_t off; const char *nm; } cands[] = {
               { 0x4009, 0x210, "surfobj" },
@@ -226,9 +294,9 @@ void hwh_host_frame_pump(void) {
               uint16_t sel = cands[k].sel;
               if (!cc->sel_base[sel]) continue;
               uint32_t base = cc->sel_base[sel] + (uint16_t)cands[k].off;
-              if (base + 291200 > cc->mem_size) continue;
+              if (base + 294400 > cc->mem_size) continue;
               unsigned nz = 0;
-              for (unsigned q = 0; q < 291200; q += 97)
+              for (unsigned q = 0; q < 294400; q += 97)
                   if (cc->mem[base + q]) nz++;
               if (cands[k].sel == 0x401E) buf4_nz = nz;
               if (cands[k].sel == 0x401C) scn11_nz = nz;
@@ -283,7 +351,7 @@ void hwh_host_frame_pump(void) {
             FILE *fp = fopen(nm, "wb");
             if (fp) {
                 fprintf(fp, "P6\n%u %u\n255\n",
-                        (unsigned)(sizeof g_idx / 455), 455u);
+                        (unsigned)(sizeof g_idx / 460), 460u);
                 for (unsigned i = 0; i < sizeof g_idx; i++) {
                     const uint8_t *c = g_pal + g_idx[i] * 4;  /* BGRA */
                     fputc(c[2], fp); fputc(c[1], fp); fputc(c[0], fp);
@@ -293,6 +361,69 @@ void hwh_host_frame_pump(void) {
                 dump_n++;
             }
         }
+    }
+    { /* ── Capture seam (goldendiff's contract) ──
+       * RECOMP_CAPTURE=<dir>: every presented frame is written as
+       * <dir>/frames/tNNNNN.png — the 640×460 client framebuffer with its
+       * palette, NNNNN = ticks (30 Hz) since the play opened (the "*.HHI"
+       * window title, the engine's own play stamp; RECOMP_CAPTURE_T0_MS
+       * shifts tick 0, RECOMP_CAPTURE_FROM_BOOT numbers from the first
+       * present). Encoding runs off the engine thread; a frame identical to
+       * the previous one is not written (goldendiff's --slide spans such holds). */
+      const char *cap = getenv("RECOMP_CAPTURE");
+      if (cap && *cap && g_surface_ready) {
+          static const char *dir;
+          static int started, t0_set;
+          static uint32_t t0, last_tick = 0xFFFFFFFFu;
+          static uint8_t *last_idx;
+          static uint32_t last_pal[256];
+          if (!started) {
+              started = 1;
+              g_cap_dir = dir = cap;
+              char sub[1024];
+              mkdir(dir, 0755);
+              snprintf(sub, sizeof sub, "%s/frames", dir);
+              mkdir(sub, 0755);
+              last_idx = malloc(sizeof g_idx);
+              cap_start();
+              fprintf(stderr, "[capture] frames -> %s/frames/tNNNNN.png\n", dir);
+          }
+          /* The same ONE clock the guest and the play-open stamp use, so a
+           * RECOMP_CLOCK_SCALE scales the capture's tick stamp too (30
+           * guest-Hz ticks). */
+          extern uint32_t hal_timegettime_ms(void);
+          uint32_t now = hal_timegettime_ms();
+          if (!t0_set) {
+              extern uint32_t g_title_hhi_ms;   /* when the play stamped "*.HHI" */
+              if (getenv("RECOMP_CAPTURE_FROM_BOOT")) { t0 = now; t0_set = 1; }
+              else if (g_title_hhi_ms) {
+                  const char *o = getenv("RECOMP_CAPTURE_T0_MS");
+                  t0 = g_title_hhi_ms + (o ? (uint32_t)atoi(o) : 0);
+                  t0_set = 1;
+                  fprintf(stderr, "[capture] play opened at t0=%u ms\n", t0);
+              }
+          }
+          if (t0_set && (int32_t)(now - t0) >= 0) {
+              uint32_t tick = (uint32_t)((now - t0) * 30u / 1000u);
+              int same = tick == last_tick && !memcmp(g_idx, last_idx, sizeof g_idx)
+                      && !memcmp(g_pal, last_pal, sizeof last_pal);
+              if (!same) {
+                  last_tick = tick;
+                  memcpy(last_idx, g_idx, sizeof g_idx);
+                  memcpy(last_pal, g_pal, sizeof last_pal);
+                  uint8_t *f = malloc(4 + (size_t)W * H * 3);
+                  if (f) {
+                      memcpy(f, &tick, 4);
+                      uint8_t *rgb = f + 4;
+                      for (unsigned i = 0; i < (unsigned)W * H; i++) {
+                          const uint8_t *c = g_pal + g_idx[i] * 4;   /* BGRA */
+                          *rgb++ = c[2]; *rgb++ = c[1]; *rgb++ = c[0];
+                      }
+                      cap_push(f);
+                  }
+              }
+          }
+      }
     }
     hwh_app_pump(0.0008);   /* keep the NSWindow responsive */
 }
@@ -312,29 +443,29 @@ static void hwh_exit_dump(void) {
     FILE *fp = fopen("/tmp/hwh_pal.bin", "wb");
     if (fp) { fwrite(g_pal, 1, 1024, fp); fclose(fp); }
     FILE *fi = fopen("/tmp/hwh_gidx_final.raw", "wb");
-    if (fi) { fwrite(g_idx, 1, 291200, fi); fclose(fi); }
+    if (fi) { fwrite(g_idx, 1, 294400, fi); fclose(fi); }
     /* the scene buffers: scn9 (4019:BA) and scn11 (401C:E6) = the
      * scene-bitmap assembly targets (the census showed them filling) */
     if (cc->sel_base[0x4019]) {
         FILE *f9 = fopen("/tmp/hwh_scn9_final.bin", "wb");
-        if (f9) { fwrite(cc->mem + cc->sel_base[0x4019] + 0xBA, 1, 291200, f9); fclose(f9); }
+        if (f9) { fwrite(cc->mem + cc->sel_base[0x4019] + 0xBA, 1, 294400, f9); fclose(f9); }
     }
     if (cc->sel_base[0x401C]) {
         FILE *f11 = fopen("/tmp/hwh_scn11_final.bin", "wb");
-        if (f11) { fwrite(cc->mem + cc->sel_base[0x401C] + 0xE6, 1, 291200, f11); fclose(f11); }
+        if (f11) { fwrite(cc->mem + cc->sel_base[0x401C] + 0xE6, 1, 294400, f11); fclose(f11); }
     }
     { extern int hwh_dcN_snapshot(uint16_t, uint8_t*, int);
       extern int hwh_dcN_nonzero(uint16_t);
-      static uint8_t buf[291200];
-      for (unsigned dc = 1; dc <= 4; dc++) {
+      static uint8_t buf[294400];
+      for (unsigned dc = 1; dc <= 10; dc++) {
           int nz = hwh_dcN_nonzero((uint16_t)dc);
           fprintf(stderr, "[exitdump] DC%u nz/61=%d\n", dc, nz);
-          if (nz > 500) {
+          if (nz > 0) {
               char path[64];
               snprintf(path, sizeof path, "/tmp/hwh_dc%u_final.raw", dc);
               if (hwh_dcN_snapshot((uint16_t)dc, buf, sizeof buf)) {
                   FILE *f = fopen(path, "wb");
-                  if (f) { fwrite(buf, 1, 291200, f); fclose(f); }
+                  if (f) { fwrite(buf, 1, 294400, f); fclose(f); }
               }
           }
       } }
@@ -344,6 +475,7 @@ static void hwh_exit_dump(void) {
 }
 
 int main(int argc, char *argv[]) {
+    signal(SIGTERM, on_terminate); signal(SIGINT, on_terminate);
     const char *img_path = (argc > 1) ? argv[1] : "work/recomp/mem_image.bin";
 
     /* 0) The Stage-4 surface: the AppKit window first, then Metal on it */
@@ -412,7 +544,7 @@ int main(int argc, char *argv[]) {
                 host->name, host->cs, host->ip);
         return 1;
     }
-    printf("%s returned (ax=%04X)\n", host->name, cpu->ax);
+    fprintf(stderr, "[boot] WinMain returned (ax=%04X)\n", cpu->ax);
 
     /* 4) The engine is now in its message loop. Present via Metal. */
 
