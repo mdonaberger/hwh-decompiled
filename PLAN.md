@@ -11473,13 +11473,45 @@ What the remaining 10.016 is made of (row bands of the plane crop):
 | 4500 | 9.57 | 7.7 | **21.4** | 15.4 | 7.6 | 1.0 | 2.0 |
 
 Rows 0-80 (the blackboard/wall) are a flat ~8.0 - the golden's own JPEG
-chroma floor. Rows 80-240 (the cast band) is the whole remaining gap, and it
-shrinks as the play runs (33.2 -> 18.6): **our cast enters ahead of the
-golden's** (the tick-3000 pair shows the standing blond already in frame), i.e.
-the actor-entrance pacing of the script's action steps. That is the next lever
-toward the ~5.5 floor, and it is a pacing law, not an art or placement bug.
+chroma floor. Rows 80-240 (the cast band) is the whole remaining gap, and the
+reason is bigger than an actor: the golden's canvas is not static at all.
+Diffing the golden's cast band against our (static) canvas across the whole
+recording:
 
-Uncommitted now: `recomp/app/main_arm64.c`, `recomp/hal/kernel16_mac.c`,
-`recomp/hal/user16_mac.c`, `work/recomp/src/seg065.c`, `work/drive.sh`,
-`tools/gdprofile.py`, `tools/goldendiff.py`,
-`docs/captures/golden_pair_tick3000.png`, `docs/captures/golden_bioclass_timeline.png`.
+```
+tick     0 band 34.3    tick  2550 band 20.5    tick  4500 band 13.9
+tick   450 band 29.7    tick  3150 band 24.3    tick  5400 band 18.3
+tick  1500 band 25.1    tick  3300 band 20.0    tick  5550 band 11.1 (end)
+tick  2100 band 20.7    tick  4200 band 30.4
+tick  2250 band 30.7    tick  4350 band 19.1
+```
+
+The sawtooth - rise, then a jump at 2250, 4200, 5450 - is the golden **cutting
+between shots**: the golden's play shows a sequence of scenes (each its own
+static frame) over the 5850 ticks, while our play shows ONE scene the whole
+time, because our whole shot sequence runs inside the 1188 ticks of lobby
+phase. So class C is the shot sequence, at the same ~4.9x rate as class A.
+
+The step ticks scale with the synthesized duration as `ticks/step ~ ms/120`
+(measured: 1000 ms -> 8.4, 4500 ms -> 37.5, 1625 ms -> 9.7 ticks/step), and the
+golden's 120 steps over 5850 ticks want 48 ticks/step -> **`RECOMP_ANIM_MS=5760`**
+is the prediction; it is running against the cut-gated capture now.
+
+Uncommitted now: `work/recomp/src/seg065.c`, `work/drive.sh`.
+
+`RECOMP_ANIM_MS=5760` result: mean **88.30** over 238 pairs, dead flat
+(88.27 / 88.37 / 88.29 / 88.25), the canvas painted at the cut (tick 0
+coverage 0.940) and unchanging to the app's exit at 118 s. So the synthesized
+duration changes WHICH shot leads the play (a full-frame scene at 5760 ms, the
+classroom at the default), and the ms-unset force is the best of the family:
+**10.016 stays the canonical aligned baseline**.
+
+Reading the band law against that: the golden's canvas cuts at 2250 / 4200 /
+5450 - its play is FOUR camera angles of the classroom over 5850 ticks, ours is
+ONE. The classroom is the golden's dominant shot, which is why a single static
+canvas already scores 10.0. The residual ~4.5 above the 5.46 floor is the
+golden's three cuts: shots B/C/D are the next class-C work in the lifted app,
+not a pacing knob - the step-duration family is now exhausted (100/300/1000/
+1625/4500/5760 measured).
+
+Uncommitted now: `work/recomp/src/seg065.c`, `work/drive.sh`, `PLAN.md`.
