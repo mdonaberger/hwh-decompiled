@@ -11514,4 +11514,22 @@ golden's three cuts: shots B/C/D are the next class-C work in the lifted app,
 not a pacing knob - the step-duration family is now exhausted (100/300/1000/
 1625/4500/5760 measured).
 
+### The speech chain as traced (why the sidecar serves 0 requests)
+
+The canonical drive logs exactly one speech line - `[svtts] SVOpenSpeech(hwnd=0001)
+-> handle 0001` - and no `[svtts] SVNarrate`, while the captions visibly spool.
+Traced: `SVNarrate` is slot `ds:[0x8DD0]`, called from exactly one place, the
+wrapper `seg099_0AA0` (`work/recomp/src/seg099.c:1686-1713`: `xor ax,ax` prologue,
+`push si`, `push word ds:[0x3C54]` = the job handle, `call far word ds:[0x8DD0]`).
+The wrapper has **no static callers**: it is reached as a method, dispatched at
+`0063:0A9C` (`work/recomp/src/_dispatch.c:27476`) out of a record far-pointer,
+i.e. the same engine method-dispatch family (`seg095_132A` tree walk) that
+drives the animation steps. So the narration is gated by the same record
+machinery as the pacing, and the caption we see is the *render* half of the
+same record - the play's narration record has a speak action that our run never
+dispatches. Closing it is the TTS wiring's remaining item, and it is a dispatch
+gate, not a shim gap: the 17-export shim, the sidecar spawn and the sync-entry
+posting are already in `recomp/hal/svtts_mac.c` and answered correctly for
+`SVOpenSpeech`.
+
 Uncommitted now: `work/recomp/src/seg065.c`, `work/drive.sh`, `PLAN.md`.
