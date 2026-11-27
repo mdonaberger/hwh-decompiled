@@ -450,28 +450,157 @@ static void sv_close(CPU *cpu) {
     if (sv_logging()) fprintf(stderr, "[svtts] SVCloseSpeech\n");
 }
 
+/* svtran.dll's character classes (DGROUP 0x643, file 0x44363): 0x01/0x81
+ * upper-case letters, 0x02/0x82 lower-case, 0x84 digits, 0x10 punctuation
+ * (the braces of embedded commands included), 0x48 space, 0x28 line
+ * breaks and tabs, 0x20 the control range, 0x00 everything from 0x80. */
+static const uint8_t SVTRAN_CLASS[256] = {
+    0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x28, 0x28, 0x28, 0x28, 0x28, 0x20, 0x20,
+    0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20,
+    0x48, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10,
+    0x84, 0x84, 0x84, 0x84, 0x84, 0x84, 0x84, 0x84, 0x84, 0x84, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10,
+    0x10, 0x81, 0x81, 0x81, 0x81, 0x81, 0x81, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
+    0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x10, 0x10, 0x10, 0x10, 0x10,
+    0x10, 0x82, 0x82, 0x82, 0x82, 0x82, 0x82, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02,
+    0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0x10, 0x10, 0x10, 0x10, 0x20,
+};
+/* svtran.dll's high-character table (cs 0x1c2c, 91 words for 0xa2..0xfc):
+ * 1 where the entry is 1cfe — the accented letters and money signs pass
+ * verbatim — 0 where it is 1ce2, the general path that spaces them. */
+static const uint8_t SVTRAN_HIGH[91] = {
+    1, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0,
+    1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0,
+    0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 1,
+};
+
+/* One byte through the normalizer, svtran 1:1beb-1:1d03: lower case to
+ * upper (1:1c0f), the high table's letters verbatim (1:1c16-1:1c26,
+ * 1:1cfe), ']' a space unless the language allows embedded commands
+ * (1:1ce2-1:1cee), anything else without a class bit in 0x57 a space
+ * (1:1cf4-1:1cee). */
+static uint8_t svtran_normalize(uint8_t c, uint32_t language) {
+    uint8_t cls = SVTRAN_CLASS[c];
+    if (cls & 0x02) return (uint8_t)(c - 0x20);
+    if (c >= 0xA2 && c <= 0xFC && SVTRAN_HIGH[c - 0xA2]) return c;
+    if (c == ']' && !(language & 4)) return ' ';
+    return (cls & 0x57) ? c : ' ';
+}
+
 static void sv_text_to_phon(CPU *cpu) {
     /* SVTextToPhon(DWORD handle, DWORD language, LPSTR buf, DWORD size,
-     * LPSTR text): SVTRAN writes its records into buf and HH16 hands buf
-     * to SVNarrate unread. Here the translation happens in the sidecar at
-     * narrate time, so the call keeps the text. The language is the
-     * engine's English either way here [VERIFY: voice->[0x2A] == 2]. */
+     * LPSTR text), svtran.dll 1:1b30. Decoded and kept: a non-zero handle
+     * is validated (1:1b47-1:1b61); the text goes through the normalizer
+     * into a work buffer that starts with a space (1:1bdd-1:1d10); buf is
+     * cleared and one byte of size held back for its terminator
+     * (1:1d13-1:1d20); every space-delimited word then takes ' ' and the
+     * word's output (1:1e30, 1:1e46) as long as two bytes of size remain;
+     * when they do not, the last separator is terminated and the answer is
+     * 0xffff - the bytes consumed before that word (1:1e2d, 1:1f5c-1:1f84),
+     * which HH16 reports as "Speech: svText2Phon" (seg099_0866). Otherwise
+     * the answer is 0 (1:1f91).
+     *
+     * A word that opens with "{{" and closes with "}}" is an embedded
+     * command (1:1fa0): cx + 2 bytes of size, cx counting from the body
+     * to the first "}" (1:1ffa-1:202f); what is copied starts at the
+     * SECOND "{" and runs through that first "}" (1:1fe0, 1:2042), so
+     * one brace drops at each end, and the body is lower-cased
+     * (1:2061-1:208e). MAIN16's " {{usync 1}} " therefore reaches
+     * SVNarrate as " {usync 1} ". Measured against the lifted DLL by
+     * tools/svtran_difftest.py. The keyword is not checked: "{{x}}"
+     * passes as "{x}".
+     *
+     * NOT decoded: the stages that rewrite an ordinary word (1:4c7e,
+     * 1:20b4, 1:3172, 1:27b8, 1:2fa4, 1:2664). The real DLL spells each
+     * word phonetically there, removes digits, gives symbols words of
+     * its own ("#" → NAH4MBER) and strips braces from inside a word — a
+     * typed "{usync 1}" is SPOKEN as "you-sync" — where this stand-in
+     * hands the word on as the normalizer left it
+     * [VERIFY-svtran-word-stages]; hwh-tts does the spelling from the
+     * word (tools/svtran_oracle.sh prints the real law). Also undecoded:
+     * how a stage itself stops at the end of buf. HH16 reads buf no
+     * further than its first byte (seg099_06c6) and hands it to
+     * SVNarrate; the sidecar is given exactly this buffer, capped at
+     * SV_TEXT_MAX. */
+    uint16_t handle = a16(cpu, 0);
+    uint32_t language = a32(cpu, 4), size = a32(cpu, 8);
+    uint16_t boff = a16(cpu, 12), bseg = a16(cpu, 14);
     uint16_t toff = a16(cpu, 16), tseg = a16(cpu, 18);
-    unsigned n = 0;
+    static uint8_t work[SV_TEXT_MAX + 2];  /* a leading space, the text, a NUL */
+    uint32_t remaining = bseg && size ? size - 1 : 0, out = 0, sep = 0, ret = 0;
+    unsigned wn = 1, si = 1, tn = 0;
+    if (handle && handle != g_sv_handle) { cpu->ax = SV_ERR_HANDLE; cpu->dx = 0; return; }
+    work[0] = ' ';
     if (tseg) {
-        for (; n < SV_TEXT_MAX; n++) {
-            uint8_t ch = mem_read8(cpu, tseg, (uint16_t)(toff + n));
+        for (; wn < sizeof work - 1; wn++) {
+            uint8_t ch = mem_read8(cpu, tseg, (uint16_t)(toff + wn - 1));
             if (!ch) break;
-            /* the protocol is line-based: a line break inside the text is a space to the engine */
-            if (ch == '\n' || ch == '\r') ch = ' ';
-            g_sv_text[n] = (char)ch;
+            work[wn] = svtran_normalize(ch, language);
         }
     }
-    g_sv_text[n] = 0;
+    work[wn] = 0;
+    if (bseg) mem_write8(cpu, bseg, boff, 0);
+    for (;;) {
+        while (work[si] == ' ') si++;            /* 1:1d28 */
+        if (!work[si]) break;                    /* 1:1d3c: no word left */
+        uint32_t consumed = si - 1;              /* 1:1d3f */
+        if ((int32_t)remaining < 2) {            /* 1:1e1c-1:1e2d: buf is full */
+            ret = 0xFFFFFFFFu - consumed;
+            break;
+        }
+        remaining -= 1;                          /* 1:1e46: the separator */
+        sep = out;
+        mem_write8(cpu, bseg, (uint16_t)(boff + out++), ' ');
+        unsigned close = si;
+        if (work[si] == '{' && work[si + 1] == '{') {   /* 1:1fcd: an embedded command */
+            close = si + 2;                             /* 1:1ffa: up to the first "}}" */
+            while (work[close] && !(work[close] == '}' && work[close + 1] == '}')) close++;
+            if (!work[close]) close = si;               /* unterminated: an ordinary word (1:200a) */
+        }
+        if (close > si) {
+            uint32_t n = close - si;          /* cx + 2: the second "{", the body, the first "}" */
+            if ((int64_t)remaining < (int64_t)n) {   /* 1:2026: no room */
+                ret = 0xFFFFFFFFu - consumed;
+                break;
+            }
+            remaining -= n;
+            for (uint32_t k = 1; k <= n; k++) {      /* 1:2042: from the second "{" */
+                uint8_t c = work[si + k];
+                if (SVTRAN_CLASS[c] & 0x01) c = (uint8_t)(c + 0x20);   /* 1:207d: the body lower-cased */
+                mem_write8(cpu, bseg, (uint16_t)(boff + out++), c);
+            }
+            si = close + 2;
+        } else {
+            while (work[si] && work[si] != ' ') {
+                if ((int32_t)remaining < 2) break;   /* the stage stops at buf's end */
+                remaining -= 1;
+                mem_write8(cpu, bseg, (uint16_t)(boff + out++), work[si]);
+                si++;
+            }
+            if (work[si] && work[si] != ' ') {       /* the word did not fit */
+                ret = 0xFFFFFFFFu - consumed;
+                break;
+            }
+        }
+    }
+    /* 1:1f78: a full buf is terminated at the last separator, so it holds
+     * only the words that fit; otherwise at the last word's end */
+    if (ret) out = sep;
+    if (bseg) mem_write8(cpu, bseg, (uint16_t)(boff + out), 0);
+    /* the sidecar gets what SVNarrate's Win16 streamer would have read */
+    for (; tn < SV_TEXT_MAX && bseg; tn++) {
+        uint8_t ch = mem_read8(cpu, bseg, (uint16_t)(boff + tn));
+        if (!ch) break;
+        g_sv_text[tn] = (char)ch;
+    }
+    g_sv_text[tn] = 0;
+    cpu->ax = (uint16_t)ret; cpu->dx = (uint16_t)(ret >> 16);
     if (sv_logging())
-        fprintf(stderr, "[svtts] SVTextToPhon(language=%u, size=%u) \"%s\"\n",
-                (unsigned)a32(cpu, 4), (unsigned)a32(cpu, 8), g_sv_text);
-    cpu->ax = 0; cpu->dx = 0;
+        fprintf(stderr, "[svtts] SVTextToPhon(language=%u, size=%u) -> %04X:%04X \"%s\"\n",
+                (unsigned)language, (unsigned)size, (unsigned)cpu->ax, (unsigned)cpu->dx, g_sv_text);
+    if (sv_logging()) { extern const char *g_fn_ring[]; extern unsigned g_fn_ring_pos;
+        fprintf(stderr, "[svtts]   callers:");
+        for (int k = 28; k > 0; k--) { const char *nm = g_fn_ring[(g_fn_ring_pos - (unsigned)k) & 4095]; fprintf(stderr, " %s", nm ? nm : "?"); }
+        fprintf(stderr, "\n"); }
 }
 
 static uint32_t le32(const unsigned char *p) {

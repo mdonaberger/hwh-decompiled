@@ -11696,3 +11696,84 @@ Changes in this step: `recomp/hal/cpu_platform.c` (census),
 `recomp/app/main_arm64.c` and `recomp/hal/kernel16_mac.c` (the census knob
 is env-gated now instead of forced on), `work/drive.sh` (metric),
 `HHI_FORMAT.md`, `roadmap/tickets/S-01-first-speaking-play-verified.md`.
+
+## 2026-11-27: SVTextToPhon decoded and measured; the marks reach the streamer as {usync 1}
+
+**The shim now carries the translator's export law** (`recomp/hal/svtts_mac.c`,
+`sv_text_to_phon`), decoded from svtran.dll seg 1 `0x1B30`: the handle check
+(`1:1b47-1:1b61`); the normalizer (`1:1beb-1:1d03`: lower case to upper at
+`1:1c0f`, the high-character table at `cs:0x1c2c` — 91 words for 0xa2..0xfc,
+25 of them passing verbatim, the accented letters and the money signs — and
+`]` a space unless the language's bit 2 is set, `1:1ce2-1:1cee`); one byte of
+`size` held back (`1:1d20`); per word a separator and the word's output while
+two bytes remain; a full buffer is terminated at its last separator and
+answers `0xFFFF - bytes consumed` (`1:1f5c-1:1f84`), otherwise 0.
+
+**The embedded-command stage** (`svtran 1:1fa0`, reached from `1:1e5d`): a
+word that opens `{{` and closes `}}` is copied from the SECOND `{` through the
+first `}` (`cx + 2` bytes; the source at `1:1fe0`, the copy at `1:2042`) with
+its body lower-cased (`1:2061-1:208e`). MAIN16's `" {{usync 1}} "` therefore
+reaches SVNarrate as ` {usync 1} ` — single braces — and the keyword is not
+checked there (`{{x}}` passes as `{x}`). This withdraws the earlier reading
+that the streamer parses `{{usync N}}`: hwh-tts's `strip_user_sync` now takes
+the streamer's form `{usync N}`, and the translator's spelling fails by name.
+
+**A measured oracle.** `tools/svtran_oracle.sh` lifts svtran.dll on its own
+(the repo's NE lift into `work/svtran_oracle`, never into `work/recomp`, whose
+lifted tree carries the live probes: 1145 functions, 0.00 % unresolved,
+imports KERNEL x21 and `SVTTS.27`), links it with the app's `cpu_platform.c`,
+`kernel16_mac.c` and `missing_stubs.c`, boots it (`SVTRAN init returned
+(ax=0001)`) and answers stdin lines through the real export.
+`tools/svtran_difftest.py` answers the same lines through the shim:
+**224 lines, 224 agree on the answer and on emptiness, 220 of them also on one
+field per word and every mark verbatim in place, 0 differ** (words of letters
+and `{{usync N}}` marks; four stray-brace lines on answer and emptiness only).
+Its first run caught a real shim bug: a stale check after a command word
+answered `FFFF:FFFF` for `{{usync 1}}Hello`.
+
+**What the real buffer holds — the law the port still lacks.** The real
+buffer is phonetic spellings: ` {{usync 1}} Today was the day that Susan had
+been dreading all year.` → ` {usync 1} TAXDEY4 )WAXZ DHAX DEY4 DHAET SUW4ZUN
+/HAED BIN DREH5DIHNX AO5L YIY5R.` The stages the shim does not decode
+(`1:4c7e`, `1:20b4`, `1:3172`, `1:27b8`, `1:2fa4`, `1:2664`) rewrite the text
+first. Measured with the oracle:
+
+- digits are removed and the rest of the word kept: `20th` → `TIY4 EY5CH`,
+  `20x` → `EH4KS`, `I have 2 cats and 10 dogs.` → `/HAEV  KAE5TS AEND
+  DAA5GZ.`; a word that was only a number takes its suffix with it: `20%`,
+  `$5`, `5$`, `5+6`, `1,000`, `3.14`, `1-2` → nothing.
+- `!` → `.`; `:` and `;` → `.`; `(` and `)` → `,`; `"` → `-`; `?` stays.
+- symbols get spellings of their own, with stresses the LTS does not give
+  the word: `#` → `NAH4MBER` (the LTS of "number" is `NAH5MBER`), `$` →
+  `DAA5LER`, `%` → `PERSEH5NT`, `&` → `AEND`, `*` → `STAA4R`, `+` → `PLAH4S`,
+  `/` → `SLAE4SH`, `<` → `LEH4S DHAEN`, `=` → `IY4KWULZ`, `>` → `GREY4TER
+  DHAEN`, `@` → `AE2T`, `^` → `KAE2RIHT`, `|` → `OH3R`, `~` → `TIH4LDAH`;
+  `[`, `\`, `]`, `_` and a grave accent are dropped.
+- braces inside an ordinary word are stripped and the pieces spoken: a typed
+  `{usync 1}` is SAID as "you-sync" (`YUW5ZIHNK`); only a word that opens
+  `{{` becomes a command.
+
+**Where narration stands.** The speaking drive (BIOCLASS with
+`RECOMP_CMD_POST=72`, on the launcher's standard env — `RECOMP_TICK_FIX=1
+RECOMP_BAND_COMPOSITE=1 RECOMP_KICK_PUMP=1 RECOMP_SEND_CREATE=1
+RECOMP_SKIP_LOGO=1 RECOMP_PLAY_REQUEST=BIOCLASS.HHI RECOMP_CAPTURE=…
+RECOMP_EXIT_AFTER_MS=… RECOMP_LOG_TTS=1
+HWH_TTS_SESSION=port/target/release/sv-session`) now reaches
+`SVTextToPhon(language=1, size=8192) -> 0000:0000 " {usync 1} TODAY WAS THE
+DAY…"` and `SVNarrate(flags=0008, hwnd=0001, handle=0001)` — the first time a
+play's text has reached the sidecar — and the sidecar rejects it: `sv:
+unsupported input char '!' in "BLOOD!"`, with digits and `%` next. That is
+the text law above missing from hwh-tts
+(`port/crates/hwh-tts/src/sv/phonemize/mod.rs`, `phonemize_marked`), not the
+shim: the engine already has `stream::parse_spelling` for spellings and
+`svtran::walk_16` for words, so the measured table can be spoken exactly.
+Until it is ported the drive answers `1B5A`.
+
+Changes in this step: `recomp/hal/svtts_mac.c`, `tools/svtran_oracle.c`,
+`tools/svtran_oracle.sh`, `tools/svtran_oracle_kernels.h`,
+`tools/svtran_difftest.py`, `port/crates/hwh-tts/src/sv/phonemize/commands.rs`
+with its unit tests, `port/crates/hwh-tts/tests/user_sync.rs` (a new test on
+the translator's buffer shape), doc mentions in `sv/phonemize/mod.rs`,
+`sv/engine.rs`, `sv/fn08.rs`, `sv/sync.rs`, and `docs/speech-protocol.md`
+§5.4, which said 1007 never fires: it does, once per mark.
+

@@ -271,12 +271,32 @@ only writer of the marker bytes:
   a token with opcode **820** / **850** at that frame. Token = 6 bytes
   `(opcode, operand, frame)`.
 
-Opcode 850/820 tokens are the "user sync" path (the sibling SDK's
-`usync` family). They occur as neither data nor immediates in either DLL,
-and the play files contain no embedded-command marks (`bioclass.hhi`,
-`demo.hhi`: 0 matches), so **`1007` never fires in normal play**. With
-HH16's `flags = 8`, speech reaches the engine through two messages only:
-`1008` on each mouth-class change, and `1001` at the end.
+Opcode 850/820 tokens are the "user sync" path. No opcode appears as data
+or an immediate in either DLL, and the play files contain no
+embedded-command marks (`bioclass.hhi`, `demo.hhi`: 0 matches) — **but
+`1007` does fire in normal play.** The marks are MAIN16.DLL's own: it
+writes `" {{usync 1}} "` in front of every text chunk it hands to the
+shell's PrepareToSpeakText (lift seg053 data `0xFF55`), so every spoken
+chunk begins ` {{usync 1}} ` (the BIOCLASS drive's first line: ` {{usync 1}}
+Today was the day that Susan had been dreading all year. {{usync 1}}  They…`).
+`svtran.dll` keeps the braces through its normalizer (`'{'` / `'}'` are
+class `0x10` in its character table, DGROUP `0x643`; `1:1cf4`), and its
+first word stage rewrites each such word for the streamer (`1:1fa0`,
+reached from `1:1e5d`): copied from the SECOND `{` through the first `}`
+(`cx + 2` bytes; the source at `1:1fe0`, the copy at `1:2042`), the body
+lower-cased (`1:2061–1:208e`) — so `{{usync 1}}` arrives as `{usync 1}`.
+`svtts.dll` reads single braces: the `'{'` tests at `1:3019` / `1:3953`
+(gated on `voice[0x26] & 0x80`) and the keyword table at `4:35d6`
+(`usync`, after `wordsync` `4:35c6`). The streamer posts 1007 for flag
+byte `+0x17` bit `0x08` (`1:213c`) with the byte it reads at `+0x1b`
+(`1:2143`). [VERIFY-usync-opcode-slot] the `usync` opcode number and the
+builder's store into `+0x1b` were not traced to an instruction; the port
+attaches the operand to the first played record after the mark — the beat
+the engine's `+0x6C` handler steps on (`seg043_1E2A(obj, 8)`).
+
+So with HH16's `flags = 8`, speech reaches the engine through three
+messages: `1008` on each mouth-class change, `1007` on each mark, and
+`1001` at the end. `1003` (flag `0x20`) never fires.
 
 ### 5.5 The mouth table (svtts.dll DGROUP `0x1A0B`, stride `0x1A`, byte-exact)
 
