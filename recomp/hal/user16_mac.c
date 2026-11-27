@@ -879,6 +879,78 @@ void hal_pump_timers(void) {
                   g_main_hwnd);
       }
     }
+    { /* RECOMP_CMD_POST=<hex>[,hex...]: post WM_COMMAND(id) to the frame
+         * once, RECOMP_CMD_DELAY_MS (default 4000) after the play window
+         * got its "*.HHI" title. Diagnostic for the engine's command
+         * handlers (e.g. the script window's Play commands). */
+      static const char *cpost; static int cpost_done;
+      static uint32_t cpost_delay;
+      if (!cpost) {
+          cpost = getenv("RECOMP_CMD_POST");
+          if (cpost && *cpost) {
+              const char *dl = getenv("RECOMP_CMD_DELAY_MS");
+              cpost_delay = dl ? (uint32_t)strtoul(dl, NULL, 0) : 4000;
+          } else {
+              cpost = "";
+          }
+      }
+      if (*cpost && !cpost_done && g_main_hwnd && g_title_hhi_ms
+          && (int32_t)(now - g_title_hhi_ms) > (int32_t)cpost_delay) {
+          cpost_done = 1;
+          for (const char *p = cpost; *p; ) {
+              char *end;
+              unsigned long id = strtoul(p, &end, 16);
+              if (end == p) break;
+              msg_push(g_main_hwnd, 0x0111 /* WM_COMMAND */, (uint16_t)id, 0);
+              fprintf(stderr, "[cmdpost] WM_COMMAND %04lX posted to %u\n",
+                      id, g_main_hwnd);
+              p = (*end == ',') ? end + 1 : end;
+          }
+      }
+    }
+    { /* RECOMP_PLAY_CMD: diagnostic stand-ins for input this build never
+         * produces (the Panel's buttons are never created as windows), fired
+         * once RECOMP_CMD_DELAY_MS (default 5000) after the play title:
+         *   1 = the Panel's Continue handler (commands 0x3C3..0x3C5 ->
+         *       seg032_1336 -> seg047_2046(node));
+         *   2 = the node's own start API seg047_2401(node, 0), node =
+         *       MAIN16 ds:[0x4F50] (set playing, run the paragraph executor). */
+      static int playcmd_done; static uint32_t playcmd_delay; static int playcmd_set;
+      if (!playcmd_set) {
+          playcmd_set = 1;
+          const char *dl = getenv("RECOMP_CMD_DELAY_MS");
+          playcmd_delay = dl ? (uint32_t)strtoul(dl, NULL, 0) : 5000;
+      }
+      int playcmd_mode = getenv("RECOMP_PLAY_CMD") ? atoi(getenv("RECOMP_PLAY_CMD")) : 0;
+      if (playcmd_mode && !playcmd_done && g_cpup && g_title_hhi_ms
+          && (int32_t)(now - g_title_hhi_ms) > (int32_t)playcmd_delay) {
+          playcmd_done = 1;
+          CPU *c = g_cpup;
+          extern void push16(CPU *cpu, uint16_t v);
+          uint16_t save_ds = c->ds, sp0 = c->sp;
+          uint16_t nseg = 0, noff = 0;
+          if (playcmd_mode == 2) {        /* MAIN16's current script node */
+              noff = mem_read16(c, 60, 0x4F50);
+              nseg = mem_read16(c, 60, 0x4F52);
+              push16(c, 0);               /* flag 0 = execute now */
+              push16(c, nseg);
+              push16(c, noff);
+              push16(c, 0);               /* the far return the callee pops */
+              push16(c, 0);
+              dispatch_far(c, 47, 0x2401); /* seg047_2401(node, 0): start + run */
+              c->sp = (uint16_t)(c->sp + 6);
+              fprintf(stderr, "[playcmd] seg047_2401(node=%04X:%04X, 0) -> ax=%04X sp %04X->%04X\n",
+                      nseg, noff, c->ax, sp0, c->sp);
+          } else {
+              push16(c, 0);
+              push16(c, 0);               /* the far return the handler pops */
+              dispatch_far(c, 32, 0x1336); /* the Panel's Continue handler */
+              fprintf(stderr, "[playcmd] dispatched seg032_1336 -> ax=%04X sp %04X->%04X\n",
+                      c->ax, sp0, c->sp);
+          }
+          c->ds = save_ds;
+      }
+    }
     { /* [VERIFY] throwaway: bucket-state trajectory, every 10 s wall */
       static uint32_t next_bq;
       static unsigned bqn;

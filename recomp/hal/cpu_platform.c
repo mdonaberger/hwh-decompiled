@@ -525,7 +525,44 @@ static void fnc_report(void) {
 __attribute__((constructor)) static void fnc_arm(void) {
     if (getenv("RECOMP_FN_COUNT")) atexit(fnc_report);
 }
+/* ── Filtered call trace (RECOMP_RING_SEGS=23,26,...) ──────────────
+ * Every lifted function entry reaches recomp_sp_check (TRACE_FN under
+ * RECOMP_WATCH_SP), so this is the one hook that sees each call in order:
+ * it prints the entries whose lift segment is listed. RECOMP_RING_AFTER=
+ * segNNN_XYYY holds the trace until that function is first entered;
+ * RECOMP_RING_MAX caps the lines. */
+int g_ringf;
+static int rs_segs[24], rs_n, rs_on, rs_max;
+static const char *rs_after;
+__attribute__((constructor)) static void ring_arm(void) {
+    const char *e = getenv("RECOMP_RING_SEGS");
+    if (!e || !*e) return;
+    if (!strcmp(e, "all")) { rs_n = -1; }
+    else for (const char *p = e; *p && rs_n < 24;) {
+        char *q; long v = strtol(p, &q, 10);
+        if (q == p) break;
+        rs_segs[rs_n++] = (int)v; p = (*q == ',') ? q + 1 : q;
+    }
+    rs_after = getenv("RECOMP_RING_AFTER");
+    const char *m = getenv("RECOMP_RING_MAX");
+    rs_max = m ? atoi(m) : 40000;
+    rs_on = rs_after ? 0 : 1;
+    g_ringf = rs_n != 0;
+}
+void recomp_ring_hit(const char *nm) {
+    if (!nm) return;
+    if (!rs_on) {
+        if (!rs_after || strcmp(nm, rs_after)) return;
+        rs_on = 1;
+        fprintf(stderr, "[ring] ==== start at %s ====\n", nm);
+    }
+    int s = (nm[3] - '0') * 100 + (nm[4] - '0') * 10 + (nm[5] - '0');
+    if (rs_n >= 0) { int hit = 0; for (int k = 0; k < rs_n; k++) if (rs_segs[k] == s) { hit = 1; break; } if (!hit) return; }
+    if (rs_max-- <= 0) { g_ringf = 0; fprintf(stderr, "[ring] ==== max ====\n"); return; }
+    fprintf(stderr, "[ring] %s\n", nm);
+}
 void recomp_sp_check(const char *nm) {
+    if (g_ringf) recomp_ring_hit(nm);
     if (!g_fncount || !nm) return;
     uintptr_t h = ((uintptr_t)nm >> 3) * 2654435761u;
     unsigned i = (unsigned)(h >> 47);
