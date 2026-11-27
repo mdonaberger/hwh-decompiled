@@ -11661,6 +11661,18 @@ messages by immediate. **Open question, and the real gate: what starts a
 paragraph in the stock.** It sits upstream of speech, sound and pauses
 alike - which matches the goldendiff finding that our play has no pauses.
 
+The handler table is a second object the shell hands to `_SCRIPTMAIN`:
+`seg005_1E04` (`seg005.c:4954-4964`) stores `arg->[0]` at `ds:[0x4F0C]` and
+`arg->[4]` at `ds:[0x4F10]`, and on the magic `arg->[8] == 0xFFFFFF84`
+builds the table in `arg->[0xA]` through `seg026_16D5` (entered once) - the
+same magic UNMAIN16's `_SCRIPTMAIN` checks. `seg026_02DB` (entered once)
+invokes the app object's slot `+0x104` once per id below `0x3C3`. The host's
+message shims are not the blocker: `PostMessage` is queued
+(`missing_stubs.c:544` -> `hal_msg_push`), and the canonical run handed the
+guest only `MM_WOM_DONE` (0x3BD, 155), mouse `0x200..0x202` (28),
+`MM_WOM_OPEN/CLOSE` (0x3BB/0x3BC, 2 each) and qwave `0xD950` (1): the five
+engine messages were never posted.
+
 **`ds:[0xFA6]` / `seg002_005A` is not the play's script machine.**
 `UNMAIN16.DLL` exports `WEP` (seg 1:00D1) and `_SCRIPTMAIN` (seg 2:0056);
 `seg002_005A` is that export's body, and `ds:[0xFA6]` is in UNMAIN16's own
