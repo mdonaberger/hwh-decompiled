@@ -9,20 +9,43 @@ cd /Users/mitch/Developer/forge.mitch.science/hwh-decompiled
 PC=../pcrecomp
 FLAGS="-std=gnu17 -fgnu89-inline -O2 -w -DRECOMP_IRQ -DRECOMP_WATCH_SP -DRECOMP_WATCH_MEM"
 INC="-Iwork/recomp/runtime -I$PC/runtime/win16 -I$PC/runtime/win16/host"
-rm -rf work/arm64build && mkdir -p work/arm64build
-for f in work/recomp/src/*.c; do
-  clang -c $FLAGS $INC "$f" -o "work/arm64build/$(basename "${f%.c}").o" &
-done
-wait
-for f in recomp/hal/*.c recomp/game.c recomp/app/main_arm64.c recomp/app/splash.c; do
-  clang -c $FLAGS $INC "$f" -o "work/arm64build/$(basename "${f%.c}").o" &
-done
-wait
+OUT="work/arm64build.$$"
+rm -rf "$OUT" && mkdir -p "$OUT"
+
+# compile_every PATTERN...: compile each matching file in parallel; fail if any fails
+compile_every() {
+    local pids=() f extra
+    for f in "$@"; do
+        extra=""
+        # each stub stays a real call: the [stub] census reads its return address
+        case "$f" in *missing_stubs.c) extra="-fno-optimize-sibling-calls" ;; esac
+        clang -c $FLAGS $extra $INC "$f" -o "$OUT/$(basename "${f%.c}").o" &
+        pids+=($!)
+    done
+    local p fail=0
+    for p in "${pids[@]}"; do wait "$p" || fail=1; done
+    if [ "$fail" != 0 ]; then echo "BUILD FAILED: compile errors (see above)" >&2; rm -rf "$OUT"; exit 1; fi
+}
+
+compile_every work/recomp/src/*.c
+compile_every recomp/hal/*.c recomp/game.c recomp/app/main_arm64.c recomp/app/splash.c
 clang -c -O0 -w -DRECOMP_IRQ -DRECOMP_WATCH_SP -fobjc-arc $INC recomp/app/app_shell.mm \
-  -o work/arm64build/app_shell.o
+  -o "$OUT/app_shell.o"
 clang -c -O0 -w -DRECOMP_IRQ -DRECOMP_WATCH_SP -fobjc-arc $INC -Irecomp/present \
-  recomp/present/metal_present.mm -o work/arm64build/metal_present.o
-clang -o work/arm64build/hwh16 work/arm64build/*.o \
-  -framework Metal -framework AppKit -framework Foundation -framework QuartzCore \
-  -framework CoreGraphics -framework AudioToolbox -framework CoreAudio -lc++ -lz 2>&1 | grep -v alignment || true
+  recomp/present/metal_present.mm -o "$OUT/metal_present.o"
+
+if ! clang -o "$OUT/hwh16" "$OUT"/*.o \
+     -framework Metal -framework AppKit -framework Foundation -framework QuartzCore \
+     -framework CoreGraphics -framework CoreText -framework AudioToolbox -framework CoreAudio \
+     -lc++ -lz > /tmp/hwh_link.log 2>&1; then
+    grep -v alignment /tmp/hwh_link.log || true
+    echo "BUILD FAILED: link errors" >&2
+    rm -rf "$OUT"
+    exit 1
+fi
+grep -v alignment /tmp/hwh_link.log || true
+
+rm -rf work/arm64build.prev
+[ -d work/arm64build ] && mv work/arm64build work/arm64build.prev
+mv "$OUT" work/arm64build
 file work/arm64build/hwh16 | head -1
