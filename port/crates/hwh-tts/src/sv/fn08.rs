@@ -2772,6 +2772,30 @@ pub fn emit_utterance(
     ctx: &Ctx,
     classes: &[u16],
 ) -> Vec<CtlEvent> {
+    emit_utterance_marked(phonemes, ctx, classes, &[])
+}
+
+/// [`emit_utterance`] with Hollywood High's user-sync marks: `user_sync`
+/// holds, per record, the operand of the `{usync N}` mark that
+/// introduces it. The record's FIRST frame then carries what the Win16
+/// builder's marker token leaves on a record: flag byte `+0x17` bit
+/// `0x08` — the token handlers' one-shot OR (`or_token_flags`; the strip
+/// at `0x1c205ddc-0x1c205df3`), which the Win16 streamer tests for its
+/// 1007 post (svtts.dll `1:213c`) — and the operand in the token payload
+/// word (the `0x352` target `+0x1e`, `0x1c205d60-0x1c205d8c`). The
+/// Win16 streamer reads that operand at record byte `+0x1b`
+/// (`1:2143`, written at `1:573d`): the 1998 layout the port's events
+/// follow moved it to `+0x1e`. [VERIFY-win16-usync-slot] no instruction
+/// tying the `usync` token to `+0x1b` was traced; Hollywood High ignores
+/// the 1007 value (its `+0x6c` handler, lift `seg043_1e2a`), so the
+/// slot is unobservable in the game. A record that emits no frame hands
+/// its mark to the next frame emitted.
+pub fn emit_utterance_marked(
+    phonemes: &[PhonemeRecord],
+    ctx: &Ctx,
+    classes: &[u16],
+    user_sync: &[Option<u16>],
+) -> Vec<CtlEvent> {
     // the per-record class words now derive inside load_targets from the
     // window codes (the fn+0x1c203040 classifier — see `class_word`); the
     // caller's classes vec stays for the gate harnesses' signature.
@@ -2859,10 +2883,17 @@ pub fn emit_utterance(
         // tables: pad 0x01/0x03, B 0x07, nasal 0x10|0x05 …). The old
         // utterance-level `first` flag applied them once per UTTERANCE.
         let first_flags = Fn08Emitter::first_event_flags(rec.flags);
+        let user_sync = user_sync.get(ri).and_then(|m| *m);
+        if user_sync.is_some() {
+            em.or_token_flags(0x08);
+        }
         for k in 0..frames {
             let mut ev = em.frame(k, rec.code as u8, ctx);
             if k == 0 {
                 ev.flags |= first_flags;
+                if let Some(v) = user_sync {
+                    ev.w1e = v;
+                }
             }
             out.push(ev);
         }

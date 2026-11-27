@@ -62,11 +62,50 @@ impl SoftVoicePhonemizer {
     /// - a character with no LTS coverage at a word position;
     /// - a spelling that cannot be tokenized.
     pub fn phonemize(&self, text: &str) -> Result<(Vec<Token>, Vec<postproc::Rewrite>), String> {
+        let (tokens, rewrites, _, _) = self.phonemize_marked(text)?;
+        Ok((tokens, rewrites))
+    }
+
+    /// [`Self::phonemize`] with the streamer's `{usync N}` marks placed
+    /// (MAIN16's `{{usync N}}` as SVTRAN hands them over — see
+    /// [`commands::strip_user_sync`]). The third result holds, per placed
+    /// mark in text order, the
+    /// index in the returned token stream of the first token after the
+    /// mark (the chunk the mark introduces); the fourth is the operand of
+    /// a mark no phone-yielding chunk follows — one standing after the
+    /// text's last such chunk — if there is one.
+    ///
+    /// A mark arms the NEXT chunk that yields phones: a marker-only chunk
+    /// between the mark and its word (a lone comma) is skipped, and a
+    /// word that yields nothing (`--`) does not consume it.
+    ///
+    /// # Errors
+    /// [`Self::phonemize`]'s, plus the mark syntax (see
+    /// [`commands::strip_user_sync`]).
+    pub fn phonemize_marked(
+        &self,
+        text: &str,
+    ) -> Result<(Vec<Token>, Vec<postproc::Rewrite>, Vec<(usize, u16)>, Option<u16>), String> {
         let (plain, cmds) = commands::strip_commands(text)?;
         let _ = cmds; // commands ride along; EngineParams application is the caller's law
-        let words = plain.split(' ').filter(|w| !w.is_empty());
+        let (plain, usync) = commands::strip_user_sync(&plain)?;
+        let mut pending_usync: Option<u16> = None;
+        let mut placed: Vec<(usize, u16)> = Vec::new();
+        let mut next_mark = 0usize;
+        let mut word_offset = 0usize;
         let mut all: Vec<Token> = Vec::new();
-        for word in words {
+        for word in plain.split(' ') {
+            // the offset counts every segment, empty ones included: a
+            // mark is a space wide, and the spaces around it stay
+            let at = word_offset;
+            word_offset += word.len() + 1;
+            if word.is_empty() {
+                continue;
+            }
+            while next_mark < usync.len() && usync[next_mark].offset <= at {
+                pending_usync = Some(usync[next_mark].value);
+                next_mark += 1;
+            }
             let upper: Vec<u8> = word.bytes().map(|b| b.to_ascii_uppercase()).collect();
             for &b in &upper {
                 if b.is_ascii_digit() {
@@ -109,13 +148,26 @@ impl SoftVoicePhonemizer {
                 if !all.is_empty() {
                     all.push(Token::Mark(0));
                 }
+                if !tokens.is_empty() {
+                    if let Some(v) = pending_usync.take() {
+                        placed.push((all.len(), v));
+                    }
+                }
                 all.append(&mut tokens);
                 for m in marks {
                     all.push(Token::Mark(m));
                 }
             }
         }
-        postproc::apply(&all)
+        // a mark after the last word was never armed
+        if next_mark < usync.len() {
+            pending_usync = Some(usync[usync.len() - 1].value);
+        }
+        // a mark no record followed — one after the last phone-yielding
+        // chunk, or one the sentence terminator cut off — is the
+        // caller's to place on the sentence tail
+        let (tokens, rewrites) = postproc::apply(&all)?;
+        Ok((tokens, rewrites, placed, pending_usync))
     }
 
     fn phonemize_word(&self, upper: &[u8], word: &str) -> Result<Vec<Token>, String> {
@@ -224,8 +276,16 @@ pub fn slice_sentences(text: &str) -> Vec<String> {
 
 impl PhonemeSource for SoftVoicePhonemizer {
     fn phonemize(&self, text: &str) -> Result<Vec<PhonemeRecord>, String> {
-        let (tokens, _) = self.phonemize(text)?;
-        records(&tokens)
+        PhonemeSource::phonemize_marked(self, text).map(|(recs, _, _)| recs)
+    }
+
+    fn phonemize_marked(
+        &self,
+        text: &str,
+    ) -> Result<(Vec<PhonemeRecord>, Vec<(usize, u16)>, Option<u16>), String> {
+        let (tokens, _, placed, trailing) = self.phonemize_marked(text)?;
+        let (recs, placed) = records_marked(&tokens, &placed)?;
+        Ok((recs, placed, trailing))
     }
 }
 
@@ -241,17 +301,63 @@ pub fn code_by_name(name: &str) -> Option<u16> {
         .map(|i| i as u16)
 }
 
+/// Port-internal: where the streamer's `{usync N}` marks land in the
+/// record stream. No binary counterpart — the Win16 builder writes a
+/// marker TOKEN into the record's stream instead (svtts.dll `1:34D9`);
+/// the port carries the placement beside the records and the expander
+/// sets the marker flag on the record's first frame (see
+/// `crate::sv::fn08::emit_utterance_marked`). A mark lands on the next
+/// record written with a non-zero code: the code-0 word-gap pad the
+/// builder inserts first is skipped by the expander and would lose it.
+#[derive(Default)]
+struct UserSyncPlacer {
+    /// `(token index, operand)` marks in token order, and the next to arm.
+    armed: Vec<(usize, u16)>,
+    next: usize,
+    /// The operand waiting for its record.
+    pending: Option<u16>,
+    /// `(record index, operand)` in record order.
+    placed: Vec<(usize, u16)>,
+}
+
+impl UserSyncPlacer {
+    /// Arm the marks standing before token `ti`.
+    fn arm(&mut self, ti: usize) {
+        while self.next < self.armed.len() && self.armed[self.next].0 <= ti {
+            self.pending = Some(self.armed[self.next].1);
+            self.next += 1;
+        }
+    }
+
+    /// A record with this code is about to land at `index`.
+    fn landing(&mut self, index: usize, code: u16) {
+        if code != 0 {
+            if let Some(v) = self.pending.take() {
+                self.placed.push((index, v));
+            }
+        }
+    }
+}
+
 /// The '(' marker's slot-pending writer: OR the pending 0x800 (0x1c0073d8)
 /// into the record and clear the pending word — the builder ORs it into the
-/// NEXT record slot and the write block never clears flags.
+/// NEXT record slot and the write block never clears flags. Also the one
+/// door every single-record write passes: the user-sync placement hooks it.
 fn push_pending(
     out: &mut Vec<PhonemeRecord>,
     pending: &mut u32,
+    placer: &mut UserSyncPlacer,
     mut rec: PhonemeRecord,
 ) {
     rec.flags |= *pending;
     *pending = 0;
+    placer.landing(out.len(), rec.code);
     out.push(rec);
+}
+
+/// [`records_marked`] with no marks placed.
+pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
+    records_marked(tokens, &[]).map(|(recs, _)| recs)
 }
 /// Pack the token stream into phoneme records with REAL codes — the B9
 /// ring law (the captured engine rings are the oracle): stress digits and
@@ -270,7 +376,10 @@ fn push_pending(
 /// # Errors
 /// A token whose name has no T4 record (e.g. an allophone the code table
 /// does not list) — honest failure, never a guessed code.
-pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
+pub fn records_marked(
+    tokens: &[Token],
+    usync_at: &[(usize, u16)],
+) -> Result<(Vec<PhonemeRecord>, Vec<(usize, u16)>), String> {
     fn fold_stress(out: &mut [PhonemeRecord], stress: u16) {
         // 0x1c0072b3-0x1c0072d8: write the digit value into +0x10 and OR
         // 0x30 into +0x16 iff the previous record is a vowel (T1 bit
@@ -354,7 +463,9 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
             None => false,
         }
     }
-    for t in tokens {
+    let mut placer = UserSyncPlacer { armed: usync_at.to_vec(), ..UserSyncPlacer::default() };
+    for (ti, t) in tokens.iter().enumerate() {
+        placer.arm(ti);
         let cons;
         let name = match t {
             Token::Vowel(v, s) => {
@@ -376,7 +487,7 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
                     rec.flags |= 0x100;
                     word_start = false;
                 }
-                push_pending(&mut out, &mut pending_builder_flags, rec);
+                push_pending(&mut out, &mut pending_builder_flags, &mut placer, rec);
                 continue;
             }
             Token::Cons(c) => {
@@ -401,7 +512,7 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
                         r.flags |= 0x100;
                         word_start = false;
                     }
-                    push_pending(&mut out, &mut pending_builder_flags, r);
+                    push_pending(&mut out, &mut pending_builder_flags, &mut placer, r);
                     continue;
                 }
                 let sub = stream::parse_spelling(a).map_err(|e| {
@@ -411,6 +522,9 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
                 if let Some(first) = recs.first_mut() {
                     first.flags |= pending_builder_flags;
                     pending_builder_flags = 0;
+                }
+                if let Some(first) = recs.first() {
+                    placer.landing(out.len(), first.code);
                 }
                 out.extend(recs);
                 continue;
@@ -448,7 +562,7 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
                     // fn+0x04 window in as any record; the emitter and the
                     // contour reader skip it (code 0 / 0-duration frames).
                     if !matches!(out.last().map(|r| r.code), Some(1..=3)) {
-                        push_pending(&mut out, &mut pending_builder_flags, record_with(0, 0));
+                        push_pending(&mut out, &mut pending_builder_flags, &mut placer, record_with(0, 0));
                     }
                     continue;
                 }
@@ -542,8 +656,8 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
                     // only at the sentence end; plain word ends stay bare —
                     // "have" V keeps no release (mhv ring[09] V 37, then F).
                     3 if word_final_consonant(&out) => {
-                        push_pending(&mut out, &mut pending_builder_flags, record_with(0x1c, 0));
-                        push_pending(&mut out, &mut pending_builder_flags, record_with(3, 0));
+                        push_pending(&mut out, &mut pending_builder_flags, &mut placer, record_with(0x1c, 0));
+                        push_pending(&mut out, &mut pending_builder_flags, &mut placer, record_with(3, 0));
                         continue;
                     }
                     _ => {}
@@ -557,9 +671,9 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
                 // every terminated sentence (the last record was already
                 // the '?' itself by the time the final law ran).
                 if matches!(code, 1 | 2) && word_final_consonant(&out) {
-                    push_pending(&mut out, &mut pending_builder_flags, record_with(0x1c, 0));
+                    push_pending(&mut out, &mut pending_builder_flags, &mut placer, record_with(0x1c, 0));
                 }
-                push_pending(&mut out, &mut pending_builder_flags, record_with(*code, 0));
+                push_pending(&mut out, &mut pending_builder_flags, &mut placer, record_with(*code, 0));
                 continue;
             }
         };
@@ -578,7 +692,7 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
             rec.flags |= 0x100;
             word_start = false;
         }
-        push_pending(&mut out, &mut pending_builder_flags, rec);
+        push_pending(&mut out, &mut pending_builder_flags, &mut placer, rec);
     }
     // The sentence-final release (the same law at the stream end) —
     // ACTIVE since the 0x1c render chain landed (this run): the engine
@@ -649,9 +763,9 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
         out[start].flags |= 0x30;
     }
     if word_final_consonant(&out) {
-        push_pending(&mut out, &mut pending_builder_flags, record_with(0x1c, 0));
+        push_pending(&mut out, &mut pending_builder_flags, &mut placer, record_with(0x1c, 0));
     }
-    Ok(out)
+    Ok((out, placer.placed))
 }
 
 /// The per-sentence ring skeleton (fn0c-stream-law §3, the builder's

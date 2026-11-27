@@ -138,6 +138,21 @@ pub trait PhonemeSource {
     /// Implementations return the engine's own failure surfaces (e.g.
     /// the grounded `Phoneme code error` text) — never a guessed stream.
     fn phonemize(&self, text: &str) -> Result<Vec<PhonemeRecord>, String>;
+
+    /// [`Self::phonemize`] with the streamer's `{usync N}` marks
+    /// placed. The second result holds `(record index, operand)` for each
+    /// mark that introduces a record, the third the operand of a mark no
+    /// record follows in this text. A source that does not know the marks
+    /// places none.
+    ///
+    /// # Errors
+    /// As [`Self::phonemize`].
+    fn phonemize_marked(
+        &self,
+        text: &str,
+    ) -> Result<(Vec<PhonemeRecord>, Vec<(usize, u16)>, Option<u16>), String> {
+        self.phonemize(text).map(|recs| (recs, Vec::new(), None))
+    }
 }
 
 /// The phonemes→parameter-frames stage seam (L8/L9 fill this: the
@@ -591,6 +606,36 @@ impl SvEngine {
         };
         Ok(super::phonemize::ring(recs))
     }
+
+    /// [`Self::sentence_ring`] with the sentence's `{usync N}` marks
+    /// placed: per ring record, the operand of the mark that introduces
+    /// it. The phoneme source indexes the records it hands to
+    /// [`super::phonemize::ring`], which prepends four (`ring`'s own
+    /// doc) — those four shift every index. A mark no record follows in
+    /// the sentence lands on the first closing silence.
+    ///
+    /// # Errors
+    /// As [`Self::sentence_ring`], plus the mark syntax.
+    fn sentence_ring_marked(&self, sentence: &str) -> Result<(Vec<PhonemeRecord>, Vec<Option<u16>>), String> {
+        const RING_PREFIX: usize = 4;
+        let (recs, placed, trailing) = match self.phoneme_source.as_ref() {
+            Some(src) => src.phonemize_marked(sentence)?,
+            None => return Err("sv: no phoneme source installed".to_string()),
+        };
+        let ring = super::phonemize::ring(recs);
+        let mut sync_at = vec![None; ring.len()];
+        for (k, v) in placed {
+            if let Some(slot) = sync_at.get_mut(k + RING_PREFIX) {
+                *slot = Some(v);
+            }
+        }
+        if let Some(v) = trailing {
+            if let Some(slot) = sync_at.len().checked_sub(2).and_then(|i| sync_at.get_mut(i)) {
+                *slot = Some(v);
+            }
+        }
+        Ok((ring, sync_at))
+    }
 }
 
 impl VoiceEngine for SvEngine {
@@ -620,7 +665,16 @@ impl SvEngine {
         // the WORK-ctx values: the personality-row sync law (see
         // [`SvEngine::render_config`] for the decoded mapping).
         let ctx = self.render_config();
-        let sentences = super::phonemize::slice_sentences(text);
+        let mut sentences = Vec::new();
+        for sentence in super::phonemize::slice_sentences(text) {
+            // a sentence of nothing but marks has no ring to carry them
+            let (plain, cmds) = super::phonemize::commands::strip_commands(&sentence)?;
+            let (plain, _) = super::phonemize::commands::strip_user_sync(&plain)?;
+            let _ = cmds;
+            if !plain.trim().is_empty() {
+                sentences.push(sentence);
+            }
+        }
         if sentences.is_empty() {
             return Err("sv: no speakable sentence in input".to_string());
         }
@@ -651,7 +705,7 @@ impl SvEngine {
             if si > 0 {
                 renderer.begin_utterance();
             }
-            let ring = self.sentence_ring(sentence)?;
+            let (ring, sync_at) = self.sentence_ring_marked(sentence)?;
             let frames = match self.frame_source.as_ref() {
                 Some(src) => src.frames(&ring, preset, &self.params)?,
                 None => return Err("sv: no frame source installed".to_string()),
@@ -693,7 +747,7 @@ impl SvEngine {
                     u16::from(super::record::classify(super::engine_tables::t4_feature(f.code)))
                 })
                 .collect();
-            let events = super::fn08::emit_utterance(&recs, &ctx, &classes);
+            let events = super::fn08::emit_utterance_marked(&recs, &ctx, &classes, &sync_at);
             // the frame marks for this sentence, placed where its samples land
             let before = marks.len();
             marks.extend(super::sync::sync_marks(&events, DEFAULT_SAMPLE_RATE, all.len() as u64));

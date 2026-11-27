@@ -26,10 +26,13 @@
 //! fourth and last rows off; the compare slot for the mouth class starts
 //! at 0. A notification is due at the START of the record that raised it
 //! (`1:2461` queues it before `1:2168` advances the stream clock). Hollywood
-//! High narrates with flags = 8, so it receives 1008 and the
-//! end-of-utterance 1001 only; no marker token (opcode 820 / 850) occurs in
-//! its play files or in either DLL's data, so 1003 and 1007 never fire
-//! there.
+//! High narrates with flags = 8, so it receives 1008, 1007 and the
+//! end-of-utterance 1001. The 1007s are MAIN16's own: it writes
+//! `" {{usync 1}} "` in front of every chunk it hands to PrepareToSpeakText
+//! (lift seg053 data `0xFF55`; see `super::phonemize::commands::strip_user_sync`),
+//! and the streamer answers the flag-`0x08` record after each mark.
+//! 1003 needs flag `0x20` — an opcode-820 token, which nothing in
+//! Hollywood High emits — so it never fires there.
 //!
 //! The played walk is the renderer's own (`CtlRenderer::render_events`,
 //! `frames::played_words`): the first five written events never play, a

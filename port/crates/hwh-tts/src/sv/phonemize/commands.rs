@@ -137,6 +137,86 @@ pub fn strip_commands(text: &str) -> Result<(String, Vec<Command>), String> {
     Ok((out, commands))
 }
 
+/// One `{usync N}` mark: where it stood in the text (the byte offset of
+/// its `{` in the *stripped* text, i.e. with every mark before it already
+/// removed) and the operand `N`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UserSyncMark {
+    /// Byte offset in the text with all marks removed.
+    pub offset: usize,
+    /// The mark's operand.
+    pub value: u16,
+}
+
+/// Hollywood High's user-sync marks as the Win16 streamer receives them:
+/// `{usync N}`, removed from `text`, each reported with where it stood.
+///
+/// # Evidence
+/// - MAIN16.DLL writes `" {{usync 1}} "` in front of every text chunk it
+///   hands to the shell's PrepareToSpeakText (lift seg053 data `0xFF55`,
+///   second copy after `"maintainCharcter()"`).
+/// - `svtran.dll`'s `SVTextToPhon` rewrites such a word on its way into
+///   `SVNarrate`'s buffer (seg 1 `0x1FA0`, reached from `1:1E5D`): a
+///   word that opens `{{` and closes `}}` is copied from the SECOND `{`
+///   through the first `}` — `cx + 2` bytes, the source at `1:1FE0`, the
+///   copy at `1:2042` — and its body is lower-cased (`1:2061-1:208E`).
+///   So `{{usync 1}}` arrives as `{usync 1}`, among upper-case words.
+///   (`'{'`/`'}'` are class `0x10` in its character table, DGROUP
+///   `0x643`: the normalizer at `1:1CF4` keeps them.)
+/// - `svtts.dll` reads single braces: the `'{'` tests at `1:3019` /
+///   `1:3953` (gated on `voice[0x26] & 0x80`), the keyword table at
+///   `4:35D6` (`usync`, after `wordsync` `4:35C6`).
+/// - The token the builder writes for a marker is `{opcode, operand, 0}`
+///   (`1:34D9`, the `0x334` wordsync form with the operand at `+2`);
+///   the streamer posts 1007 for flag byte `+0x17` bit `0x08`
+///   (`1:213C`) with the value it reads at `+0x1B` (`1:2143`).
+///   [VERIFY-usync-opcode-slot] the `usync` opcode and the builder's
+///   store into `+0x1B` were not traced to an instruction; the port
+///   attaches the operand to the record that follows the mark, the
+///   placement HH16's word highlight is paced by.
+///
+/// Only `usync` is accepted: it is the one keyword Hollywood High emits,
+/// and no other `{…}` command's record law is decoded here. The
+/// translator's `{{…}}` spelling is NOT a mark here — it is what SVTRAN
+/// consumes — and fails by name, so a host that hands MAIN16's raw text
+/// to the streamer cannot pass silently.
+///
+/// # Errors
+/// A `{` without `}`, any other keyword, or an operand above 65535
+/// (the builder's operand is a word).
+pub fn strip_user_sync(text: &str) -> Result<(String, Vec<UserSyncMark>), String> {
+    let mut out = String::with_capacity(text.len());
+    let mut marks = Vec::new();
+    let mut i = 0;
+    while i < text.len() {
+        if text[i..].starts_with('{') {
+            let close = text[i + 1..].find('}').ok_or("embedded command without '}'")?;
+            let body = text[i + 1..i + 1 + close].trim();
+            let mut parts = body.split_whitespace();
+            let kw = parts.next().unwrap_or("");
+            let value = parts.next();
+            if kw != "usync" {
+                return Err(format!("unknown embedded command {{{body}}}"));
+            }
+            let value: u16 = value
+                .ok_or_else(|| "embedded command {usync} needs a value".to_string())?
+                .parse()
+                .map_err(|e| format!("embedded command {{usync}}: bad value: {e}"))?;
+            marks.push(UserSyncMark { offset: out.len(), value });
+            // SVTRAN's buffer pads every mark with spaces (MAIN16 writes
+            // " {{usync 1}} "); a bare `{usync N}word` keeps its word
+            // boundary through the gap the space opens.
+            out.push(' ');
+            i += close + 2;
+        } else {
+            let ch = text[i..].chars().next().expect("non-empty");
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+    Ok((out, marks))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -168,5 +248,31 @@ mod tests {
     #[test]
     fn unterminated_mark_errors() {
         assert!(strip_commands("[\\rate 200").is_err());
+    }
+
+    #[test]
+    fn user_sync_marks_strip_and_report_their_offsets() {
+        let (text, marks) = strip_user_sync(" {usync 1} today was {usync 2}  the day").unwrap();
+        // the leading space stays, the mark itself becomes one space
+        assert_eq!(text, "   today was    the day");
+        assert_eq!(
+            marks,
+            vec![UserSyncMark { offset: 1, value: 1 }, UserSyncMark { offset: 13, value: 2 }]
+        );
+        // the offset counts the stripped text: a mark after a longer mark
+        let (_, marks) = strip_user_sync("a {usync 12} b {usync 3} c").unwrap();
+        assert_eq!(marks.iter().map(|m| m.offset).collect::<Vec<_>>(), vec![2, 6]);
+        assert_eq!(marks.iter().map(|m| m.value).collect::<Vec<_>>(), vec![12, 3]);
+    }
+
+    #[test]
+    fn user_sync_rejects_other_keywords_and_broken_marks() {
+        assert!(strip_user_sync(" {wordsync 1} hello").unwrap_err().contains("unknown embedded command {wordsync 1}"));
+        assert!(strip_user_sync(" {usync 1 hello").unwrap_err().contains("without '}'"));
+        assert!(strip_user_sync(" {usync} hello").unwrap_err().contains("needs a value"));
+        assert!(strip_user_sync(" {usync 70000} hello").unwrap_err().contains("bad value"));
+        assert_eq!(strip_user_sync("plain text").unwrap(), ("plain text".to_string(), vec![]));
+        // the translator's spelling is what SVTRAN consumes, not the streamer
+        assert!(strip_user_sync(" {{usync 1}} hello").unwrap_err().contains("unknown embedded command {{usync 1"));
     }
 }
