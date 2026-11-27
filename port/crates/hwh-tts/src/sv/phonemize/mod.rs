@@ -20,6 +20,10 @@
 //!   number pool `[286]=TUW5EY5TIYSIH2KS\`): digits in input → error;
 //! - the syllable-position law inside the rules ((SP) is approximated —
 //!   [VERIFY-syllable] in postproc.rs).
+//!
+//! Hollywood High's own path does not reach these: its text is translated by
+//! svtran.dll itself, lifted beside the game, and arrives here already
+//! spelled ([`SoftVoicePhonemizer::spelled_tokens`]).
 
 pub mod commands;
 pub mod lts;
@@ -286,6 +290,67 @@ impl PhonemeSource for SoftVoicePhonemizer {
         let (tokens, _, placed, trailing) = self.phonemize_marked(text)?;
         let (recs, placed) = records_marked(&tokens, &placed)?;
         Ok((recs, placed, trailing))
+    }
+
+    fn spelled_marked(
+        &self,
+        text: &str,
+    ) -> Result<(Vec<PhonemeRecord>, Vec<(usize, u16)>, Option<u16>), String> {
+        let (tokens, placed, trailing) = self.spelled_tokens(text)?;
+        let (recs, placed) = records_marked(&tokens, &placed)?;
+        Ok((recs, placed, trailing))
+    }
+}
+
+impl SoftVoicePhonemizer {
+    /// A sentence the translator already spelled — svtran.dll's
+    /// `SVTextToPhon` buffer — read as the Win16 streamer reads it: one
+    /// field per word, a word gap between fields, each field through the
+    /// builder's char map ([`stream::parse_spelling`]), so a field's
+    /// punctuation rides as the builder's own marks and `)WAXZ` keeps its
+    /// linking marker. The marks land as in
+    /// [`SoftVoicePhonemizer::phonemize_marked`]: each on the first phone
+    /// after it.
+    ///
+    /// # Errors
+    /// The mark syntax, and a character the builder's char map does not know.
+    pub fn spelled_tokens(
+        &self,
+        text: &str,
+    ) -> Result<(Vec<Token>, Vec<(usize, u16)>, Option<u16>), String> {
+        let (plain, usync) = commands::strip_user_sync(text)?;
+        let mut all: Vec<Token> = Vec::new();
+        let mut placed: Vec<(usize, u16)> = Vec::new();
+        let mut pending_usync: Option<u16> = None;
+        let mut next_mark = 0usize;
+        let mut at = 0usize;
+        for field in plain.split(' ') {
+            if field.is_empty() {
+                at += 1;
+                continue;
+            }
+            while next_mark < usync.len() && usync[next_mark].offset <= at {
+                pending_usync = Some(usync[next_mark].value);
+                next_mark += 1;
+            }
+            let mut tokens = stream::parse_spelling(field)?;
+            if !all.is_empty() {
+                all.push(Token::Mark(0));
+            }
+            // only a field with a phone takes the mark
+            if let Some(i) = tokens.iter().position(|t| !matches!(t, Token::Mark(_))) {
+                if let Some(v) = pending_usync.take() {
+                    placed.push((all.len() + i, v));
+                }
+            }
+            all.append(&mut tokens);
+            at += field.len() + 1;
+        }
+        // a mark after the last phone was never armed
+        if next_mark < usync.len() {
+            pending_usync = Some(usync[usync.len() - 1].value);
+        }
+        Ok((all, placed, pending_usync))
     }
 }
 

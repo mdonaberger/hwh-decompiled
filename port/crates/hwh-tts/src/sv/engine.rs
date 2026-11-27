@@ -153,6 +153,21 @@ pub trait PhonemeSource {
     ) -> Result<(Vec<PhonemeRecord>, Vec<(usize, u16)>, Option<u16>), String> {
         self.phonemize(text).map(|recs| (recs, Vec::new(), None))
     }
+
+    /// [`Self::phonemize`] on a buffer the translator already spelled:
+    /// svtran.dll's `SVTextToPhon` output — phonetic spellings carrying the
+    /// streamer's `{usync N}` marks — read as the Win16 streamer reads it.
+    /// Results as [`Self::phonemize_marked`].
+    ///
+    /// # Errors
+    /// A source with no spelling reader answers this text.
+    fn spelled_marked(
+        &self,
+        text: &str,
+    ) -> Result<(Vec<PhonemeRecord>, Vec<(usize, u16)>, Option<u16>), String> {
+        let _ = text;
+        Err("sv: this phoneme source does not read spellings".to_string())
+    }
 }
 
 /// The phonemes→parameter-frames stage seam (L8/L9 fill this: the
@@ -616,10 +631,16 @@ impl SvEngine {
     ///
     /// # Errors
     /// As [`Self::sentence_ring`], plus the mark syntax.
-    fn sentence_ring_marked(&self, sentence: &str) -> Result<(Vec<PhonemeRecord>, Vec<Option<u16>>), String> {
+    fn sentence_ring_marked(&self, sentence: &str, spelled: bool) -> Result<(Vec<PhonemeRecord>, Vec<Option<u16>>), String> {
         const RING_PREFIX: usize = 4;
         let (recs, placed, trailing) = match self.phoneme_source.as_ref() {
-            Some(src) => src.phonemize_marked(sentence)?,
+            Some(src) => {
+                if spelled {
+                    src.spelled_marked(sentence)?
+                } else {
+                    src.phonemize_marked(sentence)?
+                }
+            }
             None => return Err("sv: no phoneme source installed".to_string()),
         };
         let ring = super::phonemize::ring(recs);
@@ -652,7 +673,9 @@ impl VoiceEngine for SvEngine {
 }
 
 impl SvEngine {
-    fn render(&self, text: &str, voice: &VoiceSpec) -> Result<(SynthAudio, Vec<SyncMark>), String> {
+    /// `spelled`: `text` is the translator's buffer (phonetic spellings and
+    /// the streamer's marks), not words to spell here.
+    fn render(&self, text: &str, voice: &VoiceSpec, spelled: bool) -> Result<(SynthAudio, Vec<SyncMark>), String> {
         let _ = voice; // vt→personality mapping is golden-side (L5)
         // The FULL grounded chain (ticket L10/L11): text → sentences
         // (the slicer 0x1c00ea30) → spelling/records (L8/L11) → the per-
@@ -668,9 +691,14 @@ impl SvEngine {
         let mut sentences = Vec::new();
         for sentence in super::phonemize::slice_sentences(text) {
             // a sentence of nothing but marks has no ring to carry them
-            let (plain, cmds) = super::phonemize::commands::strip_commands(&sentence)?;
+            let plain = if spelled {
+                sentence.clone()
+            } else {
+                let (plain, cmds) = super::phonemize::commands::strip_commands(&sentence)?;
+                let _ = cmds;
+                plain
+            };
             let (plain, _) = super::phonemize::commands::strip_user_sync(&plain)?;
-            let _ = cmds;
             if !plain.trim().is_empty() {
                 sentences.push(sentence);
             }
@@ -705,7 +733,7 @@ impl SvEngine {
             if si > 0 {
                 renderer.begin_utterance();
             }
-            let (ring, sync_at) = self.sentence_ring_marked(sentence)?;
+            let (ring, sync_at) = self.sentence_ring_marked(sentence, spelled)?;
             let frames = match self.frame_source.as_ref() {
                 Some(src) => src.frames(&ring, preset, &self.params)?,
                 None => return Err("sv: no frame source installed".to_string()),
@@ -773,24 +801,28 @@ impl SvEngine {
 
     /// [`VoiceEngine::speak`]'s chain without the frame marks.
     fn synthesize(&self, text: &str, voice: &VoiceSpec) -> Result<SynthAudio, String> {
-        self.render(text, voice).map(|(audio, _)| audio)
+        self.render(text, voice, false).map(|(audio, _)| audio)
     }
 
-    /// The utterance with its frame marks: the same chain as
-    /// [`VoiceEngine::speak`], plus where each played frame sits on the
-    /// sample timeline and the record facts the SoftVoice streamer turns
-    /// into `SVSyncMessages` ([`super::sync`]). A mark's `sample` indexes
-    /// `Utterance::audio`'s samples. The sentinel renders with no marks.
+    /// SVNarrate's utterance: `spelling` is the buffer SVTRAN's
+    /// `SVTextToPhon` wrote — phonetic spellings, digits removed, symbols
+    /// with spellings of their own, and MAIN16's `{{usync N}}` marks as
+    /// `{usync N}` — read as the Win16 streamer reads it. The chain is
+    /// [`VoiceEngine::speak`]'s from the spelled sentence on: where each
+    /// played frame sits on the sample timeline and the record facts the
+    /// streamer turns into `SVSyncMessages` ([`super::sync`]). A mark's
+    /// `sample` indexes `Utterance::audio`'s samples. The sentinel renders
+    /// with no marks.
     ///
     /// # Errors
     /// The same surfaces as `speak`.
-    pub fn speak_with_marks(&self, text: &str, voice: &VoiceSpec) -> Result<Utterance, String> {
-        match Self::parse_sentinel(text) {
+    pub fn speak_translated(&self, spelling: &str, voice: &VoiceSpec) -> Result<Utterance, String> {
+        match Self::parse_sentinel(spelling) {
             Some(r) => r.map(|ms| {
                 let audio = Self::sentinel_silence(ms);
                 Utterance { audio, marks: Vec::new() }
             }),
-            None => self.render(text, voice).map(|(audio, marks)| Utterance { audio, marks }),
+            None => self.render(spelling, voice, true).map(|(audio, marks)| Utterance { audio, marks }),
         }
     }
 }

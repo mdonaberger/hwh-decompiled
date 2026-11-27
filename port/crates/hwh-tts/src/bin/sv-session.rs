@@ -7,7 +7,10 @@
 //! HH16's order (personality first, the engine's own reset law), through the
 //! engine's domain checks: an out-of-range value changes nothing, exactly as
 //! the DLL's setters answer `0x1B62` and store nothing (svtts.dll 1:cc58).
-//! The text is then spoken with [`SvEngine::speak_with_marks`] and answered
+//! The request's `text` is the translator's buffer — what the host's
+//! SVTextToPhon wrote into the guest's `buf` for SVNarrate — and is spoken
+//! with [`SvEngine::speak_translated`]: the phonetic spellings read as the
+//! Win16 streamer reads them, the `{usync N}` marks placed. It is answered
 //! with the PCM plus the `SVSyncMessages` the SoftVoice streamer would post
 //! for the request's narrate flags (`sv::sync::notifications`).
 //!
@@ -72,7 +75,7 @@ fn apply_params(engine: &mut SvEngine, sv: &SvParams) {
 fn speak(engine: &mut SvEngine, r: &Request) -> Result<Response, u16> {
     apply_params(engine, &r.sv);
     let voice = VoiceSpec { voice: r.vt, ..VoiceSpec::default() };
-    let utterance = match engine.speak_with_marks(&r.text, &voice) {
+    let utterance = match engine.speak_translated(&r.text, &voice) {
         Ok(u) => u,
         Err(e) if e == NO_SPEAKABLE => {
             eprintln!("sv-session: nothing speakable in {:?} — an empty utterance", r.text);
