@@ -805,8 +805,8 @@ impl SvEngine {
     }
 
     /// SVNarrate's utterance: `spelling` is the buffer SVTRAN's
-    /// `SVTextToPhon` wrote — phonetic spellings, digits removed, symbols
-    /// with spellings of their own, and MAIN16's `{{usync N}}` marks as
+    /// `SVTextToPhon` wrote — phonetic spellings, numbers and symbols
+    /// spoken, and MAIN16's `{{usync N}}` marks as
     /// `{usync N}` — read as the Win16 streamer reads it. The chain is
     /// [`VoiceEngine::speak`]'s from the spelled sentence on: where each
     /// played frame sits on the sample timeline and the record facts the

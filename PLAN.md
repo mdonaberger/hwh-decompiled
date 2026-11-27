@@ -11738,10 +11738,14 @@ been dreading all year.` → ` {usync 1} TAXDEY4 )WAXZ DHAX DEY4 DHAET SUW4ZUN
 (`1:4c7e`, `1:20b4`, `1:3172`, `1:27b8`, `1:2fa4`, `1:2664`) rewrite the text
 first. Measured with the oracle:
 
-- digits are removed and the rest of the word kept: `20th` → `TIY4 EY5CH`,
-  `20x` → `EH4KS`, `I have 2 cats and 10 dogs.` → `/HAEV  KAE5TS AEND
-  DAA5GZ.`; a word that was only a number takes its suffix with it: `20%`,
-  `$5`, `5$`, `5+6`, `1,000`, `3.14`, `1-2` → nothing.
+- **WITHDRAWN** (see "2026-11-27, night", at the end of this file): "digits
+  are removed and the rest of the word kept … `20%`, `$5`, `5+6`,
+  `1,000`, `3.14` → nothing". That reading came from an oracle whose local
+  heap was the NE header's 1024 bytes: the number stage asks that heap for
+  its buffer and gave up silently. With the data segment's whole 64 KB the
+  stock says `20%` → `TWEH5NIY PERSEH5NT`, `3.14` → `THRIY5 POY5NT WAH5N
+  FOH5R`, `20th` → `TWEH5NIY TIY4 EY5CH`, `I have 2 cats and 10 dogs.` →
+  `/HAEV TUW5 KAE5TS AEND TEH5N DAA5GZ.`
 - `!` → `.`; `:` and `;` → `.`; `(` and `)` → `,`; `"` → `-`; `?` stays.
 - symbols get spellings of their own, with stresses the LTS does not give
   the word: `#` → `NAH4MBER` (the LTS of "number" is `NAH5MBER`), `$` →
@@ -11847,4 +11851,56 @@ missing_stubs.c,cpu_platform.c}`, `recomp/app/main_arm64.c`,
 phonemize/mod.rs,bin/sv-session.rs}`, `port/crates/hwh-tts/tests/user_sync.rs`,
 `docs/speech-protocol.md` §5.4.
 
+
+
+## 2026-11-27, night: the translator's data segment gets its 64 KB — it speaks numbers
+
+**A review finding, still valid by another path.** The hand-decoded stand-in's
+silent `work[]` truncation had gone with the stand-in, but the sidecar's copy
+of the translation (`g_sv_text`) was still capped at 2047 characters: a longer
+buffer lost its tail without a word. The cap is gone — the copy follows the
+`size` the guest passed (HH16's 0x2000; a far pointer's offset is the most any
+one buffer holds) and the request is built in memory as long as the text.
+`tools/svtran_difftest.py` now checks what the sidecar is handed against the
+translator's own buffer on every line, with a 3300-character spelling and one
+past HH16's 8192 bytes (`FFFF:E5D7` = `0xFFFF - 7432`, the words that fit
+kept): 252 lines, 252 agree.
+
+**That check found the real defect.** On a 300-word line the lifted
+translator itself answered `1B5A` and wrote nothing; an 899-character text
+translated and a 1079-character one failed. The HAL's local heap was the NE
+header's heap — 1024 bytes — because the reference host sizes a module's
+local heap to its segment as loaded. Win16 grows a data segment toward its
+full 64 KB when LocalAlloc needs the room, which is why HH16 asks for 8192
+bytes. `svtran_boot()` now maps the translator's auto-data segment onto a
+64 KB block of its own: the local heap starts where the header's heap+stack
+tail begins and runs to `0xFFF0`. 740 words (6659 characters) translate to
+8140 spelled ones.
+
+**The consequence withdraws the earlier reading.** With that heap the number
+stage works: `20%` → `TWEH5NIY PERSEH5NT`, `50%` → `FIH5FTIY PERSEH5NT`, `$5`
+→ `FAY5V DAA5LERZ`, `5+6` → `FAY5V PLAH5S SIH5KS`, `1,000` → `WAH5N
+THAW5ZIND`, `3.14` → `THRIY5 POY5NT WAH5N FOH5R`, `12th` → `TWEH5LV TIY4
+EY5CH`, `1st` → `WAH5N SEY4NT`, `22nd` → `TWEH5NIY TUW5 EH5N DIY4`, `1996` →
+`NAY5NTIY1N NAY2NDIY SIH5KS`, `10:30` → `TEH5N THER2TIY`, `Room 101` →
+`RUW5M WAH5N /HUN5DRIHD WAH5N`, `756-2301` → digit by digit. "Digits are
+removed" was the undersized heap, not the DLL — in every drive above,
+BIOCLASS's `20%` was silently skipped. The eight-line reference corpus
+differs on four lines for exactly this reason; the bullet that recorded the
+reading is marked withdrawn above, and the comments and
+`docs/speech-protocol.md` §5.4 that repeated it are corrected.
+
+**The drive** (BIOCLASS, the launcher env, `RECOMP_CMD_POST=72`,
+`RECOMP_AUDIO=0`, 110 s, three runs): 19 utterances served each; the first
+narration is 20.7 s now (228738 samples, 622 ticks, 269 posts) and its
+buffer carries `TWEH5NIY PERSEH5NT`. One earlier run of the same
+configuration ended at the 67 s pump kick with the engine's own
+`Runtime Error: Stack Overflow` — the pump-chain failure recorded above
+("The 00F6 driver") — which the two reruns did not reproduce; no translator
+frame was in its ring.
+
+Changes in this step: `recomp/hal/svtran_lift.c`, `recomp/hal/svtts_mac.c`
+(and `.h`: `svtts_translated_text`), `tools/svtran_oracle.c`,
+`tools/svtran_difftest.py`, comments in `sv/engine.rs` and
+`tests/user_sync.rs`, `docs/speech-protocol.md` §5.4.
 

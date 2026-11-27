@@ -125,8 +125,13 @@ static uint16_t g_sv_msg;                /* RegisterWindowMessage("SVSyncMessage
 static uint16_t g_sv_hwnd;               /* the narrator window the posts go to */
 static uint32_t g_sv_flags;              /* the current job's SVNarrate flags */
 
-#define SV_TEXT_MAX 2047
-static char g_sv_text[SV_TEXT_MAX + 1];  /* the last SVTextToPhon translation */
+/* The last translation as the sidecar gets it: the whole buffer HH16 hands
+ * SVNarrate. HH16 asks the translator for 0x2000 bytes, and a far pointer's
+ * offset is the most any one buffer holds; the copy follows the size the
+ * guest passed rather than a cap of its own — a cut buffer would drop the
+ * tail of a long line without a word. */
+#define SV_TEXT_MAX 0xFFFFu
+static char g_sv_text[SV_TEXT_MAX + 2];
 
 /* The nine SVSet* slots, in HH16's setter order (seg099_0621). A slot is
  * sent to the engine only once HH16 has set it: an absent protocol line
@@ -461,16 +466,19 @@ static void sv_text_to_phon(CPU *cpu) {
      * the lifted DLL (tools/svtran_lift.sh; recomp/hal/svtran_lift.c): its
      * normalizer, its per-word stages and its answers are the code, not a
      * reading of it. What it writes is what SVNarrate's Win16 streamer
-     * reads — phonetic spellings, digits removed, symbols with spellings of
-     * their own, and MAIN16's " {{usync 1}} " as " {usync 1} " (svtran
+     * reads — phonetic spellings, numbers and symbols spoken as the DLL
+     * speaks them, and MAIN16's " {{usync 1}} " as " {usync 1} " (svtran
      * 1:1fa0 copies a `{{...}}` word from the second brace, lower-cased).
      * HH16 reads buf no further than its first byte (seg099_06c6); the
-     * sidecar is handed the buffer, capped at SV_TEXT_MAX.
+     * sidecar is handed the buffer.
      * tools/svtran_oracle.sh prints it for any line of text. */
     if (svtran_text_to_phon(cpu) != 0) { cpu->ax = SV_ERR_ALLOC; cpu->dx = 0; return; }
     uint16_t boff = a16(cpu, 12), bseg = a16(cpu, 14);
+    uint32_t size = a32(cpu, 8);
+    uint32_t cap = size ? size - 1 : 0;   /* the export leaves buf terminated inside `size` */
+    if (cap > SV_TEXT_MAX) cap = SV_TEXT_MAX;
     unsigned n = 0;
-    for (; n < SV_TEXT_MAX && bseg; n++) {
+    for (; n < cap && bseg; n++) {
         uint8_t ch = mem_read8(cpu, bseg, (uint16_t)(boff + n));
         if (!ch) break;
         g_sv_text[n] = (char)ch;
@@ -478,13 +486,15 @@ static void sv_text_to_phon(CPU *cpu) {
     g_sv_text[n] = 0;
     if (sv_logging())
         fprintf(stderr, "[svtts] SVTextToPhon(language=%u, size=%u) -> %04X:%04X \"%s\"\n",
-                (unsigned)a32(cpu, 4), (unsigned)a32(cpu, 8), (unsigned)cpu->ax, (unsigned)cpu->dx,
+                (unsigned)a32(cpu, 4), (unsigned)size, (unsigned)cpu->ax, (unsigned)cpu->dx,
                 g_sv_text);
     if (sv_logging()) { extern const char *g_fn_ring[]; extern unsigned g_fn_ring_pos;
         fprintf(stderr, "[svtts]   callers:");
         for (int k = 28; k > 0; k--) { const char *nm = g_fn_ring[(g_fn_ring_pos - (unsigned)k) & 4095]; fprintf(stderr, " %s", nm ? nm : "?"); }
         fprintf(stderr, "\n"); }
 }
+
+const char *svtts_translated_text(void) { return g_sv_text; }
 
 static uint32_t le32(const unsigned char *p) {
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
@@ -507,16 +517,21 @@ static uint16_t sv_engine_lost(const char *where) {
  * guest entries; 0, or the SoftVoice code SVNarrate returns. */
 static uint16_t sv_synthesize(void) {
     if (g_sv_pid < 0 && sv_spawn() != 0) return SV_ERR_ALLOC;
-    char req[SV_TEXT_MAX + 320];
-    int n = snprintf(req, sizeof req, "voice=\nvt=0\n");
-    for (int i = 0; i < P_COUNT && n < (int)sizeof req; i++)
+    size_t cap = strlen(g_sv_text) + 320;
+    char *req = malloc(cap);            /* the request is as long as the buffer */
+    if (!req) return SV_ERR_ALLOC;
+    int n = snprintf(req, cap, "voice=\nvt=0\n");
+    for (int i = 0; i < P_COUNT && (size_t)n < cap; i++)
         if (g_pset[i])
-            n += snprintf(req + n, sizeof req - (size_t)n, "sv_%s=%d\n", P_LINE[i], g_pval[i]);
-    if (n > 0 && n < (int)sizeof req)
-        n += snprintf(req + n, sizeof req - (size_t)n, "narrate=%u\ntext=%s\n",
+            n += snprintf(req + n, cap - (size_t)n, "sv_%s=%d\n", P_LINE[i], g_pval[i]);
+    if (n > 0 && (size_t)n < cap)
+        n += snprintf(req + n, cap - (size_t)n, "narrate=%u\ntext=%s\n",
                       (unsigned)(g_sv_flags & 0xFFFFu), g_sv_text);
-    if (n < 0 || (size_t)n >= sizeof req) return SV_ERR_PHONEME;
-    if (wr_all(g_sv_wr, req, (size_t)n) != 0) return sv_engine_lost("write");
+    int built = n > 0 && (size_t)n < cap;
+    int wr = built ? wr_all(g_sv_wr, req, (size_t)n) : 0;
+    free(req);
+    if (!built) return SV_ERR_PHONEME;
+    if (wr != 0) return sv_engine_lost("write");
 
     struct sv_rd r;
     memset(&r, 0, sizeof r);

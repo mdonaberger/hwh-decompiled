@@ -26,4 +26,9 @@ int svtts_dispatch(CPU *cpu, uint16_t idx);
  * the end of a job (the SVSyncMessages 1001 post). */
 void svtts_pump(void);
 
+/* The last SVTextToPhon buffer as SVNarrate's sidecar reads it — the whole
+ * of what the translator wrote into the guest's buf. tools/svtran_oracle.c
+ * holds it against the translator's own answer. */
+const char *svtts_translated_text(void);
+
 #endif /* HWH_SVTTS_MAC_H */

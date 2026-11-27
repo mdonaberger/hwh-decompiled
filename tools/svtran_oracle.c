@@ -140,7 +140,8 @@ int main(int argc, char **argv) {
         return 5;
     }
 
-    char line[8192];
+    /* one input line is one text segment: a far pointer's offset is its limit */
+    static char line[0x10000];
     while (fgets(line, sizeof line, stdin)) {
         size_t n = strlen(line);
         while (n && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = 0;
@@ -175,6 +176,16 @@ int main(int argc, char **argv) {
                 else printf("<%02X>", ch);
             }
             putchar('\n');
+            if (pass == 1) {
+                /* what the sidecar will read: the copy the surface keeps */
+                printf("shimtext\t-\t");
+                for (const char *s = svtts_translated_text(); *s; s++) {
+                    unsigned char ch = (unsigned char)*s;
+                    if (ch >= 0x20 && ch < 0x7F) putchar(ch);
+                    else printf("<%02X>", ch);
+                }
+                putchar('\n');
+            }
         }
         fflush(stdout);
     }

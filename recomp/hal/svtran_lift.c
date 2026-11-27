@@ -5,9 +5,9 @@
  * image is embedded (work/svtran_lift/src/_image.c), loaded into the runtime
  * heap on the selectors it was rebased onto, and booted like any other DLL.
  * What it writes into buf is what the Win16 streamer reads — the phonetic
- * spellings, digits removed, symbols with spellings of their own, and
- * MAIN16's " {{usync 1}} " as " {usync 1} " — so nothing of the translator's
- * text law has to be ported a second time.
+ * spellings, numbers and symbols spoken (`20%` → `TWEH5NIY PERSEH5NT`, `#` →
+ * `NAH4MBER`), and MAIN16's " {{usync 1}} " as " {usync 1} " — so nothing of
+ * the translator's text law has to be ported a second time.
  *
  * This file is compiled with the translator's own runtime headers first: its
  * mem_layout.h, not the game's. */
@@ -44,6 +44,23 @@ int svtran_boot(void) {
     for (uint16_t n = 0; n <= RECOMP_NUM_SEG; n++)
         c->sel_base[SVTRAN_SEL_BASE + n] = base + SEG_SEGMENT_BASE[n];
 
+    /* Its auto-data segment on a block of its own, the whole 64 KB a Win16
+     * data segment can hold: the local heap sits above the statics and
+     * grows with the work the translator is asked for — a work buffer as
+     * long as the text it is given — the way Windows grows the segment. In
+     * the image the guard region follows it at once. The rest of the block
+     * is the arena's zeros. */
+    uint16_t dgroup = (uint16_t)(mod->dgroup - RECOMP_SEL_BASE);
+    uint32_t span = RECOMP_GUARD_BASE - SEG_SEGMENT_BASE[dgroup];
+    uint32_t room = (c->heap_next + 0xFu) & ~0xFu;
+    if (room + 0x10000u > c->heap_end) {
+        fprintf(stderr, "[boot] %s: no room in the arena for its data segment\n", mod->name);
+        return -1;
+    }
+    memcpy(c->mem + room, c->mem + base + SEG_SEGMENT_BASE[dgroup], span);
+    c->sel_base[mod->dgroup] = room;
+    c->heap_next = room + 0x10000u;
+
     /* Its entry point with the registers hal_boot_modules gives a DLL, on
      * the guard region's 64 KB (selector 0) for a stack; the caller's stack
      * is left as it was. */
@@ -70,12 +87,14 @@ int svtran_local_heap(uint16_t ds, uint16_t *lo, uint16_t *hi) {
     const RecompModule *m = &RECOMP_MODULES[0];
     if (ds != m->dgroup) return 0;
     /* the row carries rebased selectors; the layout table is indexed by
-     * segment. Its DGROUP is the last segment: it ends where the guard
-     * region starts. */
+     * segment. The local heap starts where the NE header's heap+stack tail
+     * begins and runs to the top of the segment: svtran_boot() gives the
+     * auto-data segment the whole 64 KB, and Windows grows a data segment
+     * when LocalAlloc needs the room. */
     uint16_t dgroup = (uint16_t)(m->dgroup - RECOMP_SEL_BASE);
     uint32_t total = RECOMP_GUARD_BASE - SEG_SEGMENT_BASE[dgroup];
     uint32_t want = (uint32_t)m->heap + m->stack;
-    *hi = (uint16_t)(total > 0xFFF0 ? 0xFFF0 : total);
+    *hi = 0xFFF0;
     *lo = (uint16_t)(((total > want ? total - want : 0x100) + 15) & 0xFFF0);
     return 1;
 }

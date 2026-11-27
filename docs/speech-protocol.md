@@ -302,8 +302,8 @@ messages: `1008` on each mouth-class change, `1007` on each mark, and
 svtran.dll itself: the DLL is lifted beside the game's modules
 (`tools/svtran_lift.sh`, `recomp/hal/svtran_lift.c`) and the speech surface
 hands the streamer its buffer. What it writes is phonetic spellings with the
-marks as `{usync N}` — digits removed, symbols with spellings of their own
-(`#` → `NAH4MBER`), `!` as `.` — and the sidecar reads that buffer
+marks as `{usync N}` — numbers and symbols spoken (`20%` → `TWEH5NIY
+PERSEH5NT`, `#` → `NAH4MBER`), `!` as `.` — and the sidecar reads that buffer
 (`SvEngine::speak_translated`). `tools/svtran_oracle.sh` prints it for any
 line of text; `tools/svtran_difftest.py` checks the surface against the
 export, byte for byte.

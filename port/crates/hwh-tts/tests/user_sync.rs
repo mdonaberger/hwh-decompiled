@@ -104,9 +104,10 @@ fn a_buffer_of_marks_only_is_not_speakable() {
         .speak_translated(" {usync 1} ", &VoiceSpec::default())
         .expect_err("nothing to speak");
     assert!(err.contains("no speakable sentence"), "{err}");
-    // nor is what the translator writes for a number: "12" -> " "
+    // nor a buffer with no phone: the translator answers a dropped
+    // character (a grave accent) with a lone space
     let err = SvEngine::new()
-        .speak_translated("  ", &VoiceSpec::default())
+        .speak_translated(" ", &VoiceSpec::default())
         .expect_err("no phones");
     assert!(err.contains("no speakable sentence"), "{err}");
 }
