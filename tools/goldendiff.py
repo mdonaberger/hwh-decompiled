@@ -99,6 +99,9 @@ def parse_args():
     ap.add_argument("--slide", type=int, default=0,
                     help="alignment slide: try candidate ticks within +/-N of the "
                          "manifest tick and keep the best MAE (default 0 = exact)")
+    ap.add_argument("--shift-candidate", type=int, default=0, metavar="N",
+                    help="pair golden tick t with the candidate at t+N (the "
+                         "recording-offset law); --slide N then widens the search")
     ap.add_argument("--candidate-stem-mirror", action="store_true",
                     help="resolve candidates by golden file stem instead of tick "
                          "index (identity self-tests only)")
@@ -199,8 +202,9 @@ def compare_sessions(cand_dir, gold_dir, args, crop, ccrop, crop_size, rows,
                     break
         else:
             cpath = None
+            base = tick + args.shift_candidate
             for dt in range(0, args.slide + 1):
-                for t in (tick + dt, tick - dt) if dt else (tick,):
+                for t in (base + dt, base - dt) if dt else (base,):
                     if t < 0:
                         continue
                     p = os.path.join(cand_dir, "frames", "t%05d.png" % t)
@@ -209,6 +213,8 @@ def compare_sessions(cand_dir, gold_dir, args, crop, ccrop, crop_size, rows,
                         break
                 if cpath:
                     break
+        if cpath is not None and not os.path.exists(cpath):
+            cpath = None
         if not os.path.exists(gpath) or cpath is None:
             skipped.append({"file": rel, "tick": tick,
                             "reason": "missing golden" if not os.path.exists(gpath)
@@ -231,6 +237,7 @@ def emit(pairs, skipped, first_divergence, args, extra=None):
         "candidate": args.candidate, "golden": args.golden,
         "crop_golden": args.crop_golden, "crop_candidate": args.crop_candidate,
         "threshold": args.threshold, "slide": args.slide,
+        "shift_candidate": args.shift_candidate,
         "candidate_stem_mirror": args.candidate_stem_mirror,
         "pairs": len(pairs), "skipped": len(skipped), "skipped_detail": skipped,
         "mean_mae": mean_mae, "max_mae": max_mae,

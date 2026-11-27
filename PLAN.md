@@ -11384,6 +11384,102 @@ step (the paint tick), the per-1000-tick MAE ladder, the pre/post-paint split,
 and the content-rate law (best-matching golden tick per sampled frame) in one
 pass — the loop driver for "re-run goldendiff per play".
 
+### Divergence class C is the same lever as class A: the animation-step duration
+
+`RECOMP_PAINT_AT_OPEN` fired (`[paint-open] record 401F:B98E`), and forcing the
+first 1 **or 10** steps makes no difference — the paint stays at tick 1502-1504
+and the score at **30.349 / 392 pairs** for both. So the canvas is not painted
+per step; the shot's ~120 strip-decode steps each take ~10 ticks, and the
+canvas Blt lands once, after the last. The lever is therefore the **step
+duration** (`[WINR] +0x3A`, the installer-generated field we synthesize), not
+the step count — `RECOMP_ANIM_MS` writes that field and leaves the guest's own
+three-way wait in charge. Sweep: 100 / 300 / 1000 ms.
+
+The post-paint residual is localized, and it is the same family. At the matched
+pair golden tick 3000 = our tick 3000 (MAE **8.11**), the row profile is
+`0:8.0 80:18.6 160:13.3 240:4.2 320:0.7 400:2.0` and the column profile over
+rows 0-280 is `0:5.3 130:24.4 260:10.4 390:14.9 520:6.7` — the classroom's
+mid-band, columns 130-260. `docs/captures/golden_pair_tick3000.png` (golden
+left, ours right) shows exactly one cause: **we show the standing blond actor in
+the green vest; the golden's has not entered him yet.** That is an
+actor-entrance step that lands later in the golden, i.e. the same step-duration
+pacing as class A, not a separate art or actor-placement bug.
+
+So the post-paint floor of ~8.8 and the pre-paint 91.5 were measured on a
+mis-aligned tick axis.
+
+### THE RECORDING-OFFSET LAW: the golden masters start 1188 ticks into the play
+
+Scanning the golden's tick-0 frame against our whole run:
+
+```
+golden tick 0 best matches: cand 1200..1375  MAE 11.09   (the classroom, cast seated)
+                            cand 1125..1175  MAE 97.01   (the lobby)
+```
+
+The golden's recording begins at the play's **cut to the classroom** (the
+projector starting), ours at the play's **open** (the lobby). `--shift-candidate`
+(added to `tools/goldendiff.py`: pairs golden tick *t* with candidate *t+N*)
+measures the law directly:
+
+| shift | 0 | 300 | 600 | 900 | **1188** | 1500 | 1800 |
+|---|---|---|---|---|---|---|---|
+| pairs | 389 | 369 | 349 | 329 | **310** | 289 | 269 |
+| mean MAE | 26.97 | 23.59 | 19.62 | 15.21 | **10.02** | 10.04 | 9.99 |
+
+1188 ticks = 39.6 s of lobby, and the plateau at ~10.0 from 1188 on is the flat
+canvas (the golden's classroom is static while its narration runs). So the
+lifted app's theater window matches the golden at **MAE 10.0** over 310 pairs,
+with the golden's own encoding floor at 5.46 - not 26.97. The canonical capture
+now starts at the cut: `RECOMP_CAPTURE_T0_MS=39600` (the capture seam already
+adds that to the play-open stamp), so the reported number needs no shift flag.
+
+Correcting the knob list with the full sweep evidence - the paint tick is the
+shot's ~120 strip decodes, and the strip cadence (~2.4 Hz, ~12 ticks each) is
+not set by any of the four knobs:
+
+| knob | paint tick | mean MAE (389-392 pairs, shift 0) |
+|---|---|---|
+| baseline | 1188 | 26.97 |
+| `RECOMP_CLOCK_SCALE` 2x / 4.16x / 5x | 1487 / 1327 / 1390 | pre/post 90.7/8.81, 92.8/8.86, 92.1/8.84 |
+| `RECOMP_PRESENT_HZ` 60 / 120 | 1200 / 1201 | 27.13 / 40.79 |
+| `RECOMP_PAINT_AT_OPEN` 1 / 10 | 1504 / 1502 | 30.35 / 30.35 |
+| `RECOMP_ANIM_MS` 100 / 300 / 1000 | 1504 / 1501 / 1014 | 30.40 / 30.35 / 24.29 |
+
+`RECOMP_ANIM_MS` moves it only weakly (1000 ms -> 1014), so the strip decode,
+not the step waits, is the floor. The fix is on the measurement side, not the
+guest side: the capture's tick 0 should be the play's CUT (the canvas painted),
+which is where the golden masters start. `RECOMP_CAPTURE_AT_CUT` makes that
+self-calibrating - the seam samples the stage band (rows 0-280, cols 0-520,
+every 4th pixel) and stamps t0 at the first presented frame whose lit fraction
+crosses 45% (measured coverage: 0.137 lobby -> 0.763 scene), so any play's
+capture opens on its first scene with no per-play magic number.
+
+**Canonical aligned baseline (the number to drive down): mean MAE 10.016 over
+310 pairs, max 12.06** - `RECOMP_CAPTURE_AT_CUT=1`, no shift flag. The gate
+logged `[capture] lobby stage at 9005 ms cov=11%` then `[capture] canvas cut at
+t0=56135 ms cov=68%` (tick 0 = play tick ~1414 = the cut), and it reproduces
+the shift-derived 10.02 from a completely independent path - the offset law is
+confirmed twice. The ladder is flat, which is the point: 11.00 / 10.19 / 9.10 /
+9.61 / 10.23 per 1000 ticks, and the max fell from 97.5 to **12.06**.
+
+What the remaining 10.016 is made of (row bands of the plane crop):
+
+| tick | MAE | 0 | 80 | 160 | 240 | 320 | 400 |
+|---|---|---|---|---|---|---|---|
+| 0 | 11.09 | 8.2 | **33.2** | 15.4 | 4.2 | 0.7 | 2.0 |
+| 1500 | 9.41 | 8.0 | **23.0** | 14.0 | 6.3 | 0.9 | 2.0 |
+| 3000 | 8.11 | 8.0 | **18.6** | 13.3 | 4.2 | 0.7 | 2.0 |
+| 4500 | 9.57 | 7.7 | **21.4** | 15.4 | 7.6 | 1.0 | 2.0 |
+
+Rows 0-80 (the blackboard/wall) are a flat ~8.0 - the golden's own JPEG
+chroma floor. Rows 80-240 (the cast band) is the whole remaining gap, and it
+shrinks as the play runs (33.2 -> 18.6): **our cast enters ahead of the
+golden's** (the tick-3000 pair shows the standing blond already in frame), i.e.
+the actor-entrance pacing of the script's action steps. That is the next lever
+toward the ~5.5 floor, and it is a pacing law, not an art or placement bug.
+
 Uncommitted now: `recomp/app/main_arm64.c`, `recomp/hal/kernel16_mac.c`,
 `recomp/hal/user16_mac.c`, `work/recomp/src/seg065.c`, `work/drive.sh`,
-`tools/gdprofile.py`, `docs/captures/golden_bioclass_timeline.png`.
+`tools/gdprofile.py`, `tools/goldendiff.py`,
+`docs/captures/golden_pair_tick3000.png`, `docs/captures/golden_bioclass_timeline.png`.
