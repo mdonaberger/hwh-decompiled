@@ -3,7 +3,8 @@
 > Reverse-engineered from `demo.hhi` and `bioclass.hhi` (the two sample plays
 > shipped with Hollywood High), cross-referenced against the decompiled engine
 > in `decomp/main16_raw.c` (segment 1148 ActionSet editor recorders, 1158
-> ParaToken; the playback applier is unlocated — see "Engine references") and
+> ParaToken; the playback applier is the `Token*Instruction` class family — see
+> "Engine references") and
 > the annotated C++ in `src/scene/scene_manager.cpp`.
 
 ## Overview
@@ -158,9 +159,9 @@ These commands control an actor's pose, position, mood, visibility, and
 entrances/exits. The formats below come from the engine's serializers (all
 verified in raw asm, 2026-10-09). Note that the `FUN_1148_*` functions that
 emit these opcodes are **editor command recorders**, not the playback
-processor — the playback applier sits behind vtable dispatch and is
-unlocated as of this writing (the recorders were previously misidentified
-as the processors).
+processor (the recorders were previously misidentified as the processors).
+The playback applier is the engine's `Token*Instruction` class family — see
+"Engine references".
 
 | Opcode | Format | Example | Meaning |
 |--------|--------|---------|---------|
@@ -266,9 +267,10 @@ Roles corrected 2026-10-09 after assembly-level verification: the
 `FUN_1148_2xxx` functions below are **editor command recorders** — each
 validates its arguments (assertion strings like "Trying to ... offstage
 character" belong here) and then funnels through `FUN_1148_1829` to write
-the opcode into the play text. The **playback applier is unlocated**; it
-sits behind vtable dispatch and was previously misidentified as
-`FUN_1148_24cb`.
+the opcode into the play text. The **playback applier is the
+`Token*Instruction` class family** (located 2026-11-26 from the lifted image;
+row below): it sits behind vtable dispatch and was previously misidentified
+as `FUN_1148_24cb`.
 
 | Function | Location | Role |
 |----------|----------|------|
@@ -279,7 +281,7 @@ sits behind vtable dispatch and was previously misidentified as
 | `FUN_1148_27d6` | `main16_raw.c:25806` | Editor command recorder (same funnel) |
 | `FUN_1148_2b64` | `main16_raw.c:25962` | Editor recorder — opcode 4 (facing) |
 | `FUN_1148_2dee` | `main16_raw.c:26234` | Editor recorder — opcode 19 (actor state); NOT an instruction dispatcher |
-| Playback applier | unlocated | Applies recorded opcodes during playback; behind vtable dispatch |
+| Playback applier | MAIN16.DLL `Token*Instruction` class family | Located 2026-11-26. Each instruction class has a class record (MAIN16 seg 44 `0x4212..0x4430`) and a VMT in its own code segment carrying its apply method: `TokenSpeechInstruction` seg 52 `0x10E0` (phase word at `+0x29`: 1 speaks the text at `+0x19`, 3 calls `0044:2CE3`), `TokenSoundInstruction` seg 53 `0x05CB`, `TokenPauseInstruction` seg 53 `0x06FB`, `TokenMainTitleInstruction` seg 53 `0x0888`, `TokenResetInstruction` seg 52 `0x16BB`, `TokenMaintInstruction` seg 52 `0x15A9`, `TokenPlayInstruction` seg 52 `0x14B6`, `TokenCommandInstruction` seg 53 `0x0349`, `TokenInsertInstruction` seg 52 `0x19B4`, plus `UpdateStageInstruction` / `UpdateCharacterInstruction`. [INFERENCE] each class is one opcode family; the opcode → class map is not pinned. In the lifted app's play only reset/maint/play/command/update instructions are ever built — speech, sound, pause, title and insert are not (`PLAN.md`, 2026-11-26) |
 | `FUN_1158_1e01` | `main16_raw.c:29311` | ParaToken start-speaking — `<< %hd%s%s >>` for word-spotting |
 | `FUN_1158_24f1` | `main16_raw.c:29506` | Text-buffer management — SubString ranges for speech |
 | Format strings | segment `11c0` of MAIN16.DLL | All `scanf` templates for the above |

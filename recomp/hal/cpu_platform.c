@@ -487,7 +487,6 @@ void dump_fn_ring(int n) {
     for (unsigned i = start; i < total; i++)
         fprintf(stderr, "  %s\n", g_fn_ring[i & 4095]);
 }
-/* called per TRACE_FN entry when g_fncount is set (cpu.h) */
 void trace_window_poll(void) {
     if (tw_armed && g_fn_ring_pos - tw_pos >= 600) {
         tw_armed = 0;
@@ -496,7 +495,46 @@ void trace_window_poll(void) {
             fprintf(stderr, "  %s\n", g_fn_ring[i & 4095]);
     }
 }
-void recomp_sp_check(const char *nm) { (void)nm; }
+/* ── Function census (RECOMP_FN_COUNT=1) ────────────────────────────
+ * Every lifted function entry passes TRACE_FN, and under RECOMP_WATCH_SP
+ * that ends here: the one hook that also sees the lift's direct far/near
+ * calls (dispatch_far/dispatch_near see only the register-indirect ones).
+ * Open addressing keyed on the name literal; reported at exit, busiest
+ * first. */
+#define RECOMP_FNC_BITS 17
+#define RECOMP_FNC_SIZE (1u << RECOMP_FNC_BITS)
+typedef struct { const char *n; unsigned long c; } FncEntry;
+static FncEntry g_fnc[RECOMP_FNC_SIZE];
+static int fnc_by_count(const void *a, const void *b) {
+    const FncEntry *x = a, *y = b;
+    if (x->c != y->c) return x->c > y->c ? -1 : 1;
+    return strcmp(x->n, y->n);
+}
+static void fnc_report(void) {
+    FncEntry *u = malloc(sizeof g_fnc);
+    unsigned k = 0;
+    if (!u) { fprintf(stderr, "[fnc] out of memory\n"); return; }
+    for (unsigned i = 0; i < RECOMP_FNC_SIZE; i++)
+        if (g_fnc[i].n) u[k++] = g_fnc[i];
+    qsort(u, k, sizeof *u, fnc_by_count);
+    fprintf(stderr, "[fnc] %u functions entered\n", k);
+    for (unsigned i = 0; i < k; i++)
+        fprintf(stderr, "[fnc] %s %lu\n", u[i].n, u[i].c);
+    free(u);
+}
+__attribute__((constructor)) static void fnc_arm(void) {
+    if (getenv("RECOMP_FN_COUNT")) atexit(fnc_report);
+}
+void recomp_sp_check(const char *nm) {
+    if (!g_fncount || !nm) return;
+    uintptr_t h = ((uintptr_t)nm >> 3) * 2654435761u;
+    unsigned i = (unsigned)(h >> 47);
+    for (unsigned k = 0; k < RECOMP_FNC_SIZE; k++) {
+        FncEntry *e = &g_fnc[(i + k) & (RECOMP_FNC_SIZE - 1u)];
+        if (e->n == nm) { e->c++; return; }
+        if (!e->n) { e->n = nm; e->c = 1; return; }
+    }
+}
 void recomp_unreachable(const char *seg, unsigned off) {
     fprintf(stderr, "[UNLIFTED] branch into seg%s:%04X\n", seg, off);
 }

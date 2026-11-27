@@ -730,9 +730,7 @@ void KERNEL__HREAD(CPU *cpu) {
          * dialog path's second read), arm a 200-entry trace window —
          * the next 200 lifted entries = the stall point. */
       extern void trace_window_arm(int entries);
-      extern int g_fncount;
       if (n == 240 && fpos == 566) {
-          g_fncount = 1;          /* enable the per-entry hook */
           trace_window_arm(600);
           fprintf(stderr, "[tracewin] armed after the map read\n");
       } }

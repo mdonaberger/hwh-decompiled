@@ -11514,67 +11514,173 @@ golden's three cuts: shots B/C/D are the next class-C work in the lifted app,
 not a pacing knob - the step-duration family is now exhausted (100/300/1000/
 1625/4500/5760 measured).
 
-### The speech chain as traced (why the sidecar serves 0 requests)
+### The speech chain - corrected 2026-11-26 (withdraws the two earlier readings)
 
-The canonical drive logs exactly one speech line - `[svtts] SVOpenSpeech(hwnd=0001)
--> handle 0001` - and no `[svtts] SVNarrate`, while the captions visibly spool.
-Traced: `SVNarrate` is slot `ds:[0x8DD0]`, called from exactly one place, the
-wrapper `seg099_0AA0` (`work/recomp/src/seg099.c:1686-1713`: `xor ax,ax` prologue,
-`push si`, `push word ds:[0x3C54]` = the job handle, `call far word ds:[0x8DD0]`).
-The wrapper has **no static callers**: it is reached as a method, dispatched at
-`0063:0A9C` (`work/recomp/src/_dispatch.c:27476`) out of a record far-pointer,
-i.e. the same engine method-dispatch family (`seg095_132A` tree walk) that
-drives the animation steps. So the narration is gated by the same record
-machinery as the pacing, and the caption we see is the *render* half of the
-same record - the play's narration record has a speak action that our run never
-dispatches. Closing it is the TTS wiring's remaining item, and it is a dispatch
-gate, not a shim gap: the 17-export shim, the sidecar spawn and the sync-entry
-posting are already in `recomp/hal/svtts_mac.c` and answered correctly for
-`SVOpenSpeech`.
+Two statements recorded earlier in this section were wrong and are withdrawn:
 
-### The speech object's method table (measured 2026-11-26)
+1. *"`SVNarrate` is slot `ds:[0x8DD0]`, wrapper `seg099_0AA0`; table slot
+   `+0x334` is the TTS gate"* - **withdrawn.** `ds:[0x8DD0]` is
+   `SVResume@4`. The resolver `seg099_02C5` (`seg099.c:400`) pairs each name
+   with its slot through `seg099_00AA(ds, name)` (pushes at
+   `seg099.c:427/443/459/467`); the names, read from the image (HH16 DGROUP =
+   lift seg 103):
 
-The narration player is ONE object built at boot by `seg076_05C4`
-(`work/recomp/src/seg076.c:752`; its `[reg]` probe reads `n=1` in a 70 s drive)
-and it installs a seven-entry far-pointer method table at `seg076.c:1200-1220`:
+   | slot | name | reached through the engine table |
+   |---|---|---|
+   | `0x8DC0` | `SVOpenSpeech@20` | `seg099_040C`, `seg099_044D` |
+   | `0x8DC4` | `SVCloseSpeech@4` | `seg099_0045`, `seg099_044D` |
+   | `0x8DC8` | `SVAbort@4` | `+0x338` -> `seg099_0AD6` |
+   | `0x8DCC` | `SVPause@4` | `+0x330` -> `seg099_0A62` |
+   | `0x8DD0` | `SVResume@4` | `+0x334` -> `seg099_0A9C` |
+   | `0x8DD4` | `SVTextToPhon@24` | `seg099_057B`, `seg099_077D` |
+   | `0x8DD8` | `SVNarrate@20` | `seg099_05D4` (`seg099.c:757`), `seg099_0745` (`:940`) |
+   | `0x8DDC` | `SVGetErrorText@12` | `seg099_001C` |
 
-| slot | target | dispatch site in the lift |
+   This is `docs/speech-protocol.md` sections 2-3, which was right all
+   along. `+0x330/+0x334/+0x338` are pause/resume/abort and `+0x32C`
+   (`seg099_0A4A`) only returns the speaking flag `ds:[0x3C4A]`: none of
+   them narrates, and their missing dispatchers are not a lift gap.
+
+2. *"the run reports `SVTextToPhon calls: 1`"* - **withdrawn.** `work/drive.sh`
+   counted `grep -c 'SVTextToPhon'`, which matches the single
+   `[kernel16] GetProcAddress(h=0060, _SVTextToPhon@24) -> FFF0:0203`
+   resolution line (run.log:580). **The lift has never called any SV export
+   after `SVOpenSpeech`.** The metric now counts `[svtts] SVTextToPhon` and
+   `[svtts] SVNarrate` lines only.
+
+**The census (new tool, measured).** `RECOMP_FN_COUNT=1` is now wired into
+the arm64 app (`recomp/hal/cpu_platform.c`): every lifted entry passes
+`TRACE_FN`, which under `-DRECOMP_WATCH_SP` ends in `recomp_sp_check` - the
+one hook that also sees the lift's direct far/near calls, since the dispatch
+log only shows register-indirect ones. Canonical 70 s drive: 7352 functions
+entered, reported at exit as `[fnc] name count`.
+
+- Entered **0 times**: every HH16 speech function (`seg099_057B`, `05D4`,
+  `0745`, `0779`, `077D`), every speech thunk (`seg099_09CD`..`0AD6`), both
+  SpeakLine entries and bodies (`seg043_1FF8/1FFC/204A/204E`,
+  `seg053_1550/1554/157E`) and the dialogs that own them.
+- Entered once each: `seg099_02C5` (resolver), `seg099_040C`
+  (`SVOpenSpeech`), `seg076_05C4`.
+- The stock editor route (`RECOMP_SEND_CREATE=1 RECOMP_OPEN_FILE=BIOCLASS.HHI
+  RECOMP_MENU_OPEN=1`, 100 s, 7382 functions) gives the same zeros.
+
+**The table at `ds:[0x4F0C]` is the app object's callback table, not a
+narration player.** `seg076_05C4` is the tail of a constructor chain in HH16
+seg 16 (lift `seg076`) that fills one object (`les bx,[bp+6]`) with about 200
+function pointers into HH16 segments; MAIN16 reads it as `les bx,
+ds:[0x4F0C]`. Its speech slice:
+
+| slot | thunk | dispatch sites in the lift |
 |---|---|---|
-| `+0x324` | `seg099:09CD` | `seg043.c:5857`, `seg053.c:3396` (`call far word es:[bx+0x324]`) |
-| `+0x328` | `seg099:0A12` | `seg043.c:5870`, `seg053.c:3409` |
-| `+0x32C` | `seg099:0A4A` | none - unlifted |
-| `+0x330` | `seg099:0A62` | none - unlifted |
-| `+0x334` | `seg099:0A9C` = the `SVNarrate` wrapper | **none - unlifted: the TTS gate** |
-| `+0x338` | `seg099:0AD6` | `seg043.c:5967`, `seg053.c:2548` |
-| `+0x33C` | `seg062:15F4` | MAIN16 seg 23 (file `0x3a71a`) |
+| `+0x318` | `seg099_0987` (returns `ds:[0x3C46]`) | `seg026.c:1155` |
+| `+0x31C` | `seg099_099F` (returns 0) | `seg026.c:1163` |
+| `+0x320` | `seg099_09B6` (returns 0) | none |
+| `+0x324` | `seg099_09CD` -> `seg099_0779` translate | `seg043.c:5857`, `seg053.c:3396` |
+| `+0x328` | `seg099_0A12` -> `seg099_06C2` narrate | `seg043.c:5870`, `seg053.c:3409` |
+| `+0x32C` | `seg099_0A4A` (returns `ds:[0x3C4A]`) | none |
+| `+0x330` | `seg099_0A62` SVPause | none |
+| `+0x334` | `seg099_0A9C` SVResume | none |
+| `+0x338` | `seg099_0AD6` SVAbort | `seg043.c:5967`, `seg053.c:2548` |
+| `+0x33C` | `seg062:15F4` | `seg026.c:3597` |
 
-The existing dispatchers decode inside MAIN16 as seg 40 `40:20C6/20E8/2194`
-and seg 50 - the two copies the lift calls `seg043`/`seg053`. A byte scan of
-HH16.EXE, MAIN16.DLL and UNMAIN16.DLL across all 16 addressing forms (plus
-`lea`/`add` of the immediate `0x334` and slot-offset tables in the images)
-finds no displacement form for `+0x32C/+0x330/+0x334`, so those three slots
-are entered through a computed address in code the lift has not recovered -
-this is `HHI_FORMAT.md:269` "playback applier ... behind vtable dispatch,
-unlocated", now localized to one slot.
+**The narration path (static, complete).** All speech enters HH16 through
+two MAIN16 far functions, each calling `+0x324` then `+0x328`:
 
-Runtime evidence (`/tmp/hh_tts/dsp/run.log`, 6.7 M dispatch lines, 70 s): the
-pumped `seg076` methods are `004C:00F0/013D/0198` (2 calls each), `1B20` (8),
-`1B4A` (14); the pumped `seg099` methods are `0987`/`099F` (2 each - the base
-vtable getters at `+0x34`). `0063:0A9C`, i.e. `SVNarrate`, appears zero times.
-The first 90 step visits (`RECOMP_DUMP_RECORD=1`) are all `ANIM` records
-(stride `0x2EC`, durations 2/746/757 ms) - the opening staging plus strip
-decodes - and each record's `+0x20/+0x22` is a code pointer into the
-interpreter stream (`4009:05B0` -> `4009:07A8`).
+- `seg043_204A` (SpeakLine): callers `seg012_12CF`, `seg012_143F`,
+  `seg029_050B`, `seg033_04B0` - the dialog handlers below.
+- `seg043_1FF8`: returns unless `ds:[0x4F5C]` (speech available), then
+  `seg053_1550` -> `seg053_157E`. Its only caller is `seg055_1109` =
+  `TokenSpeechInstruction::apply`, phase 1.
 
-With `RECOMP_PAINT_AT_OPEN=140` the theater opens at `t0=8913 ms` (against
-~17 s unpinned) and the run reports `SVTextToPhon calls: 1` - the narration's
-opening line - while `SVNarrate` stays at 0.
+`+0x324` is the thunk `seg099_09CD`: `0xFFFF` if `ds:[0x3C44]==0`, nothing
+if `ds:[0x3C46]==0`, else `seg099_0779(text, voice, ..)` = translate
+(`SVTextToPhon`) followed by `seg099_0745` = `SVNarrate(0, flags,
+narratorHwnd, buf, handle)`.
 
-**Law:** our narration speaks one line per play-open through `SVTextToPhon`
-(the phoneme query); the golden masters' per-line narration is `SVNarrate`,
-entered at secondary-table slot `+0x334`. Closing the TTS item is a lift
-coverage extension - recover the one site that dispatches `+0x334` in the
-MAIN16 segment family that owns `seg043`/`seg053` - not a shim change.
+The four MAIN16 classes whose virtual handler speaks (class record -> VMT
+-> handler; MAIN16 seg:offset, lift seg = MAIN16 + 3):
 
-Uncommitted now: `work/recomp/src/seg065.c` (the `RECOMP_DUMP_RECORD` type
-probe), `PLAN.md`.
+| class | handler | speaks through | census |
+|---|---|---|---|
+| `CharacterDialog` | seg 9:1218 (`seg012_1218`) | `seg043_204A` | 0 |
+| `PronounceDialog` | seg 26:0432 (`seg029_0432`) -> `seg029_050B` | `seg043_204A` | 0 |
+| `NarratorDialog` | seg 30:03F9 (`seg033_03F9`) | `seg043_204A` | 0 |
+| `TokenSpeechInstruction` | seg 52:10E0 (`seg055_10E0`) | `seg043_1FF8` | 0 |
+
+`TokenSpeechInstruction::apply` reads the phase word at `this+0x29`: 1
+speaks the text at `this+0x19`, 3 calls `seg047_2CE3`, 2 and others do
+nothing.
+
+**The playback applier is located - and its content instructions never
+run.** MAIN16's script machine is a family of instruction classes, each with
+a class record (MAIN16 seg 44 `0x4212..0x4430`, lift `seg047`) and a VMT
+holding its apply method: `TokenSpeechInstruction`, `TokenSoundInstruction`,
+`TokenPauseInstruction`, `TokenMainTitleInstruction`,
+`TokenInsertInstruction`, `TokenResetInstruction`, `TokenMaintInstruction`,
+`TokenPlayInstruction`, `TokenCommandInstruction`, `TokenUpdateInstruction`,
+`UpdateStageInstruction`, `UpdateCharacterInstruction`. This retires
+`HHI_FORMAT.md` "playback applier ... unlocated" (now updated).
+[INFERENCE] each class is one opcode family; the opcode -> class map is not
+pinned.
+
+Census of the family - identical in the canonical drive and the stock editor
+route:
+
+| instruction | constructor | apply |
+|---|---|---|
+| `TokenInstruction` (base, `seg055_0325`) | 188 | - |
+| `TokenResetInstruction` | 169 | 169 |
+| `TokenMaintInstruction` | 15 | 15 |
+| `TokenPlayInstruction` | 0 | 15 |
+| `TokenCommandInstruction` | 2 | 2 |
+| `TokenUpdateInstruction` | 2 | - |
+| `TokenSpeechInstruction` | 0 | 0 |
+| `TokenSoundInstruction` | 0 | 0 |
+| `TokenPauseInstruction` | 0 | 0 |
+| `TokenMainTitleInstruction` | 0 | 0 |
+| `TokenInsertInstruction` | 0 | 0 |
+
+So the machine runs, but only structural instructions (reset / maint / play
+/ command / update) are ever built: no speech, sound, pause, title or insert
+instruction is created. Consistently, of the 17 lift sites that name a
+`<< ... >>` opcode format string only two ran (`seg026_05AE` once,
+`seg038_1F86` three times); the play `Header:` parser `seg022_0393` ran once.
+
+**Paragraph start never happens.** `seg047_2254` (named here
+`ParaToken::start`, `seg047.c:5453-5540`): resets the paragraph's
+instruction list (`this+0x6E`, each slot 0 with phase 3), sets `this+0x93`,
+then calls `seg047_2DAA`, whose `+0x93` branch starts the utterance
+(`seg047_0B96` -> `seg047_2004`). In the canonical drive `seg047_2DAA` is
+entered 10 times and always takes the `+0x93 == 0` branch; `seg047_2254` and
+its whole executor cluster (`seg047_2046`..`2254`) are entered 0 times. The
+cluster's entry points are dead as well: `seg026_06BB` (handler-table slot
+`+0x1C`, installed at `seg026.c:3961`), `seg032_1336` (response handler for
+messages `0x232`, `0xC4`, `0x3C3`, `0x3C4`, `0x3C5`, registered in
+`seg032_03C4`), `seg057_0B36`, `seg057_0BC5`; no lifted code posts those five
+messages by immediate. **Open question, and the real gate: what starts a
+paragraph in the stock.** It sits upstream of speech, sound and pauses
+alike - which matches the goldendiff finding that our play has no pauses.
+
+**`ds:[0xFA6]` / `seg002_005A` is not the play's script machine.**
+`UNMAIN16.DLL` exports `WEP` (seg 1:00D1) and `_SCRIPTMAIN` (seg 2:0056);
+`seg002_005A` is that export's body, and `ds:[0xFA6]` is in UNMAIN16's own
+DGROUP (lift seg 3; `mem_layout.h`: UNMAIN16 = segs 1-3). Its strings:
+"Unlock Hollywood", "Hollywood characters are unlocked. Press OK to LOCK
+them.", "Unlock Hollywood must be run from the directory containing
+Hollywood High, not from the CD.", "theatrix.ini", "extensions".
+[INFERENCE] it is the engine the shell loads for the Unlock activity - a
+sibling of MAIN16 under the `_SCRIPTMAIN` contract (`PLAN.md:8572-8580`).
+Neither MAIN16.DLL nor HH16.EXE imports from it (MAIN16: KERNEL, USER,
+WIN87EM; HH16: COMMDLG, DDEML, GDI, KERNEL, MMSYSTEM, USER, WIN87EM), and
+after its boot-time LibMain no UNMAIN16 function is entered in 70 s. The
+gate recorded at `PLAN.md:8522` - carried into `HANDOFF.md` section 3.1 and
+roadmap ticket S-01's L-02 dependency - is therefore withdrawn.
+
+Segment-number law used above: lift seg = MAIN16 seg + 3; HH16 = lift
+61-103; Ghidra labels `11c0` = lift 60 (DGROUP), `1158` = lift 47, `1148` =
+lift 45 (`FUN_1158_1E01` = `seg047_1E01`, `FUN_1148_1B16` = `seg045_1B16`).
+
+Changes in this step: `recomp/hal/cpu_platform.c` (census),
+`recomp/app/main_arm64.c` and `recomp/hal/kernel16_mac.c` (the census knob
+is env-gated now instead of forced on), `work/drive.sh` (metric),
+`HHI_FORMAT.md`, `roadmap/tickets/S-01-first-speaking-play-verified.md`.

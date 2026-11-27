@@ -576,7 +576,9 @@ int main(int argc, char *argv[]) {
     /* 2) Boot each DLL's LibMain in load order */
     if (hal_boot_modules() != 0) return 1;
 
-    { extern int g_fncount; g_fncount = 1; }   /* [VERIFY] the fn-hit hook */
+    if (getenv("RECOMP_FN_COUNT")) {   /* per-function census, reported at exit */
+        extern int g_fncount; g_fncount = 1;
+    }
     /* 3) Boot the EXE's startup (the last module, is_dll=0) */
     const RecompModule *host = &RECOMP_MODULES[RECOMP_NUM_MODULES - 1];
     cpu->ds = cpu->es = host->dgroup;
