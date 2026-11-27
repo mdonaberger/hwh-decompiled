@@ -395,7 +395,42 @@ void hwh_host_frame_pump(void) {
           uint32_t now = hal_timegettime_ms();
           if (!t0_set) {
               extern uint32_t g_title_hhi_ms;   /* when the play stamped "*.HHI" */
+              static const char *cut = NULL;
+              if (!cut) cut = getenv("RECOMP_CAPTURE_AT_CUT");
               if (getenv("RECOMP_CAPTURE_FROM_BOOT")) { t0 = now; t0_set = 1; }
+              else if (cut && *cut) {
+                  /* RECOMP_CAPTURE_AT_CUT: the golden masters' tick 0 is the
+                   * play's CUT to the first scene - the theater canvas painted,
+                   * not the lobby (the golden's t00000 = the classroom; ours at
+                   * play-open = the lobby; law: PLAN.md the recording-offset
+                   * law). A TRANSITION gate, armed only once the play is open:
+                   * first see the dark stage (the lobby, measured coverage
+                   * ~0.137), then stamp t0 at the first presented frame whose
+                   * lit fraction crosses 45% (the scene, measured ~0.763). The
+                   * boot splash fills the band, so a bare threshold fires at
+                   * t0=221 ms. Integer math, no floats in the render path. */
+                  static int saw_lobby;
+                  if (!g_title_hhi_ms) { /* not open yet */ }
+                  else {
+                      unsigned hit = 0, n = 0;
+                      for (unsigned y = 0; y < 280; y += 4)
+                          for (unsigned x = 0; x < 520; x += 4) {
+                              const uint8_t *c = g_pal + g_idx[y * W + x] * 4;
+                              n++;
+                              hit += (c[0] + c[1] + c[2]) > 120;
+                          }
+                      unsigned pct = n ? hit * 100u / n : 0u;
+                      if (!saw_lobby && pct < 45u) {
+                          saw_lobby = 1;
+                          fprintf(stderr, "[capture] lobby stage at %u ms cov=%u%%\n",
+                                  now, pct);
+                      } else if (saw_lobby && pct > 45u) {
+                          t0 = now; t0_set = 1;
+                          fprintf(stderr, "[capture] canvas cut at t0=%u ms cov=%u%%\n",
+                                  t0, pct);
+                      }
+                  }
+              }
               else if (g_title_hhi_ms) {
                   const char *o = getenv("RECOMP_CAPTURE_T0_MS");
                   t0 = g_title_hhi_ms + (o ? (uint32_t)atoi(o) : 0);
@@ -471,6 +506,36 @@ static void hwh_exit_dump(void) {
       } }
     { extern void hwh_bitmap_inventory_dump(void);
       hwh_bitmap_inventory_dump(); }
+    { /* the play's scene layers (the sweep-era census): 4112 = the
+       * Scenes3.rf stream (113 KB), 4115 = the compressed layer,
+       * 4116 = the 500-wide decoded layer (~92 rows), 4114/4117 =
+       * siblings. Raw dumps for the offline golden diff. */
+      static const uint16_t sels[] = { 0x4112, 0x4114, 0x4115, 0x4116, 0x4117,
+                                       0x4028, 0x4029, 0x402A, 0x402B };
+      for (unsigned q = 0; q < sizeof sels / sizeof sels[0]; q++) {
+          uint16_t s = sels[q];
+          if (!cc->sel_base[s]) continue;
+          char path[64];
+          snprintf(path, sizeof path, "/tmp/hwh_scene_%04X.bin", s);
+          FILE *fs = fopen(path, "wb");
+          if (fs) {
+              uint32_t sz = 294400;   /* no sel_len field; the arena is
+                                       * contiguous — adjacent data is
+                                       * harmless for the diff */
+              fwrite(cc->mem + cc->sel_base[s], 1, sz, fs);
+              fclose(fs);
+              fprintf(stderr, "[exitdump] scene sel %04X (%u bytes)\n", s, sz);
+          }
+      } }
+    { /* the five-tile frame block (the band bitmaps at 4028:0010 —
+       * the guest-side frame buffer the blit5 path reads): 294400
+       * bytes from +0x10 = the assembled 640x460 frame. */
+      if (cc->sel_base[0x4028]) {
+          FILE *ff = fopen("/tmp/hwh_frame4028.bin", "wb");
+          if (ff) { fwrite(cc->mem + cc->sel_base[0x4028] + 0x10, 1, 294400, ff);
+                    fclose(ff);
+                    fprintf(stderr, "[exitdump] frame4028 written\n"); }
+      } }
     fprintf(stderr, "[exitdump] 4014 hi/lo + pal + g_idx + scn9/scn11 written\n");
 }
 
