@@ -224,24 +224,26 @@ int g_recomp_tick_budget = 1 << 20;   /* ~1M function entries per tick */
 
 /* Tripwire: the budget drained without a dispatch — a loop is spinning.
  * Dump the registers once (bring-up evidence), then keep going. */
+/* RECOMP_EXIT_AFTER_MS=<ms>: exit(0) once the run has been that long —
+ * a CLEAN exit so the exit dumps ([exitdump], the scene layers, the [rle]
+ * census report) and every atexit hook run. `timeout`'s SIGTERM skips all
+ * of them. Polled from the guest's tick and from the frame presenter: with
+ * a dialog up the engine parks in the message pump and no tick runs. */
+void recomp_exit_after_poll(void) {
+    static uint32_t exit_after; static uint32_t t0;
+    if (!exit_after) {
+        const char *e = getenv("RECOMP_EXIT_AFTER_MS");
+        t0 = hal_timegettime_ms();
+        if (e) exit_after = (uint32_t)strtoul(e, NULL, 10);
+    }
+    if (exit_after && hal_timegettime_ms() - t0 >= exit_after) {
+        fprintf(stderr, "[exitafter] clean exit at %u ms\n", hal_timegettime_ms() - t0);
+        exit(0);
+    }
+}
 void recomp_tick(CPU *cpu) {
     g_recomp_tick_budget = 1 << 20;
-    /* RECOMP_EXIT_AFTER_MS=<ms>: exit(0) once the run has been going
-     * that long — a CLEAN exit so the exit dumps ([exitdump], the scene
-     * layers, the [rle] census report) and every atexit hook run.
-     * `timeout`'s SIGTERM skips all of them. */
-    { static uint32_t exit_after; static uint32_t t0;
-      if (!exit_after) {
-          const char *e = getenv("RECOMP_EXIT_AFTER_MS");
-          if (e) exit_after = (uint32_t)strtoul(e, NULL, 10);
-          t0 = hal_timegettime_ms();
-      }
-      if (exit_after && hal_timegettime_ms() - t0 >= exit_after) {
-          fprintf(stderr, "[exitafter] clean exit at %u ms\n",
-                  hal_timegettime_ms() - t0);
-          exit(0);
-      }
-    }
+    recomp_exit_after_poll();
     { /* THE REFILL WATCHER (RECOMP_WATCH_BUF=seg): the scene's decode
        * buffer (411A, 0x1100 bytes) is consumed once and never refilled,
        * stalling the composition. Poll the block's head each tick burst;

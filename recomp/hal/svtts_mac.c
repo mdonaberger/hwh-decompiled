@@ -42,7 +42,9 @@
  * Env: HWH_TTS_SESSION = path of the sidecar (default
  * port/target/release/sv-session under the repo root); RECOMP_LOG_TTS = 1
  * logs every call. RECOMP_AUDIO=0 silences the device and paces the job on
- * the clock. */
+ * the clock. HWH_PACING_LUT = a caption schedule measured from a golden
+ * recording (tools/caption_schedule.py): posts the sync notes on the
+ * recording's caption timeline — the measurement pacing, silent clock only. */
 #include <errno.h>
 #include <poll.h>
 #include <pthread.h>
@@ -153,6 +155,34 @@ static const int P_HI[P_COUNT] = { 0x13, 500, 2000, 500, 500, 0, 0, 2, 4 };   /*
 static int32_t g_pval[P_COUNT];
 static uint8_t g_pset[P_COUNT];
 
+/* RECOMP_SPEECH_PACE=num/den — how much longer each utterance is to last:
+ * the rate HH16 set is divided by it before it reaches the engine, and
+ * kept in the rate's domain. The default (1/1) is the engine's own rate.
+ * Measured against the Mac golden (2026-11-27): at HH16's rates the
+ * engine's captions last about three quarters of the original's, and the
+ * play runs a thousand ticks ahead of the golden by its end. */
+static int g_pace_num = 1, g_pace_den = 1, g_pace_ready;
+static int32_t paced(int i) {
+    if (!g_pace_ready) {
+        g_pace_ready = 1;
+        const char *e = getenv("RECOMP_SPEECH_PACE");
+        int num, den;
+        if (e && sscanf(e, "%d/%d", &num, &den) == 2 && num > 0 && den > 0) {
+            g_pace_num = num; g_pace_den = den;
+            fprintf(stderr, "[svtts] speech pace %d/%d: the engine's rate is divided by it\n", num, den);
+        } else if (e && *e) {
+            fprintf(stderr, "[svtts] RECOMP_SPEECH_PACE=\"%s\" is not num/den: the engine's own rate\n", e);
+        }
+    }
+    int32_t v = g_pval[i];
+    if (i == P_RATE && g_pace_num != g_pace_den) {
+        v = g_pval[i] * g_pace_den / g_pace_num;
+        if (v < P_LO[i]) v = P_LO[i];
+        if (v > P_HI[i]) v = P_HI[i];
+    }
+    return v;
+}
+
 /* ── The current job ── */
 struct sv_note { uint64_t sample; uint16_t message; uint16_t value; };
 static struct sv_note *g_notes;
@@ -181,6 +211,14 @@ static uint32_t g_timer_ms;             /* the next timer call */
 static int g_timer_on;                  /* [0x6B56]: the timer exists */
 static int g_job_active;                /* [0xA20] */
 static uint32_t g_nominal_ms;           /* RECOMP_AUDIO=0: the job's length */
+static void pac_begin(void);            /* measurement pacing: the job's marks against a schedule */
+/* The job's last posted sync note (SV_NO_POST: none yet). The engine's
+ * caption reveal follows these posts — a 1008 repaints the narrator and
+ * advances the typewriter — so a caption drawn right after note n belongs
+ * to n: the text log carries it, and the measurement pacing is keyed by it. */
+#define SV_NO_POST 0xFFFFFFFFu
+static unsigned g_sv_posted = SV_NO_POST;
+unsigned svtts_posted(void) { return g_sv_posted; }
 
 /* ── The voice's own wave device ──
  * The DLL opens a wave-out device per job (svtts 1:2ca), writes 0x2000 and
@@ -523,7 +561,7 @@ static uint16_t sv_synthesize(void) {
     int n = snprintf(req, cap, "voice=\nvt=0\n");
     for (int i = 0; i < P_COUNT && (size_t)n < cap; i++)
         if (g_pset[i])
-            n += snprintf(req + n, cap - (size_t)n, "sv_%s=%d\n", P_LINE[i], g_pval[i]);
+            n += snprintf(req + n, cap - (size_t)n, "sv_%s=%d\n", P_LINE[i], (int)paced(i));
     if (n > 0 && (size_t)n < cap)
         n += snprintf(req + n, cap - (size_t)n, "narrate=%u\ntext=%s\n",
                       (unsigned)(g_sv_flags & 0xFFFFu), g_sv_text);
@@ -653,15 +691,19 @@ static void sv_narrate(CPU *cpu) {
         return;
     }
     g_next_note = 0;
+    g_sv_posted = SV_NO_POST;
     g_sv_state = SV_STATE_SPEAKING;
     /* the timer first, the origin right before the first write (1:2a37, 1:296b) */
     g_t0_ms = hal_timegettime_ms();
     g_timer_ms = g_t0_ms + SV_TIMER_MS;
     g_timer_on = (flags & 0x40) ? 0 : 1;
+    pac_begin();
     cpu->ax = 0; cpu->dx = 0;
-    fprintf(stderr, "[svtts] narrate flags=%04X voice=%d rate=%d pitch=%d f0range=%d f0perturb=%d "
+    /* g_t0_ms is the capture seam's clock: the job starts on tick
+     * (g_t0_ms − t0) × 30 / 1000 of a capture */
+    fprintf(stderr, "[svtts] narrate @%u ms flags=%04X voice=%d rate=%d pitch=%d f0range=%d f0perturb=%d "
                     "avbias=%d vowel=%d voicing=%d f0style=%d | \"%s\" | %u ms, %u posts\n",
-            (unsigned)(flags & 0xFFFFu), g_pval[P_PERSONALITY], g_pval[P_RATE], g_pval[P_PITCH],
+            g_t0_ms, (unsigned)(flags & 0xFFFFu), g_pval[P_PERSONALITY], g_pval[P_RATE], g_pval[P_PITCH],
             g_pval[P_F0RANGE], g_pval[P_F0PERTURB], g_pval[P_AVBIAS], g_pval[P_VOWELFACTOR],
             g_pval[P_VOICINGMODE], g_pval[P_F0STYLE], g_sv_text, g_nominal_ms, g_nnotes);
 }
@@ -793,6 +835,120 @@ int svtts_dispatch(CPU *cpu, uint16_t idx) {
     return 1;
 }
 
+/* ── Measurement pacing: HWH_PACING_LUT=<caption schedule> ──
+ * The Win95 engine and the Mac recording speak at different rates, so the
+ * captions cannot land on a golden master's ticks by speech length alone:
+ * paragraph 1 of the bioclass play runs 620 ticks here against the
+ * recording's 885. A caption schedule measured from the recording
+ * (tools/caption_schedule.py) names, for every caption of the play, the
+ * tick it appears on, the last tick it is still whole, and the sync note
+ * whose posting reveals it (a 1008 repaints the narrator and advances the
+ * typewriter). With it every note is posted on a timeline through those
+ * knots, and a job ends at its last caption's end. The schedule's tick 0
+ * is the first job's start. A line is never held less than
+ * PAC_MIN_LINE_MS, and a job that starts late (its cue ran longer than the
+ * recording's) never bursts its overdue lines. Jobs the schedule does not
+ * name run at natural speed.
+ * Silent clock only (RECOMP_AUDIO=0): real audio is not stretched. */
+#define PAC_MIN_LINE_MS 400
+struct pac_line { uint32_t start_ms, end_ms; int job, note; };
+static struct pac_line *g_pac;            /* the schedule, in play order */
+static int g_pac_n, g_pac_next;           /* its captions, and the first one not yet spoken */
+static int g_pac_tried;                   /* the file was looked for */
+static int g_pac_job;                     /* narration jobs so far */
+static uint32_t g_pac_anchor_ms;          /* the hal clock at the schedule's tick 0 */
+/* The job's posting times, ms after its start, one per note. NULL = the job
+ * runs at natural speed. */
+static uint32_t *g_pac_due;
+static uint32_t g_pac_end_rel_ms;
+
+static void pac_load(void) {
+    const char *path = getenv("HWH_PACING_LUT");
+    if (!path || !*path) return;
+    FILE *f = fopen(path, "rb");
+    if (!f) { fprintf(stderr, "[svtts] pacing: cannot read %s — nominal timing\n", path); return; }
+    char line[128];
+    int cap = 0;
+    while (fgets(line, sizeof line, f)) {
+        unsigned idx, a, b, ink0, ink1, frames, job, note;
+        if (*line == '#' ||
+            sscanf(line, "%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u",
+                    &idx, &a, &b, &ink0, &ink1, &frames, &job, &note) != 8)
+            continue;
+        if (g_pac_n == cap) {
+            cap = cap ? cap * 2 : 64;
+            struct pac_line *grown = realloc(g_pac, (size_t)cap * sizeof *grown);
+            if (!grown) break;
+            g_pac = grown;
+        }
+        g_pac[g_pac_n].start_ms = a * 1000u / 30u;   /* the schedule is in guest ticks */
+        g_pac[g_pac_n].end_ms = b * 1000u / 30u;
+        g_pac[g_pac_n].job = (int)job;
+        g_pac[g_pac_n].note = (int)note;
+        g_pac_n++;
+    }
+    fclose(f);
+    fprintf(stderr, "[svtts] pacing: %d captions from %s\n", g_pac_n, path);
+}
+
+/* The job that is starting (g_t0_ms is set): its notes against the
+ * schedule's captions for this job. */
+static void pac_begin(void) {
+    free(g_pac_due);
+    g_pac_due = NULL;
+    if (!g_pac_tried) { g_pac_tried = 1; pac_load(); }
+    if (!g_pac_n) return;
+    g_pac_job++;
+    if (!g_voff) {
+        static int said;
+        if (!said++) fprintf(stderr, "[svtts] pacing needs the silent clock (RECOMP_AUDIO=0) — nominal timing\n");
+        return;
+    }
+    int first = g_pac_next;
+    if (first >= g_pac_n || g_pac[first].job != g_pac_job) return;   /* not in the schedule */
+    int nl = 0;
+    while (first + nl < g_pac_n && g_pac[first + nl].job == g_pac_job) nl++;
+    for (int k = 0; k < nl; k++) {          /* the notes must run forward inside the job */
+        int note = g_pac[first + k].note;
+        if (note < 0 || note >= (int)g_nnotes || (k && note <= g_pac[first + k - 1].note)) return;
+    }
+    g_pac_due = calloc(g_nnotes ? g_nnotes : 1, sizeof *g_pac_due);
+    if (!g_pac_due) return;
+    if (!g_pac_anchor_ms) g_pac_anchor_ms = g_t0_ms - g_pac[0].start_ms;
+    int n_prev = -1;
+    uint32_t t_prev = 0;
+    for (int k = 0; k < nl; k++) {
+        const struct pac_line *pl = &g_pac[first + k];
+        uint32_t t = (g_pac_anchor_ms + pl->start_ms) - g_t0_ms;   /* wraps when the job started late */
+        uint32_t floor = t_prev + (k ? PAC_MIN_LINE_MS : 0);
+        if ((int32_t)(t - floor) < 0) t = floor;
+        if (n_prev < 0) {                  /* the notes before the first caption's keep their own times */
+            for (int n = 0; n < pl->note; n++) {
+                uint32_t nat = (uint32_t)((uint64_t)g_notes[n].sample * 1000ull / g_rate);
+                g_pac_due[n] = (int32_t)(nat - t) < 0 ? nat : t;
+            }
+        } else {
+            for (int n = n_prev; n < pl->note; n++)
+                g_pac_due[n] = t_prev + (uint32_t)((uint64_t)(t - t_prev) * (unsigned)(n - n_prev) /
+                                                    (unsigned)(pl->note - n_prev));
+        }
+        n_prev = pl->note;
+        t_prev = t;
+    }
+    /* the job's end is its last caption's: the recording, not this
+     * engine's slower speech, decides when the caption clears */
+    uint32_t end = (g_pac_anchor_ms + g_pac[first + nl - 1].end_ms) - g_t0_ms;
+    if ((int32_t)(end - (t_prev + PAC_MIN_LINE_MS)) < 0) end = t_prev + PAC_MIN_LINE_MS;
+    for (int n = n_prev; n < (int)g_nnotes; n++)
+        g_pac_due[n] = t_prev + (uint32_t)((uint64_t)(end - t_prev) * (unsigned)(n - n_prev) /
+                                           (unsigned)((int)g_nnotes - n_prev));
+    g_pac_end_rel_ms = end;
+    g_pac_next = first + nl;
+    fprintf(stderr, "[svtts] pacing: job %d, captions %d..%d on notes %d..%d of %u, the job ends %u ms after its start\n",
+            g_pac_job, first + 1, first + nl, g_pac[first].note, g_pac[first + nl - 1].note,
+            (unsigned)g_nnotes, end);
+}
+
 /* ── The marker timer and the job's end ──
  * Called from the host's message pump (the guest's own thread). */
 void svtts_pump(void) {
@@ -806,9 +962,15 @@ void svtts_pump(void) {
          * (svtts 1:020a) and posts every due entry in order (1:024b) */
         if (g_sv_state == SV_STATE_SPEAKING) {
             while (g_next_note < g_nnotes) {
-                uint32_t due = g_t0_ms + (uint32_t)(g_notes[g_next_note].sample * 1000u / g_rate);
+                uint32_t due = g_pac_due ? g_t0_ms + g_pac_due[g_next_note]
+                                         : g_t0_ms + (uint32_t)(g_notes[g_next_note].sample * 1000u / g_rate);
                 if ((int32_t)(now - due) < 0) break;
                 sv_post_entry(g_notes[g_next_note].message, g_next_note);
+                g_sv_posted = g_next_note;
+                if (sv_logging())
+                    fprintf(stderr, "[svtts] post %u (msg %u) at +%u ms, due +%u ms\n",
+                            g_next_note, (unsigned)g_notes[g_next_note].message,
+                            now - g_t0_ms, due - g_t0_ms);
                 g_next_note++;
             }
         }
@@ -816,7 +978,7 @@ void svtts_pump(void) {
     /* the last buffer has played: the end path (svtts 1:0ed) */
     int done;
     if (g_voff) {
-        done = (int32_t)(now - g_t0_ms - g_nominal_ms) >= 0;
+        done = (int32_t)(now - g_t0_ms - (g_pac_due ? g_pac_end_rel_ms : g_nominal_ms)) >= 0;
     } else {
         pthread_mutex_lock(&g_vmu);
         done = g_vdone;

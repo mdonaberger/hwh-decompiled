@@ -81,11 +81,12 @@ static struct {
     uint32_t bk_color, txt_color;
     uint16_t bk_mode;
     int cur_bmp;           /* selected bitmap index; 0 = the DC's default 1×1 bitmap */
-    int cur_font;          /* selected font table index, -1 = none (the 8×8 bitmap font) */
+    int cur_font;          /* selected font table index, -1 = none (the DC draws in the system font) */
     uint8_t txt_set, bk_set;   /* the engine set the text / background color on this DC */
     int cur_brush;          /* selected brush table slot, -1 = the default white stock brush */
     int vo_x, vo_y;        /* viewport origin (SetViewportOrgEx) */
     int wo_x, wo_y;        /* window origin (SetWindowOrgEx) */
+    uint16_t owner;         /* the window a display DC is a window's own for; 0 = none */
 } g_dcs[MAXDC];
 static int g_ndc;
 
@@ -102,7 +103,13 @@ static struct { int used; } g_rgn[MAXOBJ];
 #define MAXFNT 64
 #define HFNT(i) ((uint16_t)(0x0400u + (uint16_t)(i)))
 static struct { int used; hwh_font_t *f; int weight, italic, underline; } g_fnts[MAXFNT];
-static uint8_t g_scr_txt_set, g_scr_bk_set;   /* the screen DC's color flags */
+
+/* the font behind a handle the engine selected into a DC or sent to a control */
+hwh_font_t *hwh_gdi_font(uint16_t hfont) {
+    if ((hfont & 0xFF00u) != 0x0400u) return NULL;
+    int fi = (int)(hfont & 0xFFu) - 1;
+    return (fi >= 0 && fi < MAXFNT && g_fnts[fi].used) ? g_fnts[fi].f : NULL;
+}
 
 /* ── Object helpers ── */
 static int obj_alloc(void *arr, int esz, int max) {
@@ -130,19 +137,62 @@ static void bmp_ensure_default(void) {
 }
 
 /* ── DC management ── */
+/* A new DC's attribute state. The background mode starts TRANSPARENT: the
+ * engine sets it wherever it draws text. */
+static void dc_init(int i, int is_screen) {
+    g_dcs[i].used = 1;
+    g_dcs[i].is_screen = is_screen;
+    g_dcs[i].buf = NULL;            /* lazily allocated on first use */
+    g_dcs[i].w = 640; g_dcs[i].h = 460;
+    g_dcs[i].bk_color = 0xFFFFFF; g_dcs[i].txt_color = 0;
+    g_dcs[i].bk_mode = 1; g_dcs[i].cur_bmp = 0;
+    g_dcs[i].cur_font = -1; g_dcs[i].cur_brush = -1; g_dcs[i].txt_set = g_dcs[i].bk_set = 0;
+    g_dcs[i].vo_x = g_dcs[i].vo_y = g_dcs[i].wo_x = g_dcs[i].wo_y = 0;
+}
+
+/* Handle 5 is the display DC (GetDC / BeginPaint). Its surface is the
+ * framebuffer and it carries attribute state like every other DC: the
+ * engine measures its captions on it — SelectObject(hdc, font), then
+ * GetTextExtent — and centers each line by that width. A display DC whose
+ * selected font is forgotten measures 8 px a character, and every centered
+ * line lands out of place. No CreateDC / CreateCompatibleDC hands this slot
+ * out. */
+#define SCREEN_HDC 5
+#define SCREEN_SLOT (SCREEN_HDC - 1)
+static void screen_dc_ensure(void) {
+    if (!g_dcs[SCREEN_SLOT].used) dc_init(SCREEN_SLOT, 1);
+}
+
+/* The display DC of a window other than the frame: one slot per window,
+ * drawing into the frame with the window's client corner for its origin,
+ * so the window's procedure paints where it means to. (x, y) is that
+ * corner in the frame's client space; w and h the client's size. */
+uint16_t hwh_gdi_window_dc(uint16_t hwnd, int x, int y, int w, int h) {
+    bmp_ensure_default();
+    int free_slot = -1;
+    for (int i = 0; i < MAXDC; i++) {
+        if (i == SCREEN_SLOT) continue;
+        if (g_dcs[i].used && g_dcs[i].is_screen && g_dcs[i].owner == hwnd) {
+            g_dcs[i].vo_x = x; g_dcs[i].vo_y = y;
+            g_dcs[i].w = w; g_dcs[i].h = h;
+            return (uint16_t)(i + 1);
+        }
+        if (!g_dcs[i].used && free_slot < 0) free_slot = i;
+    }
+    if (free_slot < 0) return SCREEN_HDC;
+    dc_init(free_slot, 1);
+    g_dcs[free_slot].owner = hwnd;
+    g_dcs[free_slot].vo_x = x; g_dcs[free_slot].vo_y = y;
+    g_dcs[free_slot].w = w; g_dcs[free_slot].h = h;
+    return (uint16_t)(free_slot + 1);
+}
+
 void GDI_CREATEDC(CPU *cpu) {               /* (lpDriverName@12/14, lpDeviceName@8/10, lpOutput@4/6, lpInitData@0/2) */
     bmp_ensure_default();
     for (int i = 0; i < MAXDC; i++) {
-        if (i == 4) continue;   /* handle 5 = the screen (g_idx), reserved */
+        if (i == SCREEN_SLOT) continue;
         if (!g_dcs[i].used) {
-            g_dcs[i].used = 1;
-            g_dcs[i].is_screen = 0;
-            g_dcs[i].buf = NULL;            /* lazily allocated on first use */
-            g_dcs[i].w = 640; g_dcs[i].h = 460;
-            g_dcs[i].bk_color = 0xFFFFFF; g_dcs[i].txt_color = 0;
-            g_dcs[i].bk_mode = 1; g_dcs[i].cur_bmp = 0;
-            g_dcs[i].cur_font = -1; g_dcs[i].cur_brush = -1; g_dcs[i].txt_set = g_dcs[i].bk_set = 0;
-            g_dcs[i].vo_x = g_dcs[i].vo_y = g_dcs[i].wo_x = g_dcs[i].wo_y = 0;
+            dc_init(i, 0);
             ret16(cpu, (uint16_t)(i + 1), 16);
             return;
         }
@@ -152,16 +202,9 @@ void GDI_CREATEDC(CPU *cpu) {               /* (lpDriverName@12/14, lpDeviceName
 void GDI_CREATECOMPATIBLEDC(CPU *cpu) {     /* (hdc@0) */
     bmp_ensure_default();
     for (int i = 0; i < MAXDC; i++) {
-        if (i == 4) continue;   /* handle 5 = the screen (g_idx), reserved */
+        if (i == SCREEN_SLOT) continue;
         if (!g_dcs[i].used) {
-            g_dcs[i].used = 1;
-            g_dcs[i].is_screen = 0;
-            g_dcs[i].buf = NULL;            /* lazily allocated on first use */
-            g_dcs[i].w = 640; g_dcs[i].h = 460;
-            g_dcs[i].bk_color = 0xFFFFFF; g_dcs[i].txt_color = 0;
-            g_dcs[i].bk_mode = 1; g_dcs[i].cur_bmp = 0;
-            g_dcs[i].cur_font = -1; g_dcs[i].cur_brush = -1; g_dcs[i].txt_set = g_dcs[i].bk_set = 0;
-            g_dcs[i].vo_x = g_dcs[i].vo_y = g_dcs[i].wo_x = g_dcs[i].wo_y = 0;
+            dc_init(i, 0);
             ret16(cpu, (uint16_t)(i + 1), 2);
             return;
         }
@@ -170,7 +213,8 @@ void GDI_CREATECOMPATIBLEDC(CPU *cpu) {     /* (hdc@0) */
 }
 void GDI_DELETEDC(CPU *cpu) {
     uint16_t hdc = a16(cpu, 0);
-    if (hdc >= 1 && hdc <= MAXDC && g_dcs[hdc - 1].used) {
+    /* a window DC goes back by ReleaseDC; DeleteDC leaves it alone */
+    if (hdc != SCREEN_HDC && hdc >= 1 && hdc <= MAXDC && g_dcs[hdc - 1].used) {
         if (!g_dcs[hdc - 1].is_screen && g_dcs[hdc - 1].buf) free(g_dcs[hdc - 1].buf);
         g_dcs[hdc - 1].used = 0;
     }
@@ -182,7 +226,7 @@ void GDI_DELETEDC(CPU *cpu) {
  * surface (Win32 semantics) — the engine fills bitmaps via SetDIBits and
  * blits through the DC handle. */
 static int dc_index(uint16_t hdc) {
-    if (hdc == 5) return -1;  /* screen: handled specially */
+    if (hdc == SCREEN_HDC) { screen_dc_ensure(); return SCREEN_SLOT; }
     if (hdc >= 1 && hdc <= MAXDC && g_dcs[hdc - 1].used) return hdc - 1;
     return -1;
 }
@@ -194,24 +238,14 @@ static int dc_index(uint16_t hdc) {
  * With the origins dropped, every strip after the first read from rows
  * that do not exist in its bitmap (the intro showed 1 band of 5).
  * Logical → device: device = logical − window origin + viewport origin
- * (MM_TEXT). The screen DC (handle 5) has no table slot of its own. */
-static int g_scr_vo_x, g_scr_vo_y, g_scr_wo_x, g_scr_wo_y;
+ * (MM_TEXT). The display DC (handle 5) keeps its origins in its slot. */
 static void dc_org_get(uint16_t hdc, int window, int *x, int *y) {
-    int *vx, *vy;
-    if (hdc == 5) { vx = window ? &g_scr_wo_x : &g_scr_vo_x; vy = window ? &g_scr_wo_y : &g_scr_vo_y; }
-    else {
-        int i = dc_index(hdc);
-        if (i < 0) { *x = 0; *y = 0; return; }
-        vx = window ? &g_dcs[i].wo_x : &g_dcs[i].vo_x;
-        vy = window ? &g_dcs[i].wo_y : &g_dcs[i].vo_y;
-    }
-    *x = *vx; *y = *vy;
+    int i = dc_index(hdc);
+    if (i < 0) { *x = 0; *y = 0; return; }
+    *x = window ? g_dcs[i].wo_x : g_dcs[i].vo_x;
+    *y = window ? g_dcs[i].wo_y : g_dcs[i].vo_y;
 }
 static void dc_org_set(uint16_t hdc, int window, int x, int y) {
-    if (hdc == 5) {
-        if (window) { g_scr_wo_x = x; g_scr_wo_y = y; } else { g_scr_vo_x = x; g_scr_vo_y = y; }
-        return;
-    }
     int i = dc_index(hdc);
     if (i < 0) return;
     if (window) { g_dcs[i].wo_x = x; g_dcs[i].wo_y = y; } else { g_dcs[i].vo_x = x; g_dcs[i].vo_y = y; }
@@ -224,13 +258,15 @@ static void dc_to_device(uint16_t hdc, int *x, int *y) {
 }
 
 /* ── Colors and brushes ──
- * COLORREF → 8-bpp palette index. PALETTEINDEX() (0x0100xxxx) and
- * PC_EXPLICIT (0x0200xxxx) values carry the index; an RGB value is matched
- * against the realized palette — the exact entry, else the nearest (law:
- * GetNearestPaletteIndex). */
+ * COLORREF → 8-bpp palette index (Win16 wingdi.h). PALETTEINDEX(i)
+ * (0x0100xxxx) carries the index in its low word. PALETTERGB(r,g,b)
+ * (0x0200xxxx) and RGB(r,g,b) (0x00xxxxxx) are colors: an exact entry of
+ * the realized palette, else the nearest (law: GetNearestPaletteIndex).
+ * Hollywood High sets its text with PALETTERGB — the caption is
+ * PALETTERGB(0,0,0) on PALETTERGB(255,255,255) — so reading that byte as
+ * an index handed it 0 and 255 whatever the palette held there. */
 static int colorref_to_index(uint32_t c) {
-    uint32_t fl = c & 0xFF000000u;
-    if (fl == 0x01000000u || fl == 0x02000000u) return (int)(c & 0xFFu);
+    if ((c & 0xFF000000u) == 0x01000000u) return (int)(c & 0xFFu);
     int R = (int)(c & 0xFFu), G = (int)((c >> 8) & 0xFFu), B = (int)((c >> 16) & 0xFFu);
     int best = 0; long bestd = -1;
     for (int i = 0; i < 256; i++) {
@@ -261,6 +297,12 @@ static int brush_index(uint16_t hb) {
     if (i < 0 || i >= MAXOBJ || !g_brushes[i].used) return -1;
     if (g_brushes[i].color == 0xFFFFFFFFu) return -1;
     return colorref_to_index(g_brushes[i].color);
+}
+
+/* The white stock brush's handle — a class's COLOR_WINDOW+1 background. */
+uint16_t hwh_gdi_stock_white_brush(void) {
+    brushes_ensure_stock();
+    return (uint16_t)(0x0200u + (uint16_t)(STOCK_WHITE_SLOT + 1));   /* HBRUSH_H */
 }
 /* A blit surface: the pixel buffer plus its true bounds (the advisory's
  * out-of-bounds point — blits must clip against BOTH surfaces and handle
@@ -368,9 +410,16 @@ int hwh_toolbar_composite(uint8_t *dst, int dstw, int dsth) {
     }
     return placed;
 }
+/* Does this DC draw into the frame? Handles 5 and 3 are the frame's own;
+ * a window's display DC (hwh_gdi_window_dc) does too. */
+static int dc_is_screen(uint16_t hdc) {
+    if (hdc == 5 || hdc == 3) return 1;
+    int i = dc_index(hdc);
+    return i >= 0 && g_dcs[i].is_screen;
+}
 static struct gsurf dc_surface(uint16_t hdc) {
     struct gsurf s = { NULL, 0, 0 };
-    if (hdc == 5 || hdc == 3) {
+    if (dc_is_screen(hdc)) {
         s.px = g_idx; s.w = 640; s.h = 460;
         { /* [VERIFY] the screen-draw trace (RECOMP_LOG_SCREEN=1): who fetches the screen
            * surface and when — the MOVI player's frame blits arrive as
@@ -404,13 +453,15 @@ static uint8_t *dc_pixels(uint16_t hdc) {
     return dc_surface(hdc).px;
 }
 
-/* FillRect(hDC@0, lprc@2/4, hBrush@6) → int; purge 8. A USER entry point in
- * Win16 — the engine's generic control-background fill (seg080_1821: the
- * control's rect and its brush). With it a no-op, a control's old text
- * stayed under its new text. Implemented here beside the DC model. */
+/* FillRect(hBrush@0, lprc@2/4, hDC@6) → int; purge 8. A USER entry point in
+ * Win16 — the engine's generic control-background fill (seg080_1821
+ * pushes the brush, the rect, then si = the DC). Measured at the call:
+ * 0x02FD (the white stock brush) at 0 and the DC (1, 3, 5) at 6. The
+ * old order had them swapped: the fill looked for a DC called 0x02FD,
+ * found no surface, and every FillRect of the engine's drew nothing. */
 void gdi_fillrect(CPU *cpu) {
-    uint16_t hdc = a16(cpu, 0), rseg = a16(cpu, 4), roff = a16(cpu, 2);
-    int color = brush_index(a16(cpu, 6));
+    uint16_t hdc = a16(cpu, 6), rseg = a16(cpu, 4), roff = a16(cpu, 2);
+    int color = brush_index(a16(cpu, 0));
     struct gsurf D = dc_surface(hdc);
     if (color >= 0 && D.px && rseg) {
         int l = (int16_t)mem_read16(cpu, rseg, roff), t = (int16_t)mem_read16(cpu, rseg, (uint16_t)(roff + 2));
@@ -476,6 +527,36 @@ static uint8_t dib_nearest(int R, int G, int B) {
         if (d < best) { best = d; best_i = (uint8_t)i; }
     }
     return best_i;
+}
+
+/* InvertRect(hdc@0, lpRect@2/4) — every pixel of the rect to its inverse
+ * color. The caret the engine blinks is drawn this way; on the frame's
+ * surface the native input keeps the rect: the text-input system places
+ * its candidates at the caret. */
+void gdi_invertrect(CPU *cpu) {
+    uint16_t hdc = a16(cpu, 0), rseg = a16(cpu, 4), roff = a16(cpu, 2);
+    struct gsurf D = dc_surface(hdc);
+    if (D.px && rseg) {
+        int l = (int16_t)mem_read16(cpu, rseg, roff), t = (int16_t)mem_read16(cpu, rseg, (uint16_t)(roff + 2));
+        int r = (int16_t)mem_read16(cpu, rseg, (uint16_t)(roff + 4)), b = (int16_t)mem_read16(cpu, rseg, (uint16_t)(roff + 6));
+        dc_to_device(hdc, &l, &t); dc_to_device(hdc, &r, &b);
+        if (l < 0) l = 0; if (t < 0) t = 0;
+        if (r > D.w) r = D.w; if (b > D.h) b = D.h;
+        if (r > l && b > t) {
+            extern uint8_t g_pal[256 * 4];
+            uint8_t inv[256];
+            for (unsigned i = 0; i < 256; i++)
+                inv[i] = dib_nearest(255 - g_pal[i * 4 + 2], 255 - g_pal[i * 4 + 1], 255 - g_pal[i * 4]);
+            for (int y = t; y < b; y++)
+                for (int x = l; x < r; x++)
+                    D.px[(size_t)y * D.w + x] = inv[D.px[(size_t)y * D.w + x]];
+            if (dc_is_screen(hdc)) {           /* the frame's surface */
+                extern void hal_caret_seen(int x, int y, int w, int h);
+                hal_caret_seen(l, t, r - l, b - t);
+            }
+        }
+    }
+    ret16(cpu, 1, 6);
 }
 
 /* one DIB pixel at (x, row) — 8-bpp = the index; 1-bpp = the bit expanded;
@@ -706,6 +787,9 @@ void GDI_SELECTOBJECT(CPU *cpu) {           /* (hdc@2, hobj@0) → previous */
         if (di >= 0 && fi >= 0 && fi < MAXFNT && g_fnts[fi].used) {
             int prev = g_dcs[di].cur_font;
             g_dcs[di].cur_font = fi;
+            { static int log = -1;             /* RECOMP_LOG_MSG: the font a DC is given */
+              if (log < 0) log = getenv("RECOMP_LOG_MSG") != NULL;
+              if (log) fprintf(stderr, "[sel] DC%u <- font %04X\n", hdc, hobj); }
             ret16(cpu, (uint16_t)(prev >= 0 ? HFNT(prev + 1) : 0), 4);
             return;
         }
@@ -760,9 +844,7 @@ void GDI_GETSTOCKOBJECT(CPU *cpu) {
 /* SetBkColor(hdc@4, colorref@2/0) → previous COLORREF in DX:AX; purge 6.
  * SetTextColor(hdc@4, colorref@2/0) → previous; purge 6. Stored per DC:
  * the color→monochrome blit rule (a color pixel equal to the destination
- * DC's background color maps to 0) and the text color both read them. The
- * screen DC (handle 5, aliased as 3 in dc_surface) has its own slot. */
-static uint32_t g_scr_bk, g_scr_txt;
+ * DC's background color maps to 0) and the text color both read them. */
 static void gdi_set_color(CPU *cpu, int text) {
     uint16_t hdc = a16(cpu, 4);
     uint32_t c = a32(cpu, 0), old = 0;
@@ -771,14 +853,7 @@ static void gdi_set_color(CPU *cpu, int text) {
         uint32_t *slot = text ? &g_dcs[di].txt_color : &g_dcs[di].bk_color;
         old = *slot; *slot = c;
         if (text) g_dcs[di].txt_set = 1; else g_dcs[di].bk_set = 1;
-    } else if (hdc == 5) {
-        uint32_t *slot = text ? &g_scr_txt : &g_scr_bk;
-        old = *slot; *slot = c;
-        if (text) g_scr_txt_set = 1; else g_scr_bk_set = 1;
     }
-    { static unsigned tn, bn;
-      if ((text ? tn++ : bn++) < 10)
-          fprintf(stderr, "[gdi16] %s(DC%u, %06X)\n", text ? "SetTextColor" : "SetBkColor", hdc, (unsigned)c); }
     cpu->dx = (uint16_t)(old >> 16);
     ret16(cpu, (uint16_t)old, 6);
 }
@@ -1215,6 +1290,19 @@ static const unsigned char g_font8x8[96][8] = {
 
 /* The DC's surface info: the indexed 8-bit framebuffer (w x h), the
  * palette applied at present. Render text into dc_surface(hdc).px. */
+static hwh_font_t *default_font(void) {
+    static hwh_font_t *f;
+    static int tried;
+    if (!tried) { tried = 1; f = hwh_font_open("MS Sans Serif", -10, 400, 0, 0); }
+    return f;
+}
+
+/* The font a DC draws and measures with: the one selected into it, else
+ * the system font (NULL only if no face could be opened). */
+static hwh_font_t *dc_font(int di) {
+    return (di >= 0 && g_dcs[di].cur_font >= 0) ? g_fnts[g_dcs[di].cur_font].f : default_font();
+}
+
 static void gdi_text_blit(uint16_t hdc, int x, int y, const char *text) {
     struct gsurf D = dc_surface(hdc);
     if (!D.px || !D.w || !D.h) return;
@@ -1223,9 +1311,16 @@ static void gdi_text_blit(uint16_t hdc, int x, int y, const char *text) {
      * else the bright index the bring-up bitmap font always used */
     uint8_t col = 0x0F;
     if (di >= 0 && g_dcs[di].txt_set) col = (uint8_t)colorref_to_index(g_dcs[di].txt_color);
-    hwh_font_t *f = (di >= 0 && g_dcs[di].cur_font >= 0) ? g_fnts[g_dcs[di].cur_font].f : NULL;
+    /* A DC with no font selected draws in the system font, as a DC does on
+     * Windows: Win95's is MS Sans Serif at 13 px (ascent 10, descent 3) —
+     * the face and metrics of the engine's own "MS Sans Serif" request. The
+     * editor's "Character" header is drawn twice on such a DC (first pass
+     * before any font is selected into it, second in font 3), and the two
+     * passes have to land glyph on glyph. The 8×8 bitmap font is only what
+     * remains when no face can be opened. */
+    hwh_font_t *f = dc_font(di);
     int n = (int)strlen(text);
-    if (!f) {                                  /* no font selected: the 8×8 bitmap font */
+    if (!f) {                                  /* no face could be opened: the 8×8 bitmap font */
         for (const char *p = text; *p; p++, x += 8) {
             unsigned char c = (unsigned char)*p;
             if (c < 32 || c > 126) c = '?';
@@ -1273,6 +1368,8 @@ static void gdi_text_blit(uint16_t hdc, int x, int y, const char *text) {
 }
 
 void GDI_TEXTOUT(CPU *cpu) {
+    extern uint32_t hal_timegettime_ms(void);   /* the capture seam's clock */
+    extern unsigned svtts_posted(void);       /* the narration job's last posted sync note */
     uint16_t hdc = a16(cpu, 10);
     int x = (int16_t)a16(cpu, 8), y = (int16_t)a16(cpu, 6);
     dc_to_device(hdc, &x, &y);          /* logical → device */
@@ -1284,7 +1381,11 @@ void GDI_TEXTOUT(CPU *cpu) {
         for (; k < count && k < 255; k++)
             text[k] = (char)mem_read8(cpu, soseg, (uint16_t)(sooff + k));
         text[k] = 0;
-        fprintf(stderr, "[gdi16] TextOut(%04X, %d,%d, \"%s\")\n", hdc, x, y, text);
+        /* The ms stamp is the clock the capture's ticks come from: a line
+         * drawn at ms M lands on tick (M − t0) × 30 / 1000, so a caption's
+         * schedule reads straight off this log. */
+        fprintf(stderr, "[gdi16] TextOut(%04X, %d,%d, \"%s\") @%u ms note=%u\n", hdc, x, y, text,
+                hal_timegettime_ms(), svtts_posted());
         gdi_text_blit(hdc, x, y, text);
         { static unsigned cn; cn++;
           if ((cn % 10) == 1) {
@@ -1566,13 +1667,17 @@ void GDI_GETTEXTEXTENT(CPU *cpu) { /* (hdc@6, lpStr@2/4, count@0) → DX:AX exte
     uint16_t so = a16(cpu, 2), ss = a16(cpu, 4);
     uint16_t count = a16(cpu, 0);
     int di = dc_index(hdc);
-    hwh_font_t *f = (di >= 0 && g_dcs[di].cur_font >= 0) ? g_fnts[g_dcs[di].cur_font].f : NULL;
+    hwh_font_t *f = dc_font(di);
     if (f) {                                  /* the DC's font: its real advance */
         uint8_t buf[256];
-        unsigned n = count < sizeof buf ? count : sizeof buf;
-        for (unsigned k = 0; k < n; k++) buf[k] = mem_read8(cpu, ss, (uint16_t)(so + k));
+        long pen = 0;
+        for (unsigned k = 0; k < count; k += sizeof buf) {
+            unsigned n = (count - k) < sizeof buf ? (count - k) : sizeof buf;
+            for (unsigned j = 0; j < n; j++) buf[j] = mem_read8(cpu, ss, (uint16_t)(so + k + j));
+            pen += hwh_font_pen16(f, buf, (int)n);
+        }
         int h;
-        cpu->ax = (uint16_t)hwh_font_extent(f, buf, (int)n);
+        cpu->ax = (uint16_t)((pen + 8) >> 4);
         hwh_font_metrics(f, &h, NULL, NULL, NULL, NULL, NULL);
         cpu->dx = (uint16_t)h;
     } else {
@@ -1592,14 +1697,16 @@ void GDI_GETTEXTMETRICS(CPU *cpu) {
      * guest's metrics zeroed (menu text layout garbage). */
     uint16_t toff = a16(cpu, 0), tseg = a16(cpu, 2);
     { int di = dc_index(a16(cpu, 4));
-      hwh_font_t *f = (di >= 0 && g_dcs[di].cur_font >= 0) ? g_fnts[g_dcs[di].cur_font].f : NULL;
-      /* the DC's font's metrics; without a font, the 8×8 bitmap font's cell */
+      hwh_font_t *f = dc_font(di);
+      /* the DC's font's metrics; with no face at all, the 8×8 bitmap font's cell */
       int h = 8, asc = 6, desc = 2, lead = 0, aw = 8, mw = 8, wt = 400, ital = 0, und = 0;
       if (f) {
           hwh_font_metrics(f, &h, &asc, &desc, &lead, &aw, &mw);
-          wt = g_fnts[g_dcs[di].cur_font].weight;
-          ital = g_fnts[g_dcs[di].cur_font].italic;
-          und = g_fnts[g_dcs[di].cur_font].underline;
+          if (di >= 0 && g_dcs[di].cur_font >= 0) {
+              wt = g_fnts[g_dcs[di].cur_font].weight;
+              ital = g_fnts[g_dcs[di].cur_font].italic;
+              und = g_fnts[g_dcs[di].cur_font].underline;
+          }
       }
       if (tseg) {
         wr16(cpu, tseg, (uint16_t)(toff + 0), (uint16_t)h);      /* tmHeight */

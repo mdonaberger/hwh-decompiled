@@ -46,6 +46,7 @@ clang -c -O0 -w -DRECOMP_IRQ -DRECOMP_WATCH_SP -fobjc-arc $INC -Irecomp/present 
 if ! clang -o "$OUT/hwh16" "$OUT"/*.o \
      -framework Metal -framework AppKit -framework Foundation -framework QuartzCore \
      -framework CoreGraphics -framework CoreText -framework AudioToolbox -framework CoreAudio \
+     -framework UniformTypeIdentifiers \
      -lc++ -lz > /tmp/hwh_link.log 2>&1; then
     grep -v alignment /tmp/hwh_link.log || true
     echo "BUILD FAILED: link errors" >&2

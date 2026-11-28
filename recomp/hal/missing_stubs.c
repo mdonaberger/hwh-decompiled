@@ -316,55 +316,6 @@ void dos_int21(CPU *cpu) {
         break;
     }
 }
-void COMMDLG_COMMDLGEXTENDEDERROR(CPU *cpu)
-    { fprintf(stderr, "[shim] COMMDLG_COMMDLGEXTENDEDERROR\n"); ret16(cpu, 0, 0); }
-/* [VERIFY] GetOpenFILENAME(OFN far ptr @0/2) → fill lpstrFile with the
- * RECOMP_PLAY file and return TRUE (1). Win16 OPENFILENAME: lpstrFile
- * at +0x14 (off/seg), nMaxFile at +0x18. Env: RECOMP_PLAY. */
-uint16_t hal_engine_ds(void);
-void COMMDLG_GETOPENFILENAME(CPU *cpu) {
-    uint16_t foff = a16(cpu, 0), fseg = a16(cpu, 2);
-    const char *play = getenv("RECOMP_OPEN_FILE");
-    if (!play || !*play) play = getenv("RECOMP_PLAY");
-    fprintf(stderr, "[shim] COMMDLG_GETOPENFILENAME ofn=%04X:%04X play=%s\n",
-            fseg, foff, play ? play : "(unset)");
-    { /* dump the OFN: dwords + far-pointer annotation (segment 0x67 =
-         * HH16's DGROUP = the caller's DS — lpstrFile candidates) */
-      static int dn;
-      if (fseg && dn < 3) {
-          dn++;
-          for (unsigned o = 0; o < 0x40; o += 8)
-              fprintf(stderr, "  [ofn] +%02X: %08X %08X\n", o,
-                      mem_read32(cpu, fseg, (uint16_t)(foff + o)),
-                      mem_read32(cpu, fseg, (uint16_t)(foff + o + 4)));
-          for (unsigned o = 0; o < 0x30; o += 4) {
-              uint16_t so = mem_read16(cpu, fseg, (uint16_t)(foff + o + 2));
-              if (so == 0x67)
-                  fprintf(stderr, "  [ofn] far@+%02X -> seg 0x67 off %04X\n",
-                          o, mem_read16(cpu, fseg, (uint16_t)(foff + o)));
-          }
-      }
-    }
-    if (fseg && play && *play) {
-        /* Win16 OPENFILENAME: lpstrFile far ptr at +0x18/+0x1A
-         * (lStructSize@0, hwndOwner@4, hInstance@6, lpstrFilter@8,
-         * lpstrCustomFilter@C, nMaxCustFilter@10, nFilterIndex@14) */
-        uint16_t loff = mem_read16(cpu, fseg, (uint16_t)(foff + 0x18));
-        uint16_t lseg = mem_read16(cpu, fseg, (uint16_t)(foff + 0x1A));
-        if (lseg) {
-            uint16_t k = 0;
-            for (; play[k] && k < 200; k++)
-                mem_write8(cpu, lseg, (uint16_t)(loff + k), (uint8_t)play[k]);
-            mem_write8(cpu, lseg, (uint16_t)(loff + k), 0);
-            fprintf(stderr, "[shim] OFN.lpstrFile <- \"%s\" (%u)\n", play, k);
-            ret16(cpu, 1, 4);   /* TRUE */
-            return;
-        }
-    }
-    ret16(cpu, 0, 4);   /* FALSE = user cancelled */
-}
-void COMMDLG_GETSAVEFILENAME(CPU *cpu)
-    { fprintf(stderr, "[shim] COMMDLG_GETSAVEFILENAME\n"); ret16(cpu, 0, 4); }
 void COMMDLG_PRINTDLG(CPU *cpu)
     { fprintf(stderr, "[shim] COMMDLG_PRINTDLG\n"); ret16(cpu, 0, 4); }
 void DDEML_DDECREATESTRINGHANDLE(CPU *cpu)
@@ -390,17 +341,6 @@ void KERNEL__HWRITE(CPU *cpu)
     { fprintf(stderr, "[shim] KERNEL__HWRITE\n"); ret16(cpu, 0, 10); }
 void KERNEL___AHSHIFT(CPU *cpu)
     { fprintf(stderr, "[shim] KERNEL___AHSHIFT\n"); ret16(cpu, 0, 0); }
-/* [VERIFY] helper-window creation (seg094_0F2B → the script-clock
- * window ds:[0x3306]). Args are a reduced CreateWindow shape pushed by
- * 0F2B: (…, class-word ds:[0x341C], 0 dword, …). Register a real hwnd
- * in g_wins and return it — the engine stores the return into its
- * object and into ds:[0x3306]. */
-extern uint16_t hal_win_alloc(const char *tag);
-void USER_CREATEWINDOWEX(CPU *cpu) {
-    uint16_t hwnd = hal_win_alloc("helper");
-    fprintf(stderr, "[shim] USER_CREATEWINDOWEX -> hwnd=%u\n", hwnd);
-    ret16(cpu, hwnd, 34);
-}
 void USER_DIALOGBOX(CPU *cpu)
     { fprintf(stderr, "[shim] USER_DIALOGBOX\n"); ret16(cpu, 0, 12); }
 void USER_ENDDIALOG(CPU *cpu)
@@ -422,15 +362,6 @@ void USER_GETMESSAGETIME(CPU *cpu) {
     cpu->dx = (uint16_t)(t >> 16);
     ret(cpu, 0);
 }
-uint16_t hal_win_parent(uint16_t hwnd);
-void USER_GETPARENT(CPU *cpu)
-    { ret16(cpu, 0, hal_win_parent(a16(cpu, 0))); }
-void USER_GETSCROLLPOS(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_GETSCROLLPOS\n"); ret16(cpu, 0, 4); }
-void USER_GETSCROLLRANGE(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_GETSCROLLRANGE\n"); ret16(cpu, 0, 12); }
-void USER_GETSUBMENU(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_GETSUBMENU\n"); ret16(cpu, 0, 4); }
 extern uint32_t hal_timegettime_ms(void);
 extern void hal_msg_push(uint16_t hwnd, uint16_t msg, uint16_t wparam, uint32_t lparam);
 /* GetTickCount → a real monotonic ms clock as a 32-bit DX:AX — the engine
@@ -460,83 +391,20 @@ void USER_GLOBALGETATOMNAME(CPU *cpu)
  * 255); the je([0xB8]==0) branch is the success path into WinMain.
  * law: pcrecomp runtime/win16/host/win16_impl.c:1987. */
 void USER_INITAPP(CPU *cpu) { cpu->ax = 1; ret(cpu, 2); }
-void USER_INSERTMENU(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_INSERTMENU\n"); ret16(cpu, 0, 12); }
-void USER_INTERSECTRECT(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_INTERSECTRECT\n"); ret16(cpu, 0, 12); }
-void USER_INVERTRECT(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_INVERTRECT\n"); ret16(cpu, 0, 6); }
 void USER_ISCLIPBOARDFORMATAVAILABLE(CPU *cpu)
     { fprintf(stderr, "[shim] USER_ISCLIPBOARDFORMATAVAILABLE\n"); ret16(cpu, 0, 2); }
 void USER_ISDIALOGMESSAGE(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_ISDIALOGMESSAGE\n"); ret16(cpu, 0, 6); }
-void USER_ISRECTEMPTY(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_ISRECTEMPTY\n"); ret16(cpu, 0, 4); }
+    { extern void hwh_spstep(const char *what); hwh_spstep("isdialog"); ret16(cpu, 0, 6); }
 void USER_ISWINDOW(CPU *cpu)
     { fprintf(stderr, "[shim] USER_ISWINDOW\n"); ret16(cpu, 0, 2); }
 void USER_ISWINDOWENABLED(CPU *cpu)
     { fprintf(stderr, "[shim] USER_ISWINDOWENABLED\n"); ret16(cpu, 0, 2); }
-void USER_KILLTIMER(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_KILLTIMER\n"); ret16(cpu, 0, 4); }
 /* LoadAccelerators(hInstance, lpTableName) → a nonzero accelerator handle.
  * law: pcrecomp runtime/win16/host/win16_impl.c (the fake-handle pattern). */
 void USER_LOADACCELERATORS(CPU *cpu)
     { fprintf(stderr, "[shim] LoadAccelerators -> 0x00F0\n"); ret16(cpu, 0x00F0, 6); }
-/* [VERIFY] LoadMenu(name@0/2 -> hmenu): dump the menu template's item
-   ids (the WM_COMMAND ids the app's File menu will send). Template:
-   POPUP entries have id 0; MENUITEM entries carry the command id. */
-void USER_LOADMENU(CPU *cpu) {
-    uint16_t noff = a16(cpu, 0), nseg = a16(cpu, 2);
-    fprintf(stderr, "[loadmenu] name=%04X:%04X\n", nseg, noff);
-    { /* [VERIFY] throwaway: dump the class object 400B:0A3A — every far
-         * ptr with segment 0x5E (a seg094 method = the constructor
-         * candidates) plus the first 0x40 bytes. */
-      static int cn;
-      if (nseg && cn < 2) {
-          cn++;
-          uint16_t cseg = 0x400B, coff = 0x0A3A;
-          fprintf(stderr, "[class] 400B:0A3A head: %04X %04X %04X %04X\n",
-                  mem_read16(cpu, cseg, coff),
-                  mem_read16(cpu, cseg, (uint16_t)(coff + 2)),
-                  mem_read16(cpu, cseg, (uint16_t)(coff + 4)),
-                  mem_read16(cpu, cseg, (uint16_t)(coff + 6)));
-          fprintf(stderr, "[class] seg094-method far ptrs in +0..0x480:\n");
-          for (unsigned o = 0; o < 0x480; o += 2)
-              if (mem_read16(cpu, cseg, (uint16_t)(coff + o + 2)) == 0x005E)
-                  fprintf(stderr, "  +%03X: %04X:%04X\n", o,
-                          mem_read16(cpu, cseg, (uint16_t)(coff + o)),
-                          mem_read16(cpu, cseg, (uint16_t)(coff + o + 2)));
-      }
-    }
-    if (nseg) {
-        /* walk a few words after the name to show the template shape */
-        for (unsigned w = 0; w < 24; w += 4)
-            fprintf(stderr, "  +%02X: %04X %04X\n", w,
-                    mem_read16(cpu, nseg, (uint16_t)(noff + w)),
-                    mem_read16(cpu, nseg, (uint16_t)(noff + w + 2)));
-    }
-    ret16(cpu, 0, 6);
-}
 void USER_MESSAGEBEEP(CPU *cpu)
     { fprintf(stderr, "[shim] USER_MESSAGEBEEP\n"); ret16(cpu, 0, 2); }
-/* MessageBox(hWnd@10, lpText@6/8, lpCaption@2/4, uType@0): the engine reports
- * its own fatal conditions through this box, so the text is the only notice
- * of a failed init step. law: pcrecomp runtime/win16/host/win16_impl.c:1882. */
-void USER_MESSAGEBOX(CPU *cpu) {
-    uint16_t toff = a16(cpu, 6),  tseg = a16(cpu, 8);    /* lpText */
-    uint16_t coff = a16(cpu, 2),  cseg = a16(cpu, 4);    /* lpCaption */
-    char text[256] = "", cap[128] = "";
-    if (tseg) read_asciiz(cpu, tseg, toff, text, sizeof text);
-    if (cseg) read_asciiz(cpu, cseg, coff, cap, sizeof cap);
-    fprintf(stderr, "[MessageBox] \"%s\" | \"%s\"\n", cap, text);
-    /* capture the caller chain BEFORE the raise/exit overwrites the ring */
-    {
-        extern void dump_fn_ring(int n);
-        dump_fn_ring(120);
-        fprintf(stderr, "[mb-ring] ss=%04X sp=%04X\n", cpu->ss, cpu->sp);
-    }
-    ret16(cpu, 0, 12);
-}
 void USER_OPENCLIPBOARD(CPU *cpu)
     { fprintf(stderr, "[shim] USER_OPENCLIPBOARD\n"); ret16(cpu, 0, 2); }
 void USER_POSTAPPMESSAGE(CPU *cpu)
@@ -599,37 +467,23 @@ void USER_REGISTERWINDOWMESSAGE(CPU *cpu) {
     fprintf(stderr, "[shim] USER_REGISTERWINDOWMESSAGE(\"%s\") -> %04X\n", name, id);
     ret16(cpu, id, 4);
 }
-void USER_RELEASECAPTURE(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_RELEASECAPTURE\n"); ret16(cpu, 0, 0); }
 void USER_SCROLLDC(CPU *cpu)
     { fprintf(stderr, "[shim] USER_SCROLLDC\n"); ret16(cpu, 0, 20); }
 void USER_SELECTPALETTE(CPU *cpu)
     { fprintf(stderr, "[shim] USER_SELECTPALETTE\n"); ret16(cpu, 0, 6); }
 void USER_SETACTIVEWINDOW(CPU *cpu)
     { fprintf(stderr, "[shim] USER_SETACTIVEWINDOW\n"); ret16(cpu, 0, 2); }
-void USER_SETCAPTURE(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_SETCAPTURE\n"); ret16(cpu, 0, 2); }
 void USER_SETCLIPBOARDDATA(CPU *cpu)
     { fprintf(stderr, "[shim] USER_SETCLIPBOARDDATA\n"); ret16(cpu, 0, 4); }
 void USER_SETCURSOR(CPU *cpu)
     { fprintf(stderr, "[shim] USER_SETCURSOR\n"); ret16(cpu, 0, 2); }
 void USER_SETDLGITEMTEXT(CPU *cpu)
     { fprintf(stderr, "[shim] USER_SETDLGITEMTEXT\n"); ret16(cpu, 0, 8); }
-void USER_SETFOCUS(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_SETFOCUS\n"); ret16(cpu, 0, 2); }
-void USER_SETMENU(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_SETMENU\n"); ret16(cpu, 0, 4); }
 /* SetMessageQueue(cMsgQSize): create/resize the task message queue; returns
  * the queue handle. 0 = failure -> the engine exits "Unable to allocate
  * message queue!". law: pcrecomp runtime/win16/host/win16_impl.c:2032. */
 void dump_walk_table(CPU *cpu);   /* cpu_platform.c: bring-up */
 void USER_SETMESSAGEQUEUE(CPU *cpu) { dump_walk_table(cpu); ret16(cpu, 1, 2); }
-void USER_SETRECT(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_SETRECT\n"); ret16(cpu, 0, 12); }
-void USER_SETSCROLLPOS(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_SETSCROLLPOS\n"); ret16(cpu, 0, 8); }
-void USER_SETSCROLLRANGE(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_SETSCROLLRANGE\n"); ret16(cpu, 0, 10); }
 void USER_SETWINDOWPLACEMENT(CPU *cpu)
     { fprintf(stderr, "[shim] USER_SETWINDOWPLACEMENT\n"); ret16(cpu, 0, 6); }
 void USER_SHOWCURSOR(CPU *cpu)

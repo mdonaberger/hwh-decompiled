@@ -20,7 +20,11 @@
 
 #include "cpu.h"
 #include "runtime_api.h"
+#include "input_mac.h"
+#include "../app/app_shell.h"
 #include "mem_layout.h"
+extern uint8_t g_idx[640 * 460];          /* the frame itself (main_arm64.c) */
+static uint32_t send_now(CPU *cpu, uint16_t hwnd, uint16_t msg, uint16_t wp, uint32_t lp);
 #ifndef SEG_3
 #define SEG_3 ((uint16_t)3)
 #endif
@@ -55,11 +59,52 @@ static void read_asciiz(CPU *cpu, uint16_t seg, uint16_t off, char *out, int max
  * tracked but their rendering is the engine's job. */
 #define MAXWIN 512
 #define WEXTRA 64
-static struct { int created; int visible; char title[64]; uint16_t style, ctrlid, parent;
+static struct { int created; int visible; int enabled; char title[64]; uint16_t style, ctrlid, parent;
+                uint16_t ws;             /* the window-styles word (WS_CHILD, WS_VISIBLE…; Win16 bits) */
+                char cls[20];            /* the class it was created with */
                 int x, y, w, h; } g_wins[MAXWIN];
 static int g_nwin;
 static int win_index(uint16_t hwnd);
 static void win_client_size(int i, int *w, int *h);
+static int win_client_rect(uint16_t hwnd, int *l, int *t, int *r, int *b);
+
+/* Does window a stand above window b in the frame's stacking order? A
+ * child stands over its parent; among siblings the later-made one stands
+ * above (no flow of the engine restacks them). */
+static int win_depth(int i) {
+    int d = 0;
+    while (g_wins[i].parent) {
+        int p = win_index(g_wins[i].parent);
+        if (p < 0) break;
+        i = p; d++;
+    }
+    return d;
+}
+int hal_win_above(uint16_t a, uint16_t b) {
+    int ia = win_index(a), ib = win_index(b);
+    if (ia < 0 || ib < 0 || ia == ib) return 0;
+    for (int p = g_wins[ib].parent, g = 0; p && g < MAXWIN; g++) {   /* b's line: is a an ancestor of b? */
+        if (p == a) return 0;
+        int ip = win_index(p); if (ip < 0) break;
+        p = g_wins[ip].parent;
+    }
+    for (int p = g_wins[ia].parent, g = 0; p && g < MAXWIN; g++) {   /* a's line: is b an ancestor of a? */
+        if (p == b) return 1;
+        int ip = win_index(p); if (ip < 0) break;
+        p = g_wins[ip].parent;
+    }
+    int da = win_depth(ia), db = win_depth(ib);
+    while (da > db) { ia = win_index(g_wins[ia].parent); da--; }
+    while (db > da) { ib = win_index(g_wins[ib].parent); db--; }
+    while (ia >= 0 && ib >= 0 && ia != ib) {          /* climb to the common parent */
+        uint16_t pa = g_wins[ia].parent, pb = g_wins[ib].parent;
+        if (pa != pb) return 0;
+        ia = win_index(pa); ib = win_index(pb);
+        if (ia < 0 || ib < 0) return 0;
+        if (ia != ib && g_wins[ia].parent == g_wins[ib].parent) return ia > ib;
+    }
+    return 0;
+}
 /* per-window extra bytes, indexed by the guest's hwnd (up to 64K values)
  * (the ObjectWindows TWindow* lives at offset 0) */
 static uint8_t g_wextra[65536][WEXTRA]; /* 4 MB — sparse in effect */
@@ -115,6 +160,9 @@ static void msg_remove_paint(uint16_t hwnd) {
         }
     }
 }
+/* ValidateRect's other half for a window that has just painted: no
+ * WM_PAINT for it stays queued. */
+void hal_validate(uint16_t hwnd) { msg_remove_paint(hwnd); }
 static int msg_pop(struct guest_msg *out) {
     if (g_msg_head >= g_msg_tail) return 0;
     *out = g_msgq[g_msg_head % MSGQ];
@@ -136,8 +184,9 @@ static void msg_take(struct guest_msg *out, int i, int remove, uint16_t min, uin
     { /* [VERIFY] throwaway: queue handout trace */
       static int pn;
       if (pn++ < 4000) {
-        fprintf(stderr, "[pop] hwnd=%04X msg=%04X rem=%d min=%04X max=%04X\n",
-                m->hwnd, m->msg, remove, min, max);
+        { extern CPU *g_cpup;
+          fprintf(stderr, "[pop] hwnd=%04X msg=%04X rem=%d min=%04X max=%04X sp=%04X\n",
+                  m->hwnd, m->msg, remove, min, max, g_cpup ? g_cpup->sp : 0); }
       }
       if (m->msg == 0xD950) { g_d950_pops++; g_last_d950_ms = hal_timegettime_ms(); } }
     if (remove) {
@@ -168,40 +217,64 @@ static int msg_pop_filtered(struct guest_msg *out, uint16_t min, uint16_t max,
     return 0;
 }
 
-/* ── REGISTERCLASS (class@0/2 = WNDCLASS far ptr) → atom ── */
-uint16_t g_wndproc_seg, g_wndproc_off;   /* the guest WndProc (seg95:0C19) */
+/* ── REGISTERCLASS (class@0/2 = WNDCLASS far ptr) → atom ──
+ * The registered classes, each with its window procedure: the frame's
+ * ("HW\HWindow"), and the ones the engine registers as it goes — its
+ * Voice dialog registers a second. A window is dispatched by its own
+ * class's procedure. (One slot for "the" procedure handed the frame's
+ * messages to the dialog's as soon as the dialog registered, and the
+ * engine overflowed its stack.) g_wndproc_* stays the frame's: the first
+ * class registered. */
+uint16_t g_wndproc_seg, g_wndproc_off;   /* the frame's WndProc (seg95:0C19) */
+#define MAXCLASS 16
+#define CLASS_ATOM_BASE 0xC000          /* a window class's atom: 0xC000 and up, as in Windows */
+static struct { char name[32]; uint16_t seg, off; uint16_t bg; } g_classes[MAXCLASS];   /* bg: the class's background brush, or COLOR_x + 1 */
+static int g_nclass;
+
+/* the window procedure of a window's class; a class that is not
+ * registered (the built-in controls') answers with the frame's */
+static void wndproc_of(uint16_t hwnd, uint16_t *seg, uint16_t *off) {
+    *seg = g_wndproc_seg;
+    *off = g_wndproc_off;
+    int i = win_index(hwnd);
+    for (int k = 0; i >= 0 && k < g_nclass; k++)
+        if (!strcmp(g_classes[k].name, g_wins[i].cls)) {
+            *seg = g_classes[k].seg;
+            *off = g_classes[k].off;
+        }
+}
 
 void USER_REGISTERCLASS(CPU *cpu) {
-    /* WNDCLASS: style@0(2) lpfnWndProc@2(4 far) ... lpszClassName@22(4).
-     * Save the WndProc — DISPATCHMESSAGE dispatches into it (law: the
-     * stock's win32_backend.c:393). */
+    /* WNDCLASS: style@0(2) lpfnWndProc@2(4 far) ... lpszClassName@22(4). */
     uint16_t coff = a16(cpu, 0), cseg = a16(cpu, 2);
-    g_wndproc_off = mem_read16(cpu, cseg, (uint16_t)(coff + 2));
-    g_wndproc_seg = mem_read16(cpu, cseg, (uint16_t)(coff + 4));
-    fprintf(stderr, "[shim] REGISTERCLASS wndproc=%04X:%04X caller=%04X:%04X\n",
-            g_wndproc_seg, g_wndproc_off,
-            mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 2)),
-            mem_read16(cpu, cpu->ss, cpu->sp));
-    { extern void dump_fn_ring(int n); dump_fn_ring(14);
-      { uint16_t b1s = mem_read16(cpu, 103, 0x8E32), b1o = mem_read16(cpu, 103, 0x8E30);
-        fprintf(stderr, "[regdump@RC] block1 %04X:%04X:", b1s, b1o);
-        if (b1s) for (int k = 0; k < 0x20; k += 2) fprintf(stderr, " %04X", mem_read16(cpu, b1s, (uint16_t)(b1o + k)));
-        fprintf(stderr, "\n"); } }
-    /* log the class name (at WNDCLASS+22/24 = lpszClassName far ptr) */
+    uint16_t off = mem_read16(cpu, cseg, (uint16_t)(coff + 2));
+    uint16_t seg = mem_read16(cpu, cseg, (uint16_t)(coff + 4));
+    char cls[32] = "";
     { uint16_t n_off = mem_read16(cpu, cseg, (uint16_t)(coff + 22));
       uint16_t n_seg = mem_read16(cpu, cseg, (uint16_t)(coff + 24));
-      if (n_seg) {
-          char cls[64] = ""; unsigned k = 0;
-          for (; k < 60; k++) {
+      if (n_seg)
+          for (unsigned k = 0; k < sizeof cls - 1; k++) {
               uint8_t ch = mem_read8(cpu, n_seg, (uint16_t)(n_off + k));
-              if (ch == 0) break;
+              if (!ch) break;
               cls[k] = (char)ch;
-          }
-          cls[k] = 0;
-          fprintf(stderr, "[regclass] class name = \"%s\"\n", cls);
-      }
+          } }
+    int k;
+    for (k = 0; k < g_nclass && strcmp(g_classes[k].name, cls); k++) {}
+    if (k == g_nclass && k < MAXCLASS) g_nclass++;
+    if (k < MAXCLASS) {
+        snprintf(g_classes[k].name, sizeof g_classes[k].name, "%s", cls);
+        g_classes[k].seg = seg;
+        g_classes[k].off = off;
     }
-    ret16(cpu, 1, 4);
+    if (!g_wndproc_seg) { g_wndproc_seg = seg; g_wndproc_off = off; }
+    /* RegisterClass answers an atom, and CreateWindow takes one back in
+     * place of the name (MAKEINTATOM: a far pointer with no segment). */
+    if (k < MAXCLASS) g_classes[k].bg = mem_read16(cpu, cseg, (uint16_t)(coff + 16));
+    uint16_t atom = k < MAXCLASS ? (uint16_t)(CLASS_ATOM_BASE + k) : 0;
+    fprintf(stderr, "[regclass] \"%s\" wndproc=%04X:%04X atom=%04X (%d class%s) style=%04X bg=%04X\n",
+            cls, seg, off, atom, g_nclass, g_nclass == 1 ? "" : "es",
+            mem_read16(cpu, cseg, coff), mem_read16(cpu, cseg, (uint16_t)(coff + 16)));
+    ret16(cpu, atom, 4);
 }
 
 /* ── CREATEWINDOW (15 words = 30 bytes) → hwnd ──
@@ -226,32 +299,109 @@ uint16_t hal_win_parent(uint16_t hwnd) {
     return (hwnd >= 1 && hwnd <= g_nwin) ? g_wins[hwnd - 1].parent : 0;
 }
 
-/* [VERIFY] throwaway: allocate a window record for USER_CREATEWINDOWEX
- * (the helper/script-clock window path, seg094_0F2B). */
-uint16_t hal_win_alloc(const char *tag) {
-    if (g_nwin >= MAXWIN) return 0;
-    g_wins[g_nwin].created = 1;
-    g_wins[g_nwin].visible = 0;
-    strncpy(g_wins[g_nwin].title, tag, sizeof g_wins[g_nwin].title - 1);
-    uint16_t hwnd = (uint16_t)(g_nwin + 1);
-    g_nwin++;
-    return hwnd;
+/* GetParent(hwnd@0) → its parent window, 0 for a top-level one.
+ * (It was a stub that passed the parent for the purge count and answered
+ * 0: a byte of stack leaked per call for a child of the frame, two for
+ * the frame, and the engine's dialog loop lost its stack to it.) */
+void USER_GETPARENT(CPU *cpu) { ret16(cpu, hal_win_parent(a16(cpu, 0)), 2); }
+
+/* ── The window table, for the native input (input_mac.c) ──
+ * A window's record in the frame's client space, which is the game's
+ * 640x460 pixels: the frame's client corner is the origin and its
+ * children's coordinates are relative to it. */
+int hal_win_get(uint16_t hwnd, struct hal_win *out) {
+    if (hwnd < 1 || hwnd > (uint16_t)g_nwin || !g_wins[hwnd - 1].created) return 0;
+    int i = hwnd - 1;
+    out->hwnd = hwnd;
+    out->parent = g_wins[i].parent;
+    out->style = g_wins[i].style;
+    out->ws = g_wins[i].ws;
+    out->visible = g_wins[i].visible;
+    out->enabled = g_wins[i].enabled;
+    out->x = g_wins[i].x; out->y = g_wins[i].y;
+    out->ctrlid = g_wins[i].ctrlid;
+    out->w = g_wins[i].w; out->h = g_wins[i].h;
+    memcpy(out->cls, g_wins[i].cls, sizeof out->cls);
+    memcpy(out->title, g_wins[i].title, sizeof out->title);
+    return 1;
+}
+int hal_win_count(void) { return g_nwin; }
+uint16_t hal_win_hwnd(int index) { return (uint16_t)(index + 1); }
+void hal_msg_post(uint16_t hwnd, uint16_t msg, uint16_t wp, uint32_t lp) { msg_push(hwnd, msg, wp, lp); }
+/* Call a window's wndproc now, the way SendMessage does: lParam, wParam,
+ * msg, hwnd; the wndproc cleans its own 10 bytes of arguments. */
+uint32_t hal_wnd_send(uint16_t hwnd, uint16_t msg, uint16_t wp, uint32_t lp) {
+    extern CPU *g_cpup;
+    extern void push16(CPU *cpu, uint16_t v);
+    CPU *cpu = g_cpup;
+    if (!cpu || !g_wndproc_seg || !hwnd) return 0;
+    uint32_t cr;
+    if (hwh_control_proc(hwnd, msg, wp, lp, &cr)) return cr;   /* a control's own wndproc */
+    uint16_t wseg, woff;
+    wndproc_of(hwnd, &wseg, &woff);
+    push16(cpu, hwnd);
+    push16(cpu, msg);
+    push16(cpu, wp);
+    push16(cpu, (uint16_t)(lp >> 16));
+    push16(cpu, (uint16_t)lp);
+    push16(cpu, cpu->cs);
+    push16(cpu, 0x0000);
+    dispatch_far(cpu, wseg, woff);
+    return cpu->ax | ((uint32_t)cpu->dx << 16);
 }
 
-void USER_CREATEWINDOW(CPU *cpu) {
+/* ── CREATEWINDOW (15 words = 30 bytes) → hwnd, and CREATEWINDOWEX ──
+ * create_window makes the window from the pushed frame, low to high:
+ * lpParam, hInstance, hMenu, hwndParent, cy, cx, y, x, the style dword,
+ * the title and the class as far pointers (+22/+24, +26/+28).
+ * CreateWindowEx (USER.452, 34 bytes) is the same with a dwExStyle dword
+ * on top (+30/+32), and purges four bytes more. (Read off the engine's
+ * one call of it, its Voice dialog: parent 1, 192x264 at x 5, class
+ * ds:0x330A, exStyle 1.) */
+static int class_registered(const char *cls) {
+    for (int k = 0; k < g_nclass; k++)
+        if (!strcmp(g_classes[k].name, cls)) return 1;
+    return 0;
+}
+
+/* The background brush a window's class was registered with, or 0 if none. */
+static uint16_t class_background(uint16_t hwnd) {
+    extern uint16_t hwh_gdi_stock_white_brush(void);
+    int i = win_index(hwnd);
+    if (i < 0) return 0;
+    for (int k = 0; k < g_nclass; k++)
+        if (!strcmp(g_classes[k].name, g_wins[i].cls)) {
+            uint16_t bg = g_classes[k].bg;
+            /* COLOR_x + 1 is a system color's brush; the engine's classes
+             * name COLOR_WINDOW, which is white. [VERIFY] any other color. */
+            return (bg && bg <= 0x15) ? hwh_gdi_stock_white_brush() : bg;
+        }
+    return 0;
+}
+
+static void create_window(CPU *cpu, int cls_off, int purge) {
     uint16_t sp0 = cpu->sp;              /* entry sp (see the CS block) */
     char cls[64] = "", title[64] = "";
-    uint16_t cseg = a16(cpu, 28), coff = a16(cpu, 26);
-    uint16_t tseg = a16(cpu, 24), toff = a16(cpu, 22);
+    uint16_t cseg = a16(cpu, cls_off + 2), coff = a16(cpu, cls_off);
     uint16_t style = a16(cpu, 18);
+    uint16_t ws = a16(cpu, 20);          /* the window-styles word above the class styles */
     uint16_t hmenu = a16(cpu, 6);
     uint16_t lppseg = a16(cpu, 2), lppoff = a16(cpu, 0);
-    if (cseg) read_asciiz(cpu, cseg, coff, cls, sizeof cls);
-    if (tseg) read_asciiz(cpu, tseg, toff, title, sizeof title);
+    if (!cseg && coff >= CLASS_ATOM_BASE && coff < CLASS_ATOM_BASE + MAXCLASS && g_classes[coff - CLASS_ATOM_BASE].name[0])
+        snprintf(cls, sizeof cls, "%s", g_classes[coff - CLASS_ATOM_BASE].name);   /* the class's atom */
+    else if (cseg)
+        read_asciiz(cpu, cseg, coff, cls, sizeof cls);
+    if (cls_off == 26) {                 /* the CreateWindow frame carries a title too */
+        uint16_t tseg = a16(cpu, 24), toff = a16(cpu, 22);
+        if (tseg) read_asciiz(cpu, tseg, toff, title, sizeof title);
+    }
 
     if (g_nwin < MAXWIN) {
         g_wins[g_nwin].created = 1;
         g_wins[g_nwin].style = style;
+        g_wins[g_nwin].ws = ws;
+        snprintf(g_wins[g_nwin].cls, sizeof g_wins[g_nwin].cls, "%s", cls);
+        g_wins[g_nwin].enabled = 1;
         g_wins[g_nwin].ctrlid = hmenu;
         g_wins[g_nwin].visible = 0;
         g_wins[g_nwin].parent = a16(cpu, 8);   /* hwndParent (CREATESTRUCT
@@ -281,18 +431,18 @@ void USER_CREATEWINDOW(CPU *cpu) {
         /* The creation messages, synchronously (SendMessage frame shape):
          * push lp (the guest arg block: ss, sp+4), wp=0, msg, hwnd, fake
          * far-ret pair; the wndproc self-cleans; ret(cpu,10)-equivalent
-         * for the outer frame is ret16(cpu, hwnd, 30) below. */
-        /* Default OFF: the WM_CREATE handler chain recurses in pure
+         * for the outer frame is ret16(cpu, hwnd, purge) below.
+         * Default OFF: the WM_CREATE handler chain recurses in pure
          * guest code (seg086_0152→016B→0172→00D2 ↔ seg080_0F74 — see
          * boot_csfix.log's abort ring) and overflows the 64K guest
-         * stack. RECOMP_SEND_CREATE=1 enables it for the hunt. */
-        if ((lppseg || lppoff) && g_wndproc_seg && getenv("RECOMP_SEND_CREATE")) {
-            /* Only TWindow-bearing creations get the app wndproc:
-             * hwnd 2-4 are lpParam=0 system-class children whose
-             * WM_NCCREATE/WM_CREATE belong to the control's own
-             * wndproc, not seg095_0C19. */
-            fprintf(stderr, "[user16] create-dispatch wndproc=%04X:%04X\n",
-                    g_wndproc_seg, g_wndproc_off);
+         * stack. RECOMP_SEND_CREATE=1 enables it for the hunt.
+         * They go to the new window's own class procedure, and only to a
+         * window of a class the engine registered: the built-in controls
+         * (hwnd 2-4, lpParam = 0) keep theirs. */
+        if (getenv("RECOMP_SEND_CREATE") && g_wndproc_seg && (lppseg || lppoff || class_registered(cls))) {
+            uint16_t wseg, woff;
+            wndproc_of(hwnd, &wseg, &woff);
+            fprintf(stderr, "[user16] create-dispatch wndproc=%04X:%04X\n", wseg, woff);
             static const struct { uint16_t msg; const char *tag; } msgs[2] = {
                 { 0x0081, "WM_NCCREATE" }, { 0x0001, "WM_CREATE" } };
             uint16_t lpoff = (uint16_t)(cpu->sp + 4); /* the arg block:
@@ -301,7 +451,7 @@ void USER_CREATEWINDOW(CPU *cpu) {
                 * the CREATESTRUCT-shaped block OWL's WM_NCCREATE reads */
             /* CREATESTRUCT = the caller's arg block read low→high
              * (lpCreateParams, hInstance, hMenu, hwndParent, cy, cx, y,
-             * x, style, lpszName, lpszClass) plus dwExStyle=0 appended.
+             * x, style, lpszName, lpszClass) plus dwExStyle appended.
              * A reordered "field-correct" copy was tried and broke the
              * handler (it read hInstance at cs+4 etc.) — Win16's
              * CREATESTRUCT really is the CreateWindow stack block. */
@@ -316,8 +466,8 @@ void USER_CREATEWINDOW(CPU *cpu) {
             mem_write16(cpu, cpu->ss, (uint16_t)(cs_sp + 2), lppseg);
             for (int w = 0; w < 14; w++)
                 mem_write16(cpu, cpu->ss, (uint16_t)(cs_sp + 4 + w * 2), blk[w]);
-            mem_write16(cpu, cpu->ss, (uint16_t)(cs_sp + 30), 0); /* dwExStyle */
-            mem_write16(cpu, cpu->ss, (uint16_t)(cs_sp + 32), 0);
+            mem_write16(cpu, cpu->ss, (uint16_t)(cs_sp + 30), purge > 30 ? a16(cpu, 30) : 0); /* dwExStyle */
+            mem_write16(cpu, cpu->ss, (uint16_t)(cs_sp + 32), purge > 30 ? a16(cpu, 32) : 0);
             for (int mi = 0; mi < 2; mi++) {
                 push16(cpu, hwnd);                       /* stock frame order */
                 push16(cpu, msgs[mi].msg);
@@ -326,7 +476,7 @@ void USER_CREATEWINDOW(CPU *cpu) {
                 push16(cpu, cs_sp);
                 push16(cpu, cpu->cs);
                 push16(cpu, 0x0000);
-                dispatch_far(cpu, g_wndproc_seg, g_wndproc_off);
+                dispatch_far(cpu, wseg, woff);
                 cpu->ax = 0;                             /* DefWindowProc… don't care */
             }
         }
@@ -334,11 +484,14 @@ void USER_CREATEWINDOW(CPU *cpu) {
              * the dispatch loop is sp-balanced (the wndproc self-cleans),
              * but leaving sp at cs_sp made ret16 return at entry+2 and
              * the lifted caller then popped a corrupted frame. */
-        ret16(cpu, hwnd, 30);
+        ret16(cpu, hwnd, purge);
         return;
     }
-    ret16(cpu, 0, 30);
+    ret16(cpu, 0, purge);
 }
+
+void USER_CREATEWINDOW(CPU *cpu) { create_window(cpu, 26, 30); }
+void USER_CREATEWINDOWEX(CPU *cpu) { create_window(cpu, 26, 34); }
 
 /* ── SHOWWINDOW(hwnd@2, cmd@0) ── */
 void USER_SHOWWINDOW(CPU *cpu) {
@@ -346,12 +499,31 @@ void USER_SHOWWINDOW(CPU *cpu) {
     uint16_t cmd = a16(cpu, 0);
     if (getenv("RECOMP_LOG_WW")) fprintf(stderr, "[ww] ShowWindow(hwnd=%u, cmd=%d) nwin=%u\n", hwnd, cmd, g_nwin);
     if (hwnd >= 1 && hwnd <= (uint16_t)g_nwin) {
+        int was = g_wins[hwnd - 1].visible;
         g_wins[hwnd - 1].visible = (cmd != 0);
-        if (hwnd == g_main_hwnd && cmd != 0) {
-            /* The main frame is now visible: push a WM_PAINT so the
-             * engine draws its chrome. */
-            msg_push(hwnd, 0x000F /* WM_PAINT */, 0, 0);
+        { static int log = -1;                     /* RECOMP_LOG_MSG: a window shown or hidden */
+          if (log < 0) log = getenv("RECOMP_LOG_MSG") != NULL;
+          if (log && was != g_wins[hwnd - 1].visible)
+              fprintf(stderr, "[win] hwnd %u %s (ShowWindow cmd %u)\n", hwnd, cmd ? "shown" : "hidden", cmd); }
+        /* A hidden window that holds the keyboard focus hands it to its
+         * parent (the window manager's rule for SW_HIDE: Wine's
+         * show_window, "Revert focus to parent"). The editor leans on it:
+         * it hides its pickers after a choice and never calls SetFocus. */
+        if (was && !cmd && hal_focus_get() == hwnd)
+            hal_focus_set(g_wins[hwnd - 1].parent ? g_wins[hwnd - 1].parent : g_main_hwnd);
+        /* The frame, or a window of one of the engine's own classes (its
+         * Voice dialog), is now visible: its client is unpainted, so it
+         * gets a WM_PAINT — as a shown window does under Windows. */
+        if (cmd != 0 && (hwnd == g_main_hwnd || class_registered(g_wins[hwnd - 1].cls))) {
+            msg_push(hwnd, 0x000F, 0, 0);
         }
+        /* A window shown takes its place over the panels beneath it (its
+         * parent's, with its own among them) at once. */
+        if (cmd != 0) hwh_controls_underlay(g_wins[hwnd - 1].parent, g_idx, 640, 460);
+        /* A hidden child leaves a hole in its parent's picture: the parent
+         * repaints there (InvalidateRect on hide, as under Windows). */
+        if (was && !cmd && g_wins[hwnd - 1].parent)
+            msg_push(g_wins[hwnd - 1].parent, 0x000F, 0, 0);
     }
     ret16(cpu, 1, 4);
 }
@@ -374,17 +546,27 @@ void USER_GETCLIENTRECT(CPU *cpu) {
     ret16(cpu, 1, 6);
 }
 
-/* ── GETDC(hwnd@0) → hdc ── */
-void USER_GETDC(CPU *cpu) {
-    /* Return a fixed DC handle — the HAL's GDI shim routes draws
-     * through this handle to the Metal presenter's framebuffer. */
-    ret16(cpu, 5, 2);
+/* ── GETDC(hwnd@0) → hdc, and BeginPaint ──
+ * The frame's is the display DC (handle 5). Another window's — the
+ * engine's Voice dialog — is a DC of its own that draws into the frame
+ * with the window's client corner for its origin, so the window's
+ * procedure paints where it means to. */
+extern uint16_t hwh_gdi_window_dc(uint16_t hwnd, int x, int y, int w, int h);
+static uint16_t window_dc(uint16_t hwnd, int *w, int *h) {
+    int l, t, r, b;
+    if (hwnd == 0 || hwnd == g_main_hwnd || !win_client_rect(hwnd, &l, &t, &r, &b)) {
+        if (w) { *w = 640; *h = 460; }
+        return 5;
+    }
+    if (w) { *w = r - l; *h = b - t; }
+    return hwh_gdi_window_dc(hwnd, l, t, r - l, b - t);
 }
+void USER_GETDC(CPU *cpu) { ret16(cpu, window_dc(a16(cpu, 0), NULL, NULL), 2); }
 void USER_RELEASEDC(CPU *cpu) { ret16(cpu, 1, 4); }
 
-/* ── BEGINPAINT(hwnd@4, lpPaint@0/2) → hdc ──
- * Fills a Win16 PAINTSTRUCT: hdc(2), fErase(2), rcPaint(8: 4×2),
- * fRestore(2), fIncUpdate(2), rgbReserved[16] = 32 bytes total. */
+/* BEGINPAINT(hwnd@4, lpPaint@0/2) → hdc. Fills a Win16 PAINTSTRUCT:
+ * hdc(2), fErase(2), rcPaint(8: 4×2), fRestore(2), fIncUpdate(2),
+ * rgbReserved[16] = 32 bytes total; rcPaint is the window's client. */
 void USER_BEGINPAINT(CPU *cpu) {
     uint16_t hwnd = a16(cpu, 4);
     uint16_t pseg = a16(cpu, 2), poff = a16(cpu, 0);
@@ -392,19 +574,33 @@ void USER_BEGINPAINT(CPU *cpu) {
        * handlers are the candidate path for the main-screen content) */
       static int bn; if (bn++ < 16)
         fprintf(stderr, "[paintbegin] hwnd=%u\n", hwnd); }
+    int w, h;
+    uint16_t hdc = window_dc(hwnd, &w, &h);
     if (pseg) {
-        wr16(cpu, pseg, poff, 5);  /* hdc = our fixed DC */
+        wr16(cpu, pseg, poff, hdc);
         wr16(cpu, pseg, (uint16_t)(poff + 2), 1);  /* fErase = TRUE */
         wr16(cpu, pseg, (uint16_t)(poff + 4), 0);  /* rcPaint.left */
         wr16(cpu, pseg, (uint16_t)(poff + 6), 0);  /* rcPaint.top */
-        wr16(cpu, pseg, (uint16_t)(poff + 8), 640); /* rcPaint.right */
-        wr16(cpu, pseg, (uint16_t)(poff + 10), 460); /* rcPaint.bottom */
+        wr16(cpu, pseg, (uint16_t)(poff + 8), (uint16_t)w);  /* rcPaint.right */
+        wr16(cpu, pseg, (uint16_t)(poff + 10), (uint16_t)h); /* rcPaint.bottom */
         for (int i = 12; i < 32; i += 2) wr16(cpu, pseg, (uint16_t)(poff + i), 0);
     }
     msg_remove_paint(hwnd);  /* BeginPaint validates the update region */
-    ret16(cpu, 5, 6);
+    /* BeginPaint has the window erase its background first — WM_ERASEBKGND
+     * with the DC in wParam — and fErase says whether it did. Both of the
+     * engine's classes carry a background brush, and without the erase
+     * whatever stood before a repaint stays under it (the Voice dialog's
+     * label outlived the dialog). */
+    if (send_now(cpu, hwnd, 0x0014, hdc, 0) == 0 && pseg)
+        wr16(cpu, pseg, (uint16_t)(poff + 2), 1);     /* not erased: the paint must */
+    ret16(cpu, hdc, 6);
 }
-void USER_ENDPAINT(CPU *cpu) { ret16(cpu, 0, 6); }
+void USER_ENDPAINT(CPU *cpu) {
+    /* A window's paint never covers its children or the siblings above
+         * it: the panels among them go back over what it drew. */
+    hwh_controls_underlay(a16(cpu, 4), g_idx, 640, 460);
+    ret16(cpu, 0, 6);
+}
 
 /* ── The message pump ── */
 /* [VERIFY] throwaway: write the FULL 18-byte MSG (hwnd@0, msg@2, wp@4,
@@ -430,7 +626,42 @@ static void msg_write_full(CPU *cpu, uint16_t mseg, uint16_t moff,
 }
 
 static int g_quit_posted;       /* PostQuitMessage was called: WM_QUIT is pending */
+void hwh_spstep(const char *what);
+/* ── Timers: Win16 SetTimer arms one; WM_TIMER (0x0113) is never queued.
+ * It is made when a message pump finds nothing else — no posted message,
+ * no paint pending — and a live timer is due (timer_due). The engine
+ * arms one (seg094:1809) and starves without it. ── */
+#define MAXTIMER 8
+static struct { uint16_t hwnd, id, period_ms, live; uint32_t last; } g_timers[MAXTIMER];
+static int g_ntimer;
+
+/* The next due WM_TIMER that passes a pump's filter, or 0. The lowest
+ * priority of all messages: asked for only once the queue holds nothing
+ * the pump would take. A timer that was killed has no message left
+ * behind — the engine's Voice dialog hides its window before it tears
+ * the clock down, and a tick queued in advance reached a half-dead
+ * window and overflowed the stack. */
+static int timer_due(struct guest_msg *out, uint16_t fhwnd, uint16_t fmin, uint16_t fmax, int take) {
+    int in_range = (fmin == 0 && fmax == 0) || (0x0113 >= fmin && 0x0113 <= fmax);
+    if (!in_range) return 0;
+    uint32_t now = hal_timegettime_ms();
+    int best = -1;
+    uint32_t oldest = 0;
+    for (int i = 0; i < g_ntimer; i++) {
+        if (!g_timers[i].live || now - g_timers[i].last < g_timers[i].period_ms) continue;
+        if (fhwnd != 0 && g_timers[i].hwnd != fhwnd) continue;
+        if (best < 0 || now - g_timers[i].last > oldest) { best = i; oldest = now - g_timers[i].last; }
+    }
+    if (best < 0) return 0;
+    if (take) g_timers[best].last = now;   /* a PM_NOREMOVE peek leaves it due */
+    out->hwnd = g_timers[best].hwnd;
+    out->msg = 0x0113;
+    out->wParam = g_timers[best].id;
+    out->lParam = 0;
+    return 1;
+}
 void USER_GETMESSAGE(CPU *cpu) {
+    hwh_spstep("getmsg");
     /* GetMessage(lpMsg, hWnd, min, max) — mirrored frame like Peek:
      * max@0, min@2, hWnd@4, lpMsg@6/8 (frame 10; purge 10 is right). */
     extern uint32_t hal_timegettime_ms(void);
@@ -443,6 +674,7 @@ void USER_GETMESSAGE(CPU *cpu) {
     for (;;) {
         hwh_host_frame_pump();               /* timers, 30 Hz present, NSRunLoop */
         if (msg_pop_filtered(&m, fmin, fmax, 1, fhwnd)) break;
+        if (timer_due(&m, fhwnd, fmin, fmax, 1)) break;
         /* An empty queue does not return: Win16 GetMessage waits for input, a
          * timer or a posted message. (0 is WM_QUIT's own value, and the
          * guest's `or ax, ax / je` reads it as exactly that.) */
@@ -479,7 +711,7 @@ void USER_PEEKMESSAGE(CPU *cpu) {
     uint16_t mseg = a16(cpu, 10), moff = a16(cpu, 8);
     int remove = (fflags & 0x1) != 0;        /* PM_REMOVE */
     struct guest_msg m;
-    if (msg_pop_filtered(&m, fmin, fmax, remove, fhwnd)) {
+    if (msg_pop_filtered(&m, fmin, fmax, remove, fhwnd) || timer_due(&m, fhwnd, fmin, fmax, remove)) {
         /* [VERIFY] measurement: every message handed to the guest (the
          * WM_PAINT dispatch chain per PLAN.md:4919). */
         if (getenv("RECOMP_LOG_MSG"))
@@ -493,7 +725,22 @@ void USER_PEEKMESSAGE(CPU *cpu) {
     }
 }
 static uint16_t g_engine_ds;       /* guest-context DS, captured at dispatch */
-void USER_TRANSLATEMESSAGE(CPU *cpu) { ret16(cpu, 0, 4); }
+/* [VERIFY] bring-up: the guest's stack pointer at the last steps of
+ * message handling, kept in a ring and printed at an engine error */
+#define SPSTEP_N 48
+static char g_spstep[SPSTEP_N][48];
+static unsigned g_spstep_n;
+void hwh_spstep(const char *what) {
+    extern CPU *g_cpup;
+    snprintf(g_spstep[g_spstep_n++ % SPSTEP_N], sizeof g_spstep[0],
+             "%-12s ax=%04X sp=%04X bp=%04X ss=%04X", what, g_cpup->ax, g_cpup->sp, g_cpup->bp, g_cpup->ss);
+}
+static void spstep_dump(void) {
+    unsigned from = g_spstep_n > SPSTEP_N ? g_spstep_n - SPSTEP_N : 0;
+    for (unsigned k = from; k < g_spstep_n; k++)
+        fprintf(stderr, "[spstep] %2u %s\n", k - from, g_spstep[k % SPSTEP_N]);
+}
+void USER_TRANSLATEMESSAGE(CPU *cpu) { hwh_spstep("translate"); ret16(cpu, 0, 4); }
 extern void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off);
 void USER_DISPATCHMESSAGE(CPU *cpu) {
     if (cpu->ds) g_engine_ds = cpu->ds;   /* guest-context DS capture */
@@ -568,6 +815,7 @@ void USER_DISPATCHMESSAGE(CPU *cpu) {
      * guest WndProc with a Borland far-pascal frame: lParam, wParam, msg,
      * hwnd pushed in reverse so hwnd lands at [bp+6] (law: the stock's
      * win32_backend.c:2106; the WndProc = seg95:0C19, tag 0x005F0C19). */
+    hwh_spstep("dispatch-in");
     uint16_t moff = a16(cpu, 0), mseg = a16(cpu, 2);
     if (!g_wndproc_seg || !mseg) { cpu->ax = 0; ret(cpu, 4); return; }
     uint16_t hwnd = mem_read16(cpu, mseg, moff);
@@ -575,6 +823,14 @@ void USER_DISPATCHMESSAGE(CPU *cpu) {
     uint16_t wp = mem_read16(cpu, mseg, (uint16_t)(moff + 4));
     uint16_t lp_lo = mem_read16(cpu, mseg, (uint16_t)(moff + 6));
     uint16_t lp_hi = mem_read16(cpu, mseg, (uint16_t)(moff + 8));
+    /* A window of a built-in control class has its own wndproc: the
+     * engine's never sees the message (controls_mac.c). */
+    { uint32_t cr;
+      if (hwh_control_proc(hwnd, msg, wp, ((uint32_t)lp_hi << 16) | lp_lo, &cr)) {
+          cpu->ax = 0;
+          ret(cpu, 4);
+          return;
+      } }
     /* The stock's wndproc frame (win32_backend.c:212-216): a[5] =
      * { hwnd, msg, wp, lp>>16, lp } pushed in order, so hwnd lands at
      * [bp+0xE] and msg at [bp+0xC] — seg095_0C1D reads si=[bp+0xE] as
@@ -601,7 +857,7 @@ void USER_DISPATCHMESSAGE(CPU *cpu) {
         for (unsigned k = 0; k < 7; k++)
             fprintf(stderr, "[d3bd] pre  ds:%04X = %04X\n", keys[k],
                     mem_read16(cpu, cpu->ds, keys[k]));
-        dispatch_far(cpu, g_wndproc_seg, g_wndproc_off);
+        { uint16_t ws_, wo_; wndproc_of(hwnd, &ws_, &wo_); dispatch_far(cpu, ws_, wo_); }
         for (unsigned k = 0; k < 7; k++)
             fprintf(stderr, "[d3bd] post ds:%04X = %04X\n", keys[k],
                     mem_read16(cpu, cpu->ds, keys[k]));
@@ -611,7 +867,8 @@ void USER_DISPATCHMESSAGE(CPU *cpu) {
         return;
       }
     }
-    dispatch_far(cpu, g_wndproc_seg, g_wndproc_off);
+    { uint16_t ws_, wo_; wndproc_of(hwnd, &ws_, &wo_); dispatch_far(cpu, ws_, wo_); }
+    hwh_spstep("dispatch-out");
     /* The wndproc's epilogue is `sp += 0xE; retf` (seg095.c:2407): it
      * cleans its OWN 10 arg bytes plus our fake ret pair (14 = 0xE).
      * After dispatch_far SP is back at the caller's ret — do NOT pop
@@ -644,12 +901,6 @@ void USER_INVALIDATERECT(CPU *cpu) {
     ret16(cpu, 1, 8);
 }
 
-/* ── Timers: Win16 SetTimer posts WM_TIMER (0x0113) through the message
- * queue. The engine arms one (seg094:1809) and starves without it. ── */
-#define MAXTIMER 8
-static struct { uint16_t hwnd, id, period_ms, live; uint32_t last; } g_timers[MAXTIMER];
-static int g_ntimer;
-static uint32_t g_last_tick_ms;
 static int g_synth_click_done;
 static int g_kick_done;
 
@@ -665,6 +916,7 @@ void hal_pump_timers(void) {
     mmac_pump_due();        /* qwave buffer-complete D950 posts */
     svtts_pump();           /* the speech engine's marker timer and job end (svtts_mac.c) */
     trace_window_poll();    /* the play-map trace window */
+    hwh_input_script_poll(); /* the native input's harness (input_mac.c) */
     uint32_t now = hal_timegettime_ms();
     /* [VERIFY] Experiment A: the synthetic click. The Mac original opens
      * straight into the editor — the engine may simply be waiting for
@@ -681,9 +933,7 @@ void hal_pump_timers(void) {
         if (xs) cx = (uint16_t)atoi(xs);
         if (ys) cy = (uint16_t)atoi(ys);
         uint16_t hw = g_main_hwnd;
-        msg_push(hw, 0x0200 /* WM_MOUSEMOVE */, 0, ((uint32_t)cy << 16) | cx);
-        msg_push(hw, 0x0201 /* WM_LBUTTONDOWN */, 1 /* MK_LBUTTON */, ((uint32_t)cy << 16) | cx);
-        msg_push(hw, 0x0202 /* WM_LBUTTONUP */, 0, ((uint32_t)cy << 16) | cx);
+        hwh_input_click(cx, cy);
         fprintf(stderr, "[click] synthetic click posted to hwnd=%u at %u,%u\n", hw, cx, cy);
     }
     { /* RECOMP_CLICK_SCRIPT="t:x,y;t:x,y;…": clicks at client coordinates
@@ -703,9 +953,8 @@ void hal_pump_timers(void) {
               const char *p = script;
               for (int k = 0; k < idx && p; k++) { p = strchr(p, ';'); if (p) p++; }
               if (p && sscanf(p, "%u:%d,%d", &t, &x, &y) == 3) {
-                  msg_push(g_main_hwnd, 0x0200, 0, ((uint32_t)y << 16) | (uint16_t)x);
-                  msg_push(g_main_hwnd, 0x0201, 1, ((uint32_t)y << 16) | (uint16_t)x);
-                  msg_push(g_main_hwnd, 0x0202, 0, ((uint32_t)y << 16) | (uint16_t)x);
+                  hwh_input_click(x, y);
+                  { extern void hwh_capture_click(int index); hwh_capture_click(idx + 1); }
                   fprintf(stderr, "[script] click %d at %d,%d (t+%us)\n", idx, x, y, t);
                   idx++;
                   const char *q = strchr(p, ';');
@@ -735,9 +984,7 @@ void hal_pump_timers(void) {
           && (int32_t)(now - sweep_next) >= 0 && sweep_i < 16) {
           sweep_next = now + 8000;
           uint16_t cx = sx[sweep_i], cy = sy[sweep_i];
-          msg_push(g_main_hwnd, 0x0200, 0, ((uint32_t)cy << 16) | cx);
-          msg_push(g_main_hwnd, 0x0201, 1, ((uint32_t)cy << 16) | cx);
-          msg_push(g_main_hwnd, 0x0202, 0, ((uint32_t)cy << 16) | cx);
+          hwh_input_click(cx, cy);
           fprintf(stderr, "[sweep] click %d at %u,%u\n", sweep_i, cx, cy);
           sweep_i++;
       }
@@ -771,25 +1018,42 @@ void hal_pump_timers(void) {
     }
     /* [VERIFY] pump-schedule kick at the idle gate (the qwave event the
      * host doesn't model would arm this): seg072_0287 sets 0x1312 = the
-     * pump runs seg077_00F6 (the task chain) on the next engine pass. */
+     * pump runs seg077_00F6 (the task chain) on the next engine pass.
+     * The command-injected drive needs it — without it that route never
+     * reaches the theater — and the stock route (the editor's own Play)
+     * does not: there it first fires only once a play is under way, 74 s
+     * into the bioclass play. It calls into the guest from whatever depth
+     * the host pump was reached at, and on a deep stack the called pump
+     * overflowed the guest's 8 KB stack (the engine's own "Runtime Error:
+     * Stack Overflow"). So it goes only when the guest is near the top of
+     * its stack — the idle gate it was meant for — and waits otherwise. */
     if (getenv("RECOMP_KICK_PUMP") && !g_kick_done
         && g_d950_pops >= 7 && now - g_last_d950_ms > 3000 && g_main_hwnd) {
-        g_kick_done = 1;
-        extern CPU *g_cpu_ptr;
-        /* [VERIFY] throwaway: zero the descend-flag (bmCols) of the two
-         * bitmap-backed cascade entries (4E:71C2, 4E:208A) — stock
-         * 256-col images carry 0 and terminate the walk there. */
-        mem_write32(g_cpu_ptr, 0x004E, 0x71D2, 0);   /* child farptr +0x10 */
-        mem_write32(g_cpu_ptr, 0x004E, 0x20A0, 0);
-        extern void push16(CPU *cpu, uint16_t v);
-        extern uint16_t pop16(CPU *cpu);
-        push16(g_cpu_ptr, 0);          /* dummy 4-word arg block for the
-        push16(g_cpu_ptr, 0);           * scheduler's seg078_00F0 shape */
-        push16(g_cpu_ptr, 0);
-        push16(g_cpu_ptr, 0);
-        dispatch_far(g_cpu_ptr, 0x0048, 0x0287);
-        for (int z = 0; z < 4; z++) pop16(g_cpu_ptr);
-        fprintf(stderr, "[kickgate] pump kick @%ums pops=%d\n", now, g_d950_pops);
+        static uint16_t held_sp;
+        uint16_t sp = g_cpup ? g_cpup->sp : 0;
+        if (!g_cpup || g_cpup->ss != 103 || sp < 0xF400) {
+            if (sp != held_sp) {
+                held_sp = sp;
+                fprintf(stderr, "[kickgate] kick held: the guest is deep in its stack (sp=%04X)\n", sp);
+            }
+        } else {
+            g_kick_done = 1;
+            extern CPU *g_cpu_ptr;
+            /* [VERIFY] throwaway: zero the descend-flag (bmCols) of the two
+             * bitmap-backed cascade entries (4E:71C2, 4E:208A) — stock
+             * 256-col images carry 0 and terminate the walk there. */
+            mem_write32(g_cpu_ptr, 0x004E, 0x71D2, 0);   /* child farptr +0x10 */
+            mem_write32(g_cpu_ptr, 0x004E, 0x20A0, 0);
+            extern void push16(CPU *cpu, uint16_t v);
+            extern uint16_t pop16(CPU *cpu);
+            push16(g_cpu_ptr, 0);          /* dummy 4-word arg block for the
+            push16(g_cpu_ptr, 0);           * scheduler's seg078_00F0 shape */
+            push16(g_cpu_ptr, 0);
+            push16(g_cpu_ptr, 0);
+            dispatch_far(g_cpu_ptr, 0x0048, 0x0287);
+            for (int z = 0; z < 4; z++) pop16(g_cpu_ptr);
+            fprintf(stderr, "[kickgate] pump kick @%ums pops=%d\n", now, g_d950_pops);
+        }
     }
     { /* [VERIFY] throwaway: click each child window (hwnd 2-8) in
        * sequence — the Play button is a child control, not a frame
@@ -1079,14 +1343,7 @@ void hal_pump_timers(void) {
             msg_push(hw, 0x0113 /* WM_TIMER */, 0x63, 0);
         }
     }
-    if (now == g_last_tick_ms) return;   /* 1 ms resolution gate */
-    g_last_tick_ms = now;
-    for (int i = 0; i < g_ntimer; i++) {
-        if (!g_timers[i].live) continue;
-        if (now - g_timers[i].last < g_timers[i].period_ms) continue;
-        g_timers[i].last = now;
-        msg_push(g_timers[i].hwnd, 0x0113 /* WM_TIMER */, g_timers[i].id, 0);
-    }
+    (void)now;
 }
 void USER_SETTIMER(CPU *cpu) {   /* (lpTimerFunc@0/2, elapse@4, id@6, hwnd@8) */
     g_engine_ds = cpu->ds;         /* guest-context DS = engine data seg */
@@ -1105,6 +1362,30 @@ void USER_SETTIMER(CPU *cpu) {   /* (lpTimerFunc@0/2, elapse@4, id@6, hwnd@8) */
     }
     fprintf(stderr, "[shim] SetTimer(hwnd=%04X id=%u %ums)\n", hwnd, id, ms);
     ret16(cpu, 1, 10);
+}
+
+/* KillTimer(hwnd@2, nIDEvent@0) → nonzero if the timer was there. Its
+ * queued WM_TIMER goes with it: under Windows the message is made when
+ * the queue is drained, never after the timer is dead. (It was a stub
+ * that killed nothing: the Voice dialog's 100 ms caret timer outlived
+ * the dialog, and its handler ran on the main loop's stack.) */
+void USER_KILLTIMER(CPU *cpu) {
+    uint16_t hwnd = a16(cpu, 2), id = a16(cpu, 0);
+    int had = 0;
+    for (int k = 0; k < g_ntimer; k++)
+        if (g_timers[k].live && g_timers[k].hwnd == hwnd && g_timers[k].id == id) {
+            g_timers[k].live = 0;
+            had = 1;
+        }
+    int kept = 0, n = g_msg_tail - g_msg_head;
+    for (int i = 0; i < n; i++) {
+        struct guest_msg m = g_msgq[(g_msg_head + i) % MSGQ];
+        if (m.hwnd == hwnd && m.msg == 0x0113 && m.wParam == id) continue;
+        g_msgq[(g_msg_head + kept) % MSGQ] = m;
+        kept++;
+    }
+    g_msg_tail = g_msg_head + kept;
+    ret16(cpu, had, 4);
 }
 /* PostQuitMessage(nExitCode@0): no window gets it — the next GetMessage
  * returns 0. Win16 purge 2. */
@@ -1134,11 +1415,63 @@ void USER_POSTQUITMESSAGE(CPU *cpu) {
 
 /* ── Misc (safe defaults) ── */
 void USER_DEFWINDOWPROC(CPU *cpu) {
-    /* DefWindowProc(WM_NCCREATE) must return TRUE — Windows fails the
-     * creation otherwise. Most other messages legitimately return 0. */
-    int16_t msg = (int16_t)a16(cpu, 4);
+    /* DefWindowProc(hwnd, msg, wParam, lParam) — the frame the lifted call
+     * sites push (seg095_0D84: si, di, wParam, the dword hwnd+msg):
+     * lParam@0/2, wParam@4, msg@6, hwnd@8. The default answers are TRUE
+     * to WM_NCCREATE — or the window is not made — and 0 to the rest.
+     * The windows of the built-in control classes never come here: their
+     * messages are their own (controls_mac.c). */
+    uint16_t msg = a16(cpu, 6), hwnd = a16(cpu, 8), hdc = a16(cpu, 4);
+    if (msg == 0x0014) {                     /* WM_ERASEBKGND: the class brush
+                                              * over the window's client */
+        uint16_t hbr = class_background(hwnd);
+        int l, t, r, b;
+        if (hbr && win_client_rect(hwnd, &l, &t, &r, &b)) {
+            uint16_t sp0 = cpu->sp;
+            push16(cpu, (uint16_t)(b - t)); push16(cpu, (uint16_t)(r - l));
+            push16(cpu, 0); push16(cpu, 0);              /* a RECT on the stack */
+            push16(cpu, hdc);
+            push16(cpu, cpu->ss);
+            push16(cpu, (uint16_t)(sp0 - 8));
+            push16(cpu, hbr);
+            USER_FILLRECT(cpu);                          /* FillRect(hBrush, lprc, hDC) */
+            cpu->sp = sp0;
+            ret16(cpu, 1, 10);
+            return;
+        }
+    }
     cpu->ax = (msg == 0x0081) ? 1 : 0;
+    cpu->dx = 0;
     ret(cpu, 10);
+}
+/* MessageBox(hWnd@10, lpText@6/8, lpCaption@2/4, uType@0) → the button
+ * pressed (IDOK 1 … IDNO 7). A real box: the engine asks and waits for
+ * the answer. RECOMP_MESSAGEBOX=auto answers OK without showing one, for
+ * an unattended drive. */
+void USER_MESSAGEBOX(CPU *cpu) {
+    char text[512] = "", cap[128] = "";
+    uint16_t tseg = a16(cpu, 8), cseg = a16(cpu, 4);
+    if (tseg) read_asciiz(cpu, tseg, a16(cpu, 6), text, sizeof text);
+    if (cseg) read_asciiz(cpu, cseg, a16(cpu, 2), cap, sizeof cap);
+    fprintf(stderr, "[MessageBox] \"%s\" | \"%s\" type=%04X\n", cap, text, a16(cpu, 0));
+    /* the callers as they stand — an engine error names its path here */
+    {
+        extern void dump_fn_ring(int n);
+        dump_fn_ring(60);
+        /* the runtime's own stack check (seg061_41CB): a frame of `locals`
+         * bytes overflows when sp - locals comes to ss:[0xA] + 0x440 */
+        uint16_t floor = mem_read16(cpu, cpu->ss, 0xA);
+        fprintf(stderr, "[mb-ring] ss=%04X sp=%04X | stack floor ss:[0xA]=%04X, limit %04X\n",
+                cpu->ss, cpu->sp, floor, (uint16_t)(floor + 0x440));
+        spstep_dump();
+    }
+    static const char *mode;
+    if (!mode) mode = getenv("RECOMP_MESSAGEBOX");
+    int answer = 1;
+    if (!(mode && !strcmp(mode, "auto")))
+        answer = hwh_app_message_box(cap, text, a16(cpu, 0));
+    fprintf(stderr, "[MessageBox] answered %d\n", answer);
+    ret16(cpu, (uint16_t)answer, 12);
 }
 void USER_LOADCURSOR(CPU *cpu) { ret16(cpu, 1, 6); }
 void USER_LOADICON(CPU *cpu) { ret16(cpu, 1, 6); }
@@ -1167,28 +1500,172 @@ void USER_SETWINDOWTEXT(CPU *cpu) {
     }
     ret16(cpu, 1, 6);
 }
-void USER_DRAWMENUBAR(CPU *cpu) { ret16(cpu, 1, 2); }
-void USER_ENABLEWINDOW(CPU *cpu) { ret16(cpu, 1, 4); }
+void USER_ENABLEWINDOW(CPU *cpu) {           /* EnableWindow(hwnd@2, bEnable@0) → was enabled */
+    int i = win_index(a16(cpu, 2));
+    int was = 1;
+    if (i >= 0) { was = g_wins[i].enabled; g_wins[i].enabled = a16(cpu, 0) != 0; }
+    uint32_t r;                               /* a control is told at once, as under Windows */
+    hwh_control_proc(a16(cpu, 2), 0x000A /* WM_ENABLE */, a16(cpu, 0), 0, &r);
+    ret16(cpu, was, 4);
+}
+
+/* ── The scroll API ──
+ * A bar's position and range are its own (controls_mac.c): a scroll bar
+ * control's for SB_CTL, a window's own bar for SB_HORZ and SB_VERT. */
+void USER_GETSCROLLPOS(CPU *cpu) {           /* GetScrollPos(hwnd@2, nBar@0) → position */
+    int pos = 0, lo, hi;
+    ret16(cpu, hwh_scroll_get(a16(cpu, 2), (int)(int16_t)a16(cpu, 0), &pos, &lo, &hi) ? (uint16_t)(int16_t)pos : 0, 4);
+}
+void USER_GETSCROLLRANGE(CPU *cpu) {         /* GetScrollRange(hwnd@10, nBar@8, lpMin@4/6, lpMax@0/2) */
+    int pos, lo = 0, hi = 0;
+    if (hwh_scroll_get(a16(cpu, 10), (int)(int16_t)a16(cpu, 8), &pos, &lo, &hi)) {
+        if (a16(cpu, 6)) wr16(cpu, a16(cpu, 6), a16(cpu, 4), (uint16_t)(int16_t)lo);
+        if (a16(cpu, 2)) wr16(cpu, a16(cpu, 2), a16(cpu, 0), (uint16_t)(int16_t)hi);
+    }
+    ret16(cpu, 0, 12);
+}
+void USER_SETSCROLLPOS(CPU *cpu) {           /* SetScrollPos(hwnd@6, nBar@4, nPos@2, bRedraw@0) → was */
+    int pos = 0, lo, hi;
+    int known = hwh_scroll_get(a16(cpu, 6), (int)(int16_t)a16(cpu, 4), &pos, &lo, &hi);
+    hwh_scroll_set(a16(cpu, 6), (int)(int16_t)a16(cpu, 4), (int)(int16_t)a16(cpu, 2), 1, 0, 0, 0, a16(cpu, 0));
+    { static int log = -1;                     /* RECOMP_LOG_MSG: where the engine puts a bar */
+      if (log < 0) log = getenv("RECOMP_LOG_MSG") != NULL;
+      if (log) fprintf(stderr, "[scroll] SetScrollPos(hwnd=%u bar=%d pos=%d redraw=%u)\n",
+                       a16(cpu, 6), (int16_t)a16(cpu, 4), (int16_t)a16(cpu, 2), a16(cpu, 0)); }
+    ret16(cpu, known ? (uint16_t)(int16_t)pos : 0, 8);
+}
+void USER_SETSCROLLRANGE(CPU *cpu) {         /* SetScrollRange(hwnd@8, nBar@6, nMin@4, nMax@2, bRedraw@0) */
+    hwh_scroll_set(a16(cpu, 8), (int)(int16_t)a16(cpu, 6), 0, 0,
+                   (int)(int16_t)a16(cpu, 4), (int)(int16_t)a16(cpu, 2), 1, a16(cpu, 0));
+    { static int log = -1;                     /* RECOMP_LOG_MSG: the range the engine gives a bar */
+      if (log < 0) log = getenv("RECOMP_LOG_MSG") != NULL;
+      if (log) fprintf(stderr, "[scroll] SetScrollRange(hwnd=%u bar=%d %d..%d redraw=%u)\n",
+                       a16(cpu, 8), (int16_t)a16(cpu, 6), (int16_t)a16(cpu, 4), (int16_t)a16(cpu, 2), a16(cpu, 0)); }
+    ret16(cpu, 0, 10);
+}
 void USER_BRINGWINDOWTOTOP(CPU *cpu) { ret16(cpu, 1, 2); }
-void USER_DESTROYWINDOW(CPU *cpu) { ret16(cpu, 1, 2); }
+/* A window and its descendants are gone: no message of theirs is
+ * delivered and none of their timers fires. (DestroyWindow was a stub:
+ * the engine hides its Voice dialog's clock window and destroys it, and
+ * the clock went on ticking for a dead window — its tick reached a
+ * half-dismantled procedure and overflowed the stack.) */
+static void win_destroy(uint16_t hwnd) {
+    int i = win_index(hwnd);
+    if (i < 0) return;
+    g_wins[i].created = 0;
+    g_wins[i].visible = 0;
+    hwh_control_gone(hwnd);
+    for (int k = 0; k < g_ntimer; k++)
+        if (g_timers[k].live && g_timers[k].hwnd == hwnd) g_timers[k].live = 0;
+    int kept = 0, n = g_msg_tail - g_msg_head;
+    for (int q = 0; q < n; q++) {                    /* its queued messages go with it */
+        struct guest_msg m = g_msgq[(g_msg_head + q) % MSGQ];
+        if (m.hwnd == hwnd) continue;
+        g_msgq[(g_msg_head + kept) % MSGQ] = m;
+        kept++;
+    }
+    g_msg_tail = g_msg_head + kept;
+    for (uint16_t c = 1; c <= (uint16_t)g_nwin; c++)
+        if (g_wins[c - 1].created && g_wins[c - 1].parent == hwnd) win_destroy(c);
+}
+void USER_DESTROYWINDOW(CPU *cpu) {
+    uint16_t hwnd = a16(cpu, 0);
+    hwh_spstep("destroy");
+    int i = win_index(hwnd);
+    if (i >= 0) {
+        uint16_t parent = g_wins[i].parent;
+        win_destroy(hwnd);
+        /* the focus that was inside the tree goes to its parent; the
+         * parent repaints the hole it left */
+        if (win_index(hal_focus_get()) < 0)
+            hal_focus_set(parent ? parent : g_main_hwnd);
+        if (parent) msg_push(parent, 0x000F, 0, 0);
+    }
+    ret16(cpu, i >= 0, 2);
+}
 void USER_GETDESKTOPWINDOW(CPU *cpu) { ret16(cpu, 0, 0); }
 void USER_GETACTIVEWINDOW(CPU *cpu) { ret16(cpu, g_main_hwnd, 0); }
-void USER_GETFOCUS(CPU *cpu) { ret16(cpu, g_main_hwnd, 0); }
-void USER_GETCURSORPOS(CPU *cpu) { ret(cpu, 4); }
-void USER_GETKEYSTATE(CPU *cpu) { ret16(cpu, 0, 2); }
-void USER_GETASYNCKEYSTATE(CPU *cpu) { ret16(cpu, 0, 2); }
-void USER_GETKEYBOARDSTATE(CPU *cpu) { ret(cpu, 4); }
-void USER_FILLRECT(CPU *cpu) {              /* (hDC@0, lprc@2/4, hBrush@6) */
+void USER_GETFOCUS(CPU *cpu) { ret16(cpu, hal_focus_get(), 0); }
+void USER_GETCURSORPOS(CPU *cpu) {           /* GetCursorPos(lpPoint@0/2): screen = the frame's client space */
+    int x = 0, y = 0;
+    hal_pointer_pos(&x, &y);
+    if (a16(cpu, 2)) {
+        wr16(cpu, a16(cpu, 2), a16(cpu, 0), (uint16_t)x);
+        wr16(cpu, a16(cpu, 2), (uint16_t)(a16(cpu, 0) + 2), (uint16_t)y);
+    }
+    ret16(cpu, 1, 4);
+}
+void USER_GETKEYSTATE(CPU *cpu) { ret16(cpu, (uint16_t)hal_key_state(a16(cpu, 0)), 2); }
+void USER_GETASYNCKEYSTATE(CPU *cpu) { ret16(cpu, (uint16_t)hal_key_state(a16(cpu, 0)), 2); }
+void USER_GETKEYBOARDSTATE(CPU *cpu) {       /* 256 bytes: bit 7 down, bit 0 toggled */
+    uint16_t seg = a16(cpu, 2), off = a16(cpu, 0);
+    if (seg)
+        for (int vk = 0; vk < 256; vk++)
+            mem_write8(cpu, seg, (uint16_t)(off + vk), hal_key_state(vk) < 0 ? 0x80 : 0);
+    ret16(cpu, 1, 4);
+}
+void USER_SETFOCUS(CPU *cpu) {               /* SetFocus(hwnd@0) → the window that had it */
+    hwh_spstep("setfocus");
+    uint16_t was = hal_focus_set(a16(cpu, 0));
+    { static int log = -1;                   /* RECOMP_LOG_MSG: the engine moving the focus */
+      if (log < 0) log = getenv("RECOMP_LOG_MSG") != NULL;
+      if (log) fprintf(stderr, "[focus] engine SetFocus(hwnd=%u): had %u\n", a16(cpu, 0), was); }
+    ret16(cpu, was, 2);
+}
+void USER_SETCAPTURE(CPU *cpu) {             /* SetCapture(hwnd@0): the pointer is the window's until released */
+    hal_capture_set(a16(cpu, 0));
+    ret16(cpu, 0, 2);
+}
+void USER_RELEASECAPTURE(CPU *cpu) { hal_capture_set(0); ret16(cpu, 0, 0); }
+void USER_INVERTRECT(CPU *cpu) {             /* (hDC@0, lpRect@2/4) */
+    extern void gdi_invertrect(CPU *cpu);    /* gdi16_mac.c, beside gdi_fillrect */
+    gdi_invertrect(cpu);
+}
+void USER_SETRECT(CPU *cpu) {                /* SetRect(lprc@8/10, left@6, top@4, right@2, bottom@0) */
+    uint16_t seg = a16(cpu, 10), off = a16(cpu, 8);
+    if (seg) {
+        wr16(cpu, seg, off, a16(cpu, 6));
+        wr16(cpu, seg, (uint16_t)(off + 2), a16(cpu, 4));
+        wr16(cpu, seg, (uint16_t)(off + 4), a16(cpu, 2));
+        wr16(cpu, seg, (uint16_t)(off + 6), a16(cpu, 0));
+    }
+    ret16(cpu, 1, 12);
+}
+void USER_INTERSECTRECT(CPU *cpu) {          /* IntersectRect(lpDst@10/12, lpSrc1@6/8, lpSrc2@2/4) → not empty */
+    uint16_t dseg = a16(cpu, 12), doff = a16(cpu, 10), s1 = a16(cpu, 8), o1 = a16(cpu, 6), s2 = a16(cpu, 4), o2 = a16(cpu, 2);
+    int l = 0, t = 0, r = 0, b = 0, notempty = 0;
+    if (s1 && s2) {
+        l = (int16_t)mem_read16(cpu, s1, o1); t = (int16_t)mem_read16(cpu, s1, (uint16_t)(o1 + 2));
+        r = (int16_t)mem_read16(cpu, s1, (uint16_t)(o1 + 4)); b = (int16_t)mem_read16(cpu, s1, (uint16_t)(o1 + 6));
+        int l2 = (int16_t)mem_read16(cpu, s2, o2), t2 = (int16_t)mem_read16(cpu, s2, (uint16_t)(o2 + 2));
+        int r2 = (int16_t)mem_read16(cpu, s2, (uint16_t)(o2 + 4)), b2 = (int16_t)mem_read16(cpu, s2, (uint16_t)(o2 + 6));
+        if (l < l2) l = l2;
+        if (t < t2) t = t2;
+        if (r > r2) r = r2;
+        if (b > b2) b = b2;
+        notempty = l < r && t < b;
+    }
+    if (!notempty) { l = t = r = b = 0; }
+    if (dseg) {
+        wr16(cpu, dseg, doff, (uint16_t)l);
+        wr16(cpu, dseg, (uint16_t)(doff + 2), (uint16_t)t);
+        wr16(cpu, dseg, (uint16_t)(doff + 4), (uint16_t)r);
+        wr16(cpu, dseg, (uint16_t)(doff + 6), (uint16_t)b);
+    }
+    ret16(cpu, notempty, 14);
+}
+void USER_ISRECTEMPTY(CPU *cpu) {            /* IsRectEmpty(lpRect@0/2) → empty */
+    uint16_t seg = a16(cpu, 2), off = a16(cpu, 0);
+    int empty = 1;
+    if (seg)
+        empty = !((int16_t)mem_read16(cpu, seg, off) < (int16_t)mem_read16(cpu, seg, (uint16_t)(off + 4)) &&
+                  (int16_t)mem_read16(cpu, seg, (uint16_t)(off + 2)) < (int16_t)mem_read16(cpu, seg, (uint16_t)(off + 6)));
+    ret16(cpu, empty, 4);
+}
+void USER_FILLRECT(CPU *cpu) {              /* (hBrush@0, lprc@2/4, hDC@6) */
     extern void gdi_fillrect(CPU *cpu);     /* gdi16_mac.c, beside the DC model */
     gdi_fillrect(cpu);
 }
-void USER_GETMENU(CPU *cpu) { ret16(cpu, 0, 2); }
-void USER_CREATEMENU(CPU *cpu) { ret16(cpu, 1, 0); }
-void USER_DESTROYMENU(CPU *cpu) { ret16(cpu, 1, 2); }
-void USER_APPENDMENU(CPU *cpu) { ret16(cpu, 1, 10); }
-void USER_CHECKMENUITEM(CPU *cpu) { ret16(cpu, 0, 6); }
-void USER_ENABLEMENUITEM(CPU *cpu) { ret16(cpu, 0, 6); }
-void USER_GETMENUITEMCOUNT(CPU *cpu) { ret16(cpu, 0, 2); }
 /* FindWindow(lpClassName@0/2, lpWindowName@4/6) — the engine caches
  * this into ds:0x1570 for the wave-callback sink (seg081_1245). Match
  * the shim's main window by title; NULL class + a name = the engine
@@ -1239,7 +1716,7 @@ void hal_msg_push(uint16_t hwnd, uint16_t msg, uint16_t wparam, uint32_t lparam)
  * a WM_PAINT push the engine sits in GetMessage with nothing rendering. */
 void USER_UPDATEWINDOW(CPU *cpu) {
     uint16_t hwnd = a16(cpu, 0);
-    msg_push(hwnd, 0x000F /* WM_PAINT */, 0, 0);
+    msg_push(hwnd, 0x000F, 0, 0);  /* WM_PAINT */
     ret16(cpu, 0, 2);
 }
 
@@ -1323,6 +1800,22 @@ void USER_SETWINDOWWORD(CPU *cpu) {
 }
 uint16_t hal_main_hwnd(void) { return g_main_hwnd; }
 
+/* A message to a window's own procedure at once, from this side as much
+ * as from SendMessage: DX:AX is its answer. */
+static uint32_t send_now(CPU *cpu, uint16_t hwnd, uint16_t msg, uint16_t wp, uint32_t lp) {
+    if (!g_wndproc_seg || !hwnd) return 0;
+    { uint32_t cr;                             /* a control answers for itself */
+      if (hwh_control_proc(hwnd, msg, wp, lp, &cr)) return cr; }
+    push16(cpu, hwnd);
+    push16(cpu, msg);
+    push16(cpu, wp);
+    push16(cpu, (uint16_t)(lp >> 16));
+    push16(cpu, (uint16_t)lp);
+    push16(cpu, cpu->cs);
+    push16(cpu, 0x0000);
+    { uint16_t ws_, wo_; wndproc_of(hwnd, &ws_, &wo_); dispatch_far(cpu, ws_, wo_); }
+    return ((uint32_t)cpu->dx << 16) | cpu->ax;
+}
 /* ── USER.SendMessage: synchronous wndproc dispatch ──
  * (hwnd@8/10, msg@6/8, wParam@4/6, lParam@0/4). The engine uses
  * SendMessage(hwnd, 0x30, …) = WM_SETFONT (seg094:0F2B). Without this
@@ -1331,6 +1824,7 @@ uint16_t hal_main_hwnd(void) { return g_main_hwnd; }
 void USER_SENDMESSAGE(CPU *cpu) {
     uint16_t lp_lo = a16(cpu, 0), lp_hi = a16(cpu, 2);
     uint16_t wp = a16(cpu, 4), msg = a16(cpu, 6);
+    hwh_spstep("send-in");
     uint16_t hwnd = a16(cpu, 8);
     (void)lp_lo; (void)lp_hi;
     /* Synchronous wndproc dispatch, same frame shape as DispatchMessage:
@@ -1348,14 +1842,17 @@ void USER_SENDMESSAGE(CPU *cpu) {
         fprintf(stderr, "[msg] SendMessage(hwnd=%u msg=%04X wp=%04X) -> dispatch\n",
                 hwnd, msg, wp);
     if (!g_wndproc_seg || !hwnd) { cpu->ax = 0; ret(cpu, 10); return; }
-    push16(cpu, hwnd);
-    push16(cpu, msg);
-    push16(cpu, wp);
-    push16(cpu, lp_hi);
-    push16(cpu, lp_lo);
-    push16(cpu, cpu->cs);
-    push16(cpu, 0x0000);
-    dispatch_far(cpu, g_wndproc_seg, g_wndproc_off);
+    { uint32_t cr;                             /* a control answers for itself */
+      if (hwh_control_proc(hwnd, msg, wp, ((uint32_t)lp_hi << 16) | lp_lo, &cr)) {
+          cpu->ax = (uint16_t)cr;
+          cpu->dx = (uint16_t)(cr >> 16);
+          ret(cpu, 10);
+          return;
+      } }
+    cpu->eax = send_now(cpu, hwnd, msg, wp, ((uint32_t)lp_hi << 16) | lp_lo);
+    cpu->dx = (uint16_t)(cpu->eax >> 16);
+    cpu->ax = (uint16_t)cpu->eax;
+    hwh_spstep("send-out");
     ret(cpu, 10);
 }
 
@@ -1455,6 +1952,10 @@ void USER_MOVEWINDOW(CPU *cpu) {
     if (i >= 0) {
         g_wins[i].x = (int16_t)a16(cpu, 8); g_wins[i].y = (int16_t)a16(cpu, 6);
         g_wins[i].w = (int16_t)a16(cpu, 4); g_wins[i].h = (int16_t)a16(cpu, 2);
+    { static int log = -1;                     /* RECOMP_LOG_MSG: where the engine puts a window */
+      if (log < 0) log = getenv("RECOMP_LOG_MSG") != NULL;
+      if (log) fprintf(stderr, "[win] MoveWindow(hwnd=%u at (%d,%d) %dx%d repaint=%u)\n", a16(cpu, 10),
+                       (int16_t)a16(cpu, 8), (int16_t)a16(cpu, 6), (int16_t)a16(cpu, 4), (int16_t)a16(cpu, 2), a16(cpu, 0)); }
     }
     ret16(cpu, 1, 12);
 }
@@ -1462,12 +1963,17 @@ void USER_MOVEWINDOW(CPU *cpu) {
  * SWP_NOSIZE 1, SWP_NOMOVE 2, SWP_HIDEWINDOW 0x40, SWP_SHOWWINDOW 0x80 */
 void USER_SETWINDOWPOS(CPU *cpu) {
     uint16_t flags = a16(cpu, 0);
-    int i = win_index(a16(cpu, 12));
+    uint16_t hwnd = a16(cpu, 12);
+    int i = win_index(hwnd);
     if (i >= 0) {
         if (!(flags & 0x0002)) { g_wins[i].x = (int16_t)a16(cpu, 8); g_wins[i].y = (int16_t)a16(cpu, 6); }
         if (!(flags & 0x0001)) { g_wins[i].w = (int16_t)a16(cpu, 4); g_wins[i].h = (int16_t)a16(cpu, 2); }
         if (flags & 0x0040) g_wins[i].visible = 0;
         if (flags & 0x0080) g_wins[i].visible = 1;
     }
+    { static int log = -1;                     /* RECOMP_LOG_MSG: where the engine puts a window */
+      if (log < 0) log = getenv("RECOMP_LOG_MSG") != NULL;
+      if (log) fprintf(stderr, "[win] SetWindowPos(hwnd=%u at (%d,%d) %dx%d flags=%04X)\n", hwnd,
+                       (int16_t)a16(cpu, 8), (int16_t)a16(cpu, 6), (int16_t)a16(cpu, 4), (int16_t)a16(cpu, 2), flags); }
     ret16(cpu, 1, 14);
 }

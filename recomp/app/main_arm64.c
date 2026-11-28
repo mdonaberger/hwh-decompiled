@@ -36,6 +36,12 @@
  * Metal presenter reads them through hwh_host_frame_pump() below. */
 uint8_t g_idx[W * H];
 uint8_t g_pal[256 * 4];
+/* What the screen shows: the engine's frame with the controls over it
+ * (controls_mac.c), made afresh at every present. The engine's own pixels
+ * stay untouched underneath, so a control that closes or hides uncovers
+ * them again, as a popup does. */
+static uint8_t g_shown[W * H];
+extern int hwh_controls_composite(uint8_t *dst, int w, int h);
 
 /* ── Stage-4 surface: window + Metal + the event pump ──
  * hwh_host_frame_pump() runs from the guest's message shims (the guest
@@ -93,6 +99,25 @@ __attribute__((destructor)) static void cap_stop(void) {
     if (!g_cap_qn) return;
     cap_push(NULL);
     for (int i = 0; i < 600 && g_cap_qrd < g_cap_qn; i++) usleep(20000);   /* ≤ 12 s */
+}
+
+/* RECOMP_CAPTURE_AT_CLICK=N: the capture's tick 0 is the first presented
+ * frame after the N-th click the click harness posts that no longer shows
+ * the picture the click was made on — on the stock route, the cut that
+ * follows the projector's play click. The golden masters' tick 0 is that
+ * cut too. (The lit-fraction cut detector cannot find it on this route: the
+ * Theater button already shows a lit scene.) The engine takes a few ticks
+ * to answer the click; measuring the cut keeps that out of the numbers. */
+static uint32_t g_click_ms[16];
+static uint8_t g_click_frame[W * H];
+static int g_click_frame_set;
+void hwh_capture_click(int index) {
+    extern uint32_t hal_timegettime_ms(void);
+    if (index > 0 && index < 16) {
+        g_click_ms[index] = hal_timegettime_ms();
+        memcpy(g_click_frame, g_shown, sizeof g_click_frame);
+        g_click_frame_set = 1;
+    }
 }
 
 void hwh_host_frame_pump(void) {
@@ -306,6 +331,8 @@ void hwh_host_frame_pump(void) {
           fprintf(stderr, "\n");
           (void)0; /* the cel dump moved to the exit destructor below */
       } }
+    memcpy(g_shown, g_idx, sizeof g_shown);
+    hwh_controls_composite(g_shown, W, H);
     hwh_metal_set_palette(g_pal);
     { static unsigned pn; pn++;
       if ((pn % 30) == 1) {
@@ -313,7 +340,24 @@ void hwh_host_frame_pump(void) {
           for (unsigned q = 0; q < sizeof g_idx; q++) if (g_idx[q]) nz++;
           fprintf(stderr, "[fb-present] pn=%u g_idx nz=%u / %zu\n", pn, nz, sizeof g_idx);
       } }
-    hwh_metal_present(g_idx);
+    { /* RECOMP_TRACE_OPEN=<file>: the engine's last five functions (the
+         * fn-ring) sampled at every 3rd present with the ms clock — what the
+         * engine runs through, frame by frame. Off unless the file is named. */
+      extern const char *g_fn_ring[]; extern unsigned g_fn_ring_pos;
+      extern uint32_t hal_timegettime_ms(void);
+      static FILE *tf; static unsigned sn;
+      if (!tf && getenv("RECOMP_TRACE_OPEN")) tf = fopen(getenv("RECOMP_TRACE_OPEN"), "w");
+      if (tf && (sn++ % 3) == 0) {
+          fprintf(tf, "%u:", hal_timegettime_ms());
+          for (int k = 5; k > 0; k--) {
+              const char *nm = g_fn_ring[(g_fn_ring_pos - (unsigned)k) & 4095];
+              fprintf(tf, " %s", nm ? nm + 3 : "?");
+          }
+          fputc('\n', tf);
+      }
+    }
+    { extern void recomp_exit_after_poll(void); recomp_exit_after_poll(); }
+    hwh_metal_present(g_shown);
     /* paint monitor: count non-zero indices every present, report when
        the count changes (the game writes pixels via its GDI shim) */
     { extern uint32_t g_first_present_ms;   /* the UI-input gate reads this */
@@ -327,15 +371,14 @@ void hwh_host_frame_pump(void) {
       } }
     {
         unsigned nonzero = 0;
-        for (unsigned i = 0; i < sizeof g_idx; i++)
-            if (g_idx[i]) nonzero++;
+        for (unsigned i = 0; i < sizeof g_shown; i++)
+            if (g_shown[i]) nonzero++;
         static unsigned last_nonzero;
         static int first;
         if (!first || nonzero != last_nonzero) {
             first = 1;
             fprintf(stderr, "[paint] %u / %lu non-zero\n",
-                    nonzero, sizeof g_idx);
-            last_nonzero = nonzero;
+                    nonzero, sizeof g_shown);
         }
         /* [VERIFY] throwaway: dump the presented frame as PPM on every
          * count change AND every ~5 s (RECOMP_DUMP_IDX=path prefix ->
@@ -352,9 +395,9 @@ void hwh_host_frame_pump(void) {
             FILE *fp = fopen(nm, "wb");
             if (fp) {
                 fprintf(fp, "P6\n%u %u\n255\n",
-                        (unsigned)(sizeof g_idx / 460), 460u);
-                for (unsigned i = 0; i < sizeof g_idx; i++) {
-                    const uint8_t *c = g_pal + g_idx[i] * 4;  /* BGRA */
+                        (unsigned)(sizeof g_shown / 460), 460u);
+                for (unsigned i = 0; i < sizeof g_shown; i++) {
+                    const uint8_t *c = g_pal + g_shown[i] * 4;  /* BGRA */
                     fputc(c[2], fp); fputc(c[1], fp); fputc(c[0], fp);
                 }
                 fclose(fp);
@@ -398,7 +441,24 @@ void hwh_host_frame_pump(void) {
               extern uint32_t g_title_hhi_ms;   /* when the play stamped "*.HHI" */
               static const char *cut = NULL;
               if (!cut) cut = getenv("RECOMP_CAPTURE_AT_CUT");
+              static const char *clk = NULL;
+              if (!clk) clk = getenv("RECOMP_CAPTURE_AT_CLICK");
               if (getenv("RECOMP_CAPTURE_FROM_BOOT")) { t0 = now; t0_set = 1; }
+              else if (clk && *clk) {                 /* RECOMP_CAPTURE_AT_CLICK=N */
+                  int nth = atoi(clk);
+                  if (nth > 0 && nth < 16 && g_click_ms[nth] && g_click_frame_set) {
+                      /* every 7th index differing: more than a fifteenth of the picture */
+                      unsigned diff = 0;
+                      for (unsigned i = 0; i < sizeof g_shown; i += 7)
+                          diff += g_shown[i] != g_click_frame[i];
+                      if (diff * 7 * 15 > sizeof g_shown) {
+                          t0 = now;
+                          t0_set = 1;
+                          fprintf(stderr, "[capture] play cut at t0=%u ms, %u ms after its click\n",
+                                  t0, t0 - g_click_ms[nth]);
+                      }
+                  }
+              }
               else if (cut && *cut) {
                   /* RECOMP_CAPTURE_AT_CUT: the golden masters' tick 0 is the
                    * play's CUT to the first scene - the theater canvas painted,
@@ -441,18 +501,18 @@ void hwh_host_frame_pump(void) {
           }
           if (t0_set && (int32_t)(now - t0) >= 0) {
               uint32_t tick = (uint32_t)((now - t0) * 30u / 1000u);
-              int same = tick == last_tick && !memcmp(g_idx, last_idx, sizeof g_idx)
+              int same = tick == last_tick && !memcmp(g_shown, last_idx, sizeof g_shown)
                       && !memcmp(g_pal, last_pal, sizeof last_pal);
               if (!same) {
                   last_tick = tick;
-                  memcpy(last_idx, g_idx, sizeof g_idx);
+                  memcpy(last_idx, g_shown, sizeof g_shown);
                   memcpy(last_pal, g_pal, sizeof last_pal);
                   uint8_t *f = malloc(4 + (size_t)W * H * 3);
                   if (f) {
                       memcpy(f, &tick, 4);
                       uint8_t *rgb = f + 4;
                       for (unsigned i = 0; i < (unsigned)W * H; i++) {
-                          const uint8_t *c = g_pal + g_idx[i] * 4;   /* BGRA */
+                        const uint8_t *c = g_pal + g_shown[i] * 4;   /* BGRA */
                           *rgb++ = c[2]; *rgb++ = c[1]; *rgb++ = c[0];
                       }
                       cap_push(f);
@@ -479,7 +539,7 @@ static void hwh_exit_dump(void) {
     FILE *fp = fopen("/tmp/hwh_pal.bin", "wb");
     if (fp) { fwrite(g_pal, 1, 1024, fp); fclose(fp); }
     FILE *fi = fopen("/tmp/hwh_gidx_final.raw", "wb");
-    if (fi) { fwrite(g_idx, 1, 294400, fi); fclose(fi); }
+    if (fi) { fwrite(g_shown, 1, 294400, fi); fclose(fi); }
     /* the scene buffers: scn9 (4019:BA) and scn11 (401C:E6) = the
      * scene-bitmap assembly targets (the census showed them filling) */
     if (cc->sel_base[0x4019]) {

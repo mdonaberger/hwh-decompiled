@@ -664,6 +664,24 @@ int map_guest_path(const char *g, char *host, int hostsz) {
     while (ci && clean[ci-1] == ' ') clean[--ci] = 0;   /* trailing pad */
     g = clean;
     if (!g[0]) return 0;
+    { /* A path the file dialogs chose comes back as the engine writes paths,
+       * under a drive letter: "C:\HHW\name" for a file in its own folder
+       * falls through to the roots below like any guest path; "C:\HWH\…"
+       * is a host path ("C:\HWH\Users\…\play.hhi"), used as it is. */
+      char hostish[512];
+      unsigned k = 0;
+      for (const char *r = g; *r && k < sizeof hostish - 1; r++) hostish[k++] = *r == '\\' ? '/' : *r;
+      hostish[k] = 0;
+      const char *h = (hostish[0] && hostish[1] == ':') ? hostish + 2 : hostish;
+      if (!strncmp(h, "/HWH/", 5)) {
+          h += 4;
+          if (probe_file(h)) {
+              fprintf(stderr, "[map] \"%s\" -> \"%s\" (as chosen)\n", g, h);
+              snprintf(host, hostsz, "%s", h);
+              return 1;
+          }
+      }
+    }
     const char *seg[16];
     int nseg = 0;
     seg[nseg++] = g;

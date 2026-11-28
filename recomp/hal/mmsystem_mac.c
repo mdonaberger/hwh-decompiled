@@ -124,6 +124,9 @@ struct chunk { uint32_t due_ms, submitted_ms, nominal_ms; uint64_t end_wr;
                uint16_t hseg, hoff; };
 static struct chunk *g_chunk;
 static int g_nchunk, g_chunk_cap;
+/* With no device the queue still has a playback position: a chunk plays
+ * for its nominal length once everything queued before it has played. */
+static uint32_t g_silent_due_ms;
 
 /* The open wave-out device (one) */
 static int g_wo_open;
@@ -202,6 +205,15 @@ static int au_open(uint32_t rate, uint16_t ch, uint16_t bits) {
     static int off = -1;
     if (off < 0) { const char *e = getenv("RECOMP_AUDIO"); off = (e && !atoi(e)) ? 1 : 0; }
     g_au_off = 0;
+    /* The stream's format is the silent clock's too: with no device a chunk
+     * plays for its nominal length, its byte count over this rate. Left
+     * unset (this returned before it was recorded) every buffer came out
+     * 0 ms — clamped to 10 — so a 13-second music cue "played" in a tenth
+     * of a second and every wait the engine hangs on a sound collapsed
+     * with it (the scene title, the cues before each new speaker). */
+    g_au_bps = rate * (bits / 8) * ch;
+    g_au_silence = (bits == 8) ? 0x80 : 0x00;
+    g_silent_due_ms = 0;                  /* a fresh stream: the position starts at zero */
     if (off) { g_au_off = 1; return -1; }
     if (!(g_aq && rate == g_au_rate && ch == g_au_ch && bits == g_au_bits)) {
         au_dispose();
@@ -292,7 +304,11 @@ static void au_write(const uint8_t *p, uint32_t n, uint16_t hseg, uint16_t hoff,
     c->submitted_ms = now; c->nominal_ms = nominal_ms;
     c->hseg = hseg; c->hoff = hoff;
     c->end_wr = g_ring_wr_total;
-    c->due_ms = (g_aq && !g_au_off) ? AU_PENDING : now + nominal_ms;
+    if (g_aq && !g_au_off) c->due_ms = AU_PENDING;
+    else {                                /* the silent device drains its queue in order */
+        uint32_t start = (int32_t)(g_silent_due_ms - now) > 0 ? g_silent_due_ms : now;
+        c->due_ms = g_silent_due_ms = start + nominal_ms;
+    }
     if (c->due_ms == AU_PENDING) {
         if (n > AU_RING_CAP - 1u) n = AU_RING_CAP - 1u;
         /* overrun — the engine queued more than the ring holds: drop the oldest audio */
@@ -458,6 +474,7 @@ void MMSYSTEM_WAVEOUTRESET(CPU *cpu) {
     au_stop();
     pthread_mutex_lock(&g_au_mu);
     for (int i = 0; i < g_nchunk; i++) g_chunk[i].due_ms = hal_timegettime_ms();
+    g_silent_due_ms = 0;                  /* the silent position restarts from zero */
     pthread_mutex_unlock(&g_au_mu);
     wo_post_due(hal_timegettime_ms());    /* every queued buffer comes back now */
     fprintf(stderr, "[mm] t=%u waveOutReset\n", hal_timegettime_ms());

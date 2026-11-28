@@ -1,5 +1,5 @@
-/* font_mac.h — the recomp's system fonts, loaded from fonts/ in the repo
- * root and rasterized with CoreText. */
+/* font_mac.h — the recomp's system fonts (the system's faces and the
+ * outlines in fonts/), rasterized with CoreText. */
 #ifndef HWH_FONT_MAC_H
 #define HWH_FONT_MAC_H
 #include <stdint.h>
@@ -9,7 +9,7 @@ typedef struct hwh_font hwh_font_t;
 /* Open (or reuse) a font: the engine's requested face name, the LOGFONT
  * height (negative = character height in px, positive = cell height),
  * weight (400 regular … 800 extra-bold) and the italic / underline flags.
- * Returns NULL when the file cannot be loaded. */
+ * Returns NULL when no face can be loaded. */
 hwh_font_t *hwh_font_open(const char *face, int lf_height, int weight,
                           int italic, int underline);
 
@@ -17,7 +17,10 @@ hwh_font_t *hwh_font_open(const char *face, int lf_height, int weight,
 void hwh_font_metrics(const hwh_font_t *f, int *height, int *ascent, int *descent,
                       int *ext_leading, int *ave_char_w, int *max_char_w);
 
-/* Advance width of `len` bytes of text, in whole pixels. */
+/* The pen's total for `len` bytes of text, in 1/16 px. */
+long hwh_font_pen16(const hwh_font_t *f, const uint8_t *text, int len);
+
+/* The same, in whole pixels. */
 int hwh_font_extent(const hwh_font_t *f, const uint8_t *text, int len);
 
 /* Rasterize `len` bytes of text at the top-left of `mask` (1 = ink,

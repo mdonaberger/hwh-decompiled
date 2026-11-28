@@ -11904,3 +11904,974 @@ Changes in this step: `recomp/hal/svtran_lift.c`, `recomp/hal/svtts_mac.c`
 `tools/svtran_difftest.py`, comments in `sv/engine.rs` and
 `tests/user_sync.rs`, `docs/speech-protocol.md` §5.4.
 
+## 2026-11-27, late: the editor's own controls, the native input, and the laws they forced
+
+**What the engine makes.** `HH16.EXE` creates four windows: its frame
+(`HW\HWindow`, the only class it registers), a `SCROLLBAR` and two
+`COMBOBOX`es, all in Windows' own classes, all created with `lpParam = 0`
+and never subclassed (one `SetWindowLong` in a whole run, on the frame). It
+drives them only by `SendMessage`: `WM_SETFONT`, `CB_SETITEMHEIGHT` (field
+20 px, rows 14 px), `CB_ADDSTRING` (13 names for the character picker), and
+`MoveWindow`/`SetScrollRange` (`0..895`) for the bar. It shows the picker
+and the bar when the play opens and hides both at the Theater button.
+
+**Windows 3.1 numbers the control messages from `WM_USER`.** The table is
+in the engine's own SDK, `.vm/bc31/include/windows.h:4754-4780`:
+`CB_ADDSTRING` is `WM_USER+3` = `0x0403`, `CB_SETCURSEL` `0x040E`,
+`CB_SETITEMHEIGHT` `0x0413`; `LB_`, `EM_`, `BM_` and `STM_` are numbered
+the same way. The `0x0140`-based values are Win32's. A control layer keyed
+to those recognises none of what the engine sends.
+
+**A built-in control owns its window procedure.** The lift had been
+delivering every message — the pickers' included — to the frame's
+procedure. That procedure is a hand-written switch on the message id with
+no object lookup, so each misdelivered message ran some unrelated handler:
+the pickers' `WM_SETFONT` ran the frame's, which takes `wParam` for a
+segment and adds a system metric to a word at offset `0x12` of it — a write
+into `0402:0012`, one of the engine's heap segments. And a `WM_PAINT`
+delivered to it for a picker swapped the engine's current object to null
+and it allocated until `FatalAppExit: "ExitToShell"`. `user16_mac.c` now
+routes a control window's messages to its own procedure
+(`recomp/hal/controls_mac.c`), which takes every one of them, known or not.
+
+**Their pictures go over a copy of the frame.** The engine blits whole
+scenes over its window, so nothing can be drawn into the frame where a
+control stands; and a dropped list drawn into the frame stayed there after
+it closed, since an idle editor never repaints. Each control keeps its own
+picture and `hwh_controls_composite` puts the controls over `g_shown`, a
+copy of the frame made at every present (`recomp/app/main_arm64.c`); the
+presenter and the capture read the copy. The engine's pixels are never
+overwritten, so a closed list uncovers the script exactly.
+
+**Focus, as the window manager has it.** The engine never calls `SetFocus`
+— not once in a run. A control takes the keyboard focus on its own
+`WM_LBUTTONDOWN` (Wine's `dlls/user32/combo.c`); a click on the frame's own
+client area leaves the focus where it is (Wine's `process_mouse_message`:
+an active window's click changes nothing); and hiding the window that holds
+the focus hands it to its parent (Wine's `show_window`, `SW_HIDE`: "Revert
+focus to parent"). That last rule is what the editor leans on: after a
+pick the picker keeps the focus, and the Theater button hides it. All three
+are in the HAL now. Wine's combobox also settled the keys: Return and
+Escape roll the list up when it is down, F4 and Alt+Down flip it, a closed
+dropdown list ignores Return, and the wheel moves its choice a line.
+
+**The AppKit pump never delivered an event.** `hwh_app_pump` ran the run
+loop, which serves timers and redraws but does not take events off the
+application queue; no real click or key could reach the view. It now drains
+the queue (`nextEventMatchingMask` / `sendEvent`), waiting as before.
+
+**The input** (`recomp/hal/input_mac.c`): the pointer goes to the deepest
+visible child under it, with capture while a list is down; keys go to the
+focus window as `WM_KEYDOWN` and committed text as `WM_CHAR` (CP1252);
+focus is told by posted messages, never by calling guest code from the
+pump. `RECOMP_INPUT_SCRIPT="t:click,x,y;t:text,Hello\\sthere;t:key,0x0D;…"`
+replays a session through the same entry points, and `RECOMP_CLICK_SCRIPT`
+goes through them too now instead of posting to the frame directly.
+
+**Measured against the run before the change** (BIOCLASS, the four
+research flags, the Theater button then the projector, 40 s):
+`tools`-free log diff (`/tmp/firstdiff.py`: timing stamps, the host
+uptime word, IRQ register samples and trace-only lines set aside) — 1,999
+lines identical and nothing guest-visible different after; the first
+narration at 39.315 s against 39.303 s. Frames: 723 in common, every
+difference inside the controls' band (y ≥ 289) in the editor phase, plus
+one tick at the cut (the click lands a tick or two apart); identical again
+from the cut on. No throw, no overflow, no missed far call.
+
+**On the real window** (OS-level events via `cliclick`, `work/winshot.sh`):
+typing into the script field makes a new line; a click opens the picker's
+list of thirteen names over the script; picking sets it to "Gus" and the
+script is whole underneath; the Theater button clears the stage of controls
+and the focus falls back to the frame. The wheel is the one input not
+driven on the real surface.
+
+**Open from here.** `BUTTON`, `LISTBOX` and `STATIC` are named in the
+binary but no driven flow has made one (there is no `EDIT`: the frame is
+its own editor). Nineteen `MessageBox` calls, the common file dialogs and
+the menus are still stubs. What makes the editor speak is not known yet: a
+committed line narrates nothing. And the editor's chrome is the Windows
+engine's own (`Add Scene` / `Edit Scene` / `Theater`), not the Mac golden's
+(`Script` / …): that difference is between the two originals, not a defect
+of the port, and which one the Mac goldens are to be compared against is a
+decision to take.
+
+Changes in this step: `recomp/hal/controls_mac.c`, `recomp/hal/input_mac.c`,
+`recomp/hal/input_mac.h` (new), `recomp/app/app_shell.{h,mm}`,
+recomp/app/main_arm64.c`, `recomp/hal/{user16_mac.c,gdi16_mac.c,
+font_mac.c,missing_stubs.c}`.
+
+### The pump kick retired; the stock route scored at full length (2026-11-27, late)
+
+**The kick overflowed the engine.** A 200 s drive with `RECOMP_KICK_PUMP=1`
+ended at 97.8 s in the engine's own box, `"HH16.EXE" | "Runtime Error:
+Stack Overflow"`, right after `[kickgate] pump kick @97780ms pops=8`, with
+9 of the play's 24 narrations done. It is the failure one earlier run of
+the command route met at its 67 s kick. The kick's own comment already
+said it is not needed on the stock route and first fires there only once
+a play is under way — that is, with the guest deep in its stack, which is
+the one place a call into guest code from the host pump cannot go.
+
+**Without it, both routes finish.** BIOCLASS, `RECOMP_TICK_FIX=1
+RECOMP_BAND_COMPOSITE=1 RECOMP_SEND_CREATE=1`, `RECOMP_AUDIO=0`, the
+speech sidecar, no kick:
+
+| route | length | exit | frames | narrations | overflow |
+|---|---|---|---|---|---|
+| stock click route (`3:576,126;9:131,445`: Theater, then the projector) | 210 s | 0 | 5722 | 24 | 0 |
+| command-posted (`RECOMP_CMD_POST=72`, `RECOMP_SKIP_LOGO=1`) | 270 s | 0 | 7574 | 24 | 0 |
+
+`run.sh` no longer exports the kick.
+
+**Scored** — both with `RECOMP_CAPTURE_AT_CUT=1` (tick 0 = the cut; the
+lobby at 11 % coverage, the canvas at 68 % / 86 %) — against
+`golden/macos9/sessions/bioclass-vm-capture`:
+`tools/goldendiff.py OUT golden/macos9/sessions/bioclass-vm-capture
+--crop-golden 316,87,956,542 --crop-candidate 0,5,640,460 --slide 4`.
+
+| route | pairs | mean MAE | median | best frame | worst frame |
+|---|---|---|---|---|---|
+| stock click route | 384 | **7.41** | 6.96 | 5.24 | 11.44 |
+| command-posted, no kick | 392 | 90.52 | 90.3 | 76.1 | 103.6 |
+
+The command route reaches the theater without the kick but its frames do
+not correspond to the golden's (every frame 76 and up): that route needed
+the kick for more than the scheduler, and it is retired in favour of the
+stock click route.
+
+**The stock route's residual.** It tracks the golden tick for tick — the
+cut-gated capture needs no shift — at 5.5 to 9.7 across the whole
+recording. No frame scores under 5.24: the floor under every frame is the
+golden's own encoding, measured before at 5.46. Above it: the first ~150
+ticks at 11.09 (the opening shot), and ticks ~4200 to ~4900 at ~9.5; 96 of
+the 384 frames are above 8.5 and the other 288 average 6.54. The whole
+play averages 1.95 over the floor. The earlier figures for this
+configuration — 7.514 as-is and 5.79–5.97 paced — were measured before
+this section and never written down; 7.41 is the same recipe as the first,
+on the current build. What the paced figure paired (the command route's
+posts) no longer corresponds to the golden, so it is not a number to match;
+the stock route is the one to bring down.
+
+**Next on the residual,** in order of size: the opening 150 ticks (11.1
+against a 6.5 run), the 4200–4900 stretch, then the cast band
+(`Rows 80-240 … is the whole remaining gap`, above).
+
+**A message box, real.** `MessageBox` was a stub that logged and answered
+0; the engine has nineteen call sites and never waited. It is an alert now
+(`hwh_app_message_box`, `recomp/app/app_shell.mm`): the buttons and the
+look from the type word, run modally, answering the pressed button's ID
+code. `RECOMP_MESSAGEBOX=auto` answers OK without showing one, for a
+drive nobody attends. Not yet exercised: no driven path reaches a box.
+
+Changes in this step: `run.sh`, `recomp/app/app_shell.{h,mm}`,
+`recomp/hal/{user16_mac.c,missing_stubs.c}`.
+
+### The play's timing, caption by caption: the residual is speech length (2026-11-27, late)
+
+**Read, not inferred.** Both caption timelines were taken straight from the
+frames — every golden frame and every captured frame of the kick-free
+as-is drive, the caption band cut out and hashed, so each caption's first
+and last tick is known on both sides. The texts pair one for one (the
+golden shows 38 captions, ours 39). For BIOCLASS against
+`bioclass-vm-capture`, tick of first appearance, ours minus the golden's:
+
+| caption | golden | ours | offset | ours/golden duration |
+|---|---|---|---|---|
+| Today was the day… | 405 | 615 | +210 | 0.65 |
+| Unfortunately for her… | 1005 | 1003 | −2 | 0.80 |
+| Very funny Gary. | 1620 | 1553 | −67 | 0.64 |
+| I hate to say I told you so… | 2070 | 1942 | −128 | 0.82 |
+| Gee, thanks for trying… | 2580 | 2334 | −246 | 0.94 |
+| Do you think there is any chance… | 2760 | 2500 | −260 | 0.99 |
+| Mr. Sternwell… | 3585 | 3174 | −411 | 0.67 |
+| What's up dudes?… | 4410 | 3838 | −572 | 0.78 |
+| How would you like to visit… | 5070 | 4318 | −752 | 0.61 |
+| And so the daily battle began. | 5761 | 4797 | −964 | 1.07 |
+
+(the capture's tick 0 is the Theater click here, 200 ticks before the
+play; the first row's +210 is that.) Two facts in it:
+
+- **The pauses match.** The script's gaps between captions are the same on
+  both sides: 195 ticks before "Good morning class." against our 190; 374
+  around Gus's entrance against our 359. The step timing and the shot
+  sequence are right.
+- **The speech does not.** Caption for caption, ours lasts 0.61–0.99 of
+  the golden's, about three quarters. The drift is earned inside the
+  captions, a thousand ticks by the end of the play. The play is paced by
+  its speech, and the golden's speech is the Mac's: its audio is Speech
+  Manager voices (`durations.json`: "the original's game audio (Speech
+  Manager voices)"), a different engine from the Win95 one
+  RustVoiceTTS reproduces. Nothing in the records is at fault.
+
+**The fix is a rate, and it is a knob.** `RECOMP_SPEECH_PACE=num/den`
+(`recomp/hal/svtts_mac.c`): the rate HH16 set is divided by it before it
+reaches the engine, within the rate's domain. The engine is untouched;
+  the default, 1/1, is its own rate. At `4/3` the engine's speech scales
+  exactly (24 narrations, 99.6 s → 132.5 s; the first paragraph 20.75 s →
+  27.82 s), the offsets stay in one band the whole play (+211 → +240 →
+  −32), the per-caption ratios centre on 1.0, and the play's length
+  matches the golden's within one percent.
+
+**The capture's origin, measured.** On the stock click route the
+lit-fraction cut detector stamps tick 0 at the Theater button (that
+  click shows a lit scene already), 200 ticks before the play.
+`RECOMP_CAPTURE_AT_CLICK=N` stamps it instead at the first presented
+  frame after the N-th scripted click that no longer shows the picture the
+  click was made on — the cut after the projector's click, which is what
+  the golden's tick 0 is (`meta.txt`: its "play click wall-clock").
+  Measured: 47 ms after the click.
+
+| recipe (BIOCLASS, stock click route, no kick) | pairs | mean MAE |
+|---|---|---|
+| engine's own pace, cut-detector origin | 384 | 7.41 |
+| pace `4/3`, cut-detector origin, manual shift 200 | 392 | 6.20 |
+| pace `4/3`, click-stamped origin, no shift | 392 | **6.21** |
+| the same, shift ±10 / +20 | 392 | 6.20 / 6.20 / 6.20 |
+
+The golden's own encoding floor is 5.46 (above): the residual over it goes
+from 1.95 to 0.75. The score is flat across ±20 ticks of shift, so the
+origin is no longer a free parameter. Per thousand ticks: 7.4 (the first
+second after the cut) / 5.9 / 6.2 / 5.9 / 6.7 / 6.4; 317 of the 392 frames
+are at or under 6.5.
+
+**The Mac original's preferences, found.** The VM that recorded the
+goldens holds the Mac version's own configuration —
+`System Folder/Preferences/Theatrix Preferences/Hollywood High™
+Preferences`, a 440-byte resource fork with `WINR` and `CVPP` records and
+real values where our CD has `[WINR] id128=test`. It is saved and
+described in `evidence/mac-os9-preferences/`. Recorded, not yet used: the
+Windows parser for `id128` has not been decoded against it, and the
+pacing gap above turned out not to need it.
+
+**Open.** Whether the calibrated pace is to be the default is a decision:
+the engine's own rate is what the Win95 binary does; the Mac golden paces
+by other voices. What remains over the floor is in the first second after
+the cut (7.4), ticks 4000–5000 (6.7), and the cast band noted above.
+
+Changes in this step: `recomp/hal/svtts_mac.c`, `recomp/app/main_arm64.c`,
+`recomp/hal/user16_mac.c`, `evidence/mac-os9-preferences/` (new).
+
+## 2026-11-28: the Voice dialog, and the five USER laws it forced
+
+**The flow.** A click on the editor's title bar (frame 314,286) opens the
+engine's Voice dialog: a white `STATIC` (631×192 at 5,264), a window of
+the engine's own class `blt db window class` on the same rectangle, and
+under that a `COMBOBOX` ("Voice", the engine's voices), `OK` and `Cancel`
+buttons. It is the first driven flow that makes a BUTTON and a STATIC.
+No golden shows it (the Mac original's dialog is another program); Win16's
+own rules are the reference. Driven: open (`2:click,314,286`), drop the
+list (`4:click,350,335`), pick "male" (`4.5:click,350,407`), OK
+(`5.5:click,533,387`): the dialog closes, the editor is restored, exit 0.
+
+Five stubs and one mirrored argument stood in the way, each found by a
+measurement:
+
+| symptom | cause (measured) | law applied |
+|---|---|---|
+| the dialog opened and the engine died at once | `GetParent` was `ret16(cpu, 0, hal_win_parent(..))` — the parent's handle passed for the purge count: a byte of stack leaked per call and it answered 0 | `GetParent(hwnd)` answers the parent, purges 2 |
+| the dialog's label was never on screen | `GetDC`/`BeginPaint` always handed the frame's DC; three places tested "screen" as `hdc == 5 \|\| hdc == 3` | every window gets a display DC of its own with its client corner for origin (`hwh_gdi_window_dc`, `dc_is_screen`) |
+| the white panel buried the label | the composite stamped every control over the frame at each present, with no order between a panel and the later sibling that paints over it | a STATIC is a panel: laid into the frame beneath the windows above it (`hwh_controls_underlay`, on show, on `EndPaint`, on a palette change), and out of the composite |
+| after OK, `Runtime Error: Stack Overflow` | `KillTimer` was a print; `DestroyWindow` a no-op; `WM_TIMER` was queued when due | `KillTimer` kills and drops its message; a destroyed window takes its descendants, timers and queued messages with it; `WM_TIMER` is made only when a pump finds nothing else (`timer_due`), lowest priority, kept due under `PM_NOREMOVE` |
+| the dialog's `Voice:` label outlived the dialog | `BeginPaint` set `fErase` and never erased; `DefWindowProc` answered 0 to `WM_ERASEBKGND` | `BeginPaint` delivers `WM_ERASEBKGND`; `DefWindowProc` fills the client with the class's brush (both classes carry white: the frame `0x02FD`, the dialog class `COLOR_WINDOW + 1`) |
+| — and under that: **every `FillRect` of the engine's had drawn nothing** | `gdi_fillrect` read the order as `(hDC@0, lprc, hBrush@6)`; at the call the brush (0x02FD, 0x0201) is at 0 and the DC (1, 3, 5) at 6 (`seg080_1821` pushes the brush, the rect, then `si`) | `FillRect(hBrush@0, lprc@2/4, hDC@6)` |
+
+Also from this flow: a hidden child invalidates its parent (the parent
+repaints the hole), a window of an engine-registered class gets a
+`WM_PAINT` when shown, `RECOMP_EXIT_AFTER_MS` is polled from the presenter
+(with a dialog up the engine parks in the pump and no tick runs), and
+`hal_win_above` names the stacking order (children over parents, the
+later-made sibling above).
+
+**The cost, measured.** The stock click route (`3:click,576,126;9:click,131,445`,
+cut-gated, 210 s) against `bioclass-vm-capture`:
+`tools/goldendiff.py OUT golden/macos9/sessions/bioclass-vm-capture
+--crop-golden 316,87,956,542 --crop-candidate 0,5,640,460 --slide 4` —
+**mean MAE 7.40 over 384 pairs, max 11.44** (7.41 / 11.44 before this
+step). The play's picture does not depend on any of the six; the editor
+does.
+
+**[VERIFY]** the fill only covers a class's background when its brush is
+the stock white one or `COLOR_WINDOW + 1`; another system colour would
+erase white too.
+
+Changes in this step: `recomp/hal/{user16_mac.c,gdi16_mac.c,
+controls_mac.c,cpu_platform.c,missing_stubs.c}`, `recomp/hal/input_mac.h`,
+`recomp/app/main_arm64.c`.
+
+### The editor and the play, measured (2026-11-28)
+
+**The editor's crop law, and its chrome.** The editor goldens are single
+Mac screenshots with the window's title bar inside the capture. Aligned
+by the teal bands (identical pixel widths on both sides: scale 1:1), the
+client origin in `fix2.png` is **(320, 164)**: crop `(320,164,960,624)`
+against our 640×460 frame. On the best of 1008 boot frames:
+toolbar **6.78**, stage **0.27**, character row **9.88**. The region
+below is a different interface by design and not a target: the Mac
+golden shows "Choose your setting / characters" and a `Script` toggle;
+the Win95 binary shows its script list and `Add Scene`.
+
+**Where the play's residual is — by region, not by guess.** The stock
+click route, cut-gated, 210 s, each golden manifest tick paired with the
+best candidate within ±4 (the scorer's law), split at row 365:
+
+| capture | pairs | mean | picture (rows 0–365) | caption band (rows 365–455) |
+|---|---|---|---|---|
+| as-is | 384 | 7.38 | 8.84 | **1.46** |
+| `RECOMP_SPEECH_PACE=4/3` | 392 | 6.79 | 8.11 | **1.46** |
+
+The text is exact — 1.46 is JPEG noise on flat black. The planned text
+work (the hinted-glyph atlas, the first-caption offset) is not where the
+gap is; **all of it is in the picture**, and in the picture it is time:
+on a typical frame the stage, the photo, the camera and the EXIT sign
+occupy the same rectangles on both sides (measured: the sign
+574–637 × 281+ in both), and what differs is which pose the actor holds
+and which caption is up. The Mac's speech is longer (the pace law above).
+
+**The opening, decoded.** The worst stretch is the first ~200 ticks at
+11.1. Frame by frame on both sides: the golden opens on the "Biology
+Class" title with nobody on stage, and the narrator enters ~270 ticks
+in. Ours opens on the classroom **with the narrator already standing
+there and no title**, for ~225 ticks, then the title, narrator gone,
+his line requested at ~610. The presenter's fn-ring sampler
+(`RECOMP_TRACE_OPEN=<file>`, `recomp/app/main_arm64.c`) shows the engine
+idle in its own pump through that window — ticking its scheduler, not
+blocked. And the narrator's cel is never blitted after the cut: he is
+already in the play surface when the scene cuts in. So it is a scheduled
+start-up phase of the Win engine, and it lasts exactly as long as the
+first narration's synthesis (title at ~225, synthesis done at 265; in
+the as-is capture, ~170). The Mac's Speech Manager never shows it: the
+golden's tick 0 is already the title frame.
+
+**Measured from the play's first scripted frame** — the offset the
+scorer already carries, `--shift-candidate N`, swept on the paced
+capture: 0 → 6.82, 150 → 6.24, **180 → 6.19**, 225 → 6.23, 270 → 6.42
+(max 10.28 at the optimum, against a 5.46 floor). The cut-anchored
+figure stays the recorded one (6.82 paced, 7.40 as-is); the 0.6 between
+is the start-up phase, which is synthesis-bound and would be longer on
+the hardware the engine was written for.
+
+Changes in this step: `recomp/app/main_arm64.c` (the sampler).
+
+### The caption schedule drives the play onto the golden's clock; DEMO plays (2026-11-28)
+
+**The instrument already existed.** `HWH_PACING_LUT=<caption schedule>`
+(`recomp/hal/svtts_mac.c`) posts each narration's sync notes on a timeline
+measured from the golden by `tools/caption_schedule.py` — per caption,
+not per play — anchored at the first job's start, so the start-up phase
+above drops out of the pairing. It had only run on the retired command
+route. The stock click route, cut-gated, silent clock, scored with the
+same command and `--shift-candidate N` swept:
+
+| play | own rate | `RECOMP_SPEECH_PACE=4/3` | caption LUT | best offset | floor |
+|---|---|---|---|---|---|
+| BIOCLASS | 7.40 (384 pairs) | 6.82 (392) | **5.88** (392), max **8.49** | 200 | 5.46 |
+| DEMO | 20.07 (186) | 15.17 (187) | **10.54** (187), max 43.9 | 200 | — |
+
+On BIOCLASS the LUT leaves no stretch to explain: every 500 ticks
+sits at 5.7–6.6, the worst frame is 9.8, the caption band 1.46. The
+picture's remaining ~0.6 over the floor is measured, not guessed: no
+integer shift of ours improves any frame (best (0,0) on six), the caption
+text lands within a pixel, and a 2×2 blur halves the photo's residual —
+JPEG and dither on fine detail, plus gesture phase (a blink or a mouth
+flap caught at another moment), which no caption schedule pins.
+
+**What the LUT is.** Alignment for the measurement, like `--slide`: it
+borrows the recording's caption timing so that like is compared with
+like. A free-running port — the engine at its own rate, or with the
+one-rate pace — stands at 7.40 / 6.82. Real audio is not stretched
+(silent clock only).
+
+**DEMO.** It was never staged where the engine looks: `DEMO.HHI` resolved
+to no file, `_lopen` failed and `MAIN16` aborted ("Abnormal program
+termination" — the Borland runtime's fatal path, the procedure table
+indexed by a garbage value). The stock game directory held only
+`BIOCLASS.HHI`; `demo.hhi` (repo root) and `example hhi/*.hhi` are now
+staged beside it (`work/hostbuild/game/`, gitignored). DEMO then plays
+to its end: exit 0, 22 narrations, every scene rendering — bathroom,
+living room, arcade, junkyard — art and captions alike.
+
+Its own rate is 20 because the play runs a scene ahead of the Mac in the
+middle: scene by scene (golden start → length against ours as-is),
+bathroom 0 → 1035 against 180 → 840, arcade 1470 → 555 against
+1320 → 330, junkyard from 3242 against 2520. One rate does not fit both
+plays: the arcade scene needs about 1.8×, the rest about 4/3 (paced:
+arcade 420, bathroom 990). The LUT brings the first 2500 ticks to 5–8;
+the last third stays at 17–24 because that recording is sparse — most of
+its captions were caught in one frame, so their durations are unknown.
+A limit of the recording, not of the port.
+
+`tools/caption_schedule.py` now skips a manifest's header row
+(`demo-vm-capture` carries one).
+
+Changes in this step: `tools/caption_schedule.py`, `work/hostbuild/game/`
+(staged plays, gitignored).
+
+
+### The example plays: one plays, four raise MAIN16's exception 0x96 (2026-11-28)
+
+Each staged through the stock click route, as-is: **005 plays** (exit 0,
+30 narrations, the cut reached). **JJFOOD, PHILNED, HIPPIE and BRNDEAD
+abort at the open** — `exit 3`, `MAIN16.DLL | "Program Aborted"`, no
+narration. No golden exists for any of the five.
+
+**Not a stack overflow, though it wears that path.** The abort's chain
+runs `seg061_41CB` (the probe) into `seg004_48A6`; but the probe never
+fails — at the exit `sp=F8AC` against a limit of `0x0440` — and the
+"stack overflow" handler `seg004_4120` is never entered. It is the
+Borland runtime's terminate, reached because a **C++ exception went
+unhandled**.
+
+**The exception.** A `throw` in `seg058`: `seg058_1DB9` calls
+`seg058_19DB(&{0x25, 0xC000, far ptr}, record, 0xFFFF)` — a lookup with a
+reference descriptor — and raises when it answers 0
+(`seg058_1F42 → seg058_0106 → seg006_0049`, code `0x96`). It happens
+while the engine walks **MAIN.RF's hobby table** (at 6075: "mountain
+biker", "junk food lover", "traveler", "martial arts expert", "guitar
+player", "shopoholic", "espresso drinker"…, three strings each): whole
+records read in order (58, 40, 66, 56, 44 bytes), where the working plays
+only enumerate the table's names in 10-byte steps. JJFOOD and BRNDEAD
+stop after "shopoholic" (6369), PHILNED and HIPPIE pass it and stop
+later — so the test depends on more than the record.
+
+**Why nothing is reported.** The throw hands off through the application
+object (`ds:[0x4F0C]` → `400B:0A3A`, HH16's engine-API table, fully
+populated to `+0x570`); its slot `+0x558` is `0047:1AC5`, an empty
+function, and the runtime's own six-slot exception table at `DGROUP
+0x4AC6` is **all zeros in this port**. So every exception in `MAIN16`
+terminates here, and the engine's own text for this one (its strings
+include "Missing action no.%d" and four "missing Setting token for
+…" variants) is never produced.
+
+**Open.** Two things to establish before these four play: what the
+lookup is for and why it answers 0 for these plays (a resource the Win95
+data lacks, or a reader gap), and how the original reports an exception
+— the RTL's handler table should not be zero. The probes used here are
+removed; `RECOMP_TRACE_OPEN` and the fn-ring dumps remain for the next
+pass.
+
+**Read further.** The "lookup" is no lookup: `seg058_19DC` is the
+*raise* of a custom C++ exception runtime and `0xFACE` its frame
+signature (not the text "FACE" — the descriptor is `{0xFACE, 0x0EEF,
+flags}`; an earlier reading of it as a resource lookup is withdrawn).
+Frames register with `seg058_3CDD` (15 call sites) and release with
+`seg058_3D4F`; every frame's handler is the same `seg058_2839`, which
+has two phases keyed on the descriptor's flag bit 1: a search, then the
+unwind. The throw is `seg058_1D70`/`1DB9`: raise, set the unwind bit,
+raise again; still unhandled → `seg058_1F42 → seg058_0106 → seg006_0049
+→ seg004_48A6`, terminate. What is thrown is a typed object (vtable
+`005B:7ACE`, no message text) that `seg058_1D2B/1D38/1D5F` has just
+filled with a list of far pointers — a batch of items thrown as one
+exception, the collect-and-throw shape. Measured at the throw: one live
+frame (registered from `seg058_1518`), its handler list empty; eight
+registrations and six releases through the run balance. So nothing on
+the stack catches it. Still open: whether an outer try/catch *should* be
+live on the open path, and why the search in `seg058_1D5F` runs off its
+list for these four plays. A read-only scout on the runtime failed on
+its model's usage limit before reporting; the pass is to be redone.
+**The pass redone directly (2026-11-28, later).** The open question
+above is narrowed to one, and the "runs off its list" reading is
+withdrawn: the search ends because nothing on the stack catches.
+
+- **What fails is a test.** `seg058_1518` reads a collection element by
+  element — the for-each invokers `seg058_11C7`/`11D7` call a copy
+  callback per element (MAIN16's thunk `seg010_0FE5 → 0FE9`) — and at
+  `seg058_1821` throws (`seg058_1869`) iff `arg.seg != 0 || !(flag & 2)`.
+  Measured for JJFOOD: `arg = 0000:003D` (segment 0 is the passing side),
+  `flag = 5`, taken from `obj = 000A:0FB1` — a static word table in
+  MAIN16's segment 10, `{7, 3, 0x1A, FFFF, 5, 0x24, 0x30, 0}`, which
+  the lift decoded as instructions (`seg010_0FB1`/`0FD4` are not
+  functions; never entered). Both inputs are static, so the original
+  evaluates this same test on the same bytes: the difference from a
+  working play is not inside the test.
+- **Only the four reach it.** With a probe at `1821`: JJFOOD one line
+  (THROW); `005`, `DEMO`, `BIOCLASS` zero — they never take this path.
+- **The path.** It runs under the script-step handler `seg065_17AD`:
+  stack at the raise, outermost first — `004E:04CE`, `0041:17AD`,
+  `001A:0301`, `001C:1034`, `0016:162A`, `000F:0CE3`, `001C:06BE`,
+  `0011:0E9A`, then a guest indirect call to `0046:074E`, `003A:1103`,
+  `000A:0FE5`, the validator.
+- **Who could catch.** The try sites are eight in `seg058` (entries
+  `01B9`, `1802`, `185F`, `1922`, `1F42`, `1FBA`, `2C9D`, `2CAD`) and
+  twelve in `seg004`, by a name search of the lift; none lies in the
+  segments on that stack. At the raise the chain holds the thrower's own
+  frame alone (`FAC4`, descriptor `003A:14FA`, no catch entry).
+
+**Still open — one question.** Does the stock program catch this (a
+message, a skipped item), or terminate on these four plays too? Only the
+stock program answers it. `.vm/cdrive` has Windows 3.1 and `C:\HHW` under
+DOSBox-X (`.vm/RUN_STOCK_VM.txt`); the run drives the real desktop, and
+the desktop was in use, so it was **not run**. To settle it: copy
+`example hhi/jjfood.hhi` to `.vm/cdrive/HHW/JJFOOD.HHI`, start the VM,
+File → Run → `C:\HHW\HH16.EXE`, File → Open → `C:\HHW\JJFOOD.HHI`, and
+note whether the play opens or a box appears. A box means a catcher is
+missing here (a port bug above the validator); termination means the
+four are faithful as they stand.
+
+The probes of this pass are removed (`seg058.c` rebuilt, probed lines
+0); the behaviour is unchanged (JJFOOD exit 3, BIOCLASS exit 0).
+
+### Native chrome: the menu bar and the file dialogs (2026-11-28)
+
+**The menu was never there.** `LoadMenu` answered 0, so the engine —
+`GetMenu == 0 == LoadMenu` at `seg098_15A6` — never called `SetMenu`.
+It asks for the menu named **"MenuBar"**; HH16.EXE files its one menu
+under ordinal 1, and the name is resolved by **`RT_NAMETABLE` (type
+15)**, Windows 3.0's map from names to integer type/id (the same table
+names `ABORTPRT`, `PRINTING`, `TOLSETUP` — dialogs — `MENUBARACCEL`,
+cursors, icons). Neither DLL has a resource table. Resource data
+offsets count from the file's start, in the table's alignment units.
+
+`recomp/hal/ne_res_mac.c` reads a module's NE resources (named,
+numbered, or through the name table; law: pcrecomp
+`ne_resources.c:73`). `recomp/hal/menu_mac.c` keeps the tree — LoadMenu
+from the Win16 template (a 4-byte header, then flags, an id on plain
+lines, the text; `MF_END` closes each menu; a line of no id and no text
+is a separator), `CreateMenu`/`AppendMenu`/`InsertMenu`,
+`GetMenu`/`SetMenu`/`GetSubMenu`/`GetMenuItemCount`,
+`EnableMenuItem`/`CheckMenuItem` — and `app_shell.mm` shows it as the
+system menu bar, each line's "Ctrl+X" as ⌘X (a capital letter is how a
+Windows menu writes the key, not Shift). A pick posts `WM_COMMAND` with
+the line's id, the message the engine's own handlers take.
+
+Seen on the real surface (`screencapture`, System Events): **File** —
+New ⌘N, Open… ⌘O, Close ⌘W, Save ⌘S, Save As…, Print… ⌘P, Print
+Setup…, Exit (Alt+F4); **Edit** — Undo, Cut, Copy, Paste, Clear, Select
+All; **Help** — About Hollywood High… (ids `0x3265…0x326F`, `0x32C9…
+0x32D0`, `0x3201`). Choosing About posted `WM_COMMAND 0x3201` and the
+engine drew its own About box (the clapperboard, "Copyright © 1996
+Theatrix Interactive, Inc…") — the same structure as its Voice dialog.
+macOS appends its services to a menu that opens; the menu delegate
+shows only the engine's lines.
+
+**File dialogs.** `GetOpenFileName` answered with a canned name and
+`GetSaveFileName` always cancelled. `recomp/hal/filedlg_mac.c` reads the
+Win16 `OPENFILENAME` and runs the system's open or save panel in the
+engine's initial directory with its filter as the allowed types. The
+chosen file goes back under the engine's own path form — `C:\HHW\name`
+for a file in its folder, else `C:\HWH\` and the host path, which the
+file mapper reads back (a host path whole overruns the engine's title
+buffer). Seen: File → Open… → the panel → `DEMO.HHI` → the editor shows
+that play's script; a file from outside the folder (a path with a
+space) opens too. `RECOMP_OPEN_FILE`/`RECOMP_PLAY` still answer without
+a box, for the scripted drives. The link line names
+`UniformTypeIdentifiers` (both build scripts).
+
+Changes in this step: `recomp/hal/{menu_mac.c,ne_res_mac.c,
+filedlg_mac.c}` (new), `recomp/app/app_shell.{h,mm}`,
+recomp/hal/{user16_mac.c,missing_stubs.c,kernel16_mac.c}`, `work/build_*.sh`.
+
+### The four plays are the version-100 batch; a background mode; the editor speaks (2026-11-28, later)
+
+**Why those four and not the others.** The failing plays are one format
+batch. The first line of each file says so:
+
+| Play | Header version | Field 7 | In the port |
+|---|---|---|---|
+| `005`, `demo`, `bioclass` | 110 | 13 | play |
+| `jjfood`, `hippie`, `philned`, `Brndead` | 100 | 11 | abort at the validator |
+
+`HHI_FORMAT.md` says "always 110 in known files"; that is true only of
+the three that play. The Windows CD image (`.vm/cd`) ships no plays at
+all, and `example hhi/` holds the five bare files above.
+
+**How the original answers an uncaught exception.** `DGROUP 0x4AC6` is
+not six fixed handler slots: it is the base of an array of far pointers,
+indexed by `type << 2`, with `seg004_4C33(type, new)` a get-and-set
+(returns the old) and `seg004_4C65` a dispatch on codes `0x81..0x8C`.
+It is empty because nothing calls the setter. The handlers that matter
+are registered elsewhere, by `seg006_01BE`, and `MAIN16`'s three —
+exception `seg006_001F → 0023`, abort `seg006_0049 → 004D`, fatal
+`seg006_0000` — all do one thing: push a code (`0x8A`, `0x96`), call the
+application's reporter at `app + 0x558`, then `_exit` (`seg004_48A6`).
+`HH16` fills that slot with `0047:1AC5`, whose body is a zero-sized
+frame and nothing else (the `xor ax,ax; call __chkstk` prologue — an
+earlier reading of the call as a reporter was wrong). So in the
+original an uncaught exception is a **silent exit**: no box, no text.
+[INFERENCE] The stock Win95 program therefore vanishes on these four
+plays as this port's does. Not observed: the stock run needs the
+desktop (above) and was not made.
+
+**A background mode.** Every launch called
+`activateIgnoringOtherApps:` and ordered its window front, on whatever
+desktop it was started from. `RECOMP_BACKGROUND=1` makes the process an
+accessory and orders the window behind everything (above the icons).
+Measured: the frontmost application is unchanged before, **during** and
+after a run; the window still presents (270 frames in 9 s against 499 in
+17 s); `RECOMP_INPUT_SCRIPT` and `RECOMP_CAPTURE` work as before. A
+message box still wants `RECOMP_MESSAGEBOX=auto`; a file dialog is not
+available in it. `RECOMP_INPUT_FROM_BOOT=1` arms the input script from
+the first poll instead of from a play's title, for a drive that never
+opens a play by title (the editor, a menu). **Correction (later):** a
+play request *does* set that title (`Hollywood High - BIOCLASS.HHI`),
+so the script arms under one; an earlier claim here that it never
+fired was an artefact of 9-second runs that ended before the title.
+Without the switch the behaviour is unchanged.
+
+**What makes the editor speak.** With no play requested the program
+lands in the editor by itself, at about 16.6 s (frame 488). The route,
+in client pixels, at one frame per tick:
+
+1. click a setting (60,355), then a character (60,425) — the line gets
+   "Gus" with voice, hobby and prop pickers;
+2. click **Script** (580,40) — the page shows `Scene: In the bathroom.`
+   and `(SFX: bathroom)`;
+3. click the page (300,130), type, Return — the page gains
+   `Gus: Hello There`;
+4. click play (578,215).
+
+Step 4 narrates: `[svtts] narrate … "/HEH5LOW DHEHR MAY NEY5M IXZ G…"`
+— the translator's spelling of the typed line — and `sv-session:
+served 1 request(s)`. A committed line alone narrates nothing (0
+requests in five drives); the field at the line's right end (605,290),
+the action thumbnails and Theater do not take typed text. [VERIFY] The
+device was muted (`RECOMP_AUDIO=0`, the job paced on its length) so
+nothing played on the desktop in use; the output half is the play's
+own `v_start` path, not a separate one.
+
+**The rest of the editor, driven the same way.**
+
+- **Add Scene** (580,40 before a scene exists) writes `Scene: in a black
+  setting.` and `Narrator:` onto the page. The top button reads **Add
+  Scene** until a scene exists and **Script** after.
+- **Edit Scene** (580,85) with a scene and a character chosen: no change
+  on screen.
+- **The pickers are combo boxes.** A click opens the list (the voice
+  picker: eleven names, a moving highlight); letters typed into the open
+  list select by type-ahead and Return takes the choice. An earlier
+  reading of that as "cycles in place" was wrong.
+- **The page scrolls by its bar**: it follows the typing to its end, and
+  an arrow click moves the thumb and the text.
+- **The wheel.** The engine never tests `WM_MOUSEWHEEL` (no comparison
+  against `0x20A` in the lift) — it is older than the wheel — but
+  `HWindow`'s procedure takes `WM_VSCROLL` (`seg095_0CD1 → 1260`) with
+  no scroll style on the window, because it draws the bar itself. The
+  harness's rule ("a scrollbar control, else the nearest ancestor with a
+  scroll bar") therefore skipped the page: three `wheel,` events, no
+  frame changed. The rule now ends by giving the message to the window
+  under the pointer, and its procedure decides. Measured: the page at
+  lines 8–12, `wheel,3` twice → lines 5–9, thumb up; `wheel,-6` → the
+  same frame as before. A play with a stray wheel event exits 0 as the
+  control run does.
+
+**Still not exercised: a `LISTBOX`.** No driven flow makes one; the
+only list surfaces reached are the combo boxes' own. Where it would come
+from is now known. `"LISTBOX"` sits twice, adjacent, in `HH16`'s data
+segment (selector `0x67`, offsets `0x33C6` and `0x33CE`), and only
+`seg094_1869` references them: it makes a helper window of that class,
+then calls `CreateWindow` with it. That code is one arm of the engine's
+**switch over a control template** — entries `seg094_1667…17BC` through
+`seg094`'s own jump tables, `1810` adjusting the style from the
+template's flags, `1869` the list box (the class table reads `BUTTON …
+LISTBOX, LISTBOX … COMBOBOX … STATIC`). It runs only when a template
+of that class is instantiated, and it never ran in any session here
+(its `[cwin]` probe prints on the first call; zero). Which screen owns
+such a template is not known; the menus are still mostly undriven.
+Two things stand in the way: the background window has no menu bar (an
+accessory), so a menu command needs either the real surface or a
+harness verb that posts `WM_COMMAND`; and the wheel has not been driven
+by a real scroll event — the verb reaches the same code, an AppKit
+event does not reach a window that is behind.
+
+**Against the Mac goldens.** The visual analyst compared eight background
+captures (empty editor, a line chosen, a picker open, the Add Scene page,
+the Script page typed and scrolled, Edit Scene, playback) with
+`golden/macos9/sessions/{boot1,fix2,reboot1,menu1..5}.png`. Only `fix2`
+shows the application (the empty editor; the rest are the desktop and a
+Disk First Aid box). Against it the stage, the round buttons and their
+states, the setting strip, the character strip and the red star are the
+same; the scroll bar and the title bar are the system's. Nothing else is
+judgeable: no golden shows a chosen setting, the page, a picker or
+playback.
+
+**A defect of the port alone, fixed: the "Character" header was drawn
+twice.** At zoom it was one word in two fonts. `TextOut` tells it: the
+word is drawn twice on `hdc 0003` in the same cell, 116 ms apart — the
+first pass **with no font selected into that DC** (all 45 earlier font
+selections went to DC 5), the second in the engine's "MS Sans Serif"
+10 px font. The painter centres the word by the DC font's height
+(`GetTextMetrics`), so the passes landed 4 px apart. The Mac draws one
+clean "Character".
+
+The cause was the port's default, not the engine: a DC with no font
+drew in the 8×8 bitmap font and reported the 8×8 cell. On Windows a DC
+draws and measures in the **system font** — on Win95 MS Sans Serif at
+13 px, the face and metrics of the engine's own request — so the two
+passes land glyph on glyph. `gdi16_mac.c` now gives a fontless DC that
+font for drawing (`gdi_text_blit`), extent (`GetTextExtent`) and metrics
+(`GetTextMetrics`), through one lookup; the 8×8 bitmap font remains
+only when no face can be opened.
+
+Measured before the change: with a probe on every fontless text draw,
+exactly one in all the drives — this header's first pass (`bioclass`:
+0 of 67, `demo`: 0 of 35, the editor drive: 1 of 107), and no fontless
+extent or metrics call in `demo`. After: both passes at (14,271), one
+clean word; `bioclass`'s last frame byte-identical to the capture before
+the change. `demo`'s last frame differed at first reading — 447 bytes,
+a missing "R" — and that was a false alarm: two runs of the **same**
+build differ from each other in 30 scattered frames (capture jitter),
+and frame 300 is identical across both new runs and the old build.
+No baseline was re-scored: the plays' text never used the default.
+[INFERENCE] That the stock program draws this header in its system
+font on both passes; not observed (the stock run needs the desktop).
+
+Changes: `recomp/app/app_shell.mm` (`RECOMP_BACKGROUND`),
+`recomp/hal/input_mac.c` (`RECOMP_INPUT_FROM_BOOT`; the wheel rule),
+`recomp/hal/gdi16_mac.c` (`default_font`, `dc_font`).
+
+## 2026-11-28, evening: the version-100 gate is by design, and the port's abort is a defect
+
+**The original refuses those four plays on purpose.** The repo already
+held the ground truth I could not get from the stock VM:
+`golden/macos9/sessions/user-corpus-captures/MISSION.md` —
+`Brndead/hippie/jjfood/philned: UNPLAYABLE … the engine refuses them:
+"Whoops! This show was created using the original "Hollywood". To play
+this show run "Unlock Hollywood" …"`, behind the Unlock/registration
+seam. After the Mac unlock the same play **opened with no refusal**.
+`MAIN16.DLL` carries the same text at data-segment offsets `0x13B0` and
+`0x145B`. So the earlier inference above ("the stock program exits
+silently on them too") is withdrawn for the Mac and unproven for
+Windows: the correct behaviour is a two-state gate, locked → this
+dialog, unlocked → the play.
+
+**What the port does: abort.** Opening `JJFOOD` ends in the RTL's
+"Program Aborted" box and exit 3. The throw is deliberate: the
+validator at `seg058_1519` is an assertion reporter (it builds a
+diagnostic record from a list, then throws at `1869`), and the gate
+that should answer it is explicit — `seg023_038B` compares the
+document's version word (`+0x117`) to 100 and shows the message box.
+It is reached only from `seg023_1B16` (which installs a handler, runs
+the check, then loads), itself reached only through
+`seg023_13B0` / `seg026_15B2` / the handler `seg023_1AEC`. **None of
+these ever ran in any drive**, the working plays included: the port
+reaches the document attach by a path that skips the gate.
+
+**The exception search, measured.** Frames are registered two ways on
+one stack (`ss=0067`): through `seg058_0026`, chained at `ss:[0x14]` —
+fifty and more per open, each with a catch table (e.g. `001C:0585`) —
+and through `seg058_3CDD`, chained through the per-stack header that
+`seg004_14DB` looks up (a table of `{SS, header}` entries, signature
+`0xFEED` at `+0x16`). The raise (`seg058_19F6`) starts only from the
+header's list, which at the raise held the validator's own frame alone
+(`FAC4`, descriptor `003A:14FA`, a static table whose first dword is
+null: no catch, only cleanup for `1802`/`185F`). So the handler `2839`
+is asked once, the matcher `2540` sees an item count of 0, and the
+walk ends; the re-raise with the unwind bit ends in `1F42 → seg006_0049`.
+
+An experiment (start the walk at `ss:[0x14]`, behind a switch) was
+**inconclusive** and is removed: the first engine frame was tested and
+the matcher ran on it (count `0xC6`, table `001C:0585`) and answered
+"not mine", after which the walk left the list. The Borland runtime
+source is not on the `bc45.iso` (its `SOURCE/RTL` and `SOURCE/CLASSLIB`
+are empty), so the two registration styles' intended relation is not
+documented anywhere at hand.
+
+**Open.** Two things, in order: what the original's open sequence is
+(File → Open → … → `seg023_1B16`?), which only the stock program shows;
+and why the raise never reaches the frames that hold the catch tables.
+Until then the four version-100 plays are not 1:1 in either state.
+
+**A regression of mine, found and fixed.** The `RECOMP_INPUT_FROM_BOOT`
+change replaced the line that returned on an empty input script, so
+every run that reached a play's title **without** a script crashed
+(`sscanf` on a null pointer, exit 139) — at the play's open, about
+15.8 s in. My regression check ran 9 s and stopped before the title, so
+it passed. The guard is back; `bioclass`, `demo` and `005` each run
+30 s to exit 0 without a script. Rule from here: a play check runs past
+the title (≥ 30 s), never 9 s.
+
+### Later the same evening: the gate measured, and where it stops
+
+**The goldens for the version-100 plays are play recordings.**
+`user-corpus-captures/philned` holds 522 captured frames and `jjfood`
+a frame set with per-frame scores — both made after the Mac unlock. So
+1:1 on them needs the port to *play* those plays; refusing them is only
+the locked half.
+
+**The route was not the cause.** The input script has a new verb,
+`cmd,ID` (hex: a `WM_COMMAND` to the frame, as a menu pick posts it),
+and with `RECOMP_OPEN_FILE` set it drives the engine's own **File →
+Open** (id `3266`). On a locked `JJFOOD` that route also ends in the
+runtime's box — "Abnormal program termination" — as the scripted play
+request does. `RECOMP_CMD_POST` cannot drive it: it waits for a play's
+title, which an empty editor never sets.
+
+**Why the raise misses the catchers — measured, not guessed.** The
+validator is called from a function that has its own try/catch (a
+dynamic descriptor), registered through `seg058_0026` on `ss:[0x14]`.
+The raise starts from the per-stack header that `seg004_14DB` looks
+up, and `seg004_127D` *creates* that header when the stack is unknown:
+it tests `ss:[0x1A]` for `0xFEED` — a stack header at the stack's own
+base — and if present points its head cell at `ss:0x14`, uniting the
+two lists; if absent it builds self-contained cells in the heap block.
+In the port the creator ran at `t=0` with `ss=0067` and **no signature
+yet** (`ss:[0x1A] = 0`), so the lists split at boot. The signature is
+written later by `UNMAIN16` code (`seg001_12D3…`, reached from HH16's
+own start-up). A probe walking the guest's `bp` chain at the failing
+test gives the true stack: `003A:1919` above the validator, and the
+arguments — object `000A:0FB1`, the copy callback `000A:0FE5`.
+
+Whether the original has the same order (and so the same split) is not
+known; the Borland runtime's source is not on `bc45.iso`. An
+experiment that starts the walk at `ss:[0x14]` was inconclusive: the
+first engine frame was tested, its matcher ran (count `0xC6` against
+its table `001C:0585`) and answered "not mine", and the walk then left
+the list. The experiment and every probe of this pass are removed.
+
+**The registration, decoded as far as the files go.** The engine's
+keys live in `theatrix.ini` under `[CVPP]` as `ID950` and `ID951`; the
+staged file answers the first (`M P 4`) and nothing for the second.
+`ID950` is the install's **challenge**, not a response: with it present
+the engine's challenge number (`ds:[0x3666]`) is that key decoded
+(5810), otherwise a generated one, defaulting to 32052 (`6 K 7 B`).
+The response is the keygen's: `keygen.py "M P 4"` → **`Y 4 C`** for
+`ID951`. The scheme checks out on both cases the repo has verified:
+the Mac's `C K G 3` → `G F G D` and the Windows default `6 K 7 B` →
+`M C B`.
+
+But it did not change the outcome: with `ID951=Y 4 C` staged, `JJFOOD`
+and `PHILNED` still abort. None of the registration routines I probed
+(`seg054_0C55`, the feature check; `seg002_0565/061B/07F3/0963`, the
+script engine's) runs before the abort, in any play — the exception
+comes first. The staged `theatrix.ini` is back to its locked original.
+
+**Open, in order.** (1) Why the raise does not reach the frame that
+holds the catch — is the boot order above the port's, or the
+original's? (2) Only then the unlocked state, with `ID951 = Y 4 C`, and
+the `jjfood`/`philned` scoring. Until (1), the four version-100 plays
+are not 1:1 in either state.
+
+## 2026-11-28, night: what the residual is — the golden's own compression
+
+**`bioclass` reproduces the record on the current build.** The stock
+click route (`3:click,576,126;9:click,131,445`), the lit-fraction cut
+detector as origin, 250 s, background mode, silent clock:
+
+| capture | pairs | raw MAE (goldendiff, `--slide 4`) |
+|---|---|---|
+| as-is, shift 0 | 392 | 7.42 |
+| caption schedule, shift 0 / 150 / **200** / 225 / 270 | 392 | 6.98 / 6.28 / **5.875** / 6.11 / 6.38 |
+
+(5.88 and max 8.35 at the optimum, as recorded above.) None of the
+day's changes moved the play.
+
+**The recipe, corrected.** Two mistakes of this pass, so they are not
+repeated. (1) A drive without the two clicks captures the **editor**
+and scores about 120 — real, and meaningless. (2)
+`RECOMP_CAPTURE_AT_CLICK` is fed by the old click harness in
+`user16_mac.c`, not by `RECOMP_INPUT_SCRIPT`; from a scripted click it
+never triggers and nothing is captured. The recorded route is the cut
+detector plus `--shift-candidate 200`. `/tmp/score.sh` is the driver
+(volatile).
+
+**The "floor" is the golden's JPEG, measured.** The masters are 4:2:0
+JPEGs (luma table starting 5,3,3,5) of a dithered 256-colour picture.
+On a static classroom frame (golden tick 5310, ours `t05503`):
+
+| | MAE | per channel R, G, B | pixels over 24 |
+|---|---|---|---|
+| golden against the port | 5.33 | 5.77, 3.44, 6.79 | 10.8% |
+| the port's own frame, encoded with the golden's tables and subsampling, against itself | 5.21 | 5.66, 3.31, 6.65 | 10.8% |
+
+The compression alone costs what the whole pair scores. Signed bias per
+channel is about zero and the low-frequency error 0.8; 85% of it is
+high frequency in red and blue — chroma subsampling at every edge of
+the dither.
+
+**The pictures are the same picture.** Over 370 flat textured patches
+of that frame the golden's texture and the port's are one pattern in
+phase — high-pass correlation 0.78 (median 0.83), energy ratio 1.02 —
+and differ by 0.36 once blurred. In every region the golden's
+high-frequency energy equals the port's *after* the same compression,
+not before. An earlier reading here, that the dither textures differ
+between the platforms, is withdrawn: the textures agree; what is left
+is two encoders realising one texture differently (the golden
+re-encoded with its own tables is still 0.7 from itself).
+
+**The measure: `tools/jmae.py`.** It pairs exactly as goldendiff does
+and then, per pair, encodes the port's frame with that golden frame's
+own tables before comparing (`jmae`), and box-blurs both sides
+(`--blur N`) to leave structure. The reference is the golden against
+its own re-encoding — "the same picture" — measured at 0.55 / 0.48 /
+0.41 for 1 / 2 / 4 blurs.
+
+| `bioclass`, caption schedule, shift 200, 392 pairs | mean | p90 | max |
+|---|---|---|---|
+| raw MAE | 5.81 | 6.0 | 7.68 |
+| past the golden's compression | 4.00 | 4.48 | 5.93 |
+| band-limited ×2 — structure | **1.32** | 1.68 | 2.97 |
+| the same picture, for reference | 0.48 | | |
+
+So about 0.8 of structure remains over an identical picture, part of
+it between-encoder noise the reference cannot show. The worst pairs
+are where a caption changes (ticks 405, 2460, 2565, 3570): a few ticks
+of caption timing inside the ±4 slide; at 3570 the golden also shows
+the Mac's pointer parked on the projector button where the port shows
+its pause glyph. On a static frame the structure score is the play's
+own mean, so no further structural difference hides in the moving
+parts.
+
+**A small defect of the port: a parked text block shows two columns.**
+From the moment the theatre opens, the left edges of glyphs sit in
+columns 638–639 (rows 365–382 and 436–450 — the first and last lines of
+a four-line block), in every frame. The golden has black there. It
+costs 0.03 MAE (5.795 → 5.763 masked). Not found: the draw that puts
+it there — no logged blit aims at it and it is not `TextOut`. [VERIFY]
+that the original parks the block just outside a 640-wide client.
+
+**What this means for the goal.** A raw MAE against these masters
+cannot approach zero: an exact replica of the Mac's picture still
+scores what the golden's compression costs, and that cost is the
+picture's — about 5.2 on a dithered classroom, about 1.5 on `005`'s
+flat grey backdrops (the recordings share one JPEG setting). So "at
+the limit" is judged per play against that play's own best match.
+
+**The three plays that run, measured the same way** (stock click route,
+caption schedule, `tools/jmae.py --blur 2 --slide 4`):
+
+| play | shift | pairs | raw MAE | structure, median | frames aligned (structure ≤ 2) | badly off (> 5) |
+|---|---|---|---|---|---|---|
+| BIOCLASS | 200 | 392 | 5.81 | 1.29 | **99%** | 0% |
+| DEMO | 200 | 186 | 9.93 | 2.48 | 49% | 13% |
+| 005 | −15 | 351 | 6.88 | 1.34 | 75% | 12% |
+
+Unpaced for comparison: `demo` 19.9, `005` 17.2 (the cut detector's
+origin, 47 s into `005`, was a scene change inside the play — for it
+stamp the origin with `RECOMP_CAPTURE_T0_MS=9047`, the title stamp plus
+the projector click and its measured 47 ms).
+
+**Content is complete in all three.** `tools/warp.py` searches the
+whole capture for each golden frame:
+
+| play | at its own tick | best anywhere in the capture |
+|---|---|---|
+| BIOCLASS | 5.81 | 5.76 (it never gains from looking elsewhere) |
+| DEMO | 9.93 | **5.16**, median 5.09, max 6.31 — 186 of 186 |
+| 005 | 6.88 | **2.31**, median 1.66, max 5.52 — 351 of 351 |
+
+Every state the Mac shows, the port shows; what the raw score adds on
+`demo` and `005` is *when*. Unpaced, `demo`'s second half runs up to
+1250 ticks ahead of the recording and `005` scores 17; the caption
+pacer recovers the first 2700 ticks of `demo` and most of `005`.
+
+**Where the time goes — two passages seen.** In `demo` at tick 2700
+both sides show the couch scene with the same caption; the golden cuts
+to the bathroom at 2715, the port holds the couch, caption gone, to
+about 2800 — one narration ("Oh.") ends at 2700 and the next is
+requested only at 2800, with the interpreter parked in one script
+state for ~3300 steps. Unpaced the same passage is far longer: the
+junkyard scene plays silently for 18 s where the golden spends 5. In
+`005` the last captions land within 15–30 ticks of the golden's, but
+the port keeps the lit stage until 4205 where the golden cleared to
+black by 3936 — the actors leave about 9 s late. Not established
+whether these holds are the Win95 engine's own (its speech, its
+scripted waits) or the port's; there is no Win95 timing to compare
+against, only the Mac's Speech Manager.
+
+**The decision this poses.** The goldens are timed by the Mac's
+voices; the port speaks with RustVoiceTTS, the Win95 engine, as the
+objective requires. Tick-exact agreement with these masters and the
+Win95 engine's own timing are therefore not the same target. The
+choices: compare paced (the caption schedule, as above); or have the
+port follow the Mac's caption clock (not the Win95 engine's behaviour);
+or obtain a Win95 recording for timing.
+
+The four version-100 plays cannot be scored until the gate is resolved.

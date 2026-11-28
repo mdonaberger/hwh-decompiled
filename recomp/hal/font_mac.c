@@ -1,15 +1,39 @@
-/* font_mac.c — the recomp's system fonts, loaded from fonts/ in the repo
- * root and rasterized with CoreText.
+/* font_mac.c — the recomp's system fonts, rasterized with CoreText.
  *
- * The engine asks GDI for fonts by name through LOGFONTs (face names from
- * its own table: "MarkerFeltThin-Plain", "Times", "Arial", "Helvetica",
- * "Courier New", "System", "Chicago", "Geneva"). This module resolves those
- * requests onto the files in fonts/:
- *   Marker Felt            → the text-overlay face (the engine's
- *                            "MarkerFeltThin-Plain")
- *   TimesLTStd-<weight>    → the composer face ("Times" / "Times New
- *                            Roman"), by LOGFONT weight and italic
- *   comic-sans-10px        → every other face (the small UI text)
+ * The engine asks GDI for fonts by name through LOGFONTs. The Windows build
+ * of HH16 asks for the Windows side of its face table (HH16.EXE
+ * ConfigureGPortModule: Mac Monaco / Geneva / Chicago / Helvetica / "New
+ * York" / Times against Win MS Sans Serif / Courier New / Arial / MS Serif)
+ * plus the engine's own "Times" and "MarkerFeltThin-Plain" (MAIN16.DLL
+ * 0x8f645 / 0x8f64c). The golden masters are the Mac build, so each Windows
+ * request resolves to the face the Mac build drew with:
+ *
+ *   "MS Serif", "Times", "New York"   → Times New Roman, the system's. The
+ *       caption and text face: the original's caption grid (golden frame
+ *       f00040) is a 9 px 'T' crossbar, 10 cap rows, 7 x-height rows and a
+ *       3-row descender — the proportions of Times New Roman at 14 px (cap
+ *       9.3, x-height 6.3, descender 3.0).
+ *   "Arial", "Helvetica"              → Helvetica
+ *   "MS Sans Serif", Geneva, Monaco,
+ *   Chicago, System                   → Geneva   [INFERENCE: the Mac UI face]
+ *   "Courier New", Courier            → Courier
+ *   "MarkerFeltThin-Plain"            → fonts/Marker Felt.ttf (the overlay face)
+ *   anything else                     → fonts/comic-sans-10px.otf
+ *
+ * Times New Roman is the measured face and cannot ship in the repo: it comes
+ * from the system, and where the system lacks it the serif requests fall
+ * back to the tracked fonts/TimesLTStd-*.otf family (checked by PostScript
+ * name — CTFontCreateWithName otherwise answers Helvetica without a word).
+ *
+ * THE PEN. A string advances by the natural per-character advance (no
+ * kerning) under its face's pen factor, in 1/16 px fixed point, and every
+ * glyph lands on the rounded cumulative pen. The serif faces carry ×0.99:
+ * the original's ink widths are the natural Times-14 advances times 0.99
+ * (the frozen baselines' law; 25/25 caption pages measured on the original
+ * capture). The first caption, "Today was the day that Susan had been
+ * dreading all year.", is 321.5 px natural, 317.8 under the pen, and sits
+ * centered at x 161..473 in the golden.
+ *
  * Glyphs are rendered 1-bit (a coverage threshold on an antialiased
  * raster), matching the game's 256-color, unantialiased text. */
 #include <stdio.h>
@@ -28,9 +52,25 @@ struct hwh_font {
     CTFontRef ct;
     int height, ascent, descent, leading, max_w, ave_w;
     int underline;
+    int pen_num;             /* the pen factor, in hundredths (100 = natural) */
+    uint16_t glyph[256];     /* per byte of the game's CP1252 text */
+    int16_t adv16[256];      /* its pen advance, 1/16 px */
 };
 
-#define INK_THRESHOLD 110        /* of 255: a little under half, to keep thin strokes */
+#define INK_THRESHOLD 128       /* of 255: a pixel is ink when covered at least half */
+
+/* 0x80..0x9F of Windows Latin 1; the five undefined bytes stay controls */
+static const uint16_t cp1252_hi[32] = {
+    0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
+    0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x008D, 0x017D, 0x008F,
+    0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+    0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178
+};
+
+static UniChar cp1252(uint8_t b)
+{
+    return (b < 0x80 || b >= 0xA0) ? (UniChar)b : cp1252_hi[b - 0x80];
+}
 
 static int find_font_file(const char *name, char *out, size_t cap)
 {
@@ -51,107 +91,205 @@ static int find_font_file(const char *name, char *out, size_t cap)
     return 0;
 }
 
-/* the engine's face name → a file in fonts/ */
-static const char *pick_file(const char *face, int weight, int italic, int *is_italic_file)
+/* where a face comes from */
+struct source {
+    CFStringRef sys;         /* a system font's PostScript name ... */
+    const char *file;        /* ... or else a file in fonts/ */
+    int pen;                 /* the pen factor, hundredths */
+    int slant;               /* its italic has to be synthesized */
+};
+
+/* the engine's face name (lower-case, no spaces) → a font */
+static struct source resolve(const char *low, int weight, int italic)
 {
-    char low[40];
-    unsigned n = 0, k = 0;
-    for (; face[k] && n + 1 < sizeof low; k++)
-        if (!isspace((unsigned char)face[k])) low[n++] = (char)tolower((unsigned char)face[k]);
-    low[n] = 0;
-    *is_italic_file = 0;
-    if (strstr(low, "markerfelt") || strstr(low, "marker-felt")) return "Marker Felt.ttf";
-    if (strstr(low, "times")) {
-        if (italic && weight >= 600) { *is_italic_file = 1; return "TimesLTStd-SemiboldItalic.otf"; }
-        if (weight >= 800) return "TimesLTStd-ExtraBold.otf";
-        if (weight >= 700) return "TimesLTStd-Bold.otf";
-        if (weight >= 600) return "TimesLTStd-Semibold.otf";
-        return "TimesLTStd-Roman.otf";
+    struct source s = { NULL, "comic-sans-10px.otf", 100, 1 };
+    int bold = weight >= 600;
+    if (strstr(low, "markerfelt") || strstr(low, "marker-felt")) {
+        s.file = "Marker Felt.ttf";
+    } else if (strstr(low, "courier")) {
+        s.sys = bold ? (italic ? CFSTR("Courier-BoldOblique") : CFSTR("Courier-Bold"))
+                     : (italic ? CFSTR("Courier-Oblique") : CFSTR("Courier"));
+        s.slant = 0;
+    } else if (strstr(low, "arial") || strstr(low, "helvetica")) {
+        s.sys = bold ? (italic ? CFSTR("Helvetica-BoldOblique") : CFSTR("Helvetica-Bold"))
+                     : (italic ? CFSTR("Helvetica-Oblique") : CFSTR("Helvetica"));
+        s.slant = 0;
+    } else if (strstr(low, "serif") && !strstr(low, "sans")) {
+        /* the text face: Times New Roman, else the tracked Times family */
+        s.sys = bold ? (italic ? CFSTR("TimesNewRomanPS-BoldItalicMT") : CFSTR("TimesNewRomanPS-BoldMT"))
+                     : (italic ? CFSTR("TimesNewRomanPS-ItalicMT") : CFSTR("TimesNewRomanPSMT"));
+        s.pen = 99;
+        s.slant = 0;
+    } else if (strstr(low, "chicago")) {
+        s.sys = CFSTR("Chicago");         /* the Mac system font: the controls' own text */
+    } else if (strstr(low, "sansserif") || strstr(low, "geneva") || strstr(low, "monaco") ||
+               strstr(low, "system")) {
+        s.sys = CFSTR("Geneva");
     }
-    return "comic-sans-10px.otf";
+    return s;
 }
 
-/* the pixel size whose (ascent + descent) is `cell` px: CoreText metrics
- * scale linearly with the point size */
-static CGFloat size_for_cell(CGFontRef cg, int cell)
+/* the tracked Times family a serif request falls back to where the system
+ * has no Times New Roman */
+static const char *times_fallback(int weight, int italic, int *slant)
 {
-    if (cell <= 0) return 12;
-    CTFontRef probe = CTFontCreateWithGraphicsFont(cg, 100.0, NULL, NULL);
+    if (italic && weight >= 600) { *slant = 0; return "TimesLTStd-SemiboldItalic.otf"; }
+    *slant = italic;
+    if (weight >= 800) return "TimesLTStd-ExtraBold.otf";
+    if (weight >= 700) return "TimesLTStd-Bold.otf";
+    if (weight >= 600) return "TimesLTStd-Semibold.otf";
+    return "TimesLTStd-Roman.otf";
+}
+
+/* A system face by PostScript name, or NULL when the system lacks it: CoreText
+ * substitutes Helvetica for an unknown name without reporting it. */
+static CTFontRef open_system(CFStringRef psname, CGFloat size, const CGAffineTransform *mtx)
+{
+    CTFontRef ct = CTFontCreateWithName(psname, size, mtx);
+    if (!ct) return NULL;
+    CFStringRef ps = CTFontCopyPostScriptName(ct);
+    int ok = ps && CFEqual(ps, psname);
+    if (ps) CFRelease(ps);
+    if (!ok) { CFRelease(ct); return NULL; }
+    return ct;
+}
+
+static CTFontRef open_file(const char *file, CGFloat size, const CGAffineTransform *mtx)
+{
+    char path[512];
+    if (!find_font_file(file, path, sizeof path)) return NULL;
+    CGDataProviderRef dp = CGDataProviderCreateWithFilename(path);
+    if (!dp) return NULL;
+    CGFontRef cg = CGFontCreateWithDataProvider(dp);
+    CGDataProviderRelease(dp);
+    if (!cg) return NULL;
+    CTFontRef ct = CTFontCreateWithGraphicsFont(cg, size, mtx, NULL);
+    CGFontRelease(cg);
+    return ct;
+}
+
+/* the em size whose (ascent + descent) is `cell` px at 100 px: CoreText
+ * metrics scale linearly with the size */
+static CGFloat size_for_cell(CTFontRef probe, int cell)
+{
     CGFloat h = CTFontGetAscent(probe) + CTFontGetDescent(probe);
-    CFRelease(probe);
-    if (h <= 0) return (CGFloat)cell;
-    return (CGFloat)cell * 100.0 / h;
+    return (cell <= 0 || h <= 0) ? (CGFloat)(cell > 0 ? cell : 12) : (CGFloat)cell * 100.0 / h;
 }
 
 static void measure(hwh_font_t *f)
 {
-    CGFloat asc = CTFontGetAscent(f->ct), desc = CTFontGetDescent(f->ct);
-    f->ascent = (int)ceil(asc);
-    f->descent = (int)ceil(desc);
+    /* The line box in whole pixels, rounded to nearest: Times New Roman at
+     * 14 px (ascent 12.48, descent 3.03) is 12 above and 3 below, a 15-row
+     * cell. The engine places a caption's baseline at 328 − tmDescent and
+     * the GPort layer takes the ascent off for TextOut, so the caption's ink
+     * lands on frame rows 315..325 — the golden's rows 313..325 under the
+     * measured alignment (our row r is the golden's row r + 82 in its
+     * 1280×768 frame, i.e. row r − 2 of the (316,84) crop). */
+    f->ascent = (int)floor(CTFontGetAscent(f->ct) + 0.5);
+    f->descent = (int)floor(CTFontGetDescent(f->ct) + 0.5);
     f->height = f->ascent + f->descent;
     f->leading = (int)floor(CTFontGetLeading(f->ct) + 0.5);
-    /* average width of a–z and the widest of the printable set (Win16
-     * tmAveCharWidth / tmMaxCharWidth) */
-    enum { N = 95 };
-    UniChar u[N]; CGGlyph g[N]; CGSize a[N];
-    for (int i = 0; i < N; i++) u[i] = (UniChar)(32 + i);
-    f->max_w = f->ave_w = f->height / 2;
-    if (CTFontGetGlyphsForCharacters(f->ct, u, g, N)) {
-        CTFontGetAdvancesForGlyphs(f->ct, kCTFontOrientationHorizontal, g, a, N);
-        CGFloat mx = 0, sum = 0; int cnt = 0;
-        for (int i = 0; i < N; i++) {
-            if (!g[i]) continue;
-            if (a[i].width > mx) mx = a[i].width;
-            if (u[i] >= 'a' && u[i] <= 'z') { sum += a[i].width; cnt++; }
+    /* every byte's glyph and pen advance */
+    long sum = 0, mx = 0; int cnt = 0;
+    for (int b = 0; b < 256; b++) {
+        UniChar u = cp1252((uint8_t)b);
+        CGGlyph g = 0;
+        CGSize a = { 0, 0 };
+        if (CTFontGetGlyphsForCharacters(f->ct, &u, &g, 1) && g)
+            CTFontGetAdvancesForGlyphs(f->ct, kCTFontOrientationHorizontal, &g, &a, 1);
+        f->glyph[b] = g;
+        f->adv16[b] = (int16_t)floor(a.width * (double)f->pen_num * 16.0 / 100.0 + 0.5);
+        if (b >= 32 && b < 127) {
+            if (f->adv16[b] > mx) mx = f->adv16[b];
+            if (b >= 'a' && b <= 'z') { sum += f->adv16[b]; cnt++; }
         }
-        if (mx > 0) f->max_w = (int)ceil(mx);
-        if (cnt) f->ave_w = (int)floor(sum / cnt + 0.5);
     }
+    /* tmAveCharWidth is the mean of a–z, tmMaxCharWidth the widest of the
+     * printable set (Win16) */
+    f->ave_w = cnt ? (int)floor((double)sum / cnt / 16.0 + 0.5) : f->height / 2;
+    f->max_w = mx ? (int)ceil(mx / 16.0) : f->height / 2;
 }
 
 hwh_font_t *hwh_font_open(const char *face, int lf_height, int weight,
                           int italic, int underline)
 {
     static struct { char key[96]; hwh_font_t *f; } cache[48];
-    int italic_file;
-    const char *file = pick_file(face ? face : "", weight, italic, &italic_file);
+    char low[40];
+    unsigned n = 0, k = 0;
+    for (; face && face[k] && n + 1 < sizeof low; k++)
+        if (!isspace((unsigned char)face[k])) low[n++] = (char)tolower((unsigned char)face[k]);
+    low[n] = 0;
+
+    struct source src = resolve(low, weight, italic);
+    char what[64];               /* what the request resolves to: the cache key's face */
+    if (src.sys) {
+        if (!CFStringGetCString(src.sys, what, sizeof what, kCFStringEncodingASCII))
+            snprintf(what, sizeof what, "?");
+    } else {
+        snprintf(what, sizeof what, "%s", src.file);
+    }
     char key[96];
-    snprintf(key, sizeof key, "%s|%d|%d|%d", file, lf_height, italic && !italic_file, !!underline);
+    snprintf(key, sizeof key, "%s|%d|%d|%d", what, lf_height, italic && src.slant, !!underline);
     for (unsigned i = 0; i < sizeof cache / sizeof cache[0]; i++)
         if (cache[i].f && !strcmp(cache[i].key, key)) return cache[i].f;
 
-    char path[512];
-    if (!find_font_file(file, path, sizeof path)) {
+    /* a face without an italic takes a slanting matrix for one */
+    CGAffineTransform mtx = CGAffineTransformIdentity;
+    if (italic && src.slant) mtx = CGAffineTransformMake(1, 0, 0.2, 1, 0, 0);
+
+    /* the size: LOGFONT height < 0 is the character height in px, > 0 the
+     * cell height, 0 a default */
+    CGFloat size = 12.0;
+    CTFontRef ct = NULL;
+    if (src.sys) {
+        if (lf_height > 0) {
+            CTFontRef probe = open_system(src.sys, 100.0, NULL);
+            if (probe) { size = size_for_cell(probe, lf_height); CFRelease(probe); }
+            else size = (CGFloat)lf_height;
+        } else if (lf_height < 0) {
+            size = (CGFloat)(-lf_height);
+        }
+        ct = open_system(src.sys, size, &mtx);
+        if (!ct) {
+            /* no such system face: the serif requests take the tracked Times
+             * family, everything else the small outline */
+            if (src.pen == 99) src.file = times_fallback(weight, italic, &src.slant);
+            else src.file = "comic-sans-10px.otf";
+            mtx = (italic && src.slant) ? CGAffineTransformMake(1, 0, 0.2, 1, 0, 0)
+                                        : CGAffineTransformIdentity;
+        }
+    }
+    if (!ct) {
+        if (lf_height > 0) {
+            CTFontRef probe = open_file(src.file, 100.0, NULL);
+            if (probe) { size = size_for_cell(probe, lf_height); CFRelease(probe); }
+            else size = (CGFloat)lf_height;
+        } else if (lf_height < 0) {
+            size = (CGFloat)(-lf_height);
+        }
+        ct = open_file(src.file, size, &mtx);
+    }
+    if (!ct) {
         static char reported[8][64]; static unsigned rn;
-        for (unsigned i = 0; i < rn; i++) if (!strcmp(reported[i], file)) return NULL;
-        if (rn < 8) snprintf(reported[rn++], sizeof reported[0], "%s", file);
+        for (unsigned i = 0; i < rn; i++) if (!strcmp(reported[i], src.file)) return NULL;
+        if (rn < 8) snprintf(reported[rn++], sizeof reported[0], "%s", src.file);
         fprintf(stderr, "[font] fonts/%s not found (face \"%s\") — falling back to the bitmap font\n",
-                file, face ? face : "");
+                src.file, face ? face : "");
         return NULL;
     }
-    CGDataProviderRef dp = CGDataProviderCreateWithFilename(path);
-    if (!dp) return NULL;
-    CGFontRef cg = CGFontCreateWithDataProvider(dp);
-    CGDataProviderRelease(dp);
-    if (!cg) return NULL;
-    CGFloat size = (lf_height < 0) ? (CGFloat)(-lf_height)
-                  : (lf_height > 0) ? size_for_cell(cg, lf_height) : 12.0;
-    CGAffineTransform mtx = CGAffineTransformIdentity;
-    if (italic && !italic_file) mtx = CGAffineTransformMake(1, 0, 0.2, 1, 0, 0);
-    CTFontRef ct = CTFontCreateWithGraphicsFont(cg, size, &mtx, NULL);
-    CGFontRelease(cg);
-    if (!ct) return NULL;
     hwh_font_t *f = calloc(1, sizeof *f);
     if (!f) { CFRelease(ct); return NULL; }
     f->ct = ct;
     f->underline = !!underline;
+    f->pen_num = src.pen;
     measure(f);
     /* cache the open font; the CoreText object stays alive for the process */
     for (unsigned i = 0; i < sizeof cache / sizeof cache[0]; i++)
         if (!cache[i].f) { cache[i].f = f; snprintf(cache[i].key, sizeof cache[i].key, "%s", key); break; }
-    fprintf(stderr, "[font] \"%s\" -> %s, %d px (h=%d asc=%d desc=%d, weight %d%s%s)\n",
-            face ? face : "", file, (int)(size + 0.5), f->height, f->ascent, f->descent,
-            weight, italic ? ", italic" : "", underline ? ", underline" : "");
+    fprintf(stderr, "[font] \"%s\" -> %s, %d px (h=%d asc=%d desc=%d, weight %d%s%s, pen %d)\n",
+            face ? face : "", what, (int)(CTFontGetSize(f->ct) + 0.5), f->height, f->ascent,
+            f->descent, weight, italic ? ", italic" : "", underline ? ", underline" : "",
+            f->pen_num);
     return f;
 }
 
@@ -167,69 +305,64 @@ void hwh_font_metrics(const hwh_font_t *f, int *height, int *ascent, int *descen
     if (max_char_w) *max_char_w = f->max_w;
 }
 
-/* build the line for `text`; returns the advance width (px, rounded up) */
-static int make_line(const hwh_font_t *f, const uint8_t *text, int len, CTLineRef *line)
+/* the pen's total for `len` bytes, in 1/16 px */
+long hwh_font_pen16(const hwh_font_t *f, const uint8_t *text, int len)
 {
-    *line = NULL;
-    if (len <= 0) return 0;
-    CFStringRef s = CFStringCreateWithBytes(kCFAllocatorDefault, text, len,
-                                            kCFStringEncodingWindowsLatin1, false);
-    if (!s) return 0;
-    CFMutableDictionaryRef attrs = CFDictionaryCreateMutable(
-        kCFAllocatorDefault, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
-    CFDictionaryAddValue(attrs, kCTFontAttributeName, f->ct);
-    CFAttributedStringRef as = CFAttributedStringCreate(kCFAllocatorDefault, s, attrs);
-    CFRelease(attrs);
-    CFRelease(s);
-    if (!as) return 0;
-    *line = CTLineCreateWithAttributedString(as);
-    CFRelease(as);
-    if (!*line) return 0;
-    double w = CTLineGetTypographicBounds(*line, NULL, NULL, NULL);
-    int adv = (int)ceil(w - 1e-6);
-    return adv > 0 ? adv : 1;
+    long sum = 0;
+    for (int i = 0; i < len; i++) sum += f->adv16[text[i]];
+    return sum;
 }
 
+/* the pen's total for `len` bytes, in whole pixels */
 int hwh_font_extent(const hwh_font_t *f, const uint8_t *text, int len)
 {
-    CTLineRef line;
-    int adv = make_line(f, text, len, &line);
-    if (line) CFRelease(line);
-    return adv;
+    return (int)((hwh_font_pen16(f, text, len) + 8) >> 4);
 }
 
 int hwh_font_draw(const hwh_font_t *f, const uint8_t *text, int len,
                   uint8_t *mask, int stride)
 {
-    CTLineRef line;
-    int adv = make_line(f, text, len, &line);
-    if (!line) return adv;
-    if (mask && stride >= adv) {
-        for (int y = 0; y < f->height; y++)
-            memset(mask + (size_t)y * stride, 0, (size_t)adv);
-        /* the raster: 8-bit gray, memory row 0 = the top row (CG's origin
-         * is the bottom-left, so text drawn y-up lands upright in memory) */
-        int W = adv + 4, H = f->height + 2;
-        uint8_t *buf = calloc((size_t)W * H, 1);
-        CGColorSpaceRef cs = CGColorSpaceCreateDeviceGray();
-        CGContextRef ctx = CGBitmapContextCreate(buf, W, H, 8, W, cs, kCGImageAlphaNone);
-        if (ctx) {
-            CGContextSetGrayFillColor(ctx, 1.0, 1.0);
-            CGContextSetShouldAntialias(ctx, true);
-            CGContextSetShouldSmoothFonts(ctx, true);
-            /* the baseline sits `ascent` rows from the top */
-            CGContextSetTextPosition(ctx, 0.0, (CGFloat)(H - 1 - f->ascent));
-            CTLineDraw(line, ctx);
-            CGContextRelease(ctx);
+    enum { PAD = 4, RUN = 256 };   /* PAD columns on the left absorb a negative bearing */
+    if (len <= 0) return 0;
+    int adv = hwh_font_extent(f, text, len);
+    if (!mask || stride < adv) return adv;
+    for (int y = 0; y < f->height; y++)
+        memset(mask + (size_t)y * stride, 0, (size_t)adv);
+    int W = adv + 2 * PAD, H = f->height + 2;
+    uint8_t *buf = calloc((size_t)W * H, 1);
+    CGContextRef ctx = CGBitmapContextCreate(buf, W, H, 8, W, NULL, kCGImageAlphaOnly);
+    if (ctx) {
+        CGContextSetShouldAntialias(ctx, true);
+        CGContextSetShouldSmoothFonts(ctx, true);
+        CGContextSetTextMatrix(ctx, CGAffineTransformIdentity);
+        /* The raster: an alpha-only mask (CoreText's coverage, 0..255), memory
+         * row 0 = the top row (CG's origin is the bottom-left, so text drawn
+         * y-up lands upright in memory). Not a DeviceGray context: on macOS 26
+         * CoreText draws nothing into one — measured for every face in fonts/,
+         * 0 bytes of ink against 428 for this — and with it every string the
+         * game drew in a selected font was blank (its captions, its script
+         * pane). The baseline sits `ascent` rows below the top (GDI: y +
+         * tmAscent); each glyph lands on the rounded cumulative pen. */
+        long cum = 0;
+        for (int i = 0; i < len; i += RUN) {
+            int n = (len - i) < RUN ? (len - i) : RUN;
+            CGGlyph glyphs[RUN];
+            CGPoint pos[RUN];
+            for (int k = 0; k < n; k++) {
+                uint8_t b = text[i + k];
+                glyphs[k] = f->glyph[b];
+                pos[k] = CGPointMake((CGFloat)(PAD + ((cum + 8) >> 4)), (CGFloat)(H - f->ascent));
+                cum += f->adv16[b];
+            }
+            CTFontDrawGlyphs(f->ct, glyphs, pos, (CFIndex)n, ctx);
         }
-        CGColorSpaceRelease(cs);
-        for (int y = 0; y < f->height; y++)
-            for (int x = 0; x < adv; x++)
-                if (buf[(size_t)y * W + x] >= INK_THRESHOLD) mask[(size_t)y * stride + x] = 1;
-        free(buf);
-        if (f->underline && f->ascent + 1 < f->height)
-            memset(mask + (size_t)(f->ascent + 1) * stride, 1, (size_t)adv);
+        CGContextRelease(ctx);
     }
-    CFRelease(line);
+    for (int y = 0; y < f->height; y++)
+        for (int x = 0; x < adv; x++)
+            if (buf[(size_t)y * W + x + PAD] > INK_THRESHOLD) mask[(size_t)y * stride + x] = 1;
+    free(buf);
+    if (f->underline && f->ascent + 1 < f->height)
+        memset(mask + (size_t)(f->ascent + 1) * stride, 1, (size_t)adv);
     return adv;
 }

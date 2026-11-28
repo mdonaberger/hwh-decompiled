@@ -1,0 +1,1004 @@
+/* controls_mac.c — USER's built-in control classes: the window procedures
+ * of the windows the engine creates in those classes and never registers.
+ * The editor makes a COMBOBOX (CBS_DROPDOWNLIST: the picker under the
+ * character and voice fields) and a vertical SCROLLBAR.
+ *
+ * A built-in control owns its window: none of its messages reach the
+ * engine's own window procedure (user16_mac.c routes them here, as Windows
+ * does by the window's class), and it tells its parent what happened with
+ * WM_COMMAND: its id in the low byte of wParam, the notification code in
+ * the high one, its window in lParam.
+ *
+ * Its picture is not drawn where it stands: the engine blits its whole
+ * scene over the window, which would wipe it. Each control keeps its own
+ * picture, redrawn when its state changes, and hwh_controls_composite puts
+ * the controls over the frame before it is shown — above their parent's
+ * painting, as a child window is under Windows.
+ *
+ * The look is the Mac's, the golden masters' platform: a white field with a
+ * one-pixel frame, the text in the font the engine set, a dropped list as a
+ * white box with the highlighted row in black. */
+#include <ctype.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+
+#include "cpu.h"
+#include "font_mac.h"
+#include "input_mac.h"
+
+extern CPU *g_cpup;
+extern uint8_t g_pal[256 * 4];            /* BGRA: the palette the frame shows in */
+extern uint8_t g_idx[640 * 460];          /* the frame itself (main_arm64.c) */
+extern int hal_win_above(uint16_t a, uint16_t b);
+extern void hal_validate(uint16_t hwnd);
+extern hwh_font_t *hwh_gdi_font(uint16_t hfont);
+
+enum {
+    WM_SETFOCUS = 0x0007, WM_KILLFOCUS = 0x0008, WM_ENABLE = 0x000A,
+    WM_SETTEXT = 0x000C, WM_GETTEXT = 0x000D, WM_GETTEXTLENGTH = 0x000E,
+    WM_PAINT = 0x000F, WM_ERASEBKGND = 0x0014, WM_SHOWWINDOW = 0x0018,
+    WM_GETDLGCODE = 0x002F, WM_NCCREATE = 0x0081,
+    WM_SETFONT = 0x0030, WM_GETFONT = 0x0031,
+    WM_KEYDOWN = 0x0100, WM_CHAR = 0x0102, WM_COMMAND = 0x0111,
+    WM_HSCROLL = 0x0114, WM_VSCROLL = 0x0115,
+    WM_MOUSEMOVE = 0x0200, WM_LBUTTONDOWN = 0x0201, WM_LBUTTONUP = 0x0202,
+    /* virtual keys */
+    VK_UP = 0x26, VK_LEFT = 0x25, VK_DOWN = 0x28, VK_RIGHT = 0x27,
+    VK_PRIOR = 0x21, VK_NEXT = 0x22, VK_RETURN = 0x0D, VK_SPACE = 0x20, VK_ESCAPE = 0x1B
+};
+enum { DLGC_WANTARROWS = 0x0001, DLGC_WANTCHARS = 0x0080 };
+
+#define WM_USER 0x0400
+/* ── COMBOBOX ── */
+/* Windows 3.1 numbers a control's messages from WM_USER — the table the
+ * engine was built against (.vm/bc31/include/windows.h:4754-4780). Win32
+ * moved these to 0x0140 and up; the engine sends the Windows 3.1 numbers. */
+enum {
+    CB_GETEDITSEL = WM_USER + 0, CB_LIMITTEXT = WM_USER + 1, CB_SETEDITSEL = WM_USER + 2,
+    CB_ADDSTRING = WM_USER + 3, CB_DELETESTRING = WM_USER + 4, CB_DIR = WM_USER + 5,
+    CB_GETCOUNT = WM_USER + 6, CB_GETCURSEL = WM_USER + 7, CB_GETLBTEXT = WM_USER + 8,
+    CB_GETLBTEXTLEN = WM_USER + 9, CB_INSERTSTRING = WM_USER + 10, CB_RESETCONTENT = WM_USER + 11,
+    CB_FINDSTRING = WM_USER + 12, CB_SELECTSTRING = WM_USER + 13, CB_SETCURSEL = WM_USER + 14,
+    CB_SHOWDROPDOWN = WM_USER + 15, CB_GETITEMDATA = WM_USER + 16, CB_SETITEMDATA = WM_USER + 17,
+    CB_GETDROPPEDCONTROLRECT = WM_USER + 18, CB_SETITEMHEIGHT = WM_USER + 19,
+    CB_GETITEMHEIGHT = WM_USER + 20, CB_SETEXTENDEDUI = WM_USER + 21, CB_GETEXTENDEDUI = WM_USER + 22,
+    CB_GETDROPPEDSTATE = WM_USER + 23, CB_FINDSTRINGEXACT = WM_USER + 24
+};
+enum { CBN_SELCHANGE = 1, CBN_SETFOCUS = 3, CBN_KILLFOCUS = 4, CBN_DROPDOWN = 7,
+       CBN_CLOSEUP = 8, CBN_SELENDOK = 9, CBN_SELENDCANCEL = 10 };
+#define CBS_SORT 0x0100
+#define CB_ERR (-1)
+
+/* ── SCROLLBAR ── */
+#define SBS_VERT 0x0001
+enum { SB_LINEUP = 0, SB_LINEDOWN = 1, SB_PAGEUP = 2, SB_PAGEDOWN = 3,
+       SB_THUMBPOSITION = 4, SB_THUMBTRACK = 5 };
+/* the scroll API's bar selectors: a window's own bars, or a scroll bar control */
+enum { SB_HORZ = 0, SB_VERT = 1, SB_CTL = 2 };
+
+/* ── The records ── */
+#define MAXCTL 1024
+struct ctl {
+    int used;
+    uint16_t hwnd, font;
+    int closed_h, item_h_set;          /* combobox: the selection field's height, a list row's */
+    int sel, hover;                    /* combobox: the chosen row; the row the list highlights */
+    int dropped, captured, opening;    /* combobox: the list is down; it holds the pointer; the list went up on this press */
+    char **items; int *data;           /* combobox: the list's strings, and each row's data */
+    int nitems, cap;
+    int pos, min, max, page;           /* scrollbar: position, range, a page */
+    int pressed;                       /* button: held down */
+    int dragging, drag0, pos0;         /* scrollbar: the thumb is being dragged */
+    uint8_t *pix;                      /* the picture: palette indices, row-major */
+    int pw, ph;
+    int dirty, shown_h;                /* stale?, and how many of its rows stand */
+};
+static struct ctl g_ctl[MAXCTL];
+
+/* A window's own (non-client) scroll bars, for SB_HORZ and SB_VERT:
+ * [hwnd][bar]. State only: the engine has made no such bar. */
+static struct { int used, pos, min, max; } g_wbar[MAXCTL][2];
+
+static struct ctl *ctl_of(uint16_t hwnd) {
+    if (hwnd < 1 || hwnd > MAXCTL) return NULL;
+    struct ctl *c = &g_ctl[hwnd - 1];
+    if (!c->used) {
+        memset(c, 0, sizeof *c);
+        c->used = 1;
+        c->hwnd = hwnd;
+        c->sel = CB_ERR;
+        c->hover = CB_ERR;
+        c->min = 0; c->max = 100;
+    }
+    return c;
+}
+
+static int class_is(const struct hal_win *w, const char *name) {
+    char low[24];
+    unsigned i;
+    for (i = 0; i + 1 < sizeof low && w->cls[i]; i++)
+        low[i] = (char)tolower((unsigned char)w->cls[i]);
+    low[i] = 0;
+    return !strcmp(low, name);
+}
+
+/* where a control takes the pointer: a dropdown list that is up takes its
+ * whole window; closed, only its selection field */
+int hwh_control_hittest(uint16_t hwnd, int lx, int ly) {
+    struct hal_win w;
+    if (!hal_win_get(hwnd, &w) || !class_is(&w, "combobox")) return 1;
+    struct ctl *c = ctl_of(hwnd);
+    if (!c) return 1;
+    if (c->dropped) return 1;
+    (void)lx;
+    return ly >= 0 && ly < (c->closed_h > 0 ? c->closed_h : w.h);
+}
+
+/* the scrollbar record of a window the engine made in that class, or NULL */
+static struct ctl *bar_of(uint16_t hwnd) {
+    struct hal_win w;
+    if (!hal_win_get(hwnd, &w) || !class_is(&w, "scrollbar")) return NULL;
+    return ctl_of(hwnd);
+}
+
+/* ── Guest memory ── */
+static char *read_far_str(uint32_t lp) {
+    CPU *cpu = g_cpup;
+    uint16_t off = (uint16_t)lp, seg = (uint16_t)(lp >> 16);
+    if (!cpu || !seg) return NULL;
+    size_t n = 0;
+    while (n < 2048 && mem_read8(cpu, seg, (uint16_t)(off + n))) n++;
+    char *s = malloc(n + 1);
+    if (!s) return NULL;
+    for (size_t i = 0; i < n; i++) s[i] = (char)mem_read8(cpu, seg, (uint16_t)(off + i));
+    s[n] = 0;
+    return s;
+}
+
+/* write s and its terminator into guest memory at a far pointer */
+static void write_far_str(uint32_t lp, const char *s) {
+    if (!g_cpup || !(lp >> 16)) return;
+    for (size_t k = 0; k <= strlen(s); k++)
+        mem_write8(g_cpup, (uint16_t)(lp >> 16), (uint16_t)((lp & 0xFFFF) + k), (uint8_t)s[k]);
+}
+
+/* write a 16-bit int into guest memory at a far pointer */
+static void write_far_int(uint32_t lp, int v) {
+    if (!g_cpup || !(lp >> 16)) return;
+    mem_write16(g_cpup, (uint16_t)(lp >> 16), (uint16_t)lp, (uint16_t)(int16_t)v);
+}
+
+/* ── Telling the parent ── */
+static void notify(const struct hal_win *w, int code) {
+    hal_msg_post(w->parent, WM_COMMAND, (uint16_t)(((code & 0xFF) << 8) | (w->ctrlid & 0xFF)), w->hwnd);
+}
+
+/* ── Pictures: palette indices in a row-major buffer ── */
+struct pic { uint8_t *pix; int w, h; };
+
+/* the palette entry nearest a color: the frame's own white and black */
+static uint8_t nearest(int r, int g, int b) {
+    unsigned best = 0xFFFFFFFFu;
+    uint8_t bi = 0;
+    for (unsigned i = 0; i < 256; i++) {
+        int dr = (int)g_pal[i * 4 + 2] - r, dg = (int)g_pal[i * 4 + 1] - g, db = (int)g_pal[i * 4 + 0] - b;
+        unsigned d = (unsigned)(dr * dr + dg * dg + db * db);
+        if (d < best) { best = d; bi = (uint8_t)i; }
+    }
+    return bi;
+}
+
+static void pic_fill(struct pic p, int x, int y, int w, int h, uint8_t c) {
+    if (x < 0) { w += x; x = 0; }
+    if (y < 0) { h += y; y = 0; }
+    if (x + w > p.w) w = p.w - x;
+    if (y + h > p.h) h = p.h - y;
+    for (int r = 0; r < h; r++)
+        if (w > 0) memset(p.pix + (size_t)(y + r) * p.w + x, c, (size_t)w);
+}
+
+static void pic_frame(struct pic p, int x, int y, int w, int h, uint8_t c) {
+    if (w < 2 || h < 2) return;
+    pic_fill(p, x, y, w, 1, c);
+    pic_fill(p, x, y + h - 1, w, 1, c);
+    pic_fill(p, x, y, 1, h, c);
+    pic_fill(p, x + w - 1, y, 1, h, c);
+}
+
+/* s with its cell's top row on y, cut at the column `right` */
+static void pic_text(struct pic p, int x, int y, const char *s, hwh_font_t *f, uint8_t fg, int right) {
+    if (!f || !s) return;
+    int len = (int)strlen(s);
+    int h = 12;
+    hwh_font_metrics(f, &h, NULL, NULL, NULL, NULL, NULL);
+    int adv = hwh_font_extent(f, (const uint8_t *)s, len);
+    if (adv <= 0) return;
+    int stride = adv + 1;
+    uint8_t *mask = calloc((size_t)h * (size_t)stride, 1);
+    if (!mask) return;
+    hwh_font_draw(f, (const uint8_t *)s, len, mask, stride);
+    int lim = right < p.w ? right : p.w;
+    for (int r = 0; r < h && y + r < p.h; r++) {
+        if (y + r < 0) continue;
+        for (int c = 0; c < adv && x + c < lim; c++)
+            if (mask[r * stride + c] && x + c >= 0)
+                p.pix[(size_t)(y + r) * p.w + x + c] = fg;
+    }
+    free(mask);
+}
+
+/* arrowheads `n` pixels across, their base on the named side of (x, y) */
+static void pic_arrow_down(struct pic p, int x, int y, int n, uint8_t c) {
+    for (int r = 0; r < (n + 1) / 2; r++) pic_fill(p, x + r, y + r, n - 2 * r, 1, c);
+}
+static void pic_arrow_up(struct pic p, int x, int y, int n, uint8_t c) {
+    for (int r = 0; r < (n + 1) / 2; r++) pic_fill(p, x + r, y + (n + 1) / 2 - 1 - r, n - 2 * r, 1, c);
+}
+static void pic_arrow_right(struct pic p, int x, int y, int n, uint8_t c) {
+    for (int k = 0; k < (n + 1) / 2; k++) pic_fill(p, x + k, y + k, 1, n - 2 * k, c);
+}
+static void pic_arrow_left(struct pic p, int x, int y, int n, uint8_t c) {
+    for (int k = 0; k < (n + 1) / 2; k++) pic_fill(p, x + (n + 1) / 2 - 1 - k, y + k, 1, n - 2 * k, c);
+}
+
+static hwh_font_t *font_of(const struct ctl *c) { return c->font ? hwh_gdi_font(c->font) : NULL; }
+static int font_h(const struct ctl *c) {
+    int h = 12;
+    hwh_font_metrics(font_of(c), &h, NULL, NULL, NULL, NULL, NULL);
+    return h;
+}
+
+/* a control's corner in the frame's space: a child sits in its parent's
+ * client area, and the frame's client corner is the origin of the space */
+static int corner(uint16_t hwnd, int *ax, int *ay) {
+    int x = 0, y = 0;
+    for (uint16_t p = hwnd, guard = 0; p && guard++ < 8; ) {
+        struct hal_win pw;
+        if (!hal_win_get(p, &pw)) return 0;
+        if (!pw.parent) break;
+        x += pw.x; y += pw.y;
+        p = pw.parent;
+    }
+    *ax = x; *ay = y;
+    return 1;
+}
+
+/* the window and every window above it are showing */
+static int showing(uint16_t hwnd) {
+    for (uint16_t p = hwnd, guard = 0; p && guard++ < 8; ) {
+        struct hal_win w;
+        if (!hal_win_get(p, &w)) return 0;
+        if (!w.visible) return 0;
+        if (!w.parent) return 1;
+        p = w.parent;
+    }
+    return 1;
+}
+
+/* cut a rectangle in the frame's space down to the client areas of the
+ * control's ancestors: a child shows nowhere else */
+static void clip_parents(uint16_t hwnd, int *cx, int *cy, int *cw, int *ch) {
+    for (uint16_t p = hwnd, guard = 0; p && guard++ < 8; ) {
+        struct hal_win w;
+        if (!hal_win_get(p, &w) || !w.parent) return;
+        int ox, oy;
+        if (!corner(p, &ox, &oy)) return;
+        int x0 = *cx > ox ? *cx : ox, y0 = *cy > oy ? *cy : oy;
+        int x1 = *cx + *cw < ox + w.w ? *cx + *cw : ox + w.w;
+        int y1 = *cy + *ch < oy + w.h ? *cy + *ch : oy + w.h;
+        *cx = x0; *cy = y0;
+        *cw = x1 > x0 ? x1 - x0 : 0;
+        *ch = y1 > y0 ? y1 - y0 : 0;
+        p = w.parent;
+    }
+}
+
+/* ── COMBOBOX ── */
+static int item_h(const struct ctl *c) { return c->item_h_set > 0 ? c->item_h_set : font_h(c) + 1; }
+static int closed_h(const struct ctl *c) { return c->closed_h > 0 ? c->closed_h : item_h(c) + 2; }
+#define COMBO_ARROW 7                         /* the down arrow beside the selection */
+
+static void combo_render(struct ctl *c, const struct hal_win *w, struct pic p) {
+    uint8_t white = nearest(255, 255, 255), black = nearest(0, 0, 0);
+    hwh_font_t *f = font_of(c);
+    int fh = font_h(c), ih = item_h(c), ch = closed_h(c);
+    (void)w;
+    if (ch > p.h) ch = p.h;
+    pic_fill(p, 0, 0, p.w, ch, white);                      /* the selection field */
+    pic_frame(p, 0, 0, p.w, ch, black);
+    if (c->sel >= 0 && c->sel < c->nitems)
+        pic_text(p, 3, 1 + (ch - 2 - fh) / 2, c->items[c->sel], f, black, p.w - COMBO_ARROW - 5);
+    pic_arrow_down(p, p.w - COMBO_ARROW - 3, 1 + (ch - 5) / 2, COMBO_ARROW, black);
+    c->shown_h = ch;
+    if (!c->dropped) return;
+    int ly = ch, lh = p.h - ch;                             /* the list, while it is down */
+    if (lh <= 0) return;
+    pic_fill(p, 0, ly, p.w, lh, white);
+    pic_frame(p, 0, ly, p.w, lh, black);
+    int lit = c->hover >= 0 && c->hover < c->nitems ? c->hover : c->sel;
+    for (int i = 0; i < c->nitems; i++) {
+        int iy = ly + 1 + i * ih;
+        if (iy + ih > ly + lh - 1) break;
+        if (i == lit) {
+            pic_fill(p, 1, iy, p.w - 2, ih, black);
+            pic_text(p, 3, iy, c->items[i], f, white, p.w - 2);
+        } else {
+            pic_text(p, 3, iy, c->items[i], f, black, p.w - 2);
+        }
+    }
+    c->shown_h = p.h;
+}
+
+/* RECOMP_LOG_MSG: what a control does with the pointer, for the harness */
+static void ctl_log(const char *fmt, ...) {
+    static int log = -1;
+    va_list ap;
+    if (log < 0) log = getenv("RECOMP_LOG_MSG") != NULL;
+    if (!log) return;
+    va_start(ap, fmt);
+    vfprintf(stderr, fmt, ap);
+    fputc('\n', stderr);
+    va_end(ap);
+}
+
+static void combo_drop(struct ctl *c, const struct hal_win *w) {
+    if (c->dropped) return;
+    c->dropped = 1;
+    c->captured = 1;
+    c->hover = CB_ERR;
+    hal_capture_set(w->hwnd);
+    notify(w, CBN_DROPDOWN);
+    c->dirty = 1;
+}
+
+static void combo_close(struct ctl *c, const struct hal_win *w, int ok) {
+    if (!c->dropped) return;
+    c->dropped = 0;
+    c->hover = CB_ERR;
+    if (c->captured) { hal_capture_set(0); c->captured = 0; }
+    notify(w, ok ? CBN_SELENDOK : CBN_SELENDCANCEL);
+    notify(w, CBN_CLOSEUP);
+    c->dirty = 1;
+}
+
+static void combo_select(struct ctl *c, const struct hal_win *w, int idx, int tell) {
+    if (idx < 0 || idx >= c->nitems) idx = CB_ERR;
+    int changed = idx != c->sel;
+    c->sel = idx;
+    c->dirty = 1;
+    if (changed && tell) notify(w, CBN_SELCHANGE);
+}
+
+/* the row the pointer is on in a dropped list, or CB_ERR */
+static int item_at(struct ctl *c, uint32_t lp) {
+    int ly = (int16_t)(lp >> 16), lx = (int16_t)lp;
+    struct hal_win w;
+    if (!hal_win_get(c->hwnd, &w)) return CB_ERR;
+    if (lx < 0 || lx >= w.w || ly <= closed_h(c)) return CB_ERR;
+    int i = (ly - closed_h(c) - 1) / item_h(c);
+    return (i >= 0 && i < c->nitems) ? i : CB_ERR;
+}
+
+/* the first row that matches s from `start` on (the row after it, around
+ * the list; start = -1 is the whole list), exactly or by its opening */
+static int combo_find(const struct ctl *c, const char *s, int start, int exact) {
+    if (c->nitems <= 0) return CB_ERR;
+    int first = ((start + 1) % c->nitems + c->nitems) % c->nitems;
+    for (int k = 0; k < c->nitems; k++) {
+        int i = (first + k) % c->nitems;
+        if (exact ? !strcmp(c->items[i], s) : !strncasecmp(c->items[i], s, strlen(s))) return i;
+    }
+    return CB_ERR;
+}
+
+/* where a sorted list keeps s; an unsorted one takes it at its end */
+static int combo_slot(const struct ctl *c, const struct hal_win *w, const char *s) {
+    if (!(w->style & CBS_SORT)) return c->nitems;
+    int i = 0;
+    while (i < c->nitems && strcasecmp(c->items[i], s) < 0) i++;
+    return i;
+}
+
+/* the list with room for one more row: both arrays grow together or not at all */
+static int combo_grow(struct ctl *c) {
+    if (c->nitems < c->cap) return 1;
+    int cap = c->cap ? c->cap * 2 : 16;
+    char **items = malloc((size_t)cap * sizeof *items);
+    int *data = malloc((size_t)cap * sizeof *data);
+    if (!items || !data) { free(items); free(data); return 0; }
+    if (c->nitems) {
+        memcpy(items, c->items, (size_t)c->nitems * sizeof *items);
+        memcpy(data, c->data, (size_t)c->nitems * sizeof *data);
+    }
+    free(c->items); free(c->data);
+    c->items = items; c->data = data; c->cap = cap;
+    return 1;
+}
+
+static int combo_proc(struct ctl *c, const struct hal_win *w, uint16_t msg, uint16_t wp, uint32_t lp, uint32_t *result) {
+    int selected = c->sel >= 0 && c->sel < c->nitems;
+    switch (msg) {
+        case WM_SETFOCUS: notify(w, CBN_SETFOCUS); *result = 0; return 1;
+        case WM_KILLFOCUS: combo_close(c, w, 0); notify(w, CBN_KILLFOCUS); *result = 0; return 1;
+        case WM_GETDLGCODE: *result = DLGC_WANTARROWS | DLGC_WANTCHARS; return 1;
+        case WM_SETTEXT: {                                      /* selects the first row that matches */
+            char *s = read_far_str(lp);
+            if (s) { combo_select(c, w, combo_find(c, s, -1, 0), 0); free(s); }
+            *result = 1;
+            return 1;
+        }
+        case WM_GETTEXT:
+            *result = 0;
+            if (selected && (lp >> 16) && wp > 1) {
+                const char *s = c->items[c->sel];
+                size_t n = strlen(s) < (size_t)wp - 1 ? strlen(s) : (size_t)wp - 1;
+                char *tmp = malloc(n + 1);
+                if (tmp) { memcpy(tmp, s, n); tmp[n] = 0; write_far_str(lp, tmp); free(tmp); }
+                *result = (uint32_t)n;
+            }
+            return 1;
+        case WM_GETTEXTLENGTH: *result = selected ? (uint32_t)strlen(c->items[c->sel]) : 0; return 1;
+        case WM_KEYDOWN:
+            if (wp == 0x73 || (wp == VK_DOWN && (lp & (1u << 29)))) {   /* F4, or Alt+Down (lParam's context bit) */
+                if (c->dropped) combo_close(c, w, 1);
+                else combo_drop(c, w);
+            } else if (wp == VK_RETURN && c->dropped) {
+                combo_close(c, w, 1);                       /* Return takes the list's row as it stands */
+            } else if ((wp == VK_DOWN || wp == VK_RIGHT) && c->nitems)
+                combo_select(c, w, c->sel < 0 ? 0 : (c->sel + 1) % c->nitems, 1);
+            else if ((wp == VK_UP || wp == VK_LEFT) && c->nitems)
+                combo_select(c, w, c->sel < 0 ? c->nitems - 1 : (c->sel + c->nitems - 1) % c->nitems, 1);
+            else if (wp == VK_ESCAPE) combo_close(c, w, 0);
+            *result = 0;
+            return 1;
+        case WM_CHAR: {                                      /* type-ahead: the next row that starts with it */
+            int ch = toupper((unsigned char)(wp & 0xFF));
+            for (int k = 1; c->nitems && k <= c->nitems; k++) {
+                int i = ((c->sel < 0 ? 0 : c->sel) + k) % c->nitems;
+                if (toupper((unsigned char)c->items[i][0]) == ch) { combo_select(c, w, i, 1); break; }
+            }
+            *result = 0;
+            return 1;
+        }
+        case WM_LBUTTONDOWN:
+            if (!c->dropped && ((int16_t)(lp >> 16)) >= 0 && ((int16_t)(lp >> 16)) < closed_h(c)) {
+                c->opening = 1;                              /* the press that put the list up */
+                combo_drop(c, w);
+            }
+            *result = 0;
+            return 1;
+        case WM_MOUSEMOVE:
+            if (c->dropped) {                                /* the pointer lights a row; the choice is the release */
+                int i = item_at(c, lp);
+                if (i != c->hover) { c->hover = i; c->dirty = 1; }
+            }
+            *result = 0;
+            return 1;
+        case WM_LBUTTONUP:
+            if (c->dropped) {
+                int i = item_at(c, lp);
+                ctl_log("hwnd=%u up at (%d,%d): field %d, row height %d -> row %d (had %d), opening %d",
+                        w->hwnd, (int16_t)lp, (int16_t)(lp >> 16), closed_h(c), item_h(c), i, c->sel, c->opening);
+                if (!c->opening && i == CB_ERR) combo_close(c, w, 0);   /* let go elsewhere: no change */
+                else if (i != CB_ERR) { combo_select(c, w, i, 1); combo_close(c, w, 1); }
+            }
+            c->opening = 0;
+            *result = 0;
+            return 1;
+        case CB_GETCOUNT: *result = (uint32_t)c->nitems; return 1;
+        case CB_GETCURSEL: *result = (uint32_t)(int32_t)c->sel; return 1;
+        case CB_SETCURSEL: {
+            uint32_t old = (uint32_t)(int32_t)c->sel;
+            combo_select(c, w, (int)(int16_t)wp, 0);
+            *result = old;
+            return 1;
+        }
+        case CB_ADDSTRING: case CB_INSERTSTRING: {
+            char *s = read_far_str(lp);
+            if (!s || c->nitems == 32767 || !combo_grow(c)) { free(s); *result = (uint32_t)(int32_t)CB_ERR; return 1; }
+            int at = (msg == CB_INSERTSTRING) ? (int)(int16_t)wp : combo_slot(c, w, s);
+            if (at < 0 || at > c->nitems) at = c->nitems;
+            memmove(c->items + at + 1, c->items + at, (size_t)(c->nitems - at) * sizeof *c->items);
+            memmove(c->data + at + 1, c->data + at, (size_t)(c->nitems - at) * sizeof *c->data);
+            c->items[at] = s;
+            c->data[at] = 0;
+            c->nitems++;
+            if (c->sel >= at) c->sel++;
+            if (c->hover >= at) c->hover++;
+            c->dirty = 1;
+            *result = (uint32_t)at;
+            return 1;
+        }
+        case CB_DELETESTRING: {
+            int i = (int)(int16_t)wp;
+            if (i < 0 || i >= c->nitems) { *result = (uint32_t)(int32_t)CB_ERR; return 1; }
+            free(c->items[i]);
+            memmove(c->items + i, c->items + i + 1, (size_t)(c->nitems - i - 1) * sizeof *c->items);
+            memmove(c->data + i, c->data + i + 1, (size_t)(c->nitems - i - 1) * sizeof *c->data);
+            c->nitems--;
+            if (c->sel == i) c->sel = CB_ERR;
+            else if (c->sel > i) c->sel--;
+            if (c->hover == i) c->hover = CB_ERR;
+            else if (c->hover > i) c->hover--;
+            c->dirty = 1;
+            *result = (uint32_t)c->nitems;
+            return 1;
+        }
+        case CB_RESETCONTENT:
+            for (int i = 0; i < c->nitems; i++) free(c->items[i]);
+            c->nitems = 0;
+            c->sel = CB_ERR;
+            c->hover = CB_ERR;
+            c->dirty = 1;
+            *result = 0;
+            return 1;
+        case CB_GETLBTEXTLEN: {
+            int i = (int)(int16_t)wp;
+            *result = (i >= 0 && i < c->nitems) ? (uint32_t)strlen(c->items[i]) : (uint32_t)(int32_t)CB_ERR;
+            return 1;
+        }
+        case CB_GETLBTEXT: {
+            int i = (int)(int16_t)wp;
+            *result = (uint32_t)(int32_t)CB_ERR;
+            if (i >= 0 && i < c->nitems && (lp >> 16)) {
+                write_far_str(lp, c->items[i]);
+                *result = (uint32_t)strlen(c->items[i]);
+            }
+            return 1;
+        }
+        case CB_GETITEMDATA: case CB_SETITEMDATA: {
+            int i = (int)(int16_t)wp;
+            if (i < 0 || i >= c->nitems) { *result = (uint32_t)(int32_t)CB_ERR; return 1; }
+            *result = (uint32_t)c->data[i];
+            if (msg == CB_SETITEMDATA) c->data[i] = (int32_t)lp;
+            return 1;
+        }
+        case CB_FINDSTRING: case CB_FINDSTRINGEXACT: case CB_SELECTSTRING: {
+            char *s = read_far_str(lp);
+            int found = s ? combo_find(c, s, (int)(int16_t)wp, msg != CB_FINDSTRING) : CB_ERR;
+            free(s);
+            if (msg == CB_SELECTSTRING) combo_select(c, w, found, 1);
+            *result = (uint32_t)(int32_t)found;
+            return 1;
+        }
+        case CB_SHOWDROPDOWN:
+            if (wp) combo_drop(c, w);
+            else combo_close(c, w, 1);
+            *result = 1;
+            return 1;
+        case CB_GETDROPPEDSTATE: *result = (uint32_t)c->dropped; return 1;
+        case CB_GETITEMHEIGHT:
+            *result = (uint32_t)(((int)(int16_t)wp < 0) ? closed_h(c) : item_h(c));
+            return 1;
+        case CB_SETITEMHEIGHT:                               /* -1 is the selection field; 0 or more, a list row */
+            if ((int)(int16_t)wp < 0) c->closed_h = (int)(int16_t)lp;
+            else c->item_h_set = (int)(int16_t)lp;
+            ctl_log("hwnd=%u heights: field %d, row %d", w->hwnd, c->closed_h, c->item_h_set);
+            c->dirty = 1;
+            *result = 0;
+            return 1;
+        case CB_GETDROPPEDCONTROLRECT: {                     /* the list's rectangle, in the frame's client space [VERIFY: Windows gives screen space] */
+            int x, y;
+            *result = 0;
+            if ((lp >> 16) && corner(w->hwnd, &x, &y)) {
+                write_far_int(lp, x);
+                write_far_int(lp + 2, y + closed_h(c));
+                write_far_int(lp + 4, x + w->w);
+                write_far_int(lp + 6, y + w->h);
+                *result = 1;
+            }
+            return 1;
+        }
+        case CB_GETEDITSEL: case CB_LIMITTEXT: case CB_SETEDITSEL: case CB_DIR:
+        case CB_SETEXTENDEDUI: case CB_GETEXTENDEDUI:
+            *result = 0;                                     /* a dropdown list has no edit field */
+            return 1;
+        default: return 0;
+    }
+}
+
+/* ── SCROLLBAR ── */
+/* The Mac's: a white track with a frame, a black bar for the thumb, and a
+ * square arrow box at each end. */
+#define SB_ARROW 16
+
+static int sb_vertical(const struct hal_win *w) { return (w->style & SBS_VERT) != 0; }
+static int sb_across(const struct hal_win *w) { return sb_vertical(w) ? w->w : w->h; }
+static int sb_span(const struct hal_win *w) { return sb_vertical(w) ? w->h : w->w; }
+/* the arrow boxes are squares, as wide as the bar */
+static int sb_arrow(const struct hal_win *w) {
+    int a = sb_across(w);
+    return a < SB_ARROW ? (a > 0 ? a : 0) : SB_ARROW;
+}
+static int sb_len(const struct hal_win *w) { return sb_span(w) - 2 * sb_arrow(w); }
+static int sb_thumb_len(const struct ctl *c, int len) {
+    int range = c->max - c->min + 1;
+    int n = range > 0 ? len / range : len;
+    if (n < 8) n = 8;
+    return n > len ? len : n;
+}
+static int sb_thumb_at(const struct ctl *c, int len, int th) {
+    int range = c->max - c->min;
+    return range > 0 ? (len - th) * (c->pos - c->min) / range : 0;
+}
+/* a page, in the range's units: what the thumb's length covers of the track */
+static int sb_page(const struct ctl *c, int len) {
+    int page = len > 0 ? (c->max - c->min) * sb_thumb_len(c, len) / len : 1;
+    return page > 0 ? page : 1;
+}
+
+static void sb_render(struct ctl *c, const struct hal_win *w, struct pic p) {
+    int vertical = sb_vertical(w), across = sb_across(w), span = sb_span(w);
+    int a = sb_arrow(w);
+    uint8_t white = nearest(255, 255, 255), black = nearest(0, 0, 0);
+    pic_fill(p, 0, 0, p.w, p.h, white);
+    pic_frame(p, 0, 0, p.w, p.h, black);
+    int len = sb_len(w), th = sb_thumb_len(c, len), t = sb_thumb_at(c, len, th);
+    if (len > 0) {
+        if (vertical) pic_fill(p, 3, a + t, across - 6, th, black);
+        else pic_fill(p, a + t, 3, th, across - 6, black);
+    }
+    /* the lines between the arrow boxes and the track, and the arrowheads */
+    if (vertical) {
+        pic_fill(p, 1, a, across - 2, 1, black);
+        pic_fill(p, 1, span - a, across - 2, 1, black);
+        if (a >= 7) {
+            pic_arrow_up(p, across / 2 - 3, a / 2 - 2, 7, black);
+            pic_arrow_down(p, across / 2 - 3, span - a / 2 - 2, 7, black);
+        }
+    } else {
+        pic_fill(p, a, 1, 1, across - 2, black);
+        pic_fill(p, span - a, 1, 1, across - 2, black);
+        if (a >= 7) {
+            pic_arrow_left(p, a / 2 - 2, across / 2 - 3, 7, black);
+            pic_arrow_right(p, span - a / 2 - 2, across / 2 - 3, 7, black);
+        }
+    }
+    c->shown_h = p.h;
+}
+
+/* The control tells its parent it moved: the scroll code in the low byte
+ * of wParam, the position in the high one, the control's window in lParam. */
+static void sb_tell(const struct ctl *c, const struct hal_win *w, int code) {
+    hal_msg_post(w->parent, sb_vertical(w) ? WM_VSCROLL : WM_HSCROLL,
+                 (uint16_t)((code & 0xFF) | ((c->pos & 0xFF) << 8)), w->hwnd);
+}
+
+/* move to a position within the range and tell the parent */
+static void sb_set(struct ctl *c, const struct hal_win *w, int pos, int code) {
+    if (pos < c->min) pos = c->min;
+    if (pos > c->max) pos = c->max;
+    c->pos = pos;
+    c->dirty = 1;
+    sb_tell(c, w, code);
+}
+
+static int sb_proc(struct ctl *c, const struct hal_win *w, uint16_t msg, uint16_t wp, uint32_t lp, uint32_t *result) {
+    int vertical = sb_vertical(w), a = sb_arrow(w), span = sb_span(w);
+    int len = sb_len(w);
+    int along = vertical ? (int16_t)(lp >> 16) : (int16_t)lp;
+    switch (msg) {
+        case WM_LBUTTONDOWN:
+            if (along < a) {
+                sb_set(c, w, c->pos - 1, SB_LINEUP);
+            } else if (along >= span - a) {
+                sb_set(c, w, c->pos + 1, SB_LINEDOWN);
+            } else {
+                int t = sb_thumb_at(c, len, sb_thumb_len(c, len)), th = sb_thumb_len(c, len);
+                if (along - a < t) sb_set(c, w, c->pos - sb_page(c, len), SB_PAGEUP);
+                else if (along - a >= t + th) sb_set(c, w, c->pos + sb_page(c, len), SB_PAGEDOWN);
+                else {
+                    c->dragging = 1;
+                    c->drag0 = along;
+                    c->pos0 = c->pos;
+                    hal_capture_set(w->hwnd);
+                }
+            }
+            *result = 0;
+            return 1;
+        case WM_MOUSEMOVE:
+            if (c->dragging) {
+                int travel = len > sb_thumb_len(c, len) ? len - sb_thumb_len(c, len) : 1;
+                sb_set(c, w, c->pos0 + (along - c->drag0) * (c->max - c->min) / travel, SB_THUMBTRACK);
+            }
+            *result = 0;
+            return 1;
+        case WM_LBUTTONUP:
+            if (c->dragging) {
+                c->dragging = 0;
+                hal_capture_set(0);
+                sb_tell(c, w, SB_THUMBPOSITION);
+            }
+            *result = 0;
+            return 1;
+        case WM_KEYDOWN:
+            if (wp == VK_UP || wp == VK_LEFT) sb_set(c, w, c->pos - 1, SB_LINEUP);
+            else if (wp == VK_DOWN || wp == VK_RIGHT) sb_set(c, w, c->pos + 1, SB_LINEDOWN);
+            else if (wp == VK_PRIOR) sb_set(c, w, c->pos - sb_page(c, len), SB_PAGEUP);
+            else if (wp == VK_NEXT) sb_set(c, w, c->pos + sb_page(c, len), SB_PAGEDOWN);
+            *result = 0;
+            return 1;
+        default: return 0;
+    }
+}
+
+/* ── The scroll API ── */
+/* a window's own bar ranges 0 to 100 until the engine sets it another */
+static void wbar_init(uint16_t hwnd, int bar) {
+    if (!g_wbar[hwnd - 1][bar].used) {
+        g_wbar[hwnd - 1][bar].used = 1;
+        g_wbar[hwnd - 1][bar].max = 100;
+    }
+}
+
+int hwh_scroll_get(uint16_t hwnd, int bar, int *pos, int *min, int *max) {
+    if (bar == SB_CTL) {
+        struct ctl *c = bar_of(hwnd);
+        if (!c) return 0;
+        *pos = c->pos; *min = c->min; *max = c->max;
+        return 1;
+    }
+    if ((bar != SB_HORZ && bar != SB_VERT) || hwnd < 1 || hwnd > MAXCTL) return 0;
+    wbar_init(hwnd, bar);
+    *pos = g_wbar[hwnd - 1][bar].pos;
+    *min = g_wbar[hwnd - 1][bar].min;
+    *max = g_wbar[hwnd - 1][bar].max;
+    return 1;
+}
+
+/* SetScrollPos and SetScrollRange: what the flags name is changed, and a
+ * control bar whose picture must follow is marked stale. */
+void hwh_scroll_set(uint16_t hwnd, int bar, int pos, int set_pos, int min, int max, int set_range, int redraw) {
+    int *p = NULL, *lo = NULL, *hi = NULL;
+    struct ctl *c = NULL;
+    if (bar == SB_CTL) {
+        c = bar_of(hwnd);
+        if (!c) return;
+        p = &c->pos; lo = &c->min; hi = &c->max;
+    } else {
+        if ((bar != SB_HORZ && bar != SB_VERT) || hwnd < 1 || hwnd > MAXCTL) return;
+        wbar_init(hwnd, bar);
+        p = &g_wbar[hwnd - 1][bar].pos; lo = &g_wbar[hwnd - 1][bar].min; hi = &g_wbar[hwnd - 1][bar].max;
+    }
+    if (set_range) { *lo = (int16_t)min; *hi = (int16_t)max; }
+    if (set_pos) *p = (int16_t)pos;
+    /* a position outside the range is clipped to it, as a bar does */
+    if (*p < *lo) *p = *lo;
+    if (*p > *hi) *p = *hi;
+    if (c && redraw) c->dirty = 1;
+}
+
+/* ── BUTTON ──
+ * A push button: white, a one-pixel frame, its text in the engine's
+ * font; the default one wears a second frame. Held, it turns black with
+ * white text. A press that ends on it tells its parent BN_CLICKED. The
+ * button messages are WM_USER + 0…4 in Windows 3.1, like the rest. */
+enum { BM_GETCHECK = WM_USER + 0, BM_SETCHECK = WM_USER + 1, BM_GETSTATE = WM_USER + 2,
+       BM_SETSTATE = WM_USER + 3, BM_SETSTYLE = WM_USER + 4 };
+#define BS_TYPE 0x000F
+#define BS_DEFPUSHBUTTON 0x0001
+#define BN_CLICKED 0
+#define DLGC_DEFPUSHBUTTON 0x0010
+#define DLGC_UNDEFPUSHBUTTON 0x0020
+#define DLGC_BUTTON 0x2000
+
+static int inside(const struct hal_win *w, uint32_t lp) {
+    int x = (int16_t)lp, y = (int16_t)(lp >> 16);
+    return x >= 0 && y >= 0 && x < w->w && y < w->h;
+}
+
+static void button_render(struct ctl *c, const struct hal_win *w, struct pic p) {
+    uint8_t white = nearest(255, 255, 255), black = nearest(0, 0, 0);
+    int inset = (w->style & BS_TYPE) == BS_DEFPUSHBUTTON ? 3 : 2;
+    pic_fill(p, 0, 0, p.w, p.h, white);
+    pic_frame(p, 0, 0, p.w, p.h, black);
+    if (inset == 3 && p.w >= 4 && p.h >= 4) pic_frame(p, 1, 1, p.w - 2, p.h - 2, black);
+    if (c->pressed && p.w > 2 * inset && p.h > 2 * inset)
+        pic_fill(p, inset, inset, p.w - 2 * inset, p.h - 2 * inset, black);
+    hwh_font_t *f = font_of(c);
+    int h = 12;
+    hwh_font_metrics(f, &h, NULL, NULL, NULL, NULL, NULL);
+    int adv = w->title[0] ? hwh_font_extent(f, (const uint8_t *)w->title, (int)strlen(w->title)) : 0;
+    if (adv > 0)
+        pic_text(p, (p.w - adv) / 2, (p.h - h) / 2, w->title, f, c->pressed ? white : black, p.w - inset);
+    c->shown_h = p.h;
+}
+
+static int button_proc(struct ctl *c, const struct hal_win *w, uint16_t msg, uint16_t wp, uint32_t lp, uint32_t *result) {
+    switch (msg) {
+        case WM_GETDLGCODE:
+            *result = DLGC_BUTTON | ((w->style & BS_TYPE) == BS_DEFPUSHBUTTON
+                                     ? DLGC_DEFPUSHBUTTON : DLGC_UNDEFPUSHBUTTON);
+            return 1;
+        case WM_LBUTTONDOWN:
+            c->pressed = 1;
+            c->captured = 1;
+            hal_capture_set(w->hwnd);
+            c->dirty = 1;
+            *result = 0;
+            return 1;
+        case WM_MOUSEMOVE:
+            if (c->captured) {                          /* held: it follows the pointer in and out */
+                int on = inside(w, lp);
+                if (on != c->pressed) { c->pressed = on; c->dirty = 1; }
+            }
+            *result = 0;
+            return 1;
+        case WM_LBUTTONUP:
+            if (c->captured) {
+                c->captured = 0;
+                hal_capture_set(0);
+                c->pressed = 0;
+                c->dirty = 1;
+                if (inside(w, lp)) notify(w, BN_CLICKED);
+            }
+            *result = 0;
+            return 1;
+        case WM_KILLFOCUS:
+            if (c->captured) { c->captured = 0; c->pressed = 0; hal_capture_set(0); c->dirty = 1; }
+            return 1;
+        case WM_KEYDOWN:                                /* Space and Return press it */
+            if (wp == VK_SPACE || wp == VK_RETURN) notify(w, BN_CLICKED);
+            *result = 0;
+            return 1;
+        case BM_GETSTATE: *result = (uint32_t)c->pressed; return 1;
+        case BM_SETSTATE: c->pressed = wp != 0; c->dirty = 1; *result = 0; return 1;
+        case BM_SETCHECK: case BM_GETCHECK: *result = 0; return 1;
+        default: return 0;
+    }
+}
+
+/* ── STATIC ──
+ * A text control. The dialog's is a blank one the size of its face, the
+ * panel its other controls sit on: a white field with no frame. */
+static void static_render(struct ctl *c, const struct hal_win *w, struct pic p) {
+    pic_fill(p, 0, 0, p.w, p.h, nearest(255, 255, 255));
+    if (w->title[0]) pic_text(p, 1, 1, w->title, font_of(c), nearest(0, 0, 0), p.w - 1);
+    c->shown_h = p.h;
+}
+
+/* ── The window procedures ── */
+static void render(struct ctl *c, const struct hal_win *w) {
+    struct pic p = { c->pix, c->pw, c->ph };
+    c->shown_h = 0;
+    if (class_is(w, "combobox")) combo_render(c, w, p);
+    else if (class_is(w, "scrollbar")) sb_render(c, w, p);
+    else if (class_is(w, "button")) button_render(c, w, p);
+    else if (class_is(w, "static")) static_render(c, w, p);
+}
+
+/* put one control's picture over the frame */
+static int place(struct ctl *c, uint8_t *dst, int W, int H) {
+    struct hal_win w;
+    if (!hal_win_get(c->hwnd, &w) || w.w <= 0 || w.h <= 0 || !showing(c->hwnd)) return 0;
+    if (!c->pix || c->pw != w.w || c->ph != w.h) {
+        uint8_t *pix = realloc(c->pix, (size_t)w.w * (size_t)w.h);
+        if (!pix) return 0;
+        c->pix = pix; c->pw = w.w; c->ph = w.h;
+        c->dirty = 1;
+    }
+    if (c->dirty) { render(c, &w); c->dirty = 0; }
+    if (c->shown_h <= 0) return 0;
+    int x, y;
+    if (!corner(c->hwnd, &x, &y)) return 0;
+    int cx = 0, cy = 0, cw = W, ch = H;
+    clip_parents(c->hwnd, &cx, &cy, &cw, &ch);
+    int x0 = x > cx ? x : cx, x1 = x + w.w < cx + cw ? x + w.w : cx + cw;
+    int y0 = y > cy ? y : cy, y1 = y + c->shown_h < cy + ch ? y + c->shown_h : cy + ch;
+    for (int ry = y0; ry < y1; ry++)
+        memcpy(dst + (size_t)ry * W + x0, c->pix + (size_t)(ry - y) * c->pw + (x0 - x), (size_t)(x1 - x0));
+    return x1 > x0 && y1 > y0;
+}
+
+/* A static is a panel, not a widget laid over its elders. The engine puts
+ * a white one under its Voice dialog — a later sibling, which paints its
+ * label over the panel from its own window DC, into the frame. A static
+ * is therefore laid into the frame BENEATH the windows above it and takes
+ * no part in the composite. */
+/* The control record of a window of the static class — made on first
+ * sight, for a panel is laid the moment it is shown, before any message of
+ * its own has made the record. NULL for any other window. */
+static struct ctl *panel_of(uint16_t hwnd) {
+    struct hal_win w;
+    if (!hal_win_get(hwnd, &w) || !class_is(&w, "static")) return NULL;
+    return ctl_of(hwnd);
+}
+static int is_panel(struct ctl *c) {
+    struct hal_win w;
+    return hal_win_get(c->hwnd, &w) && class_is(&w, "static");
+}
+
+int hwh_controls_composite(uint8_t *dst, int W, int H) {
+    static uint8_t pal_seen[256 * 4];
+    if (memcmp(pal_seen, g_pal, sizeof pal_seen)) {         /* a new palette recolors every picture */
+        memcpy(pal_seen, g_pal, sizeof pal_seen);
+        for (int i = 0; i < MAXCTL; i++) g_ctl[i].dirty = 1;
+        hwh_controls_underlay(0, dst, W, H);
+        if (dst != g_idx) hwh_controls_underlay(0, g_idx, W, H);
+    }
+    int placed = 0;
+    for (int pass = 0; pass < 2; pass++)                    /* a dropped list goes last: over its siblings */
+        for (int i = 0; i < MAXCTL; i++) {
+            struct ctl *c = &g_ctl[i];
+            if (c->used && c->dropped == pass && !is_panel(c) && place(c, dst, W, H)) placed++;
+        }
+    return placed;
+}
+
+/* Lay the visible statics that stand above hwnd into the frame — every
+ * one for hwnd 0. Called when a window is shown and when hwnd finishes
+ * painting (a window's DC never covers its children or the siblings
+ * above it), and when the palette changes. */
+int hwh_controls_underlay(uint16_t hwnd, uint8_t *dst, int W, int H) {
+    int laid = 0;
+    int n = hal_win_count();
+    if (n > MAXCTL) n = MAXCTL;
+    for (int h = 1; h <= n; h++) {
+        struct ctl *c = panel_of((uint16_t)h);
+        if (!c || (hwnd && !hal_win_above((uint16_t)h, hwnd))) continue;
+        c->dirty = 1;
+        laid += place(c, dst, W, H);
+    }
+    return laid;
+}
+
+/* The window is destroyed: its record goes, and with it its picture. */
+void hwh_control_gone(uint16_t hwnd) {
+    if (hwnd < 1 || hwnd > MAXCTL) return;
+    struct ctl *c = &g_ctl[hwnd - 1];
+    if (c->hwnd == hwnd && c->used) {
+        free(c->pix);
+        c->pix = NULL;
+        c->used = 0;
+    }
+}
+
+/* A window of a built-in control class takes every message sent its way,
+ * known or not, and the engine's window procedure never sees it. Answers 1
+ * with the control's result in *result; 0 for any other window. */
+int hwh_control_proc(uint16_t hwnd, uint16_t msg, uint16_t wp, uint32_t lp, uint32_t *result) {
+    struct hal_win w;
+    if (!hal_win_get(hwnd, &w)) return 0;
+    int combo = class_is(&w, "combobox"), bar = class_is(&w, "scrollbar");
+    int btn = class_is(&w, "button"), stc = class_is(&w, "static");
+    if (!combo && !bar && !btn && !stc) return 0;
+    struct ctl *c = ctl_of(hwnd);
+    if (!c) { *result = 0; return 1; }
+    *result = 0;
+    switch (msg) {
+        case WM_NCCREATE: *result = 1; return 1;            /* the control agrees to be made */
+        case WM_ERASEBKGND: *result = 1; return 1;          /* its picture covers it */
+        case WM_SHOWWINDOW:
+            c->dirty = 1;
+            /* a panel shown goes into the frame at once */
+            if (stc && wp) hwh_controls_underlay(hwnd, g_idx, 640, 460);
+            return 1;
+        case WM_ENABLE:
+            if (!wp && combo) combo_close(c, &w, 0);        /* a disabled control puts its list away */
+            c->dirty = 1;
+            return 1;
+        case WM_SETFONT: c->font = wp; c->dirty = 1; return 1;
+        case WM_GETFONT: *result = c->font; return 1;
+        case WM_GETDLGCODE: return (bar || stc) ? 1 : 0;    /* a combo and a button answer for themselves */
+        case WM_LBUTTONDOWN:                             /* a pressed control takes the keyboard focus, as the
+                                                             * built-in classes do in their own wndprocs; a bar
+                                                             * and a static have none to take */
+            if ((combo || btn) && hal_focus_get() != hwnd) hal_focus_set(hwnd);
+            break;
+        default: break;
+    }
+    if (msg == WM_PAINT) {                                  /* its picture follows at the next present */
+        c->dirty = 1;
+        hal_validate(hwnd);
+        return 1;
+    }
+    if (stc) return 1;                                      /* a static answers 0 to everything */
+    if (combo ? combo_proc(c, &w, msg, wp, lp, result)
+              : bar ? sb_proc(c, &w, msg, wp, lp, result)
+                    : button_proc(c, &w, msg, wp, lp, result)) return 1;
+    *result = 0;
+    return 1;
+}

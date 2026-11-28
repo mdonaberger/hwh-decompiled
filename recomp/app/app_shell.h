@@ -1,7 +1,9 @@
-/* AppKit shell — window + run-loop pump + PNG writer (ImageIO).
- * C ABI so the lifted-C/HAL side never touches ObjC. */
+/* AppKit shell — window + the native input surface + run-loop pump + PNG
+ * writer (ImageIO). C ABI so the lifted-C/HAL side never touches ObjC. */
 #ifndef HWH_APP_SHELL_H
 #define HWH_APP_SHELL_H
+
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -12,8 +14,73 @@ void hwh_app_pump(double seconds);   /* run the NSRunLoop briefly */
 void *hwh_app_view(void);            /* the content NSView* (for Metal init) */
 int  hwh_write_png(const char *path, const uint8_t *rgb, int w, int h);
 
+/* ── Native input ──
+ * The content view's events — the pointer, the scroll wheel, and the keys
+ * as the macOS text-input system delivers them — handed to the HAL in the
+ * client's own space (the game's 640x460 pixels, y down). Implemented in
+ * recomp/hal/input_mac.c. */
+#define HWH_MOD_SHIFT   0x01
+#define HWH_MOD_CONTROL 0x02
+#define HWH_MOD_ALT     0x04
+#define HWH_MOD_COMMAND 0x08
+
+enum { HWH_MOUSE_MOVE = 0, HWH_MOUSE_DOWN = 1, HWH_MOUSE_UP = 2,
+       HWH_MOUSE_RDOWN = 3, HWH_MOUSE_RUP = 4 };
+enum { HWH_WHEEL_BEGAN = 1, HWH_WHEEL_CHANGED = 2, HWH_WHEEL_ENDED = 3,
+       HWH_WHEEL_MOMENTUM = 4 };
+
+/* kind is one of the HWH_MOUSE_* values; buttons is the held left button
+ * (1) or 0; x, y are the pointer's client coordinates. */
+void hwh_input_mouse(int kind, int x, int y, int buttons, int modifiers);
+/* dx, dy: scroll wheel notches (a line each) or, when precise, points. */
+void hwh_input_wheel(int x, int y, int precise, double dx, double dy,
+                     int phase, int modifiers);
+/* Committed text, one UTF-16 unit at a time (surrogate pairs arrive whole). */
+void hwh_input_text(const uint16_t *utf16, int count);
+/* A key that is not text, by its Windows virtual-key code. */
+void hwh_input_key(int vk, int down, int modifiers);
+/* Where the caret last was, in client space; 0 when the engine has shown none. */
+int  hwh_input_caret_rect(int *x, int *y, int *h);
+/* A click at a point of the frame's client space, for the harnesses: the
+ * pointer arrives, presses and releases, by the path a real click takes. */
+void hwh_input_click(int x, int y);
+/* A message box — its title, its text and the Windows 3.1 type word (the
+ * buttons in the low nibble, the icon in the one above) — shown modally
+ * over the game window. Answers the button pressed by its ID code
+ * (IDOK 1, IDCANCEL 2, IDABORT 3, IDRETRY 4, IDIGNORE 5, IDYES 6, IDNO 7). */
+int  hwh_app_message_box(const char *caption, const char *text, unsigned type);
+
+/* ── Native menu bar ──
+ * A menu tree described in C, shown by the shell as the window's menu bar.
+ * One depth-first run: a line with children is followed at once by theirs.
+ * The tree is copied; the caller's array may go. */
+enum { HWH_MENU_SEP = 1, HWH_MENU_DISABLED = 2, HWH_MENU_CHECKED = 4 };
+typedef struct hwh_menu_item hwh_menu_item;
+struct hwh_menu_item {
+    char title_buf[80];        /* the caller writes the line's title here */
+    const char *title;         /* title_buf; NULL for a separator */
+    int id;                    /* the command id, handed to hwh_menu_pick */
+    unsigned flags;            /* HWH_MENU_* */
+    int nchildren;             /* a popup: how many lines follow it */
+    const hwh_menu_item *children;
+    const char *accel;         /* the shortcut as the engine spells it ("Ctrl+O"), or NULL */
+};
+/* Show `items` (count `n`) as the menu bar; n 0 clears it. */
+void hwh_app_set_menu(const hwh_menu_item *items, int n);
+/* A line was chosen. Implemented in the HAL (recomp/hal/menu_mac.c). */
+void hwh_menu_pick(int id);
+
+/* ── File dialogs ──
+ * An open or save panel over the game window. `filters` is the engine's
+ * Win32 filter string — "Plays (*.hhi)\0*.hhi\0All files\0*.*\0" ended by an
+ * empty one — and names what may be chosen; `name` the proposed file name;
+ * `dir` the directory to open in (a host path, or NULL); `title` its title.
+ * Answers 1 with the chosen host path in `out`, 0 when cancelled. */
+int hwh_app_file_dialog(int save, const char *title, const char *name, const char *dir,
+                        const char *filters, char *out, int outsz);
+
 #ifdef __cplusplus
 }
-#endif /* __cplusplus */
+#endif
 
-#endif /* HWH_APP_SHELL_H */
+#endif

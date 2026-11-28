@@ -1,9 +1,24 @@
-/* app_shell.mm — AppKit window + NSRunLoop pump + PNG encode via ImageIO.
- * All AppKit/ImageIO usage is confined to this translation unit; the lifted
- * engine and the HAL stay pure C (PLAN §4 Stage 1). */
+/* app_shell.mm — AppKit window + the native input surface + NSRunLoop pump
+ * + PNG encode via ImageIO. All AppKit/ImageIO usage is confined to this
+ * translation unit; the lifted engine and the HAL stay pure C (PLAN §4
+ * Stage 1).
+ *
+ * The content view is the game's input surface. The engine is a Windows 3.1
+ * program: it expects mouse messages, key messages, and characters, and its
+ * own controls do the editing. So the pointer, the scroll wheel and the
+ * keys arrive here as NSEvents and leave for the HAL as the client-space
+ * events of app_shell.h. Text goes through the macOS text-input system
+ * (NSTextInputClient): dead keys, the press-and-hold accent menu, input
+ * methods and emoji pickers all end in -insertText:, and each composed
+ * character is handed over whole. Commands (the arrows, Return, Tab,
+ * Backspace, Escape, page and document keys) come back as selectors with
+ * the event's key code, and are forwarded with the matching Windows
+ * virtual-key code. Marked text — a composition in progress — is held
+ * until it is committed: the engine has no way to show it inline. */
 #import <AppKit/AppKit.h>
 #import <ImageIO/ImageIO.h>
 #import <CoreGraphics/CoreGraphics.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #include "app_shell.h"
 
@@ -11,10 +26,215 @@ static NSWindow *g_win;
 static NSView *g_view;
 static BOOL g_built;
 
+static const int kClientW = 640, kClientH = 460;
+
+static int modifier_flags(NSEventModifierFlags f) {
+    int m = 0;
+    if (f & NSEventModifierFlagShift)   m |= HWH_MOD_SHIFT;
+    if (f & NSEventModifierFlagControl) m |= HWH_MOD_CONTROL;
+    if (f & NSEventModifierFlagOption)  m |= HWH_MOD_ALT;
+    if (f & NSEventModifierFlagCommand) m |= HWH_MOD_COMMAND;
+    return m;
+}
+
+/* macOS virtual key codes → Windows virtual-key codes. 0: no counterpart
+ * (letters, digits and punctuation arrive as text instead). */
+static int windows_vk(unsigned short kc) {
+    switch (kc) {
+        case 36: return 0x0D;   /* Return */
+        case 76: return 0x0D;   /* Enter (keypad) */
+        case 48: return 0x09;   /* Tab */
+        case 51: return 0x08;   /* Delete (backspace) */
+        case 117: return 0x2E;  /* Forward Delete */
+        case 53: return 0x1B;   /* Escape */
+        case 123: return 0x25;  /* Left */
+        case 124: return 0x27;  /* Right */
+        case 125: return 0x28;  /* Down */
+        case 126: return 0x26;  /* Up */
+        case 115: return 0x24;  /* Home */
+        case 119: return 0x23;  /* End */
+        case 116: return 0x21;  /* Page Up */
+        case 121: return 0x22;  /* Page Down */
+        case 122: return 0x70;  /* F1 */
+        case 120: return 0x71;  /* F2 */
+        case 99:  return 0x72;  /* F3 */
+        case 118: return 0x73;  /* F4 */
+        case 96:  return 0x74;  /* F5 */
+        case 97:  return 0x75;  /* F6 */
+        case 98:  return 0x76;  /* F7 */
+        case 100: return 0x77;  /* F8 */
+        case 101: return 0x78;  /* F9 */
+        case 109: return 0x79;  /* F10 */
+        case 103: return 0x7A;  /* F11 */
+        case 111: return 0x7B;  /* F12 */
+        default:  return 0;
+    }
+}
+
+@interface HWHGameView : NSView <NSTextInputClient>
+@property (strong) NSTrackingArea *tracking;
+@property (strong) NSAttributedString *marked;
+@property (strong) NSEvent *keyEvent;   /* the keyDown being interpreted */
+@end
+
+@implementation HWHGameView
+
+- (instancetype)initWithFrame:(NSRect)frame {
+    if ((self = [super initWithFrame:frame])) {
+        _marked = [[NSAttributedString alloc] initWithString:@""];
+    }
+    return self;
+}
+
+- (BOOL)acceptsFirstResponder { return YES; }
+- (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
+- (void)resetCursorRects { [self addCursorRect:[self bounds] cursor:[NSCursor arrowCursor]]; }
+
+- (void)updateTrackingAreas {
+    [super updateTrackingAreas];
+    if (_tracking) [self removeTrackingArea:_tracking];
+    _tracking = [[NSTrackingArea alloc] initWithRect:[self bounds]
+                                              options:NSTrackingMouseMoved |
+                                                      NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect
+                                                owner:self userInfo:nil];
+    [self addTrackingArea:_tracking];
+}
+
+/* an event's place in the game's client space (640x460, y down) */
+- (NSPoint)clientPoint:(NSEvent *)event {
+    NSPoint p = [self convertPoint:[event locationInWindow] fromView:nil];
+    NSSize b = [self bounds].size;
+    return NSMakePoint(p.x * kClientW / b.width, (b.height - p.y) * kClientH / b.height);
+}
+
+/* ── The pointer ── */
+- (void)mouseMoved:(NSEvent *)event {
+    NSPoint p = [self clientPoint:event];
+    hwh_input_mouse(HWH_MOUSE_MOVE, (int)p.x, (int)p.y, 0, modifier_flags(event.modifierFlags));
+}
+- (void)mouseDragged:(NSEvent *)event {
+    NSPoint p = [self clientPoint:event];
+    hwh_input_mouse(HWH_MOUSE_MOVE, (int)p.x, (int)p.y, 1, modifier_flags(event.modifierFlags));
+}
+- (void)mouseDown:(NSEvent *)event {
+    NSPoint p = [self clientPoint:event];
+    hwh_input_mouse(HWH_MOUSE_DOWN, (int)p.x, (int)p.y, 1, modifier_flags(event.modifierFlags));
+}
+- (void)mouseUp:(NSEvent *)event {
+    NSPoint p = [self clientPoint:event];
+    hwh_input_mouse(HWH_MOUSE_UP, (int)p.x, (int)p.y, 0, modifier_flags(event.modifierFlags));
+}
+- (void)rightMouseDown:(NSEvent *)event {
+    NSPoint p = [self clientPoint:event];
+    hwh_input_mouse(HWH_MOUSE_RDOWN, (int)p.x, (int)p.y, 0, modifier_flags(event.modifierFlags));
+}
+- (void)rightMouseUp:(NSEvent *)event {
+    NSPoint p = [self clientPoint:event];
+    hwh_input_mouse(HWH_MOUSE_RUP, (int)p.x, (int)p.y, 0, modifier_flags(event.modifierFlags));
+}
+
+/* The scroll wheel and the trackpad. A mouse's wheel reports notches (a
+ * line each); a trackpad reports points, in phases: the fingers' own
+ * movement, then momentum. */
+- (void)scrollWheel:(NSEvent *)event {
+    NSPoint p = [self clientPoint:event];
+    int phase = HWH_WHEEL_CHANGED;
+    if (event.momentumPhase != NSEventPhaseNone) {
+        phase = HWH_WHEEL_MOMENTUM;
+    } else if (event.phase & NSEventPhaseBegan) {
+        phase = HWH_WHEEL_BEGAN;
+    } else if (event.phase & (NSEventPhaseEnded | NSEventPhaseCancelled)) {
+        phase = HWH_WHEEL_ENDED;
+    }
+    hwh_input_wheel((int)p.x, (int)p.y, event.hasPreciseScrollingDeltas ? 1 : 0,
+                    event.hasPreciseScrollingDeltas ? event.scrollingDeltaX : event.deltaX,
+                    event.hasPreciseScrollingDeltas ? event.scrollingDeltaY : event.deltaY,
+                    phase, modifier_flags(event.modifierFlags));
+}
+
+/* ── The keys, through the text-input system ── */
+- (void)keyDown:(NSEvent *)event {
+    self.keyEvent = event;
+    [self interpretKeyEvents:@[ event ]];
+    self.keyEvent = nil;
+}
+- (void)keyUp:(NSEvent *)event {
+    int vk = windows_vk(event.keyCode);
+    if (vk)
+        hwh_input_key(vk, 0, modifier_flags(event.modifierFlags));
+}
+
+- (NSArray<NSAttributedStringKey> *)validAttributesForMarkedText { return @[]; }
+- (BOOL)hasMarkedText { return self.marked.length > 0; }
+- (NSRange)markedRange { return self.marked.length ? NSMakeRange(0, self.marked.length) : NSMakeRange(NSNotFound, 0); }
+- (NSRange)selectedRange { return NSMakeRange(NSNotFound, 0); }
+- (NSAttributedString *)attributedSubstringForProposedRange:(NSRange)range actualRange:(NSRangePointer)actual { return nil; }
+- (NSAttributedString *)attributedStringForProposedRange:(NSRange)range actualRange:(NSRangePointer)actual { return nil; }
+- (NSUInteger)characterIndexForPoint:(NSPoint)point { return 0; }
+- (CGFloat)fractionOfDistanceThroughGlyphForPoint:(NSPoint)point { return 0; }
+- (CGFloat)baselineDeltaForCharacterAtIndex:(NSUInteger)index { return 0; }
+- (NSWindowLevel)windowLevel { return g_win ? [g_win level] : NSNormalWindowLevel; }
+- (BOOL)drawsItsOwnCharacter:(NSUInteger)glyphIndex { return NO; }
+
+/* A composition in progress: kept, not shown (the engine draws its own
+ * text), and handed over when it is committed. */
+- (void)setMarkedText:(id)string selectedRange:(NSRange)selected replacementRange:(NSRange)replacement {
+    NSString *s = [string isKindOfClass:[NSAttributedString class]] ? [string string] : string;
+    self.marked = [[NSAttributedString alloc] initWithString:s ?: @""];
+}
+- (void)unmarkText { self.marked = [[NSAttributedString alloc] initWithString:@""]; }
+
+- (void)insertText:(id)string replacementRange:(NSRange)replacement {
+    NSString *s = [string isKindOfClass:[NSAttributedString class]] ? [string string] : string;
+    [self unmarkText];
+    /* one composed character (a base and its combining marks, or a pair) at a time */
+    [s enumerateSubstringsInRange:NSMakeRange(0, s.length)
+                           options:NSStringEnumerationByComposedCharacterSequences
+                        usingBlock:^(NSString *sub, NSRange r, NSRange er, BOOL *stop) {
+                            uint16_t units[16];
+                            if (sub.length > 16) return;
+                            [sub getCharacters:units range:NSMakeRange(0, sub.length)];
+                            hwh_input_text(units, (int)sub.length);
+                        }];
+}
+
+/* The text system's commands: the event's key code says which Windows key
+ * it is. */
+- (void)doCommandBySelector:(SEL)selector {
+    NSEvent *e = self.keyEvent;
+    int vk = e ? windows_vk(e.keyCode) : 0;
+    if (vk)
+        hwh_input_key(vk, 1, e ? modifier_flags(e.modifierFlags) : 0);
+}
+
+/* Where the caret is, on screen: the input methods put their candidate
+ * window there. */
+- (NSRect)firstRectForCharacterRange:(NSRange)range actualRange:(NSRangePointer)actual {
+    int x = 0, y = 0, h = 12;
+    if (!hwh_input_caret_rect(&x, &y, &h)) { x = kClientW / 2; y = kClientH / 2; }
+    NSRect content = [g_win convertRectToScreen:[self bounds]];
+    return NSMakeRect(content.origin.x + x, content.origin.y + content.size.height - y - h, 1, h);
+}
+
+@end
+
+/* RECOMP_BACKGROUND: the process becomes an accessory and its window is
+ * ordered behind everything, so a scripted drive never takes the keyboard
+ * or the front of a desktop someone is using. Input still arrives through
+ * RECOMP_INPUT_SCRIPT and frames through RECOMP_CAPTURE. A message box
+ * still needs RECOMP_MESSAGEBOX=auto (a modal alert would want the
+ * front), and a file dialog is not available. */
+static bool g_background(void) {
+    static int b = -1;
+    if (b < 0) b = getenv("RECOMP_BACKGROUND") ? 1 : 0;
+    return b != 0;
+}
+
 static void ensure_app(void) {
     if (g_built) return;
     [NSApplication sharedApplication];
-    [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+    [NSApp setActivationPolicy:g_background() ? NSApplicationActivationPolicyAccessory
+                                             : NSApplicationActivationPolicyRegular];
     [NSApp finishLaunching];   /* without run(), this is what makes the window come up/key */
     g_built = YES;
 }
@@ -24,25 +244,254 @@ int hwh_app_open_window(int w, int h, const char *title) {
     NSRect r = NSMakeRect(0, 0, w, h);
     g_win = [[NSWindow alloc]
         initWithContentRect:r
-        styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable
+        styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable
         backing:NSBackingStoreBuffered
         defer:NO];
     [g_win setTitle:[NSString stringWithUTF8String:title]];
-    NSView *v = [[NSView alloc] initWithFrame:r];
+    HWHGameView *v = [[HWHGameView alloc] initWithFrame:r];
     g_win.contentView = v;
     [g_win center];
-    [g_win makeKeyAndOrderFront:nil];
-    [NSApp activateIgnoringOtherApps:YES];
+    [g_win setInitialFirstResponder:v];
+    if (g_background()) {
+        g_win.level = kCGDesktopIconWindowLevel + 1;   /* above the icons, under every window */
+        [g_win orderBack:nil];
+    } else {
+        [g_win makeKeyAndOrderFront:nil];
+        [g_win makeFirstResponder:v];
+        [NSApp activateIgnoringOtherApps:YES];
+    }
     g_view = v;
     hwh_app_pump(0.05);   /* let the window surface before Metal init */
     return 0;
 }
 
+/* MessageBox: one alert, its buttons and look taken from the type word,
+ * run modally — the engine asks and waits, as it did on Windows. */
+int hwh_app_message_box(const char *caption, const char *text, unsigned type) {
+    @autoreleasepool {
+        ensure_app();
+        NSAlert *a = [NSAlert new];
+        a.messageText = [NSString stringWithUTF8String:caption && *caption ? caption : "Hollywood High"];
+        a.informativeText = [NSString stringWithUTF8String:text ? text : ""];
+        /* The button sets of the type word's low nibble, in Windows order,
+         * each by the ID code it answers: MB_OK, MB_OKCANCEL,
+         * MB_ABORTRETRYIGNORE, MB_YESNOCANCEL, MB_YESNO, MB_RETRYCANCEL. */
+        static const int codes[6][3] = {
+            {1, 0, 0}, {1, 2, 0}, {3, 4, 5}, {6, 7, 2}, {6, 7, 0}, {4, 2, 0}};
+        static const char *const names[6][3] = {
+            {"OK", "", ""}, {"OK", "Cancel", ""}, {"Abort", "Retry", "Ignore"},
+            {"Yes", "No", "Cancel"}, {"Yes", "No", ""}, {"Retry", "Cancel", ""}};
+        static const int counts[6] = {1, 2, 3, 3, 2, 2};
+        unsigned kind = (type & 0x0F) < 6 ? (type & 0x0F) : 0;   /* an unknown set is MB_OK */
+        for (int i = 0; i < counts[kind]; i++)
+            [a addButtonWithTitle:[NSString stringWithUTF8String:names[kind][i]]];
+        switch ((type >> 4) & 0x0F) {                /* MB_ICONHAND, QUESTION, EXCLAMATION, ASTERISK */
+            case 1: a.alertStyle = NSAlertStyleCritical; break;
+            case 3: a.alertStyle = NSAlertStyleWarning; break;
+            default: a.alertStyle = NSAlertStyleInformational; break;
+        }
+        [NSApp activateIgnoringOtherApps:YES];
+        /* runModal answers NSAlertFirstButtonReturn plus the pressed button's index */
+        NSInteger pressed = (NSInteger)[a runModal] - NSAlertFirstButtonReturn;
+        return pressed >= 0 && pressed < counts[kind] ? codes[kind][pressed] : 1;
+    }
+}
+
 void *hwh_app_view(void) { return (__bridge void *)g_view; }
 
+/* Run the AppKit side until `seconds` from now. AppKit hands the window its
+ * mouse and keyboard events only through the event queue: each is taken
+ * off and sent on here. Waiting for one runs the run loop, so timers and
+ * redraws are served as before. */
 void hwh_app_pump(double seconds) {
-    NSDate *d = [NSDate dateWithTimeIntervalSinceNow:seconds];
-    [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:d];
+    @autoreleasepool {
+        NSDate *until = [NSDate dateWithTimeIntervalSinceNow:seconds];
+        for (;;) {
+            NSEvent *e = [NSApp nextEventMatchingMask:NSEventMaskAny
+                                           untilDate:until
+                                              inMode:NSDefaultRunLoopMode
+                                             dequeue:YES];
+            if (!e) break;
+            [NSApp sendEvent:e];
+        }
+    }
+}
+
+/* ── Menu bar ──
+ * The tree the HAL describes, as an NSMenu: one target per line, holding
+ * the command id it hands back. The bar opens with the application menu
+ * macOS expects; the engine's own menus follow it. */
+@interface HWHMenuTarget : NSObject
+@property (nonatomic) int command;
+- (void)pick:(id)sender;
+@end
+@implementation HWHMenuTarget
+- (void)pick:(id)sender { (void)sender; hwh_menu_pick(self.command); }
+@end
+static NSMutableArray *g_menu_targets;
+
+/* The shortcut as a Windows program spells it — "Ctrl+O", "Shift+Ctrl+X",
+ * "F5", "Del" — as a key equivalent; Ctrl reads as Command. */
+static void key_equivalent(const char *accel, NSString **chars, NSEventModifierFlags *mods) {
+    *chars = @""; *mods = 0;
+    if (!accel) return;
+    char buf[40];
+    for (int k = 0; k < 39 && accel[k]; k++) buf[k] = accel[k];
+    buf[strlen(accel) < 39 ? strlen(accel) : 39] = 0;
+    for (char *tok = strtok(buf, "+"); tok; tok = strtok(NULL, "+")) {
+        if (!strcmp(tok, "Ctrl")) { *mods |= NSEventModifierFlagCommand; continue; }
+        if (!strcmp(tok, "Shift")) { *mods |= NSEventModifierFlagShift; continue; }
+        if (!strcmp(tok, "Alt")) { *mods |= NSEventModifierFlagOption; continue; }
+        static const struct { const char *win; unichar mac; } keys[] = {
+            {"Enter", '\r'}, {"Return", '\r'}, {"Esc", 27}, {"Tab", '\t'}, {"Space", ' '},
+            {"Del", NSDeleteFunctionKey}, {"Ins", NSHelpFunctionKey}, {"Home", NSHomeFunctionKey},
+            {"End", NSEndFunctionKey}, {"PgUp", NSPageUpFunctionKey}, {"PgDn", NSPageDownFunctionKey},
+            {"Left", NSLeftArrowFunctionKey}, {"Right", NSRightArrowFunctionKey},
+            {"Up", NSUpArrowFunctionKey}, {"Down", NSDownArrowFunctionKey}};
+        int hit = 0;
+        for (unsigned k = 0; k < sizeof keys / sizeof keys[0]; k++)
+            if (!strcmp(tok, keys[k].win)) { *chars = [NSString stringWithCharacters:&keys[k].mac length:1]; hit = 1; break; }
+        /* a capital letter is how a Windows menu writes the key, not Shift */
+        if (!hit && tok[0]) {
+            unichar c = (unichar)(unsigned char)tok[0];
+            if (!(*mods & NSEventModifierFlagShift) && c >= 'A' && c <= 'Z') c = (unichar)(c + 32);
+            *chars = [NSString stringWithFormat:@"%C", c];
+        }
+    }
+    if (![*chars length]) *mods = 0;
+}
+
+/* macOS appends its own services to a menu that opens (Writing Tools,
+ * AutoFill, the dictation and emoji items). The engine's menus are the
+ * engine's: a line nobody of ours answers for goes. */
+@interface HWHMenuDelegate : NSObject <NSMenuDelegate>
+@end
+@implementation HWHMenuDelegate
+- (void)menuNeedsUpdate:(NSMenu *)menu {
+    for (NSInteger k = menu.numberOfItems - 1; k >= 0; k--) {
+        NSMenuItem *it = [menu itemAtIndex:k];
+        if (!it.target && !it.isSeparatorItem) [menu removeItem:it];
+    }
+}
+/* They come back after that, just before display: asked line by line, each
+ * of ours is shown and the rest are not. */
+- (BOOL)menu:(NSMenu *)menu updateItem:(NSMenuItem *)item atIndex:(NSInteger)index shouldCancel:(BOOL)shouldCancel {
+    (void)menu; (void)index; (void)shouldCancel;
+    return item.target != nil || item.isSeparatorItem;
+}
+@end
+
+static void build_menu(NSMenu *m, const hwh_menu_item *items, int n) {
+    m.autoenablesItems = NO;
+    static HWHMenuDelegate *delegate;
+    if (!delegate) delegate = [HWHMenuDelegate new];
+    m.delegate = delegate;
+    int i = 0;
+    while (i < n) {
+        const hwh_menu_item *it = &items[i];
+        i += 1 + (it->nchildren > 0 ? it->nchildren : 0);
+        if (!it->title || (it->flags & HWH_MENU_SEP)) {
+            [m addItem:[NSMenuItem separatorItem]];
+            continue;
+        }
+        HWHMenuTarget *t = [HWHMenuTarget new];
+        t.command = it->id;
+        [g_menu_targets addObject:t];
+        NSMenuItem *mi = [[NSMenuItem alloc] initWithTitle:[NSString stringWithUTF8String:it->title]
+                                                   action:@selector(pick:) keyEquivalent:@""];
+        mi.target = t;
+        mi.enabled = (it->flags & HWH_MENU_DISABLED) ? NO : YES;
+        mi.state = (it->flags & HWH_MENU_CHECKED) ? NSControlStateValueOn : NSControlStateValueOff;
+        NSString *chars; NSEventModifierFlags mods;
+        key_equivalent(it->accel, &chars, &mods);
+        mi.keyEquivalent = chars;
+        mi.keyEquivalentModifierMask = mods;
+        [m addItem:mi];                           /* an item belongs to one menu: it is made in it */
+        if (it->nchildren > 0) {
+            NSMenu *sub = [NSMenu new];
+            build_menu(sub, it->children, it->nchildren);
+            [m setSubmenu:sub forItem:mi];
+        }
+    }
+}
+
+void hwh_app_set_menu(const hwh_menu_item *items, int n) {
+    @autoreleasepool {
+        ensure_app();
+        g_menu_targets = [NSMutableArray new];
+        NSMenu *bar = [NSMenu new];
+        bar.autoenablesItems = NO;
+        NSMenuItem *appItem = [NSMenuItem new];
+        NSMenu *appMenu = [NSMenu new];
+        appMenu.title = @"Hollywood High";
+        [appMenu addItem:[[NSMenuItem alloc] initWithTitle:@"Quit Hollywood High"
+                                                  action:@selector(terminate:) keyEquivalent:@"q"]];
+        appItem.submenu = appMenu;
+        [bar addItem:appItem];
+        if (items && n > 0) build_menu(bar, items, n);   /* the tree's top lines are the bar's menus */
+        [NSApp setMainMenu:bar];
+    }
+}
+
+/* File dialogs: the engine's filter string as the panel's allowed types.
+ * The string is pairs — a description, then its patterns ("*.hhi;*.txt")
+ * — each ended by a NUL, the whole ended by an empty one; a "*.*" or "*"
+ * pattern lets anything be chosen. */
+static BOOL filter_types(const char *filters, NSArray<UTType *> **types) {
+    *types = nil;
+    if (!filters) return NO;
+    NSMutableArray<UTType *> *uts = [NSMutableArray new];
+    const char *p = filters;
+    while (*p) {
+        p += strlen(p) + 1;                         /* the description: the panel lists its own kind column */
+        if (!*p) break;
+        const char *pat = p;
+        p += strlen(pat) + 1;
+        for (const char *s = pat; *s; ) {
+            const char *semi = strchr(s, ';');
+            size_t n = semi ? (size_t)(semi - s) : strlen(s);
+            NSString *one = [[NSString stringWithUTF8String:s] substringToIndex:n];
+            if ([one isEqualToString:@"*.*"] || [one isEqualToString:@"*"]) return NO;   /* anything: no list */
+            NSRange dot = [one rangeOfString:@"." options:NSBackwardsSearch];
+            if (dot.location != NSNotFound && dot.location + 1 < one.length) {
+                UTType *t = [UTType typeWithFilenameExtension:[[one substringFromIndex:dot.location + 1] lowercaseString]];
+                if (t && ![uts containsObject:t]) [uts addObject:t];
+            }
+            s += semi ? n + 1 : n;
+        }
+    }
+    *types = uts.count ? uts : nil;
+    return *types != nil;
+}
+
+int hwh_app_file_dialog(int save, const char *title, const char *name, const char *dir,
+                        const char *filters, char *out, int outsz) {
+    @autoreleasepool {
+        ensure_app();
+        NSSavePanel *panel = save ? [NSSavePanel savePanel] : [NSOpenPanel openPanel];
+        NSArray<UTType *> *types;
+        if (filter_types(filters, &types)) panel.allowedContentTypes = types;
+        if (!save) {
+            NSOpenPanel *op = (NSOpenPanel *)panel;
+            op.canChooseDirectories = NO;
+            op.canChooseFiles = YES;
+        }
+        if (title && *title) panel.title = [NSString stringWithUTF8String:title];
+        if (name && *name) panel.nameFieldStringValue = [NSString stringWithUTF8String:name];
+        NSString *d = dir && *dir ? [NSString stringWithUTF8String:dir] : nil;
+        if (d) {
+            d = [d stringByExpandingTildeInPath];
+            panel.directoryURL = [NSURL fileURLWithPath:d];
+        }
+        [NSApp activateIgnoringOtherApps:YES];
+        if ([panel runModal] != NSModalResponseOK) return 0;
+        NSString *chosen = [[panel URL] path] ?: panel.URL.path;
+        if (!chosen) return 0;
+        const char *u = chosen.UTF8String;
+        if (!u || (int)strlen(u) >= outsz) return 0;
+        strcpy(out, u);
+        return 1;
+    }
 }
 
 int hwh_write_png(const char *path, const uint8_t *rgb, int w, int h) {
@@ -63,8 +512,8 @@ int hwh_write_png(const char *path, const uint8_t *rgb, int w, int h) {
             CFRelease(dst);
         }
         if (img) CGImageRelease(img);
-        if (dp) CFRelease(dp);
-        if (cs) CFRelease(cs);
+        if (dp) CGDataProviderRelease(dp);
+        if (cs) CGColorSpaceRelease(cs);
         return ok;
     }
 }
