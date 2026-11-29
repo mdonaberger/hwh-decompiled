@@ -47,7 +47,7 @@ if ! clang -o "$OUT/hwh16" "$OUT"/*.o \
      -framework Metal -framework AppKit -framework Foundation -framework QuartzCore \
      -framework CoreGraphics -framework CoreText -framework AudioToolbox -framework CoreAudio \
      -framework UniformTypeIdentifiers \
-     -lc++ -lz > /tmp/hwh_link.log 2>&1; then
+     -lc++ -lz -Wl,-stack_size,0x20000000 > /tmp/hwh_link.log 2>&1; then
     grep -v alignment /tmp/hwh_link.log || true
     echo "BUILD FAILED: link errors" >&2
     rm -rf "$OUT"

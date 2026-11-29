@@ -58,6 +58,15 @@ recomp_jump_ctx *recomp_jump_env(void);
 int  recomp_jump_save(recomp_jump_ctx *ctx);
 void recomp_jump_restore(recomp_jump_ctx *ctx, int value);
 
+/* Called by a lifted function just before it transfers to another by a
+ * guest jump, as a tail call: the function is giving up its frame to the
+ * block it jumps to. The point it took is passed on, so that the block
+ * entered still counts as entered where this function was and goes on
+ * owning the same try frame. (tools/lift/patch_tail_jumps.py writes these
+ * calls: the lift runs each guest basic block as a host call, and only a
+ * real tail call keeps a guest loop from nesting on the host stack.) */
+void recomp_jump_handoff(void);
+
 /* Arrived here by a jump: run the catch block's lifted entry in this
  * function's frame. The caller then returns from its function. */
 void recomp_jump_resume(CPU *cpu);
