@@ -499,6 +499,16 @@ void dump_fn_ring(int n) {
     for (unsigned i = start; i < total; i++)
         fprintf(stderr, "  %s\n", g_fn_ring[i & 4095]);
 }
+
+/* RECOMP_RING_TAIL=N: the last N lifted-function entries, printed at exit —
+ * the ring as it stands when the guest aborts. */
+static void ring_tail_dump(void) {
+    const char *e = getenv("RECOMP_RING_TAIL");
+    dump_fn_ring(e ? atoi(e) : 400);
+}
+__attribute__((constructor)) static void ring_tail_arm(void) {
+    if (getenv("RECOMP_RING_TAIL")) atexit(ring_tail_dump);
+}
 void trace_window_poll(void) {
     if (tw_armed && g_fn_ring_pos - tw_pos >= 600) {
         tw_armed = 0;

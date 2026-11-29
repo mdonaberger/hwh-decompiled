@@ -12875,3 +12875,113 @@ port follow the Mac's caption clock (not the Win95 engine's behaviour);
 or obtain a Win95 recording for timing.
 
 The four version-100 plays cannot be scored until the gate is resolved.
+
+## 2026-11-28, late: the stock program runs on Windows; the gate observed; the "parked block" is unimplemented clipping
+
+**The stock VM has sound now.** The "requires 16 bit sound" box came
+from broken driver files, not from Windows: the wave driver I had
+extracted by hand was 22 KB with a zeroed NE pointer (the real one is
+90 KB). The fix was Creative's own installer — `INSTALL.EXE` from the
+"Creative Labs Sound Blaster 16AWE" package, run under DOSBox-X — which
+copied `SB16SND.DRV` (90048), `SB16FM.DRV` (4048), `SB16AUX.DRV` (27696)
+and `VSBPD.386` (68646) into `SYSTEM` and wrote its own lines into
+`SYSTEM.INI` (`[386Enh] device=vsbpd.386`; `[sndblst.drv]` with `Port`,
+`Int`, `dma`, `hdma`, `MidiPort`, `DmaChannel`, `HDmaChannel`; `[drivers]`
+wave, midi, aux, mixer). The installed `SYSTEM.INI`, `WIN.INI`, the
+emulator's start-up lines and the drivers' digests are kept in
+`evidence/stock-vm-win31/`. Mouse clicks in Windows 3.1 reach this
+emulator only as real system events; a click is sent only after the
+keyboard and mouse have been idle for some seconds, and the app that was
+in front goes back there.
+
+**Observed on Windows 3.1 — the original program** (`iso_extract`'s
+HH16.EXE, MAIN16.DLL, UNMAIN16.DLL; `win /b c:\hhw\hh16.exe
+c:\hhw\jjfood.hhi`):
+
+- **Locked.** "Whoops! This show was created using the original
+  "Hollywood". To play this show run "Unlock Hollywood" or install the
+  original "Hollywood" on this system." with one OK button, over the
+  title screen (`jjfood-locked-whoops.png`). After OK the window closes,
+  and only then does the program run its sound check: the "16 bit sound"
+  box I kept meeting earlier was that exit-time check failing on the
+  broken driver, shown after the refusal — not a substitute for it.
+- **Unlocked** (the stock Unlock dialog: secret code `D B T D`, key
+  `T T H` from the keygen; `THEATRIX.INI` then holds `ID951=TTH`).
+  JJFOOD opens in the editor (`jjfood-unlocked-editor.png`): the black
+  lobby stage, the Add Scene / Edit Scene / Theater buttons, the
+  Narrator box, the star, and the script text cut cleanly at its text
+  area; the picture is the same 25 s later.
+
+So the earlier inference that the stock program "exits silently" on a
+version-100 play is withdrawn for Windows as it was for the Mac.
+
+**The "parked text block" was no parked block: the port had no clip
+regions.** Watching columns 638–639 of the frame: the editor's script
+lines (`TextOut` at x = 101 and at x = 633, 15.8 s in) painted them, and
+nothing in the theatre repaints the last two columns (its first frame
+blit is 638 wide, and the engine's own `WM_ERASEBKGND` handler
+`seg089_09C2` paints its background and answers "handled" without the
+default procedure). The engine clips that text itself: 37 times per open
+it calls `CreateRectRgnIndirect` with **(6, 318, 618, 456)** — its text
+area, ending at the scrollbar — then `SelectClipRgn`, `OffsetClipRgn`,
+and clears the clip afterwards. The port's `SelectClipRgn`,
+`IntersectClipRect`, `OffsetClipRgn`, `CreateRectRgnIndirect` and
+`GetClipBox` were success-only stubs.
+
+Change, `recomp/hal/gdi16_mac.c`: a DC carries a clip rectangle in
+device units; a region keeps its rectangle (handles `0x0600`+index,
+freed by `DeleteObject`); the clip is applied in `TextOut`, `FillRect`,
+`BitBlt`, `StretchBlt`, `StretchDIBits` and `SetDIBitsToDevice`.
+Measured on BIOCLASS, paced, shift 200, 392 pairs:
+
+| | raw MAE | structure (blur 2), mean | median | p90 |
+|---|---|---|---|---|
+| before | 5.807 | 1.324 | 1.286 | 1.683 |
+| after | **5.775** | **1.291** | 1.253 | 1.650 |
+
+Every statistic moved by the 0.03 the mask had predicted. Withdrawn:
+"[VERIFY] that the original parks the block just outside a 640-wide
+client". What stays in those two columns under the theatre is the
+editor's own background, near black.
+
+**The gate, measured further.**
+
+- *Never entered.* By function census (`RECOMP_FN_COUNT`), on JJFOOD and
+  on BIOCLASS, by the request route and by the command line
+  (`RECOMP_CMDLINE_PLAY=c:\hhw\jjfood.hhi`, the stock's own command):
+  none of `seg023_13A8`, `13B0`, `1B12`, `1B16`, `0387`, `038B`,
+  `seg026_15B2` runs. BIOCLASS by command line runs to exit 0; JJFOOD
+  aborts.
+- *What the gate is.* In the image (segment base `0x2BCE0`),
+  `0x1A9E–0x1B15` is data — a jump table and exception-frame records —
+  so the lift's `seg023_1AD0`, `1ADE`, `1AEC` are data decoded as code.
+  `1B12` is a thunk and `1B16` the gate: it registers an exception frame
+  whose table is `0017:1AEC`, calls `seg023_0387` → `038B`, which takes
+  the pending document from `ds:[4F48]` and refuses when its version word
+  `+0x117` is 100 (the two strings at `ds:13B0` and `ds:145B`, the box
+  built by `seg017_085A` with caption id `0xD3`), then releases `[4F48]`
+  and `[4F50]`.
+- *How the original reaches it: a C++ virtual.* The vtable at
+  `0017:1227` has slots `133A`, `134E`, `1360`, `1372`, `1384`, `13A8`,
+  `13BA` (with companions at `1C6B…1CD0`); `13A8` is the block that
+  calls the gate's thunk. The class is registered as a streamable class
+  (the record at `0017:12BB` holds the vtable pointer). The port never
+  calls that slot on any play: with `RECOMP_LOG_DISPATCH` the set of
+  indirect far-call targets is the same, all 144, for JJFOOD up to its
+  abort and for BIOCLASS.
+- *Where the port's locked open ends.* `… seg070_0791 → seg081_1784 →
+  seg064_151D → seg057_0E51 → seg058_18CA → seg058_1519` and the throw.
+  The reporter is handed `003A:17B5`, whose words are all zero.
+- A new instrument: `RECOMP_RING_TAIL=N` prints the last N lifted
+  function entries at exit — the ring as it stands at an abort.
+
+**Two traps of this pass.** A play request without its extension
+(`BIOCLASS`, not `BIOCLASS.HHI`) takes a different route and aborts even
+on a working play; and this shell stops at the first command that
+returns non-zero, so a failed build was followed twice by a run of the
+old binary.
+
+**Open, in order.** (1) Which code in the original calls the vtable slot
+`0017:13A8` — a caller the port never reaches even on working plays.
+(2) Then the refusal in the port (text and box) and the unlocked play,
+and the `jjfood`/`philned` scoring. (3) The timing decision stands.

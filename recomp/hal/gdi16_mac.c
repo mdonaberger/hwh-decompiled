@@ -87,6 +87,8 @@ static struct {
     int vo_x, vo_y;        /* viewport origin (SetViewportOrgEx) */
     int wo_x, wo_y;        /* window origin (SetWindowOrgEx) */
     uint16_t owner;         /* the window a display DC is a window's own for; 0 = none */
+    int clip_on;            /* a clip rectangle is set on this DC (device units) */
+    int cl, ct, cr, cb;     /* its left, top, right, bottom */
 } g_dcs[MAXDC];
 static int g_ndc;
 
@@ -95,7 +97,7 @@ static struct { int used; int w, h; uint8_t bpp; uint8_t *bits; uint8_t *pal;
 static int g_nbmp;
 static struct { int used; uint32_t color; } g_brushes[MAXOBJ];
 static struct { int used; uint32_t color; int style; } g_pens[MAXOBJ];
-static struct { int used; } g_rgn[MAXOBJ];
+static struct { int used; int has_rect; int l, t, r, b; } g_rgn[MAXOBJ];   /* a rectangle, or a region of no known shape */
 
 /* ── Fonts ── typed handles 0x0400+idx; each entry wraps a face from fonts/
  * (font_mac.c). A DC's cur_font selects one; text extent, metrics and
@@ -148,6 +150,7 @@ static void dc_init(int i, int is_screen) {
     g_dcs[i].bk_mode = 1; g_dcs[i].cur_bmp = 0;
     g_dcs[i].cur_font = -1; g_dcs[i].cur_brush = -1; g_dcs[i].txt_set = g_dcs[i].bk_set = 0;
     g_dcs[i].vo_x = g_dcs[i].vo_y = g_dcs[i].wo_x = g_dcs[i].wo_y = 0;
+    g_dcs[i].clip_on = 0;
 }
 
 /* Handle 5 is the display DC (GetDC / BeginPaint). Its surface is the
@@ -255,6 +258,47 @@ static void dc_to_device(uint16_t hdc, int *x, int *y) {
     dc_org_get(hdc, 0, &vx, &vy);
     dc_org_get(hdc, 1, &wx, &wy);
     *x += vx - wx; *y += vy - wy;
+}
+
+/* ── Clip rectangles ──
+ * A DC's clip rectangle, in device units (0 = none is set). The engine
+ * selects a rectangle region around its script text (6,318,618,456 on the
+ * editor's canvas: the text stops at the scrollbar) and clears it again;
+ * with no clip the lines ran on to the frame's edge and stayed there under
+ * the theatre, which never repaints its last two columns. */
+#define HRGN_H(i) ((uint16_t)(0x0600u + (uint16_t)(i)))
+static int dc_clip(uint16_t hdc, int *l, int *t, int *r, int *b) {
+    int di = dc_index(hdc);
+    if (di < 0 || !g_dcs[di].clip_on) return 0;
+    *l = g_dcs[di].cl; *t = g_dcs[di].ct; *r = g_dcs[di].cr; *b = g_dcs[di].cb;
+    return 1;
+}
+/* narrow a destination rectangle to the DC's clip; returns 0 when nothing is left */
+static int dc_clip_rect(uint16_t hdc, int *l, int *t, int *r, int *b) {
+    int cl, ct, cr, cb;
+    if (!dc_clip(hdc, &cl, &ct, &cr, &cb)) return 1;
+    if (*l < cl) *l = cl;
+    if (*t < ct) *t = ct;
+    if (*r > cr) *r = cr;
+    if (*b > cb) *b = cb;
+    return *r > *l && *b > *t;
+}
+static int rgn_new(int has_rect, int l, int t, int r, int b) {
+    for (int i = 0; i < MAXOBJ; i++)
+        if (!g_rgn[i].used) {
+            g_rgn[i].used = 1; g_rgn[i].has_rect = has_rect;
+            g_rgn[i].l = l; g_rgn[i].t = t; g_rgn[i].r = r; g_rgn[i].b = b;
+            return (int)HRGN_H(i + 1);
+        }
+    return 0;
+}
+static int rgn_index(uint16_t hrgn) {
+    int i = (int)(hrgn & 0xFFu) - 1;
+    return ((hrgn & 0xFF00u) == 0x0600u && i >= 0 && i < MAXOBJ && g_rgn[i].used) ? i : -1;
+}
+/* the region type a DC's clip answers with: NULLREGION 1, SIMPLEREGION 2 */
+static int dc_clip_type(int di) {
+    return g_dcs[di].clip_on && g_dcs[di].cr > g_dcs[di].cl && g_dcs[di].cb > g_dcs[di].ct ? 2 : 1;
 }
 
 /* ── Colors and brushes ──
@@ -469,6 +513,7 @@ void gdi_fillrect(CPU *cpu) {
         dc_to_device(hdc, &l, &t); dc_to_device(hdc, &r, &b);
         if (l < 0) l = 0; if (t < 0) t = 0;
         if (r > D.w) r = D.w; if (b > D.h) b = D.h;
+        if (!dc_clip_rect(hdc, &l, &t, &r, &b)) { ret16(cpu, 1, 8); return; }   /* outside the DC's clip */
         for (int y = t; y < b; y++)
             if (r > l) memset(D.px + (size_t)y * D.w + l, color, (size_t)(r - l));
     }
@@ -587,17 +632,20 @@ static uint8_t dib_pixel(const struct gdib *D, uint8_t *bits, int x, int row) {
 /* blit the DIB region [sx, sy, dw, dh] onto the surface at (dx, dy), 1:1,
  * both rects clipped; returns the rows drawn */
 static int dib_blit(struct gsurf *D, int dx, int dy, int dw, int dh,
-                    const struct gdib *S, uint8_t *bits, int sx, int sy) {
+                    const struct gdib *S, uint8_t *bits, int sx, int sy, const int *clip) {
+    /* clip: the destination DC's clip rectangle (l, t, r, b in device units), or NULL */
     if (!D->px || !bits) return 0;
     int rows = 0;
     for (int r = 0; r < dh; r++) {
         int drow = dy + r;
         if (drow < 0 || drow >= D->h) continue;
+        if (clip && (drow < clip[1] || drow >= clip[3])) continue;
         int srow = sy + r;
         if (srow < 0 || srow >= S->h) continue;
         for (int c = 0; c < dw; c++) {
             int dcol = dx + c;
             if (dcol < 0 || dcol >= D->w) continue;
+            if (clip && (dcol < clip[0] || dcol >= clip[2])) continue;
             int scol = sx + c;
             if (scol < 0 || scol >= S->w) continue;
             D->px[(size_t)drow * D->w + dcol] = dib_pixel(S, bits, scol, srow);
@@ -718,6 +766,13 @@ void GDI_DELETEOBJECT(CPU *cpu) {
     if (range == 0x0400u) {                   /* a font from CreateFontIndirect */
         int fi = (int)i - 1;
         if (fi >= 0 && fi < MAXFNT) g_fnts[fi].used = 0;
+        ret16(cpu, 1, 2);
+        return;
+    }
+    if (range == 0x0600u) {                   /* a region: its slot is free again */
+        int ri = rgn_index(h);
+        if (ri < 0) { ret16(cpu, 0, 2); return; }
+        g_rgn[ri].used = 0;
         ret16(cpu, 1, 2);
         return;
     }
@@ -1071,6 +1126,13 @@ void GDI_BITBLT(CPU *cpu) {
         if (dy0 < 0) { sy0 -= dy0; h0 += dy0; dy0 = 0; }
         if (dx0 + w0 > D.w) w0 = D.w - dx0;
         if (dy0 + h0 > D.h) h0 = D.h - dy0;
+        int cl, ct, cr, cb;
+        if (dc_clip(dst_dc, &cl, &ct, &cr, &cb)) {   /* the destination's clip rectangle (device units) */
+            if (dx0 < cl) { sx0 += cl - dx0; w0 -= cl - dx0; dx0 = cl; }
+            if (dy0 < ct) { sy0 += ct - dy0; h0 -= ct - dy0; dy0 = ct; }
+            if (dx0 + w0 > cr) w0 = cr - dx0;
+            if (dy0 + h0 > cb) h0 = cb - dy0;
+        }
         /* real raster ops — the engine's sprite path is
          * SRCAND(0x8800C6) with a 1-bpp mask then SRCPAINT(0xEE0086) with
          * the sprite, NOTSRCCOPY(0x330008)/SRCCOPY(0xCC0020) elsewhere.
@@ -1307,6 +1369,8 @@ static void gdi_text_blit(uint16_t hdc, int x, int y, const char *text) {
     struct gsurf D = dc_surface(hdc);
     if (!D.px || !D.w || !D.h) return;
     int di = dc_index(hdc);
+    int cl = 0, ct = 0, cr = D.w, cb = D.h;    /* where this DC may draw: its clip, else the whole surface */
+    if (di >= 0 && g_dcs[di].clip_on) { cl = g_dcs[di].cl; ct = g_dcs[di].ct; cr = g_dcs[di].cr; cb = g_dcs[di].cb; }
     /* the text color: the engine's SetTextColor when it set one on this DC,
      * else the bright index the bring-up bitmap font always used */
     uint8_t col = 0x0F;
@@ -1327,10 +1391,10 @@ static void gdi_text_blit(uint16_t hdc, int x, int y, const char *text) {
             for (int row = 0; row < 8; row++) {
                 unsigned char bits = g_font8x8[c - 32][row];
                 int py = y + row;
-                if (py < 0 || py >= D.h) continue;
+                if (py < ct || py >= cb) continue;
                 for (int ccol = 0; ccol < 8; ccol++) {
                     int px = x + ccol;
-                    if (px < 0 || px >= D.w) continue;
+                    if (px < cl || px >= cr) continue;
                     if (bits & (1u << ccol)) D.px[py * D.w + px] = col;
                 }
             }
@@ -1344,10 +1408,10 @@ static void gdi_text_blit(uint16_t hdc, int x, int y, const char *text) {
         uint8_t bg = (uint8_t)colorref_to_index(g_dcs[di].bk_color);
         for (int r = 0; r < h; r++) {
             int py = y + r;
-            if (py < 0 || py >= D.h) continue;
+            if (py < ct || py >= cb) continue;
             for (int c = 0; c < adv; c++) {
                 int px = x + c;
-                if (px >= 0 && px < D.w) D.px[py * D.w + px] = bg;
+                if (px >= cl && px < cr) D.px[py * D.w + px] = bg;
             }
         }
     }
@@ -1357,10 +1421,10 @@ static void gdi_text_blit(uint16_t hdc, int x, int y, const char *text) {
     hwh_font_draw(f, (const uint8_t *)text, n, mask, stride);
     for (int r = 0; r < h; r++) {
         int py = y + r;
-        if (py < 0 || py >= D.h) continue;
+        if (py < ct || py >= cb) continue;
         for (int c = 0; c < adv; c++) {
             int px = x + c;
-            if (px < 0 || px >= D.w) continue;
+            if (px < cl || px >= cr) continue;
             if (mask[r * stride + c]) D.px[py * D.w + px] = col;
         }
     }
@@ -1421,7 +1485,9 @@ void GDI_STRETCHDIBITS(CPU *cpu) {
     { static int n; if (n++ < 6)
         fprintf(stderr, "[gdi16] StretchDIBits %dx%d bpp=%d -> dst %04X @%d,%d %dx%d\n",
                 S.w, S.h, S.bpp, hdc, dx, dy, dw, dh); }
-    int rows = dib_blit(&D, dx, dy, dw, dh, &S, bits, sx, sy);
+    int clipbox[4];
+    const int *clip = dc_clip(hdc, &clipbox[0], &clipbox[1], &clipbox[2], &clipbox[3]) ? clipbox : NULL;
+    int rows = dib_blit(&D, dx, dy, dw, dh, &S, bits, sx, sy, clip);
     ret(cpu, 32);
     cpu->ax = (uint16_t)rows; cpu->dx = 0;
 }
@@ -1444,7 +1510,7 @@ void GDI_SETDIBITS(CPU *cpu) {
     }
     struct gsurf B = { g_bmps[bi].bits, g_bmps[bi].w, g_bmps[bi].h };
     int rows = (lines && lines <= S.h) ? lines : S.h;
-    int drawn = dib_blit(&B, 0, start, S.w, rows, &S, bits, 0, start);
+    int drawn = dib_blit(&B, 0, start, S.w, rows, &S, bits, 0, start, NULL);
     { /* confirmation: the 1-bpp sprite masks fill here (previously
        * inferred from the lift site only) — log the first 8. */
       static int sn; if (sn++ < 8) {
@@ -1473,7 +1539,9 @@ void GDI_SETDIBITSTODEVICE(CPU *cpu) {
     { static int sn; if (sn++ < 12)
         fprintf(stderr, "[setd2d] #%d hdc=%04X d=(%d,%d) %dx%d s=(%d,%d) hdr=%dx%d bpp=%d bits=%04X:%04X\n",
                 sn, hdc, dx, dy, sw, sh, sx, sy, S.w, S.h, S.bpp, bfseg, bfoff); }
-    int rows = dib_blit(&D, dx, dy, sw, sh, &S, bits, sx, sy);
+    int clipbox[4];
+    const int *clip = dc_clip(hdc, &clipbox[0], &clipbox[1], &clipbox[2], &clipbox[3]) ? clipbox : NULL;
+    int rows = dib_blit(&D, dx, dy, sw, sh, &S, bits, sx, sy, clip);
     ret16(cpu, (uint16_t)rows, 28);
 }
 
@@ -1540,7 +1608,7 @@ void GDI_CREATEDIBITMAP(CPU *cpu) {
     if (init_lo & 4 /* CBM_INIT */) {
         uint8_t *bits = gflat(cpu, bfseg, bfoff);
         struct gsurf B = { g_bmps[idx-1].bits, S.w, S.h };
-        dib_blit(&B, 0, 0, S.w, S.h, &S, bits, 0, 0);
+        dib_blit(&B, 0, 0, S.w, S.h, &S, bits, 0, 0, NULL);
     }
     ret16(cpu, HBMP(idx), 20);
 }
@@ -1649,8 +1717,17 @@ void GDI_CREATEPALETTE(CPU *cpu) {   /* (lpLogPalette@0/2) */
     ret16(cpu, 1, 4);   /* the palette handle (single, like the stock's fake) */
 }
 void GDI_SELECTPALETTE(CPU *cpu) { ret16(cpu, 1, 4); }
-void GDI_CREATEPOLYGONRGN(CPU *cpu) { ret16(cpu, 1, 8); }
-void GDI_CREATERECTRGN(CPU *cpu) { ret16(cpu, 1, 8); }
+
+/* CreatePolygonRgn (not seen from the engine): a region whose shape this
+ * port does not hold; selected, it leaves the DC unclipped. */
+void GDI_CREATEPOLYGONRGN(CPU *cpu) { ret16(cpu, (uint16_t)rgn_new(0, 0, 0, 0, 0), 8); }
+/* CreateRectRgn(left@6, top@4, right@2, bottom@0) — not among the lifted thunks */
+void GDI_CREATERECTRGN(CPU *cpu) {
+    int l = (int16_t)a16(cpu, 6), t = (int16_t)a16(cpu, 4), r = (int16_t)a16(cpu, 2), b = (int16_t)a16(cpu, 0);
+    if (l > r) { int q = l; l = r; r = q; }
+    if (t > b) { int q = t; t = b; b = q; }
+    ret16(cpu, (uint16_t)rgn_new(1, l, t, r, b), 8);
+}
 void GDI_COMBINERGN(CPU *cpu) { ret16(cpu, 1, 8); }
 void GDI_EQUALRGN(CPU *cpu) { ret16(cpu, 1, 4); }
 void GDI_GETRGNBOX(CPU *cpu) { ret16(cpu, 0, 6); }
@@ -1658,10 +1735,50 @@ void GDI_FILLRGN(CPU *cpu) { ret16(cpu, 1, 6); }
 void GDI_FRAMERGN(CPU *cpu) { ret16(cpu, 1, 10); }
 void GDI_PTINREGION(CPU *cpu) { ret16(cpu, 1, 6); }
 void GDI_RECTINREGIONOLD(CPU *cpu) { ret16(cpu, 1, 6); }
-void GDI_INTERSECTCLIPRECT(CPU *cpu) { ret16(cpu, 1, 10); }
-void GDI_OFFSETCLIPRGN(CPU *cpu) { ret16(cpu, 1, 6); }
+/* IntersectClipRect(hdc@8, left@6, top@4, right@2, bottom@0) — the logical
+ * rectangle meets the clip; a DC with no clip starts from its whole surface. */
+void GDI_INTERSECTCLIPRECT(CPU *cpu) {
+    uint16_t hdc = a16(cpu, 8);
+    int di = dc_index(hdc);
+    if (di >= 0) {
+        int l = (int16_t)a16(cpu, 6), t = (int16_t)a16(cpu, 4);
+        int r = (int16_t)a16(cpu, 2), b = (int16_t)a16(cpu, 0);
+        dc_to_device(hdc, &l, &t); dc_to_device(hdc, &r, &b);
+        if (!g_dcs[di].clip_on) {
+            struct gsurf D = dc_surface(hdc);
+            g_dcs[di].cl = 0; g_dcs[di].ct = 0; g_dcs[di].cr = D.w; g_dcs[di].cb = D.h; g_dcs[di].clip_on = 1;
+        }
+        dc_clip_rect(hdc, &l, &t, &r, &b);
+        g_dcs[di].cl = l; g_dcs[di].ct = t; g_dcs[di].cr = r; g_dcs[di].cb = b;
+    }
+    ret16(cpu, (uint16_t)(di >= 0 ? dc_clip_type(di) : 0), 10);
+}
+/* OffsetClipRgn(hdc@4, X@2, Y@0) — moves the clip (device units) */
+void GDI_OFFSETCLIPRGN(CPU *cpu) {
+    int di = dc_index(a16(cpu, 4));
+    if (di >= 0 && g_dcs[di].clip_on) {
+        int x = (int16_t)a16(cpu, 2), y = (int16_t)a16(cpu, 0);
+        g_dcs[di].cl += x; g_dcs[di].cr += x; g_dcs[di].ct += y; g_dcs[di].cb += y;
+    }
+    ret16(cpu, (uint16_t)(di >= 0 ? dc_clip_type(di) : 0), 6);
+}
 void GDI_OFFSETRGN(CPU *cpu) { ret16(cpu, 1, 6); }
-void GDI_SELECTCLIPRGN(CPU *cpu) { ret16(cpu, 1, 4); }
+/* SelectClipRgn(hdc@2, hrgn@0) — the clip becomes a copy of the region
+ * (device units); a null region removes it. */
+void GDI_SELECTCLIPRGN(CPU *cpu) {
+    int di = dc_index(a16(cpu, 2));
+    uint16_t hrgn = a16(cpu, 0);
+    int ri = hrgn ? rgn_index(hrgn) : -1;
+    if (di >= 0) {
+        if (hrgn && ri >= 0 && g_rgn[ri].has_rect) {
+            g_dcs[di].cl = g_rgn[ri].l; g_dcs[di].ct = g_rgn[ri].t;
+            g_dcs[di].cr = g_rgn[ri].r; g_dcs[di].cb = g_rgn[ri].b; g_dcs[di].clip_on = 1;
+        } else {
+            g_dcs[di].clip_on = 0;           /* no region, or one of a shape this port does not hold */
+        }
+    }
+    ret16(cpu, (uint16_t)(di < 0 ? 0 : hrgn && ri < 0 ? 0 : dc_clip_type(di)), 4);
+}
 void GDI_GETTEXTEXTENT(CPU *cpu) { /* (hdc@6, lpStr@2/4, count@0) → DX:AX extent */
     uint16_t hdc = a16(cpu, 6);
     uint16_t so = a16(cpu, 2), ss = a16(cpu, 4);
@@ -1794,20 +1911,35 @@ void GDI_SETWINDOWORGEX(CPU *cpu) {
     ret16(cpu, 1, 10);
 }
 
-/* GDI.65 CreateRectRgnIndirect — region handle from a RECT struct */
-void GDI_CREATERECTRGNINDIRECT(CPU *cpu) { ret16(cpu, 1, 4); }
+/* GDI.65 CreateRectRgnIndirect — a region handle holding the RECT (lpRect@0/2) */
+void GDI_CREATERECTRGNINDIRECT(CPU *cpu) {
+    uint16_t s = a16(cpu, 2), o = a16(cpu, 0);
+    int l = 0, t = 0, r = 0, b = 0;
+    if (s) {
+        l = (int16_t)mem_read16(cpu, s, o); t = (int16_t)mem_read16(cpu, s, (uint16_t)(o + 2));
+        r = (int16_t)mem_read16(cpu, s, (uint16_t)(o + 4)); b = (int16_t)mem_read16(cpu, s, (uint16_t)(o + 6));
+    }
+    if (l > r) { int q = l; l = r; r = q; }
+    if (t > b) { int q = t; t = b; b = q; }
+    ret16(cpu, (uint16_t)rgn_new(1, l, t, r, b), 4);
+}
 
-/* GDI.77 GetClipBox — always returns the full play area as SIMPLEREGION */
+/* GDI.77 GetClipBox(hdc@4, lpRect@0/2) — the DC's clip rectangle in logical
+ * units, and the region type; with no clip, the whole 640x460 surface. */
 void GDI_GETCLIPBOX(CPU *cpu) {
     uint32_t rp = a32(cpu, 0);
-    uint16_t rs = (uint16_t)(rp >> 16), ro = (uint16_t)rp;
+    uint16_t rs = (uint16_t)(rp >> 16), ro = (uint16_t)rp, hdc = a16(cpu, 4);
+    int l = 0, t = 0, r = 640, b = 460, di = dc_index(hdc);
+    if (!dc_clip_rect(hdc, &l, &t, &r, &b)) { l = t = 0; }          /* an empty clip: an empty box at the origin */
+    if (di >= 0) { l -= g_dcs[di].vo_x - g_dcs[di].wo_x; r -= g_dcs[di].vo_x - g_dcs[di].wo_x;
+                   t -= g_dcs[di].vo_y - g_dcs[di].wo_y; b -= g_dcs[di].vo_y - g_dcs[di].wo_y; }
     if (rs) {
-        wr16(cpu, rs, ro, 0);
-        wr16(cpu, rs, (uint16_t)(ro + 2), 0);
-        wr16(cpu, rs, (uint16_t)(ro + 4), 640);
-        wr16(cpu, rs, (uint16_t)(ro + 6), 460);
+        wr16(cpu, rs, ro, (uint16_t)l);
+        wr16(cpu, rs, (uint16_t)(ro + 2), (uint16_t)t);
+        wr16(cpu, rs, (uint16_t)(ro + 4), (uint16_t)r);
+        wr16(cpu, rs, (uint16_t)(ro + 6), (uint16_t)b);
     }
-    ret16(cpu, 1, 6);
+    ret16(cpu, (uint16_t)(di >= 0 ? dc_clip_type(di) : 1), 6);
 }
 
 /* GDI.35 StretchBlt — silent (the offscreen buffer is empty pre-activity) */
@@ -1838,6 +1970,8 @@ void GDI_STRETCHBLT(CPU *cpu) {
         int dmono = blt_src_mono(dst_dc);
         uint8_t bki = dc_bk_index(src_dc);
         int pat = dc_brush_index(dc_index(dst_dc));
+        int clipbox[4];                        /* the destination's clip rectangle */
+        const int *clip = dc_clip(dst_dc, &clipbox[0], &clipbox[1], &clipbox[2], &clipbox[3]) ? clipbox : NULL;
         for (int r = 0; r < (int)dh; r++) {
             int sr = sy + (int)((uint32_t)r * sh / dh);
             if (sr < 0 || sr >= S.h) continue;
@@ -1846,6 +1980,7 @@ void GDI_STRETCHBLT(CPU *cpu) {
                 if (sc < 0 || sc >= S.w) continue;
                 int dr = dy + r, dc2 = dx + c;
                 if (dr < 0 || dr >= D.h || dc2 < 0 || dc2 >= D.w) continue;
+                if (clip && (dr < clip[1] || dr >= clip[3] || dc2 < clip[0] || dc2 >= clip[2])) continue;
                 uint8_t sv = S.px[(size_t)sr * S.w + sc];
                 if (mono) sv = sv ? 0xFF : 0x00;
                 else if (dmono) sv = (sv == bki) ? 0xFF : 0x00;

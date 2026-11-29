@@ -1,0 +1,8 @@
+[autoexec]
+mount c /tmp/hh-vm-stock
+c:
+set PATH=C:\WINDOWS;C:\WINDOWS\SYSTEM
+set TEMP=C:\WINDOWS\TEMP
+set BLASTER=A220 I5 D1 H5 P330 T6
+cd \WINDOWS
+win /b c:\hhw\hh16.exe c:\hhw\jjfood.hhi
