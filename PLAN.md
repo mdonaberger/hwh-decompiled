@@ -13080,3 +13080,63 @@ captures (`golden/macos9/sessions/user-corpus-captures/`, 443 and 522
 frames, taken at 2 fps after the Mac VM's own unlock): the whole plays,
 217 s and more, through the capture seam with the TTS sidecar. (2) The
 timing decision stands.
+
+## 2026-11-29, later: JJFOOD and PHILNED play by the stock's route and are scored along time
+
+**The route.** With the play unlocked, the engine's own Play request opens
+a version-100 play into the editor (the stock's behaviour); the play starts
+from the editor's Theater button and the play triangle on the projector —
+the stock click route `RECOMP_CLICK_SCRIPT=3:576,126;8:131,445`, tick 0 at
+the second click's cut (`RECOMP_CAPTURE_AT_CLICK=2`). The Mac captures'
+tick 0 is that click too. JJFOOD: 7,083 frames, 33 narrations, exit 0.
+PHILNED: 6,662 frames, 48 narrations, exit 0.
+
+Two harness findings. `work/golden_drive.sh` sets `RECOMP_KICK_PUMP=1`, and
+on JJFOOD that kick fired at 88 s into the play and the guest raised its
+own "Runtime Error: Stack Overflow" at once (the injected pump runs the
+task chain from inside a speech wait); without the kick the play runs
+clean to its end. The kick is not needed on this route. And the command-
+line play (`RECOMP_CMDLINE_PLAY`) opens the editor only; it does not play.
+
+**Scored along time (`tools/time_warp_score.py`, new).** `goldendiff.py`
+pairs each golden frame with the candidate at the same tick, which measures
+the clock as much as the picture. The new tool finds, for each Mac frame,
+the port frame that shows the same picture (best MAE on 4×-downsampled
+luma within ±80 s, a picture the play repeats matched to its nearest
+occurrence, the matches forced to advance monotonically and anchored only
+on frames that truly match), then scores every pair at full resolution.
+The crop law is the measured one (golden `316,87,956,542`, candidate
+`0,5,640,460`); registration is exact (best shift 0,0 on every frame).
+
+| | same clock | time-warped, RGB | luma | frames matched |
+|---|---|---|---|---|
+| JJFOOD, 435 Mac frames | 9.80 | **5.68** (median 5.60, p90 6.23) | 2.61 | 434 of 435 |
+| PHILNED, 506 Mac frames | 9.24 | **5.08** (median 5.05, p90 5.52) | 2.43 | 506 of 506 |
+
+JJFOOD's one unmatched frame is the Mac's click frame itself. A per-frame
+colour offset or gain fit removes nothing (the means agree within half a
+level per channel); the warped residual is fine texture and chroma that
+the capture carries and the port does not (in luma at half resolution JJFOOD
+is 1.11) — the capture pipeline's floor, where BIOCLASS's 5.78 sits.
+Evidence: `evidence/jjfood-warp-20261129/`, `evidence/philned-warp-20261129/`.
+
+**What is left is the clock, measured.** On the same clock both plays
+score ~9.5 because the port draws each picture earlier than the Mac did,
+by a lead that grows through the play: JJFOOD ≈ +7 s at 44 s, +19 s at
+89 s, +35 s at 157 s, +43 s at 179 s (the Mac's play lasts 217 s, the port
+reaches its last picture at 144 s); PHILNED +9 s at 45 s, +28 s at 112 s,
++50 s at 202 s. The port speaks about 1.3–1.5× faster than the Mac's
+voices. `RECOMP_SPEECH_PACE=3/2` on JJFOOD brings the same-clock score to
+7.99 and the mean lead from ~25 s to 5.4 s (within 0–14 s, still
+wandering: +0 at 67 s, +14 s at 179 s — the ratio is each voice's own).
+The time-warped score is unchanged at 5.70: the pictures are the same,
+only the clock moves (`evidence/jjfood-warp-pace32/`).
+
+**The decision that is the owner's.** Three targets are possible and they
+are different products: (1) the engine's own pace — what the Win95
+engine does with HH16's rates, compared time-warped as above; (2) a
+paced comparison — one pace per play, or a table per voice, calibrated
+to the Mac masters; (3) following the Mac's caption clock — holding each
+caption to the Mac recording's own duration, which makes the port's
+timing the Mac's but is no longer the engine's timing. A Win95 recording
+of the same plays would settle what the original's own timing is.
