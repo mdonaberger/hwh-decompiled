@@ -13329,3 +13329,19 @@ places, and `4062 → 4019` is never repaired; the later frees of `406C`,
 `4071`, `406D` each insert before `4019` the same way. What the free
 path reads for those two links (`seg061_4474 → 44CE/44F4`, and the
 neighbours it walks) is the thing left to read against the stock.
+
+**Bounded since, by measurement.** (1) The two states make the *same
+first 261 far allocations*; they part at the 262nd — the locked run
+makes one 4,194-byte request, the unlocked run six in a row (five from
+`seg064_0F71 → 1082`, a path the locked run never takes). That is the
+first thing the unlock does differently, and the hang follows within a
+few hundred allocations. (2) Arena creation is healthy throughout: 66
+arenas, each a fresh selector with the fill its flags ask for, the last
+before the hang. So memory is obtained fine; the allocator's *search*
+over existing runs is what loops — every candidate passes the size
+test and fails the neighbour test at `seg061_43F5…4426` (the block that
+follows the free run). (3) The "same pointer freed twenty times" seen
+in one trace is ordinary churn (the tick handler nulls its field after
+the delete and a like-sized object takes the address again), not a
+multiple free; three probes in this pass were misread for that reason
+and are not evidence.
