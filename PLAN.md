@@ -13258,3 +13258,59 @@ and the re-syntheses count), not its first — one step from the engine's own
 sequence, taken for the clock. The same-clock score that remains (6.76
 against the warped 5.65) is the non-speech time between captions, which
 still runs on the port's own clock.
+
+## 2026-11-29, evening: the unlocked open — what the stock does, and where the port stops
+
+**The stock, unlocked, opens a v110 play.** The control rig
+(`.vm`, DOSBox-X, Windows 3.1, `theatrix.ini` with a key) was run with
+`win /b c:\hhw\hh16.exe c:\hhw\005.hhi`: at 55 s the bare desktop with the
+hourglass, at 2 minutes the editor with the script, Narrator, the black
+lobby stage — no box, no wait (`evidence/stock-vm-win31/
+005-unlocked-editor-2min.png`). So the Mac master's unlocked 005 is the
+program's own behaviour, and the port's failure to open it is a port
+defect.
+
+**The port's "stall" is a hang in the guest's far-heap allocator.**
+Reproduced on 005 by the request route with the staged key, 7 runs of 7
+(three without the sidecar, three with, one nine minutes long); the one
+unlocked run that reached the editor today had the function census on,
+which shifts the timing. The intro movie completes (the wave device
+closes at 15.3 s); the play's document is requested and its header
+read; then, after the unlocked-only gap search (`seg043_0DB6`, a bounded
+loop, 23 rounds) and the first rounds of the token walk
+`seg011_12AE…1532` (25 rounds per 6 ms), the engine enters Borland's
+far allocator (`seg061_4264`) and never returns. Sampling the live
+process from outside (`sample`, no perturbation) put 75–83 % of the main
+thread there; a probe counted 271 million free-list steps in 40 s and
+no allocation reaching the two-million mark.
+
+**The data structure is a cycle.** The allocator's list of free runs,
+which must end in a null link, closes on itself:
+`4010 → 4072 → 4019 → 4075 → 4077 → 4076 → 4073 → 4067 → 4065 → 4063 → 4010`.
+Every node passes the size test for the 0x60-byte request and fails the
+page test that follows, so the walk never reaches an end and never
+allocates a new arena. The node that closes it, `4063:0000`, was born
+as a fresh 4 KB arena's free run (`0x0FF0`), carved down to `0x0C`,
+then linked into the list by a free (`seg097_0100 → seg061_45F7 →
+44CE/44F4`: `prev = 4065`, `next = 4019`), and finally made the list's
+head by an allocation (`seg061_42F3`: `next = 4010`) — while its old
+predecessor's link `4065 → 4063` was never cleared. The write watchpoint
+(`RECOMP_WATCH`) showed all of these writes and no write to `4065:0002`
+after the free. What leaves that link standing is **not yet found**: by
+the lifted code the allocation path unlinks a node through its `prev`
+before moving it, and here that unlink did not happen.
+
+**Two corrections to the earlier note.** (1) The request route has a
+*second*, separate failure after the editor opens — the theatre attach
+is a pump task (the "qwave Next Message" event the host does not model),
+and today it was lost on four of five locked runs too; the stock click
+route, which every score uses, is unaffected. (2) The TTS sidecar is not
+involved: the hang is the same with and without it.
+
+**To settle the origin:** the allocator's list is maintained by the
+engine's own lifted code, so either a port shim hands the unlocked path
+a bad pointer or size (the unlocked-only reads of Scenes1 and the bonus
+objects are the candidates), or the cycle is latent in the locked state
+and only a list long enough to walk reaches it. The next step is the
+watchpoint on `4065:0002` with the full function ring at the
+allocation that moves `4063`, and the same list dump in a locked run.
