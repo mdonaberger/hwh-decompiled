@@ -13189,3 +13189,72 @@ unlocked 0 of 3). One unlocked run with the function census on did open
 the play, so the wait is a timing-dependent one; the census and the
 scheduler logs do not show the fork. The Mac was unlocked when it recorded
 its 005 master, so the original plays 005 unlocked: a port defect, open.
+
+## 2026-11-29, late: the port follows the Mac's caption clock
+
+**The decision (owner, 2026-11-29):** of the three timing targets the port
+follows the Mac's caption clock — every caption is held to the duration the
+Mac recording gives it.
+
+**How (`port/crates/hwh-tts/src/sv/caption_clock.rs`, the session in
+`sv-session.rs`).** A master's caption table (`durations.json` beside its
+frames: each caption's text and the window it was on screen, read from the
+frames at 2 fps) is split into its sentences, each with a share of the
+caption's window proportional to its phonemes. An utterance finds its
+caption on phonemes: the request carries the translator's spelling, the
+caption its English text, and both are reduced to the engine's phoneme
+codes and compared by their longest common subsequence — as one sentence or
+as a run of consecutive ones, since the port speaks two of the Mac's
+sentences as one utterance as readily as one as three. The matched window
+is the utterance's target length, and the session meets it with the
+engine's own rate (the voice is the engine's, paced), re-synthesizing to
+within 1.5 % or the rate's domain (20..500). `HWH_CAPTION_LUT=<table>`
+turns it on for a play; without it, or for an utterance with no caption,
+the engine keeps its own pace.
+
+What building it taught, each pinned by a test:
+
+- *The two phoneme systems differ in one code:* the text phonemizer writes
+  `LX` (30) where the translator writes `L` (55); they are folded. Stress is
+  no difference: a vowel's code never carries it (the stress digits are
+  marks, 94–103, and drop out with the punctuation).
+- *A short utterance must account for the caption side too.* "Billie." sits
+  wholly inside any long run, scored a perfect match against 13 s of
+  caption, was paced to the rate floor and carried the play's place in the
+  table past every caption between. A run is accepted only when at least
+  half its phonemes are the utterance's, and the tightest run wins.
+- *Forward only:* both the captions and the port's utterances run in play
+  order, so each utterance looks for its caption from the last match on.
+- *The tables are not clean text:* typographic quotes, `!` and digits, all
+  of which the crate's phonemizer rejects (the port's lifted translator
+  handles them); a caption is normalized (a digit as its word, an
+  exclamation as a full stop) and a sentence the phonemizer will not take
+  whole is matched word by word. The engine's own sentence slicer keeps
+  "today. Instead of" together, so captions are cut at sentence punctuation
+  of their own.
+- *A Mac caption holds several port utterances:* without the split each of
+  the three sentences of the 22 s caption was pulled to the whole window.
+
+**Measured on JJFOOD (the stock click route, unlocked).** 31 of 33
+utterances found their caption; the two that did not keep the engine's
+pace. The port's lead over the Mac, which grew to +43 s at 179 s on the
+engine's pace, stays within −5…0 s through the play.
+
+| JJFOOD | same clock, RGB | time-warped RGB | lead at 44 / 89 / 134 / 179 s |
+|---|---|---|---|
+| the engine's own pace | 9.80 | 5.68 | +7 / +19 / +30 / +43 s |
+| the Mac's caption clock | **6.76** (median 6.02, p90 9.09) | 5.65 | 0 / −1 / 0 / −5 s |
+
+The pictures are the same (the warped score does not move); only the clock
+did. Evidence: `evidence/jjfood-warp-captionclock/`.
+
+**Limits, stated.** The tables are known to half a second, and a caption
+too short to be detected from the frames is not in them: those utterances
+run at the engine's pace between paced ones. A few of the Mac's short
+windows ask the lowest rates the engine has (50 and below), where a voice
+slows markedly. And a paced utterance is the engine's second or third
+rendering of its text (the renderer carries its state across utterances,
+and the re-syntheses count), not its first — one step from the engine's own
+sequence, taken for the clock. The same-clock score that remains (6.76
+against the warped 5.65) is the non-speech time between captions, which
+still runs on the port's own clock.

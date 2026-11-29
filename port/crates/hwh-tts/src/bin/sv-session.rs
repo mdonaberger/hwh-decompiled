@@ -35,6 +35,7 @@ use hwh_tts::protocol::{
 use hwh_tts::sv::engine::{SvEngine, VoiceSpec, DEFAULT_SAMPLE_RATE};
 use hwh_tts::sv::param::ParamId;
 use hwh_tts::sv::sync::notifications;
+use hwh_tts::sv::caption_clock::{self, Caption};
 use hwh_tts::voice::error_text;
 
 /// `0x1B59` — "Phoneme code error": the translator's own failure surface.
@@ -72,9 +73,43 @@ fn apply_params(engine: &mut SvEngine, sv: &SvParams) {
 
 /// The engine half of the protocol: one request → one response, or the
 /// SoftVoice error code `SVNarrate` would return.
+/// The Mac master's caption clock for this play, from `HWH_CAPTION_LUT`
+/// (the path of the master's `durations.json`); none without it: the
+/// engine's own pace.
+fn caption_lut(engine: &SvEngine) -> Option<&'static [Caption]> {
+    static LUT: std::sync::OnceLock<Option<Vec<Caption>>> = std::sync::OnceLock::new();
+    LUT.get_or_init(|| {
+        let path = std::env::var("HWH_CAPTION_LUT").ok()?;
+        let mut captions = caption_clock::load(&path).map_err(|e| eprintln!("sv-session: HWH_CAPTION_LUT: {e} — the engine's own pace")).ok()?;
+        let captions = caption_clock::build(engine, captions);
+        eprintln!("sv-session: the Mac's caption clock: {} sentences from {path}", captions.len());
+        Some(captions)
+    }).as_deref()
+}
+
+/// `HWH_CAPTION_LUT` names the master's caption table: with it, every
+/// utterance that finds its caption is re-synthesized at the rate that makes
+/// it last the caption's window (the Mac's clock, `sv::caption_clock`);
+/// without it, or for an utterance with no caption, the engine's own pace.
+/// An utterance's length in ms from its samples: what the host will play.
+fn utterance_ms(u: &hwh_tts::sv::engine::Utterance) -> u32 {
+    ((u.audio.samples.len() as u64 * 1000) / u.audio.sample_rate as u64) as u32
+}
+
 fn speak(engine: &mut SvEngine, r: &Request) -> Result<Response, u16> {
     apply_params(engine, &r.sv);
     let voice = VoiceSpec { voice: r.vt, ..VoiceSpec::default() };
+    // the play's place in the caption table: both run in play order, so
+    // each utterance looks for its caption from the last match on
+    static CAPTION_AT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let target = caption_lut(engine).and_then(|captions| {
+        caption_clock::best(captions, &caption_clock::request_codes(&r.text), CAPTION_AT.load(std::sync::atomic::Ordering::Relaxed))
+            .map(|m| {
+                // strictly forward: the next utterance looks past this run
+                CAPTION_AT.store(m.last + 1, std::sync::atomic::Ordering::Relaxed);
+                (m.first, m.last, m.similarity, m.dur_ms(captions))
+            })
+    });
     let utterance = match engine.speak_translated(&r.text, &voice) {
         Ok(u) => u,
         Err(e) if e == NO_SPEAKABLE => {
@@ -88,6 +123,39 @@ fn speak(engine: &mut SvEngine, r: &Request) -> Result<Response, u16> {
         Err(e) => {
             eprintln!("sv-session: {:?}: {e}", r.text);
             return Err(if e.contains("Phoneme") { ERR_PHONEME_CODE } else { ERR_ALLOC });
+        }
+    };
+    let utterance = match target {
+        None => utterance,
+        Some((k, last, sim, target_ms)) => {
+            let natural = utterance_ms(&utterance);
+            let rate0 = engine.params().rate;
+            let mut utterance = utterance;
+            let mut rate = rate0;
+            let mut tries = 0;
+            while tries < 4 {
+                let have = utterance_ms(&utterance);
+                if (f64::from(have) - f64::from(target_ms)).abs() <= caption_clock::TOLERANCE * f64::from(target_ms) {
+                    break;
+                }
+                let Some(next) = caption_clock::paced_rate(rate, have, target_ms) else { break };
+                if engine.set_param(ParamId::Rate, next).is_err() {
+                    break;
+                }
+                match engine.speak_translated(&r.text, &voice) {
+                    Ok(u) => utterance = u,
+                    Err(_) => break,
+                }
+                rate = next;
+                tries += 1;
+            }
+            eprintln!(
+                "sv-session: caption clock: sentence{} {} (match {:.2}, {} ms): the engine's {} ms at rate {} -> {} ms at rate {}",
+                if k == last { "" } else { "s" },
+                if k == last { (k + 1).to_string() } else { format!("{}-{}", k + 1, last + 1) },
+                sim, target_ms, natural, rate0, utterance_ms(&utterance), rate
+            );
+            utterance
         }
     };
     // The renderer's words came from i16 / 32768 — exactly representable,

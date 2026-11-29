@@ -36,6 +36,7 @@
 //! constant here is a re-derived FACT from binary analysis (offsets
 //! cited) or from the MIT wrapper's probing constants (svtts/src).
 
+pub mod caption_clock;
 pub mod ctl;
 pub mod ctl_tables;
 pub mod contour;
