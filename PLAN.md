@@ -13307,10 +13307,25 @@ and today it was lost on four of five locked runs too; the stock click
 route, which every score uses, is unaffected. (2) The TTS sidecar is not
 involved: the hang is the same with and without it.
 
-**To settle the origin:** the allocator's list is maintained by the
-engine's own lifted code, so either a port shim hands the unlocked path
-a bad pointer or size (the unlocked-only reads of Scenes1 and the bonus
-objects are the candidates), or the cycle is latent in the locked state
-and only a list long enough to walk reaches it. The next step is the
-watchpoint on `4065:0002` with the full function ring at the
-allocation that moves `4063`, and the same list dump in a locked run.
+**Refined since (same evening).** The closing write is itself correct:
+the allocation path (`seg061_42F3`) unlinks node `4019` through *its
+own* `prev`, which reads `4063`, so `4063.next := 4019.next (= 4010)` is
+the faithful unlink. The fault is upstream: `4019`'s `prev` is **stale**
+— the free path (`seg097_0100 → seg061_45F7 → 4474/44CE/44F4`) linked
+`4063` immediately before `4019` at a moment when `4019`'s predecessor
+in the chain was some other node, leaving `4019` with two predecessors.
+Before the hang only three far frees occur and each block header is
+intact (size matches its allocation), so the stale link is planted by
+the insert logic's own reading of a neighbour, not by a smashed header.
+The allocator's list is maintained by the engine's own lifted code; so
+either a port shim hands the unlocked path a bad pointer or size, or
+the cycle is latent in the locked state and only a list long enough to
+walk reaches it. The watch on `4019:0006` (24 writes, in order) then showed
+the shape of it: a fresh arena `4062` is created and made head with
+`4019` right after it (`4019.prev := 4062`), and the very next write is
+the free path setting `4019.prev := 4063` while linking `4063` with
+`prev = 4065` — the two links of the inserted node come from different
+places, and `4062 → 4019` is never repaired; the later frees of `406C`,
+`4071`, `406D` each insert before `4019` the same way. What the free
+path reads for those two links (`seg061_4474 → 44CE/44F4`, and the
+neighbours it walks) is the thing left to read against the stock.
