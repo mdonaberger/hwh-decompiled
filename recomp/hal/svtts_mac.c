@@ -188,7 +188,8 @@ struct sv_note { uint64_t sample; uint16_t message; uint16_t value; };
 static struct sv_note *g_notes;
 static unsigned g_nnotes, g_notes_cap, g_next_note;
 
-static unsigned char *g_pcm;            /* the utterance: 16-bit mono at g_rate */
+static unsigned char *g_wav;            /* the job's buffer: the WAV, header included */
+static unsigned char *g_pcm;            /* the utterance's samples in it: 16-bit mono at g_rate */
 static uint32_t g_pcm_bytes, g_rate;
 
 /* The notifications' lParam targets live in guest memory: entry i is 30
@@ -240,6 +241,7 @@ static int v_fill_locked(AudioQueueBufferRef b) {
     if (g_voffset >= g_pcm_bytes) return 0;
     uint32_t n = g_pcm_bytes - g_voffset;
     if (n > VBUF_BYTES) n = VBUF_BYTES;
+    { extern void voice_capture(const unsigned char *p, uint32_t n, uint32_t rate); voice_capture(g_pcm + g_voffset, n, g_rate); }
     memcpy(b->mAudioData, g_pcm + g_voffset, n);
     b->mAudioDataByteSize = n;
     g_voffset += n;
@@ -304,6 +306,7 @@ static int v_start(void) {
     for (int i = 0; i < VBUF_N; i++) v_fill_locked(g_vbuf[i]);
     pthread_mutex_unlock(&g_vmu);
     st = AudioQueueStart(g_vq, NULL);
+    if (st == noErr) { extern float hal_output_volume(void); AudioQueueSetParameter(g_vq, kAudioQueueParam_Volume, hal_output_volume()); }
     if (st != noErr) {
         v_stop();
         return -1;
@@ -623,8 +626,9 @@ static uint16_t sv_synthesize(void) {
     CPU *c = hal_cpu();
     for (unsigned k = 0; k < nsync; k++)      /* the word each post carries, where HH16 reads it */
         mem_write16(c, g_ent_sel, (uint16_t)(k * SV_ENTRY_BYTES + 8), g_notes[k].value);
-    free(g_pcm);
-    g_pcm = wav;
+    free(g_wav);
+    g_wav = wav;
+    g_pcm = wav + 44;                   /* the device reads the samples, never the header */
     g_pcm_bytes = wav_len - 44;
     g_rate = rate;
     g_nnotes = nsync;
@@ -682,7 +686,8 @@ static void sv_narrate(CPU *cpu) {
         return;
     }
     if (v_start() != 0) {
-        free(g_pcm);
+        free(g_wav);
+        g_wav = NULL;
         g_pcm = NULL;
         g_pcm_bytes = 0;
         g_job_active = 0;
@@ -740,6 +745,7 @@ static void sv_resume(CPU *cpu) {
     if (!g_sv_open) { cpu->ax = SV_ERR_HANDLE; cpu->dx = 0; return; }
     if (g_sv_state == SV_STATE_PAUSED) {
         if (g_vq) AudioQueueStart(g_vq, NULL);
+        if (g_vq) { extern float hal_output_volume(void); AudioQueueSetParameter(g_vq, kAudioQueueParam_Volume, hal_output_volume()); }
         g_sv_state = SV_STATE_SPEAKING;
         uint32_t now = hal_timegettime_ms();
         g_t0_ms = now - g_t0_ms;                 /* the origin moves by the pause */

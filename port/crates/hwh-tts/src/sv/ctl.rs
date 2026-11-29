@@ -307,6 +307,10 @@ pub struct CtlRenderer {
     /// ctx+0x2b0 / 0x2b4: the differencer delay and the output delay.
     diff_prev: i32,
     out_prev: i16,
+    /// Set by the engine for the sidecar's output repair: every output
+    /// sample's mix word, intact before the shift, kept in `mix`.
+    pub(crate) keep_mix: bool,
+    pub(crate) mix: Vec<i16>,
     /// ctx+0x2ea: the noise stream cursor (word index).
     stream_pos: usize,
     /// ctx+0x2f4: the 1024-sample rewind countdown.
@@ -385,6 +389,8 @@ impl CtlRenderer {
             amp6_delta: 0,
             diff_prev: 0,
             out_prev: 0,
+            keep_mix: false,
+            mix: Vec::new(),
             stream_pos: 0,
             rewind: 0x3ff,
             ramp_step: 0,
@@ -557,6 +563,7 @@ impl CtlRenderer {
     /// buffer stream, so only the FINAL sentence's render pads.
     pub fn render_events(&mut self, events: &[CtlEvent], pad: bool) -> Vec<u8> {
         let mut out = Vec::new();
+        self.mix.clear();
         if !self.started {
             self.begin_utterance();
         }
@@ -683,6 +690,9 @@ impl CtlRenderer {
     /// it — 0x1c006893-0x1c0068ab); 8-bit pairs are (cur+prev) sar 6 then
     /// cur sar 5 (0x1c0068e7-0x1c006922), both clamped ±200 through COMPAND.
     fn push_output(&mut self, out: &mut Vec<u8>, mix: i16) {
+        if self.keep_mix {
+            self.mix.push(mix);
+        }
         if self.fmt.sixteen_bit {
             if self.fmt.rate_22050 {
                 let prev = self.out_prev;

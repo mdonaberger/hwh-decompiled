@@ -119,8 +119,23 @@ fn answer(engine: &mut SvEngine, request: &[u8]) -> Vec<u8> {
     }
 }
 
+/// The SESSION form repairs the engine's output wrap by default (see
+/// `sv::output_repair`): the port plays what this process hands out, and
+/// the game's own voice rows pop on the engine's own output stage. The
+/// one-shot form stays engine-true — it is what the captures and the
+/// parity gates are made with. `HWH_TTS_ENGINE_TRUE` set (to anything)
+/// keeps the session engine-true too.
+fn session_output_repair() -> bool {
+    std::env::var_os("HWH_TTS_ENGINE_TRUE").is_none()
+}
+
 fn serve() -> Result<(), String> {
     let mut engine = SvEngine::new();
+    engine.set_output_repair(session_output_repair());
+    eprintln!(
+        "sv-session: output repair {}",
+        if session_output_repair() { "on (HWH_TTS_ENGINE_TRUE set turns it off)" } else { "off: engine-true" }
+    );
     let stdin = std::io::stdin();
     let mut out = std::io::stdout();
     let mut pending: Vec<u8> = Vec::new();
@@ -241,6 +256,7 @@ fn summarize(resp: &Response) {
 fn oneshot(args: &[String], want_out: bool) -> Result<(), String> {
     let o = parse_options(args, want_out)?;
     let mut engine = SvEngine::new();
+    engine.set_output_repair(std::env::var_os("HWH_TTS_REPAIR").is_some());
     let r = Request { voice: String::new(), vt: 0, text: o.text, sv: o.sv, narrate: o.narrate };
     let resp = speak(&mut engine, &r)
         .map_err(|code| format!("{} ({code:#06x})", error_text(u32::from(code)).0))?;

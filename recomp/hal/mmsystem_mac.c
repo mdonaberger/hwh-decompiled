@@ -107,6 +107,22 @@ static uint32_t g_au_bps, g_au_rate;
 static uint16_t g_au_ch, g_au_bits;
 static uint8_t g_au_silence;
 static int g_au_off;                      /* no device: silent, nominal timing */
+
+/* RECOMP_VOLUME=<0..1, or a percentage>: the output volume of the two wave
+ * devices (the engine's music and sounds, the voice). Unity by default:
+ * the game's sounds are mastered to full scale and the port plays them as
+ * they are; this is the listener's knob, not a change to the port. */
+float hal_output_volume(void) {
+    static float v = -1.0f;
+    if (v < 0.0f) {
+        const char *e = getenv("RECOMP_VOLUME");
+        v = e && *e ? (float)atof(e) : 1.0f;
+        if (e && strchr(e, '%')) v /= 100.0f;
+        if (!(v >= 0.0f)) v = 0.0f;
+        if (v > 1.0f) v = 1.0f;
+    }
+    return v;
+}
 static int g_primed;                      /* buffers are enqueued, the queue runs */
 static int g_sched = 1;                   /* au_output_locked dates the chunks it consumes */
 static uint32_t g_cb_ms;                  /* when the device last finished a buffer */
@@ -139,8 +155,13 @@ static uint32_t au_used(void) {
     return (g_ring_wr >= g_ring_rd) ? g_ring_wr - g_ring_rd : AU_RING_CAP - g_ring_rd + g_ring_wr;
 }
 
+static void capture_close(void);
+static uint32_t g_cap_vrate;
+static int g_vcap_done;
+void voice_capture_close(void);
 static void au_dispose(void) {
-    if (!g_aq) return;
+    capture_close();
+    voice_capture_close();
     pthread_mutex_lock(&g_au_mu);
     g_primed = 0;                         /* the callbacks leave the buffers out */
     pthread_mutex_unlock(&g_au_mu);
@@ -290,8 +311,68 @@ static void wo_post_due(uint32_t now) {
 }
 
 /* Store one written chunk and queue it for completion. */
+/* RECOMP_AUDIO_CAPTURE=<file.wav>: record the output stream — every byte
+ * the engine writes, in the stream's own format, as handed to the device
+ * (the ring's order, before any overrun drop). Diagnostic. */
+static FILE *g_cap;
+static size_t g_cap_n;
+static void capture_write(const uint8_t *p, uint32_t n) {
+    if (!g_cap) {
+        const char *path = getenv("RECOMP_AUDIO_CAPTURE");
+        if (!path || !*path) { g_cap = (FILE *)-1; return; }
+        g_cap = fopen(path, "wb");
+        if (g_cap) fseek(g_cap, 44, SEEK_SET);      /* room for the header, written at close */
+    }
+    if (g_cap == (FILE *)-1 || !g_cap) return;
+    fwrite(p, 1, n, g_cap);
+    g_cap_n += n;
+}
+static void capture_close(void) {
+    if (!g_cap || g_cap == (FILE *)-1) return;
+    uint32_t r = g_au_rate, ch = g_au_ch, b = g_au_bits, ba = (b / 8) * ch;
+    uint8_t h[44] = {0};
+    memcpy(h, "RIFF", 4); memcpy(h + 8, "WAVEfmt ", 8); memcpy(h + 36, "data", 4);
+    uint32_t sz = (uint32_t)g_cap_n;
+    h[4] = (uint8_t)(sz + 36); h[5] = (uint8_t)((sz + 36) >> 8); h[6] = (uint8_t)((sz + 36) >> 16); h[7] = (uint8_t)((sz + 36) >> 24);
+    h[16] = 16; h[20] = 1; h[22] = (uint8_t)ch;
+    h[24] = (uint8_t)r; h[25] = (uint8_t)(r >> 8); h[26] = (uint8_t)(r >> 16); h[27] = (uint8_t)(r >> 24);
+    uint32_t bv = r * ba; h[28] = (uint8_t)bv; h[29] = (uint8_t)(bv >> 8); h[30] = (uint8_t)(bv >> 16); h[31] = (uint8_t)(bv >> 24);
+    h[32] = (uint8_t)ba; h[34] = (uint8_t)b;
+    h[40] = (uint8_t)sz; h[41] = (uint8_t)(sz >> 8); h[42] = (uint8_t)(sz >> 16); h[43] = (uint8_t)(sz >> 24);
+    fseek(g_cap, 0, SEEK_SET); fwrite(h, 1, 44, g_cap); fclose(g_cap);
+    fprintf(stderr, "[audio] captured %lu bytes to the output stream's record\n", (unsigned long)g_cap_n);
+    g_cap = (FILE *)-1;
+}
+
+/* RECOMP_AUDIO_CAPTURE_VOICE=<file.wav>: the same record of the voice
+ * device (the sidecar's PCM as the TTS shim hands it out). */
+static FILE *g_vcap;
+static size_t g_vcap_n;
+void voice_capture_close(void) {
+    if (!g_vcap) return;
+    uint8_t h[44] = {0}; memcpy(h, "RIFF", 4); memcpy(h + 8, "WAVEfmt ", 8); memcpy(h + 36, "data", 4);
+    uint32_t sz = (uint32_t)g_vcap_n, r = g_cap_vrate, bv = r * 2;
+    h[4] = (uint8_t)(sz + 36); h[5] = (uint8_t)((sz + 36) >> 8); h[6] = (uint8_t)((sz + 36) >> 16); h[7] = (uint8_t)((sz + 36) >> 24);
+    h[16] = 16; h[20] = 1; h[22] = 1; h[24] = (uint8_t)r; h[25] = (uint8_t)(r >> 8); h[26] = (uint8_t)(r >> 16); h[27] = (uint8_t)(r >> 24);
+    h[28] = (uint8_t)bv; h[29] = (uint8_t)(bv >> 8); h[30] = (uint8_t)(bv >> 16); h[31] = (uint8_t)(bv >> 24);
+    h[32] = 2; h[34] = 16; h[40] = (uint8_t)sz; h[41] = (uint8_t)(sz >> 8); h[42] = (uint8_t)(sz >> 16); h[43] = (uint8_t)(sz >> 24);
+    fseek(g_vcap, 0, SEEK_SET); fwrite(h, 1, 44, g_vcap); fclose(g_vcap); g_vcap = NULL;
+    g_vcap_done = 1;                        /* a late device callback must not open a second record */
+    fprintf(stderr, "[audio] voice record: %lu bytes at %u Hz\n", (unsigned long)g_vcap_n, r);
+}
+void voice_capture(const unsigned char *p, uint32_t n, uint32_t rate) {
+    if (!g_vcap) {
+        const char *path = getenv("RECOMP_AUDIO_CAPTURE_VOICE");
+        if (g_vcap_done || !path || !*path) return;
+        g_vcap = fopen(path, "wb"); if (!g_vcap) return; fseek(g_vcap, 44, SEEK_SET);
+        static int done; if (!done) { done = 1; atexit(voice_capture_close); }
+    }
+    g_cap_vrate = rate;
+    fwrite(p, 1, n, g_vcap); g_vcap_n += n;
+}
 static void au_write(const uint8_t *p, uint32_t n, uint16_t hseg, uint16_t hoff,
                      uint32_t nominal_ms) {
+    capture_write(p, n);
     uint32_t now = hal_timegettime_ms();
     pthread_mutex_lock(&g_au_mu);
     if (g_nchunk == g_chunk_cap) {
@@ -332,6 +413,7 @@ static void au_write(const uint8_t *p, uint32_t n, uint16_t hseg, uint16_t hoff,
             g_sched = 0;                  /* the timeline is anchored once the queue runs */
             for (int i = 0; i < AQ_NBUF; i++) au_output_locked(g_aq_buf[i]);
             AudioQueueStart(g_aq, NULL);  /* its latency must not shift the timeline */
+            AudioQueueSetParameter(g_aq, kAudioQueueParam_Volume, hal_output_volume());
             g_anchor_us = (int64_t)now_us();
             for (int i = 0; i < g_nchunk; i++)         /* the chunks inside the primed buffers */
                 if (g_chunk[i].due_ms == AU_PENDING && g_chunk[i].end_wr <= g_ring_rd_total)

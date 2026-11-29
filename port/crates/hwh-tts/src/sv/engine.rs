@@ -210,6 +210,9 @@ pub struct SvEngine {
     /// dropped the carry — the original game spoke every utterance in
     /// one process, so its audio carried it.
     renderer: std::cell::RefCell<super::ctl::CtlRenderer>,
+    /// The sidecar's output repair (see [`super::output_repair`]): off by
+    /// default, so the engine answers as the binary does.
+    output_repair: bool,
 }
 
 /// The sentinel prefix: `test_only_duration=<milliseconds>` renders
@@ -230,7 +233,15 @@ impl SvEngine {
             renderer: std::cell::RefCell::new(super::ctl::CtlRenderer::new(
                 super::ctl::CtlFormat::default_11025(),
             )),
+            output_repair: false,
         }
+    }
+
+    /// Turn the sidecar's output repair on or off. Off, the audio is the
+    /// engine's own output word for word; on, the mix before the engine's
+    /// output shift is passed through a limiter instead (no wraps).
+    pub fn set_output_repair(&mut self, on: bool) {
+        self.output_repair = on;
     }
 
     /// The live parameter state (read-only view).
@@ -784,7 +795,18 @@ impl SvEngine {
             if !self.params.reference_generation_1998 {
                 super::sync::retarget_mouth_win16(&mut marks[before..]);
             }
+            renderer.keep_mix = self.output_repair;
             let bytes = renderer.render_events(&events, si == last);
+            if self.output_repair {
+                let mix = std::mem::take(&mut renderer.mix);
+                all.extend(
+                    super::output_repair::repair(&mix)
+                        .into_iter()
+                        .map(f32::from)
+                        .map(|w| w / 32768.0),
+                );
+                continue;
+            }
             // 16-bit little-endian words → f32 -1..1 (the seam's SynthAudio law)
             all.extend(
                 bytes

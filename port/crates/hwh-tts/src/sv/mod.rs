@@ -45,6 +45,7 @@ pub mod engine;
 pub mod fn08;
 pub mod engine_tables;
 pub mod frames;
+pub mod output_repair;
 pub mod param;
 pub mod phonemize;
 pub mod pitch_reader;
