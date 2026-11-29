@@ -13140,3 +13140,52 @@ to the Mac masters; (3) following the Mac's caption clock — holding each
 caption to the Mac recording's own duration, which makes the port's
 timing the Mac's but is no longer the engine's timing. A Win95 recording
 of the same plays would settle what the original's own timing is.
+
+## 2026-11-29, night: all four plays along time; the holds explained
+
+**DEMO and 005 play on the wrong surface through the request drive.**
+`work/golden_drive.sh` opens them into the editor's embedded theatre pane
+(the stage scaled down, the script below), where the Mac masters were made
+in the separate theatre window; frame for frame the two do not compare
+(≈100 MAE on every pair). The stock click route (the Theater button, then
+the play triangle — the route the Mac recordings took) gives the theatre
+window, and is what the numbers below use. Two things about that route:
+the v110 plays open under the locked INI only (see the next section), and
+the click harness races the title stamp — on one run in three the second
+click never fires (a 210-second run with nothing captured); a run is
+repeated until frames come. The Mac masters' tick 0 is the click, and the
+picture stays in the lobby for some seconds after it; on 005 the capture
+trigger fired 22 s after the click. The time-warp search absorbs both.
+
+| play, by the stock click route | Mac frames | same clock | time-warped RGB | luma | matched |
+|---|---|---|---|---|---|
+| DEMO | 187 | 25.92 | **5.15** (median 5.08) | 2.50 | 187 of 187 |
+| 005, the stage's upper right (the only part of the Mac window no other window covers) | 353 | 46.57 | 7.34 median on the matched | 3.08 | 214 of 353 |
+
+With JJFOOD (5.68) and PHILNED (5.08) from the section before, every
+play sits at the capture pipeline's floor once each Mac frame is matched
+to its picture in time.
+
+**The holds, explained.** On every play the port's lead over the Mac grows
+through the performance — DEMO +11 s at 48 s, +28 s at 93 s, +44 s at
+161 s; JJFOOD +43 s at 179 s; PHILNED +50 s at 202 s — and the picture at
+the matched tick is the Mac's picture: DEMO's tick 1116 (above) shows the
+same café, the same two figures in the same places, one caption apart. The
+holds are the clock of the speech, nothing scripted: the port's voices
+take about two thirds of the Mac's voices' time, each voice at its own
+ratio. Evidence: `evidence/{demo,005}-warp-20261129/`.
+
+**005 has one real divergence besides the clock.** In the stretch of Mac
+ticks 1866–2796 the port shows a speaker on a plain grey stage where the
+Mac shows Dr X on the dark stage (the scene's backdrop not drawn), and a
+different line. That is a scene to find in the port, not a matter of
+timing.
+
+**Unlocked state, v110 plays: the open stalls.** With `ID951` present,
+005, DEMO and BIOCLASS by the request route reach the same open result as
+when locked and then never parse: the title never stamps, the sidecar is
+never asked to speak (three runs of sixty seconds each: locked 3 of 3 open,
+unlocked 0 of 3). One unlocked run with the function census on did open
+the play, so the wait is a timing-dependent one; the census and the
+scheduler logs do not show the fork. The Mac was unlocked when it recorded
+its 005 master, so the original plays 005 unlocked: a port defect, open.

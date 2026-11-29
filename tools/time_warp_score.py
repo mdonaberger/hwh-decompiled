@@ -46,7 +46,11 @@ def read_manifest(path, golden_dir):
             parts = line.split()
             if len(parts) < 2:
                 continue
-            name, tick = parts[0], int(parts[1])
+            try:
+                tick = int(parts[1])
+            except ValueError:          # a header line
+                continue
+            name = parts[0]
             full = os.path.join(golden_dir, name)
             if not os.path.exists(full):
                 alt = os.path.join(golden_dir, "frames", os.path.basename(name))
@@ -132,6 +136,10 @@ def main():
     # nearest look-alike can lie far ahead; letting it order the others
     # would drag them all past that point.
     sure = coarse[:, 1] <= NEAR * a.range + 1.5
+    if not sure.any():
+        # nothing matched closely: the best matches stand as they are, and
+        # the report says so through the full-resolution score
+        sure = np.ones(len(coarse), dtype=bool)
     anchored = monotonic(coarse[sure, 0])
     warped = np.interp(np.arange(len(coarse)), np.flatnonzero(sure), anchored)
 
@@ -161,6 +169,7 @@ def main():
     good = np.isfinite(out[:, 3]) & (out[:, 3] < 8.0)
 
     print("frames: %d (Mac ticks %d..%d)" % (len(out), out[0, 0], out[-1, 0]))
+    print("small-frame best MAE: median %.2f, frames under 2: %d of %d" % (np.median(coarse[:, 1]), int((coarse[:, 1] < 2.0).sum()), len(coarse)))
     print("same clock, full resolution RGB : " + st(out[:, 4]))
     print("time-warped, full resolution RGB : " + st(out[:, 3]))
     print("time-warped, luma               : " + st(out[:, 5]))
