@@ -12985,3 +12985,98 @@ old binary.
 `0017:13A8` — a caller the port never reaches even on working plays.
 (2) Then the refusal in the port (text and box) and the unlocked play,
 and the `jjfood`/`philned` scoring. (3) The timing decision stands.
+
+## 2026-11-29: the raise reaches its catch frame; guest jumps are tail calls; the unlocked state plays
+
+**The non-local jump (`recomp/hal/nonlocal_jump.[ch]`,
+`tools/lift/patch_nonlocal_jump.py`).** Borland's exception runtime ends
+its transfer into a catch block with a stack switch (SP below, BP at the
+base of the frame that owns the catch) and a `RETF`. In the lift that
+`RETF` was a plain C return, so the target was lost and control fell back
+into the thrower, which the runtime then took as uncaught ("Program
+Aborted" on every version-100 play). Now every lifted function takes a
+host jump point at entry; the jump returns into the innermost live frame
+**entered above the switched BP** (a function is entered with its return
+address two bytes above its base; a helper the frame called meanwhile is
+entered below and must not be chosen — that choice was measured: the
+owners are entered at `FBD0`, `FD1A`, `FD94` for frame bases `FBCE`,
+`FD18`, `FD92`) and runs the catch block's own lifted entry there.
+
+What it took to get right, each measured:
+
+- *The saved context must not be a C `setjmp`.* It makes the compiler
+  treat the function as returning twice and spill all ten callee-saved
+  registers: every lifted frame grew by 112 bytes and the host stack
+  overflowed inside `gettimeofday`. The context is taken by a leaf
+  routine in assembly (`x19–x28, fp, lr, sp, d8–d15`), into a table in
+  the unit, not on the C stack.
+- *Liveness is read from the host, and needs both halves.* A point is
+  live iff its frame is on the frame-pointer chain above the running
+  function **and** its token (a variable in that frame, stamped with the
+  point's generation) still reads back. The chain alone cannot tell a
+  dead point in a reused slot from the live one — the dispatcher calls
+  many guest functions from one site — and the token alone cannot tell a
+  returned frame nobody has overwritten yet. The chain walk stops where
+  the chain stops being 16-aligned and rising.
+- *The owner search drops the points inside, not the ones outside*: the
+  table is innermost-last.
+
+Result, locked state (`RECOMP_CMDLINE_PLAY`, `ID951` absent), JJFOOD and
+PHILNED: exit 0, no abort, 34 jumps all with an owning frame, 0
+fallbacks, and the stock's refusal text `Whoops! This show was created
+using the orig…` — the Windows 3.1 observation (`evidence/stock-vm-win31/
+jjfood-locked-whoops.png`). A plain boot still reaches the editor.
+
+**Guest jumps are tail calls (`tools/lift/patch_tail_jumps.py`).** On the
+way, the point table held 262,144 live points: the lift runs each guest
+basic block as a host function and rendered a guest jump as a plain call
+followed by return, which the compiler keeps nested (the return block
+restores registers, so it is not a sibling call). Every guest loop was
+host recursion with the guest stack standing still — the paint loop
+`seg084_0267 ↔ seg084_0373` was measured at **75.5 MB of host stack
+(840,000 frames)**, far past the 8 MB default: the intermittent
+`exit=139` of earlier runs. 10,752 jump transfers are `musttail` calls
+now; `recomp_jump_handoff()` passes the transferring function's point on
+to the block entered (a tail-callee's frame pointer equals its
+tail-caller's: both sit at the caller's stack position less the saved
+pair). The same run's deepest stack use: **2.9 MB**. The port also links
+with a 512 MB main stack (`-stack_size`) as headroom. Guest calls and
+returns go through the dispatcher and still nest, as in the original.
+
+Incident, recorded because the fix is in the tool: the first version of
+the pass opened a source for writing before it had a string to put in it,
+and `work/recomp/src/seg001.c` was left empty. Restored from
+`work/recomp/src.good/seg001.c` and both passes reapplied (the snapshot
+differs from the patched tree only by the two passes); the pass now
+writes a source whole or not at all.
+
+**The unlocked state.** The staged `theatrix.ini` (`work/hostbuild/game/`)
+now carries `ID950=M P 4` and `ID951=M 2 J`, and JJFOOD opens in the
+editor with no exception at all (0 jumps): the stock's unlocked picture
+(`evidence/stock-vm-win31/jjfood-unlocked-editor.png`), frame for frame —
+the black lobby stage, Add Scene / Edit Scene / Theater, Narrator, the
+star, the script text cut at its text area; only the stock's blinking
+caret and pointer differ.
+
+**The keygen was wrong for short challenges, and is fixed.** The
+validator (`seg054_0F4F`, MAIN16 as HH16 loads it) reads `ID950` and
+`ID951`, decodes both base-26, and accepts when `ID951` equals the hash of
+the challenge — but the challenge it hashes is packed by `seg054_1126` as
+the validator's tag (`ds:[0x3660] = 1`) in the high word over the
+challenge's low word: **`0x10000 | (decode & 0xFFFF)`**. Measured live:
+`"M P 4"` decodes to 5810, the hash input is `0x116B2`, the expected
+response `0x17D0` = `"M 2 J"`; the old keygen hashed 5810 and answered
+`"Y 4 C"` (`0x630`), which the engine refuses (level `D768`, the +8 bonus
+withheld). Every challenge the keygen had been checked against — `D B T D`
+(0x10041), `P 6 T 3` (0x146E3), the Mac's `C K G 3` — decodes to a number
+that already has bit 16 set, where the two laws agree; only a three-
+character challenge shows the difference. The constant in the data
+segment, `32052` (`6 K 7 B`), pairs with `6 D 4 D` under the engine's law;
+the `M C B` the repo carried was the untagged number's answer, never a
+tested pair. `keygen/keygen.py` and `keygen/KEYGEN.md` say so now.
+
+**Open, in order.** (1) Score `jjfood` and `philned` against their Mac
+captures (`golden/macos9/sessions/user-corpus-captures/`, 443 and 522
+frames, taken at 2 fps after the Mac VM's own unlock): the whole plays,
+217 s and more, through the capture seam with the TTS sidecar. (2) The
+timing decision stands.

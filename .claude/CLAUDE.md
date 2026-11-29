@@ -37,7 +37,7 @@ presenter, and the retained RustVoiceTTS sidecar. Verification = per-function
 ## Commands (currently valid)
 
 ```bash
-python3 keygen/keygen.py "6 K 7 B"   # → "M C B" (registration oracle)
+python3 keygen/keygen.py "M P 4"   # → "M 2 J" (the staged challenge's key; unlocks the version-100 plays)
 cargo build -p hwh-tts && cargo test -p hwh-tts   # the retained sidecar
 ```
 

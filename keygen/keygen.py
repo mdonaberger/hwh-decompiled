@@ -170,7 +170,19 @@ def hash_lookup(code: int) -> int:
         retf
 
     Returns a 16-bit value (the hash result masked to 0xFFFF).
+
+    The number hashed is not the decoded challenge itself. The validator
+    (segment 54 of MAIN16 as HH16 loads it: 0F4F sets ds:[0x3660] to 1, and
+    1126 packs the challenge for the hash routine as that tag in the high
+    word over the challenge's low word), so the hash sees
+    0x10000 | (challenge & 0xFFFF). Measured in the lifted engine
+    (2026-11-29): for the challenge "M P 4" (5810) the hash input is
+    0x116B2 and the accepted response is "M 2 J"; hashing 5810 itself gives
+    "Y 4 C", which the engine refuses. Every challenge the keygen had been
+    checked against ("D B T D", "P 6 T 3", "C K G 3") decodes to a number
+    that already has that bit set, where the two agree.
     """
+    code = hash_input(code)
     index = code % 20
     mult, div = LOOKUP_TABLE[index]
 
@@ -182,6 +194,12 @@ def hash_lookup(code: int) -> int:
 
     # Mask to 16 bits (matching the AND [bp-6], 0xFFFF instruction)
     return quotient & 0xFFFF
+
+
+def hash_input(code: int) -> int:
+    """The number the engine's hash routine receives for a decoded challenge:
+    the validator's tag (1) in the high word, the challenge's low word below."""
+    return (1 << 16) | (code & 0xFFFF)
 
 
 # ---------------------------------------------------------------------------
@@ -253,20 +271,22 @@ def main():
 
     # Compute response
     code_num = decode_base26(challenge)
+    hash_num = hash_input(code_num)
     response_num = hash_lookup(code_num)
     response_code = encode_base26(response_num)
 
     print(f"\n{'=' * 60}")
     print(f"  Challenge code:  '{challenge}'")
     print(f"  Decoded number:  {code_num} (0x{code_num:X})")
+    print(f"  Hash input:      {hash_num} (0x{hash_num:X})  -- the engine's tag bit 16 over the low word")
 
-    idx = code_num % 20
+    idx = hash_num % 20
     mult, div = LOOKUP_TABLE[idx]
-    product_raw = mult * code_num
+    product_raw = mult * hash_num
     print(f"\n  Computation:")
-    print(f"    index = {code_num} % 20 = {idx}")
+    print(f"    index = {hash_num} % 20 = {idx}")
     print(f"    table[{idx}]: mult={mult}, div={div}")
-    print(f"    product = {mult} * {code_num} = {product_raw}")
+    print(f"    product = {mult} * {hash_num} = {product_raw}")
     print(f"    product (i32) = {_i32(product_raw)}")
     print(
         f"    quotient = {_i32(product_raw)} // {div} = {_idiv(_i32(product_raw), div)}"

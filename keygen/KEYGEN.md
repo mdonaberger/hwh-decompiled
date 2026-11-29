@@ -149,7 +149,11 @@ def generate_response(challenge_str):
     # 1. Base26 Decode (Challenge Code -> Integer)
     code = decode_base26(challenge_str)
 
-    # 2. Hash Lookup (the core transformation)
+    # 2. Hash Lookup (the core transformation). The engine's validator packs
+    #    the challenge for this step with its tag (1) in bit 16 over the
+    #    challenge's low word; challenges that already carry the bit (every
+    #    real four-character one) are unchanged by it.
+    code = 0x10000 | (code & 0xFFFF)
     idx = code % 20
     mult, div = TABLE[idx]
     product = to_i32(mult * code)        # imul: 32-bit wrapping multiply
@@ -159,13 +163,13 @@ def generate_response(challenge_str):
     # 3. Base26 Encode (Integer -> Response Code)
     return encode_base26(result)
 
-# Example: the default challenge for every Hollywood High installation
-print(generate_response("6 K 7 B"))  # -> "M C B"
+# Example: the challenge this repository stages (theatrix.ini: ID950)
+print(generate_response("M P 4"))  # -> "M 2 J"
 ```
 
 ## Validation and Real-World Testing
 
-The default Challenge Code for every Hollywood High installation is `32052`, which encodes as **"6 K 7 B"**. Using the algorithm above, the calculated response is **"M C B"** (value 740), which successfully unlocks the software.
+The engine's validator hashes `0x10000 | (challenge & 0xFFFF)`, not the decoded challenge as-is. This was measured in the lifted engine on 2026-11-29: with the staged challenge **"M P 4"** (5810, three characters, so the bit is not already set) the hash input is `0x116B2` and the engine accepts **"M 2 J"** and refuses **"Y 4 C"**, the response to 5810 alone. The constant in the data segment, `32052` (**"6 K 7 B"**), pairs with **"6 D 4 D"** under that law; an earlier version of this page gave "M C B" for it, which was the keygen's own output for the untagged number, never a tested pair. The two tested pairs below both decode to numbers that already have bit 16 set, so they hold either way.
 
 To verify the algorithm's robustness, it was tested against real hardware. Using a Windows XP Virtual Machine and a separate physical installation:
 - **Challenge**: `P 6 T 3`
