@@ -354,13 +354,16 @@ void hwh_input_wheel(int x, int y, int precise, double dx, double dy, int phase,
  *   text,chars  (\n Return, \t Tab, \b Backspace, \e Escape, \s space) */
 static int g_script_done;
 static void script_fire(const char *p) {
+    static int script_down;   /* a scripted press is held across the moves that follow it, as a real drag holds it */
     int x = 0, y = 0;
     if (!strncmp(p, "click,", 6) || !strncmp(p, "down,", 5) || !strncmp(p, "up,", 3) || !strncmp(p, "move,", 5)) {
         sscanf(strchr(p, ',') + 1, "%d,%d", &x, &y);
         if (p[0] == 'c') hwh_input_click(x, y);
         else if (p[0] == 'd') hwh_input_mouse(HWH_MOUSE_DOWN, x, y, 1, 0);
         else if (p[0] == 'u') hwh_input_mouse(HWH_MOUSE_UP, x, y, 0, 0);
-        else hwh_input_mouse(HWH_MOUSE_MOVE, x, y, 0, 0);
+        else hwh_input_mouse(HWH_MOUSE_MOVE, x, y, script_down, 0);
+        if (p[0] == 'd') script_down = 1;
+        if (p[0] == 'u') script_down = 0;
     } else if (!strncmp(p, "wheel,", 6)) {
         sscanf(p + 6, "%d", &y);
         hwh_input_wheel(g_ptr_x, g_ptr_y, 0, 0, y, HWH_WHEEL_CHANGED, 0);

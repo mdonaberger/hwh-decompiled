@@ -13345,3 +13345,65 @@ in one trace is ordinary churn (the tick handler nulls its field after
 the delete and a like-sized object takes the address again), not a
 multiple free; three probes in this pass were misread for that reason
 and are not evidence.
+
+## 2026-11-29, night: the selector rollback — and the unlocked plays play
+
+**The cause of the unlocked hang.** The gate change "a lifted DLL
+initialises at its LoadLibrary" runs MAIN16's init on the caller's stack
+and then restores the caller's registers with `CPU saved = *cpu; … *cpu =
+saved` (`KERNEL_LOADLIBRARY`, `recomp/hal/kernel16_mac.c`). That copies
+the whole CPU struct, and the struct carries the guest heap's cursor and
+its selector counter. MAIN16's init allocates (selectors `4011`, `4012`
+among them); the copy rolls the counter back to `4010`; every later
+`GlobalAlloc` then hands those numbers out again while the first owners
+are still alive. The kernel shim's own log shows it:
+`GlobalAlloc 180 bytes -> sel 4011`, later `GlobalAlloc 24064 bytes ->
+sel 4011`, nothing freed between. The far heap's arena took the number of
+the runtime's near-heap segment; the runtime kept walking that heap and
+wrote over the arena's free-run record; the free-run list closed into a
+cycle and the allocator's search never ended.
+
+**The fix:** keep the heap cursor and the selector counter out of the
+rollback — only the registers are the caller's again. No selector is
+issued twice afterwards.
+
+**Measured after it.** 005, DEMO and BIOCLASS each open and play in the
+unlocked state (005: the theatre, the dark stage, 2,067 frames; DEMO
+572; BIOCLASS 568; no runtime error). The locked state is unchanged
+(DEMO opens; JJFOOD still shows its "Whoops!" refusal).
+
+**005 against its Mac master (the stock click route, unlocked, the
+engine's own pace).** Time-warped RGB median **1.86**, 308 of 353 Mac
+frames matched (the locked run before: median 7.34, 214 of 353). Every
+window from 60 s to the end sits at 1.4–1.9, where the locked run lost
+the last 40 s entirely: the "grey stage, wrong speaker" stretch was the
+locked state's aliased heap, not a scene branch. What remains is the
+Mac's first 20 s: the capture starts at the harness's play click, but on
+the request route the play has already begun when the document opened, so
+the capture begins some 10 s into the performance and misses the opening
+(a drive artifact, not the play's; a capture anchored at the canvas's
+first frame is the next measurement). Evidence:
+`evidence/005-warp-unlocked/`. The caption-clock drive of 005 was
+abandoned: with speech paced to the Mac's long lines each utterance took
+minutes of wall time (the sidecar's rate search), 560 frames in 25
+minutes.
+
+**Still racy, and separate:** the request route sometimes stops between
+the intro and the document's open (no title); a run is retried until the
+title appears. The click route's scores are taken on runs that opened.
+
+## The editor drag (reported 2026-11-29 night): reproduced, cause open
+
+Dragging a figure in the scene editor leaves a copy at every position it
+passes. Reproduced on the stock program's own code path with the scripted
+driver — once the driver was made faithful: a scripted `move` now
+carries the button a scripted `down` left held (`RECOMP_INPUT_SCRIPT`,
+`recomp/hal/input_mac.c`; before, every move reported the button
+released). What the trace shows (`RECOMP_LOG_BLIT=1`, a gated per-blit log
+in the GDI shim): each mouse move repaints with the argument 0 and two
+mode flags 0, erases only the figure's *original* rectangle, and blits
+the new rectangle to the screen; no repaint message is ever delivered
+(`InvalidateRect` is not called in the session). The rectangle the
+repaint restores comes from the object record's stored position, which
+never advances during the drag — so either the stock moves that record
+live and the port fails to, or it restores another way. Not yet isolated.

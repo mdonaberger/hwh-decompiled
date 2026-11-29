@@ -1036,6 +1036,7 @@ void GDI_BITBLT(CPU *cpu) {
     uint32_t rop = ((uint32_t)a16(cpu, 2) << 16) | (uint32_t)a16(cpu, 0);
     struct gsurf D = dc_surface(dst_dc), S = dc_surface(src_dc);
     blt_seed_live(cpu);
+    if (getenv("RECOMP_LOG_BLIT")) fprintf(stderr, "[blitall] dst=%04X src=%04X d=(%d,%d) %dx%d s=(%d,%d) rop=%06X\n", dst_dc, src_dc, dx, dy, w, h, sx, sy, rop & 0xFFFFFF);
     /* logical → device: the destination uses its own DC's origins; the
      * source rectangle uses the SOURCE DC's (the strip DC's viewport
      * origin maps the shared rect onto the strip bitmap's (0,0)). */

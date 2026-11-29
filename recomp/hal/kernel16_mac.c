@@ -622,9 +622,20 @@ void KERNEL_LOADLIBRARY(CPU *cpu) {
              * did, on this stack — the order the stock has (the host's
              * runtime is up first; cpu_platform.c). The registers are the
              * caller's again afterwards; only AX carries the verdict. */
+            /* Only the registers are the caller's again afterwards: the
+             * heap cursor and the selector counter belong to the guest as
+             * a whole, and rolling them back handed every block the init
+             * allocated (MAIN16's near heap among them) to the next
+             * GlobalAlloc -- the far heap's arena took the selector of the
+             * runtime's heap segment, and the runtime wrote over the
+             * arena's free-run record (the unlocked open's hang). */
             CPU saved = *cpu;
             int rc = hal_module_inited(mi) ? 0 : hal_module_init(mi);
+            uint32_t heap_next = cpu->heap_next;
+            uint16_t next_sel = cpu->next_sel;
             *cpu = saved;
+            cpu->heap_next = heap_next;
+            cpu->next_sel = next_sel;
             if (rc != 0) {
                 fprintf(stderr, "[kernel16] LoadLibrary(\"%s\") -> failed: %s did not initialise\n",
                         name, m->name);
