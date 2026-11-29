@@ -19,6 +19,7 @@
 #include "runtime_api.h"
 #include "mem_layout.h"
 #include "svtts_mac.h"
+#include "cpu_platform.h"
 
 extern CPU *hal_cpu(void);  /* cpu_platform.c */
 
@@ -317,14 +318,18 @@ void KERNEL_INITTASK(CPU *cpu) {
         mem_write8(cpu, hinst, 0x80, (uint8_t)plen);
         for (uint16_t k = 0; k < plen; k++)
             mem_write8(cpu, hinst, (uint16_t)(0x81 + k), (uint8_t)play[k]);
-        /* space-pad the name to 16 so the guest's scan ends inside the
-         * padded run, then CR — no stale-data leak past the name */
-        for (uint16_t k = plen; k < 16; k++)
+        /* Space-pad a short name to 16 so the guest's scan ends inside the
+         * padded run, then CR. A longer name gets its CR right after its
+         * last character: the terminator used to be written at offset 16
+         * whatever the length, which cut "c:\hhw\jjfood.hhi" (17) mid-name.
+         * Then zeros — no stale-data leak past the name ("with multiple
+         * processes", the RTL string that lived here in the image). */
+        uint16_t end = plen < 16 ? 16 : plen;
+        for (uint16_t k = plen; k < end; k++)
             mem_write8(cpu, hinst, (uint16_t)(0x81 + k), 0x20);
-        mem_write8(cpu, hinst, (uint16_t)(0x81 + 16), 0x0D);
-        for (uint16_t k = plen + 2; k < plen + 26; k++)
-            mem_write8(cpu, hinst, (uint16_t)(0x81 + k), 0x00);  /* clear the
-             * stale RTL string tail ("with multiple processes") */
+        mem_write8(cpu, hinst, (uint16_t)(0x81 + end), 0x0D);
+        for (uint16_t k = end + 1; k < end + 25 && k < 126; k++)
+            mem_write8(cpu, hinst, (uint16_t)(0x81 + k), 0x00);
         fprintf(stderr, "[initask] cmdline = \"%s\" (%u bytes)\n", play, plen);
     } else {
         mem_write8(cpu, hinst, 0x80, 0);         /* length byte = 0 (empty) */
@@ -363,7 +368,10 @@ void KERNEL_GETMODULEHANDLE(CPU *cpu) {
         for (const char *p = m->file; *p && *p != '.' && j < 31; p++)
             fb[j++] = (char)toupper((unsigned char)*p);
         fb[j] = 0;
-        if (!strcmp(base, fb) || !strcasecmp(base, m->name)) {
+        /* a lifted DLL answers only once the program has loaded it; the host
+         * EXE is running by definition */
+        if ((m->is_dll ? hal_module_inited(i) : 1) &&
+            (!strcmp(base, fb) || !strcasecmp(base, m->name))) {
             cpu->ax = m->dgroup;
             break;
         }
@@ -610,6 +618,19 @@ void KERNEL_LOADLIBRARY(CPU *cpu) {
         const RecompModule *m = &RECOMP_MODULES[mi];
         if (strchr(m->name, '.')) continue;   /* lifted names have no dot */
         if (strlen(m->name) == (size_t)k && !memcmp(m->name, base, k)) {
+            /* The loader's call: this module's LibMain runs now if it never
+             * did, on this stack — the order the stock has (the host's
+             * runtime is up first; cpu_platform.c). The registers are the
+             * caller's again afterwards; only AX carries the verdict. */
+            CPU saved = *cpu;
+            int rc = hal_module_inited(mi) ? 0 : hal_module_init(mi);
+            *cpu = saved;
+            if (rc != 0) {
+                fprintf(stderr, "[kernel16] LoadLibrary(\"%s\") -> failed: %s did not initialise\n",
+                        name, m->name);
+                ret16(cpu, 0, 4);            /* under 32: Windows' failure answer */
+                return;
+            }
             fprintf(stderr, "[kernel16] LoadLibrary(\"%s\") -> lifted %s (dgroup %04X)\n",
                     name, m->name, m->dgroup);
             ret16(cpu, m->dgroup, 4);

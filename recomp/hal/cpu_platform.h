@@ -7,7 +7,8 @@
 #include <cpu.h>
 
 int  hal_load_image(const char *path);
-int  hal_boot_modules(void);
+int  hal_module_inited(int mi);          /* has lifted module mi run its LibMain */
+int  hal_module_init(int mi);            /* run it once, now (the loader's call) */
 void hal_zero_stack(void);   /* scrub the guest stack below SP (see cpu_platform.c) */
 void hal_cleanup(void);
 CPU *hal_cpu(void);
@@ -16,7 +17,8 @@ CPU *hal_cpu(void);
 void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off);
 void dispatch_near(CPU *cpu, uint16_t seg, uint16_t off);
 
-#endif
 /* Generated in _dispatch.c (by gen_dispatch.py): routes (seg,off) to the
  * lifted function. Returns 1 = found, 0 = miss. */
-int recomp_dispatch_lookup(void *cpu, uint16_t seg, uint16_t off);
+int recomp_dispatch_lookup(CPU *cpu, uint16_t seg, uint16_t off);
+
+#endif

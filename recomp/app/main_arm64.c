@@ -634,8 +634,9 @@ int main(int argc, char *argv[]) {
     printf("  image: %s (%.2f MB), %d modules\n", img_path,
            RECOMP_IMAGE_SIZE / 1048576.0, RECOMP_NUM_MODULES);
 
-    /* 2) Boot each DLL's LibMain in load order */
-    if (hal_boot_modules() != 0) return 1;
+    /* 2) No DLL is initialised here: HH16.EXE imports only system modules and
+     * loads MAIN16 and UNMAIN16 itself; KERNEL_LOADLIBRARY runs each lifted
+     * DLL's LibMain when the program asks for it (see cpu_platform.c). */
     /* the SoftVoice translator, lifted beside the game's modules: the speech
      * surface's SVTextToPhon is its export (recomp/hal/svtran_lift.c) */
     if (svtran_boot() != 0) return 1;

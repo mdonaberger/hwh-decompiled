@@ -139,13 +139,23 @@ static void zero_bss_gaps_unused(void) {
     }
 }
 
-/* ── Module boot (law: pcrecomp runtime/win16/host/main.c:471-510) ──
- * Phase 1: each DLL's LibMain in load order, the way the Win16 loader ran
- * them. Entry contract: DS = DGROUP, DI = hInstance (the DGROUP selector),
+/* ── Module boot ──
+ * HH16.EXE imports only system modules (COMMDLG, DDEML, GDI, KERNEL,
+ * MMSYSTEM, USER, WIN87EM). It loads MAIN16.DLL and UNMAIN16.DLL itself at
+ * run time with LoadLibrary, so the Win16 loader never ran their LibMain
+ * before the program's own start-up — and that order is load-bearing: the
+ * Borland runtimes keep their exception lists at the base of the stack, and
+ * a module initialised before the host's runtime has marked that stack
+ * (ss:[0x1A] = 0xFEED) builds a private list that its throw never leaves.
+ * With the DLLs initialised first, a version-100 play's deliberate throw
+ * inside the file factory ("Uncaught exception when opening a dragon
+ * file") reached none of its catch frames and ended in the runtime's
+ * "Program Aborted". So nothing is initialised at boot; KERNEL_LOADLIBRARY
+ * runs a lifted DLL's LibMain once, when the program asks for it.
+ * Entry contract: DS = ES = DGROUP, DI = hInstance (the DGROUP selector),
  * CX = the local heap size from the NE header, ES:SI = command line (SI 0).
  * CX left at 0 makes Borland's startup take its `jcxz` path and skip
- * LocalInit, so the DLL runs with no local heap at all.
- * Phase 2: the host EXE's startup (Borland C0 -> InitTask -> WinMain). */
+ * LocalInit, so the DLL runs with no local heap at all. */
 /* Zero the guest stack working area below SP. The C0 reads stack words as
  * its LibMain args (the register contract's prologue is unlifted), and any
  * residue from an earlier module's shim pushes becomes garbage arguments —
@@ -162,39 +172,42 @@ void hal_zero_stack(void) {
         memset(g_cpu.mem + base + sp - span, 0, span);
 }
 
-int hal_boot_modules(void) {
-    if (!image_loaded) return -1;
+static uint8_t g_mod_inited[RECOMP_NUM_MODULES];
 
-    /* Phase 1: DLLs */
-    for (int mi = 0; mi < RECOMP_NUM_MODULES; mi++) {
-        const RecompModule *mod = &RECOMP_MODULES[mi];
-        if (!mod->is_dll || !mod->cs) continue;
+int hal_module_inited(int mi) {
+    return mi >= 0 && mi < RECOMP_NUM_MODULES && g_mod_inited[mi];
+}
 
-        g_cpu.cs = mod->cs;
-        g_cpu.ip = mod->ip;
-        g_cpu.ds = mod->dgroup;
-        g_cpu.es = mod->dgroup;
-        g_cpu.ss = RECOMP_STACK_SEG;
-        g_cpu.sp = RECOMP_STACK_SP ? RECOMP_STACK_SP : 0xFFFE;
-        g_cpu.di = mod->dgroup;    /* hInstance == DGROUP selector */
-        g_cpu.cx = mod->heap;      /* NE local heap size (stock main.c:477) */
-        g_cpu.si = 0;              /* ES:SI = command line (empty) */
-        hal_zero_stack();          /* the C0 reads stack words as args */
+/* Run a lifted DLL's LibMain once, on the stack as it stands — the loader's
+ * call, made from inside the guest's LoadLibrary. SS and SP are the caller's;
+ * every other register is the entry contract's and stays changed (the caller
+ * saves and restores its own CPU). 0 once the module is up, -1 if its entry
+ * was never lifted or says it failed (AX = 0). */
+int hal_module_init(int mi) {
+    if (!image_loaded || mi < 0 || mi >= RECOMP_NUM_MODULES) return -1;
+    const RecompModule *mod = &RECOMP_MODULES[mi];
+    if (g_mod_inited[mi]) return 0;
 
-        fprintf(stderr, "[boot] module %d/%d %s cs=%u dgroup=%u heap=%04X\n",
-                mi + 1, RECOMP_NUM_MODULES, mod->name, mod->cs,
-                mod->dgroup, mod->heap);
-        fflush(stderr);
-        if (!recomp_dispatch_lookup(&g_cpu, mod->cs, mod->ip)) {
-            fprintf(stderr, "%s: LibMain seg%u:%04X was never lifted\n",
-                    mod->name, mod->cs, mod->ip);
-            return -1;
-        }
-        fprintf(stderr, "%s init returned (ax=%04X)\n", mod->name, g_cpu.ax);
+    g_cpu.cs = mod->cs;
+    g_cpu.ip = mod->ip;
+    g_cpu.ds = mod->dgroup;
+    g_cpu.es = mod->dgroup;
+    g_cpu.di = mod->dgroup;    /* hInstance == DGROUP selector */
+    g_cpu.cx = mod->heap;      /* NE local heap size */
+    g_cpu.si = 0;              /* ES:SI = command line (empty) */
+    hal_zero_stack();          /* the C0 reads stack words as args */
+
+    fprintf(stderr, "[boot] %s: LibMain cs=%u dgroup=%u heap=%04X ss=%04X sp=%04X\n",
+            mod->name, mod->cs, mod->dgroup, mod->heap, g_cpu.ss, g_cpu.sp);
+    fflush(stderr);
+    if (!recomp_dispatch_lookup(&g_cpu, mod->cs, mod->ip)) {
+        fprintf(stderr, "%s: LibMain seg%u:%04X was never lifted\n",
+                mod->name, mod->cs, mod->ip);
+        return -1;
     }
-
-    /* Phase 2: the host EXE's startup runs from main_arm64.c (it needs the
-     * returned cpu state for the message loop), so nothing more here. */
+    fprintf(stderr, "[boot] %s init returned (ax=%04X)\n", mod->name, g_cpu.ax);
+    if (g_cpu.ax == 0) return -1;
+    g_mod_inited[mi] = 1;
     return 0;
 }
 
