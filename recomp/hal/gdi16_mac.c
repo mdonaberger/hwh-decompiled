@@ -166,6 +166,14 @@ static void screen_dc_ensure(void) {
     if (!g_dcs[SCREEN_SLOT].used) dc_init(SCREEN_SLOT, 1);
 }
 
+static int g_canvas_live;   /* DC 3 is the engine's canvas: sync it to the frame */
+void dc_trace(const char *what, uint16_t h, int aux) {
+    extern uint32_t hal_timegettime_ms(void);
+    fprintf(stderr, "[dctr] t=%u %s -> %04X aux=%d ring:", (unsigned)hal_timegettime_ms(), what, h, aux);
+    for (int k = 6; k > 0; k--) fprintf(stderr, " %s", g_fn_ring[(g_fn_ring_pos - (unsigned)k) & (RECOMP_FN_RING_SIZE - 1)]);
+    fprintf(stderr, "\n");
+}
+
 /* The display DC of a window other than the frame: one slot per window,
  * drawing into the frame with the window's client corner for its origin,
  * so the window's procedure paints where it means to. (x, y) is that
@@ -187,6 +195,7 @@ uint16_t hwh_gdi_window_dc(uint16_t hwnd, int x, int y, int w, int h) {
     g_dcs[free_slot].owner = hwnd;
     g_dcs[free_slot].vo_x = x; g_dcs[free_slot].vo_y = y;
     g_dcs[free_slot].w = w; g_dcs[free_slot].h = h;
+    if (getenv("RECOMP_LOG_DC")) dc_trace("window-DC-new", (uint16_t)(free_slot + 1), hwnd);
     return (uint16_t)(free_slot + 1);
 }
 
@@ -196,6 +205,7 @@ void GDI_CREATEDC(CPU *cpu) {               /* (lpDriverName@12/14, lpDeviceName
         if (i == SCREEN_SLOT) continue;
         if (!g_dcs[i].used) {
             dc_init(i, 0);
+            if (getenv("RECOMP_LOG_DC")) dc_trace("CreateDC", (uint16_t)(i + 1), 0);
             ret16(cpu, (uint16_t)(i + 1), 16);
             return;
         }
@@ -208,6 +218,8 @@ void GDI_CREATECOMPATIBLEDC(CPU *cpu) {     /* (hdc@0) */
         if (i == SCREEN_SLOT) continue;
         if (!g_dcs[i].used) {
             dc_init(i, 0);
+            if (getenv("RECOMP_LOG_DC")) dc_trace("CreateCompatibleDC", (uint16_t)(i + 1), (int16_t)a16(cpu, 0));
+            if (i == 2) g_canvas_live = 1;
             ret16(cpu, (uint16_t)(i + 1), 2);
             return;
         }
@@ -221,6 +233,8 @@ void GDI_DELETEDC(CPU *cpu) {
         if (!g_dcs[hdc - 1].is_screen && g_dcs[hdc - 1].buf) free(g_dcs[hdc - 1].buf);
         g_dcs[hdc - 1].used = 0;
     }
+    if (getenv("RECOMP_LOG_DC")) dc_trace("DeleteDC", hdc, 0);
+    if (hdc == 3) g_canvas_live = 0;
     ret16(cpu, hdc != 1 ? 1 : 0, 2);   /* screen DC can't be deleted */
 }
 
@@ -454,13 +468,41 @@ int hwh_toolbar_composite(uint8_t *dst, int dstw, int dsth) {
     }
     return placed;
 }
-/* Does this DC draw into the frame? Handles 5 and 3 are the frame's own;
- * a window's display DC (hwh_gdi_window_dc) does too. */
+/* Does this DC draw into the frame? Only the screen handle (5) and
+ * a window's display DC (hwh_gdi_window_dc) do.
+ *
+ * Handle 3 is the engine's offscreen canvas (its own
+ * CreateCompatibleDC(GetDC(hwnd)), never deleted): a memory DC, as it is
+ * in Windows. What the engine draws there reaches the frame through
+ * hwh_gdi_canvas_sync at each host present — the pixels of the canvas
+ * that changed since the last one are copied to the frame. That is what
+ * the engine expects where it draws the lobby's hover preview into the
+ * canvas with no present of its own, while a read of the canvas (a
+ * drag's "restore the dirty rectangle from the canvas") still sees only
+ * what the engine drew, never a proxy it presented from another DC. */
 static int dc_is_screen(uint16_t hdc) {
-    if (hdc == 5 || hdc == 3) return 1;
+    if (hdc == 5) return 1;
     int i = dc_index(hdc);
     return i >= 0 && g_dcs[i].is_screen;
 }
+static struct gsurf dc_surface(uint16_t hdc);
+static int dc_index(uint16_t hdc);
+/* The canvas's changed pixels, onto the frame. Called once per host present. */
+void hwh_gdi_canvas_sync(void) {
+    if (!g_canvas_live) return;
+    int i = dc_index(3);
+    if (i < 0) return;
+    struct gsurf s = dc_surface(3);
+    if (!s.px || s.px == g_idx) return;
+    static uint8_t seen[640 * 460];
+    int w = s.w < 640 ? s.w : 640, h = s.h < 460 ? s.h : 460;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            uint8_t v = s.px[(size_t)y * s.w + x];
+            if (v != seen[(size_t)y * 640 + x]) { seen[(size_t)y * 640 + x] = v; g_idx[(size_t)y * 640 + x] = v; }
+        }
+}
+
 static struct gsurf dc_surface(uint16_t hdc) {
     struct gsurf s = { NULL, 0, 0 };
     if (dc_is_screen(hdc)) {
@@ -710,6 +752,7 @@ void GDI_CREATEBITMAP(CPU *cpu) {   /* (lpBits@0/2, bpp@4, planes@6, h@8, w@10) 
     g_bmps[idx - 1].w = w; g_bmps[idx - 1].h = h;
     g_bmps[idx - 1].bpp = bpp ? bpp : 8;   /* 1 = the sprite masks */
     g_bmps[idx - 1].bits = calloc((size_t)w * h, 1);
+    g_bmps[idx - 1].pal = NULL;
     g_bmps[idx - 1].pal = NULL;
     fprintf(stderr, "[bmp] CreateBitmap idx=%d %dx%d bpp=%u bits=%04X:%04X\n",
             idx, w, h, g_bmps[idx - 1].bpp, bseg, boff);
@@ -1036,6 +1079,8 @@ void GDI_BITBLT(CPU *cpu) {
     uint32_t rop = ((uint32_t)a16(cpu, 2) << 16) | (uint32_t)a16(cpu, 0);
     struct gsurf D = dc_surface(dst_dc), S = dc_surface(src_dc);
     blt_seed_live(cpu);
+        { int cl, ct, cr, cb, oc = dc_clip(dst_dc, &cl, &ct, &cr, &cb);
+        fprintf(stderr, "[pres] t=%u %04X->%04X d=(%d,%d) %dx%d rop=%06lX clip=%d(%d,%d,%d,%d) org=(%d,%d)\n", (unsigned)hal_timegettime_ms(), src_dc, dst_dc, dx, dy, w, h, (unsigned long)(rop & 0xFFFFFF), oc, cl, ct, cr, cb, g_dcs[dc_index(dst_dc)].vo_x - g_dcs[dc_index(dst_dc)].wo_x, g_dcs[dc_index(dst_dc)].vo_y - g_dcs[dc_index(dst_dc)].wo_y); }
     if (getenv("RECOMP_LOG_BLIT")) fprintf(stderr, "[blitall] dst=%04X src=%04X d=(%d,%d) %dx%d s=(%d,%d) rop=%06X\n", dst_dc, src_dc, dx, dy, w, h, sx, sy, rop & 0xFFFFFF);
     /* logical → device: the destination uses its own DC's origins; the
      * source rectangle uses the SOURCE DC's (the strip DC's viewport
@@ -1951,6 +1996,7 @@ void GDI_GETCLIPBOX(CPU *cpu) {
  * blit (seg063) and the strip blitter (seg080) route through here —
  * with the old success-only stub every such draw vanished. */
 void GDI_STRETCHBLT(CPU *cpu) {
+
     uint16_t dst_dc = a16(cpu, 22);
     int dx = (int16_t)a16(cpu, 20), dy = (int16_t)a16(cpu, 18);
     uint16_t dw = a16(cpu, 16), dh = a16(cpu, 14);

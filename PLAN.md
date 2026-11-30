@@ -13407,3 +13407,446 @@ the new rectangle to the screen; no repaint message is ever delivered
 repaint restores comes from the object record's stored position, which
 never advances during the drag — so either the stock moves that record
 live and the port fails to, or it restores another way. Not yet isolated.
+
+## 2026-11-30: the editor drag — cause found; the fix WITHDRAWN
+
+**The cause was the port's, in `dc_is_screen` (`recomp/hal/gdi16_mac.c`).**
+A bring-up shortcut made device context 3 the frame's own surface (the
+first commit that showed the editor, "the pipeline works but the editor
+is invisible"). The engine's third DC is a memory DC — the editor's
+offscreen canvas. Measured on the stock code path, per drag step: the
+actor stays at its home position in that canvas for the whole drag (the
+down handler and the release each redraw it there; only the release moves
+the record), and every mouse move builds its picture as "restore the
+dirty rectangle from the canvas into the work DC, draw the dragged proxy
+on it, present". With DC 3 aliased to the frame, the restore copied the
+previous proxy off the screen itself and put it straight back: one copy
+per position. That is what the trace called "the stored position never
+advances" — it never should.
+
+**The fix:** only the screen handle (5) and a window's display DC are the
+frame. Nothing else changed.
+
+**Verified.** A 16-move dense drag and a 3-move sparse drag
+(`RECOMP_INPUT_SCRIPT`, scripted `down`/`move`/`up`): after every present
+the screen equals the previous screen with just the step's rectangle
+replaced; the pixels outside the canvas are the home figure plus one
+proxy, growing only as the proxy leaves home; on release, one figure with
+its selection outline at the new position and the script line gains
+`moves`. No copy left anywhere. The border turning green → orange at the
+cast click is the engine's own inverted frame (the port's inversion table
+for the XOR raster ops), toggled by selection, not a palette fault.
+
+**No effect on the plays.** The same stock click route (request + Theater
++ projector, unlocked 005), run with the alias switched back on by a
+temporary flag and without it: 1,754 same-index frames differ by 0.04–0.05
+MAE (clock jitter). Against the Mac master without the alias, the first
+20 s window is 1.86 warped (the earlier full-length figure), 276 of 353
+matched in a 75 s capture (the tail unmatched only because the capture is
+short). Evidence: `evidence/005-dragfix-clickroute/`.
+
+**Also recorded:** the request route without the clicks stalls in the
+editor with an empty stage today, with or without the alias (three runs)
+— the known "theatre attach is a pump task" loss, unchanged by this.
+`RECOMP_CMD_POST=72` opened nothing in two runs; not investigated.
+`run.sh`, which PLAN's earlier sections cite for the stock route, is not
+on disk; the route is `RECOMP_PLAY_REQUEST=<play>` with
+`RECOMP_INPUT_SCRIPT=3:click,576,126;9:click,131,445` (times from the
+title stamp).
+
+**Withdrawn (same day).** Un-aliasing DC 3 emptied the lobby: the
+engine draws the lobby's scene and the character thumbnails into DC3
+through its hover and click paths with no present of those rectangles,
+exactly as it draws the drag proxy, and nothing selects or paints until a
+mouse-move arrives over the window. The alias is back (`git checkout` of
+the file; the only residue is an env-gated `[pres]` log,
+`RECOMP_LOG_PRESENT=1`). The drag's smear and the lobby's painting pull
+on the same handle; the stock program's rule for when DC3's content
+reaches the screen is still to be read off the Windows control rig before
+either is touched again.
+
+**The lobby's empty stage is the stock's.** `user-recording-1108` frames
+290–310: the Mac opens on a black stage with "Choose your setting /
+characters"; the backdrop and the character strip come in only when a
+scene thumbnail is clicked (frames 320–380). The port matches: a scripted
+click on the first setting (`RECOMP_INPUT_FROM_BOOT=1`,
+`21.5:click,80,354`) paints the backdrop whole and fills the strip within
+one frame; the character appears when one is clicked. A white hole in the
+backdrop, as reported, was not reproduced (four shots over twelve
+seconds, all whole) — the clicks that led to it are not known.
+
+## 2026-11-30: all five plays re-scored on the current binary
+
+The stock click route, unlocked, 215 s each, first attempt opened every
+time; `tools/time_warp_score.py`, crops (316,87,956,542) against
+(0,5,640,460). Warped = each Mac frame matched to its picture in time.
+
+| play | Mac frames | warped RGB median | p90 | matched | lead at the end |
+|---|---|---|---|---|---|
+| 005 | 353 | **1.84** | 5.31 | 353 of 353 | 0.0 s |
+| JJFOOD | 435 | 5.61 | 6.27 | 435 of 435 | +17.9 s |
+| PHILNED | 506 | 5.08 | 5.53 | 505 of 506 | +54.0 s |
+| DEMO | 187 | 5.09 | 6.09 | 187 of 187 | +128.1 s |
+| BIOCLASS | 392 | 5.89 (a stalled first run: 9.30) | 6.23 | 392 of 392 | +31.5 s |
+
+Unchanged from the sections above (005 1.86, JJFOOD 5.68, PHILNED 5.08,
+DEMO 5.15): the drag experiment left no trace in the plays. BIOCLASS's
+first run of the day stalled (below); the next full-length run, same
+command, played whole — 5,933 frames, 24 narrations, the row above.
+Captures under `/tmp/hh-rescore-*`.
+
+**Golden masters with frames, and what covers them.** Five have a tick
+manifest and are scored above (`user-corpus-captures/{005-lut,jjfood,
+philned}`, `demo-vm-capture`, `bioclass-vm-capture`). `user-recording-1108`
+(1,652 frames) is a Mac *editing* session with no manifest and no score:
+the 256-colour notice, the logo movie, the lobby, a script line being
+typed, a word's pop-up list (cut / copy / paste / speak highlighted …),
+a dialog, the theatre. Of those the port shows the lobby, the logo and
+the theatre; the notice is a Mac-only check (the Win16 program raises no
+box at start — none is logged), and the pop-up list and the dialog are
+unscored. `original-bioclass` (35 stills) has no manifest either.
+
+**BIOCLASS, unlocked: one stall in about eight runs, cause not found.**
+One run stopped presenting after 597 frames and never asked the sidecar
+to speak (the others make ~30 narration calls), with no exit of its own
+inside 215 s. Every other unlocked run played (1,911 frames in 80 s
+locked; 5,933 in 215 s unlocked; three 60 s runs each reached the first
+narration at about 40 s — the play's own pace, not a stall, since the
+locked run's second line comes at 65 s).
+
+Two readings of the stalled run that are **not** the fault, so they are
+not chased again: (1) its main thread sat hundreds of levels deep in the
+engine's step walk (`065_1412 → 14BC → 1514`, re-entered through a
+window procedure from the step's own execution) — a healthy JJFOOD
+mid-play shows the same depth (453 `seg065_1514` frames in a one-second
+sample, 377 in the stalled BIOCLASS); (2) the head of its step list was
+an `ANIM` step linked as a ring onto itself, visited ~9,300 times per
+burst — the locked state does the same. What the stalled run waited on
+is not known; a stall that rare needs a repeated run with the guest's
+last function ring captured at the stop.
+
+## 2026-11-30, later: the lobby canvas — what the alias really carries
+
+The alias stays (the build is HEAD's again plus the `[pres]` log). Measured
+with `RECOMP_LOG_PRESENT=1` (every blit into or out of DC3 and every blit
+to the frame, in order):
+
+- **A region repaint presents itself.** Thumbnail strip: restore
+  `DC1→DC3 (15,334) 606x47`, draw, `DC3→DC5 (15,334) 606x47`. A scene
+  click: `DC1→DC3 (11,7) 581x442`, the backdrop's bands, `DC3→DC5 (11,7)
+  581x442`. Neither needs the alias: with it off the scene click painted
+  the backdrop whole and filled both strips (two shots).
+- **Two paths draw into DC3 and present nothing:** the hover preview that
+  puts a character on the lobby stage (`DC1→DC3 (47,71) 428x135`, the
+  scene's bands, twice more at (45,67)), and the editor's drag (its proxy
+  restore reads the canvas back). With the alias off both lose: the lobby
+  showed a black stage in 3 of 4 runs and the one run with an actor was a
+  run whose real cursor crossed a character thumbnail.
+- **Not the stock's rule, but the stock's look:** `user-recording-1108`
+  frames 290–310 open on a black lobby stage; the backdrop comes on the
+  scene click (320–380), the character after the cursor reaches a
+  character thumbnail. So the black opening is right; what is unmeasured
+  is how the stock puts the preview on the stage.
+- **Staging a character is not driven yet.** A scripted click on a
+  character thumbnail (hover first or not), and a scripted drag of one
+  onto the stage, select nothing and draw nothing in either mode (four
+  runs); the scripted move over a thumbnail raised no highlight. How the
+  stock stages one from the lobby is to be read off the recording's
+  cursor before it is driven again.
+
+**Correction, read off the frames one by one.** `user-recording-1108`:
+the lobby's black stage lasts only to about frame 300; by 310 the
+bedroom backdrop is on the stage and by 331 a character stands on it —
+no click between (the first click in that stretch is the scene
+thumbnail's highlight at 320–330, and a second character is *dragged*
+in at 346–352, the cursor ring on it). So the original's lobby shows
+the last scene with its characters by itself shortly after it opens.
+The black opening in the paragraph above was read from frames before
+that load; it is a second or two, not the lobby's state.
+
+**The port's lobby does not get there without a mouse event.** Every
+lobby run draws the scene onto DC3 at about 15.35 s (`DC1→DC3 (47,71)`
+and the bands, three times), with no present after it, and the next
+full repaint restores DC3 from DC1 — which never receives the scene
+(its writes are the strips' thumbnails only) — so the present that
+follows shows the stage empty. What puts it back is the hover path,
+which redraws scene and characters onto DC3, and that shows only
+through the alias. Not the mechanism: `InvalidateRect` is not called
+once in a lobby session, `StretchBlt` never, and the child windows'
+paint traffic is two messages.
+
+**So the defect is real and is the stock-observation item**, not the
+stock's look: the engine draws the stage into its canvas and expects
+the frame to change. Either the stock's canvas handle is a display DC
+for those calls (the port's `GetDC` answers 5, its
+`CreateCompatibleDC` a memory slot, and the two may be numbered
+differently from Windows' own handles), or a call the port does not
+log follows the draws. The handle-numbering question can be settled
+without the rig: log every `GetDC`/`CreateCompatibleDC` answer with its
+caller and compare the order of the engine's requests against the DC
+variables the stage draw reads.
+
+**Settled without the rig (2026-11-30, `RECOMP_LOG_DC=1`, a gated log of
+every DC handle the port hands out, with its caller):** DC1 and DC3 are
+the engine's own `CreateCompatibleDC(GetDC(hwnd))` at 19 ms and 35 ms
+(`seg080_0846 → seg061_480F`), so in Windows they are memory DCs too;
+`GetDC` is answered with 5 throughout and no per-window DC was ever
+taken in a lobby session; 1,639 further compatible DCs are transient
+scratch (created and deleted within a call). So "the stock's canvas is
+a display DC" is ruled out: the original presents those draws by a
+call the port does not see, or by a message it does not deliver.
+
+**The rig settles the lobby's opening (2026-11-30).** The stock
+program run alone in the control VM (`.vm`, DOSBox-X, Windows 3.1,
+`win /b c:\hhw\hh16.exe`, no play): at 75 s and 100 s its lobby stage is
+black — no backdrop, no character — with no input
+(`evidence/stock-lobby-rig/stock-lobby-noinput-100s.png`, the conf beside
+it). That is the port's own behaviour, alias or not, and it corrects the
+paragraph above: the auto-loaded scene in `user-recording-1108` is the
+*Mac* program's doing (it opens the last-edited play), not this
+program's. The Windows lobby shows a scene when one is picked.
+
+**What the rig has not shown yet:** the hover over a character thumbnail
+and a drag, the two paths that need the stock's present rule. The rig
+window stood 640×432 in four runs (the lower strips off its window;
+`windowresolution` in `[sdl]` and moving the window did not change it),
+and its mouse is captured by the emulator, so driving it needs the
+strips in view first. Two other probes were thrown away after they
+showed nothing: no `InvalidateRect`, `StretchBlt`, `StretchDIBits`,
+`SetDIBitsToDevice`, `PatBlt`, `MoveWindow` or `SetWindowPos` for the
+frame in a lobby session; `UpdateWindow(hwnd 1)` and `ValidateRect` are
+called three times each from `seg078_16A1` / `seg065_13C7`, and
+`ShowWindow(0, 3/4)` 160,000 times from `seg085_068D` (the caret).
+Kept, env-gated: `RECOMP_LOG_PRESENT` and `RECOMP_LOG_DC`.
+
+**The rig's own two states (2026-11-30).** `.vm/cdrive` with its
+`dosbox-x.conf` (`machine=svgatseng`) boots Windows 3.1 in 16 colours:
+HH16 answers "Sorry, Hollywd can only run with a 256-color display
+driver. Click OK to return to Windows." — so that notice is the Windows
+program's too, raised when the driver has fewer than 256 colours
+(`evidence/stock-vm-win31/` holds the 256-colour install; this box is
+the same program on the bare driver). The 256-colour system is
+`/tmp/hh-vm-stock` (volatile; `run.conf` there is its conf), launched
+with `win /b c:\hhw\hh16.exe`.
+
+**Rig window, measured:** the emulator's desktop shows at 2× only when
+the whole window fits; otherwise DOSBox-X clamps the window and the
+lower 48 lines (the two thumbnail strips) stay off it. `output=opengl`
+with `windowresolution=WxH` sizes the window in points and scales the
+desktop to it ×2: 1152×864 at screen position {436,25} shows the whole
+width and all but the last ~20 lines (a 2,304×1,792 capture); 1280×960
+is clamped by the display.
+
+**Driving it did not take (2026-11-30).** Two `cliclick` clicks aimed
+at a setting thumbnail and at the first character thumbnail changed
+nothing in three captures: the emulated cursor stays at the desktop's
+centre, so the emulator did not take the host's mouse (it captures the
+pointer itself and the window was not frontmost). And the stock's lower
+strip is off the *emulated desktop* as well: at 640×480 the program's
+window (642×479) under the Windows menu bar runs past the screen, as the
+earlier `005-unlocked-editor-2min.png` also shows (its script pane cut at
+the bottom). So the stock's lobby strips need an 800×600 desktop —
+another display driver in the rig — before its hover and drag can be
+driven at all. Not done.
+
+**800×600 in the rig: one attempt, failed.** A copy of the stock disk
+(`/tmp/hh-vm-800`) with `SYSTEM.INI` set to `svga256.drv` /
+`svga256.3gr` and the 8514 fonts (the "ET4000 800×600 256 Small" line of
+the driver's `OEMSETUP.INF`) does not start: Windows answers "Error
+loading svga256.drv" and returns to DOS — the emulated card does not
+take that mode. The stock disk itself is untouched.
+
+A second, keeping the stock's own VBE driver (`vbesvga.drv` /
+`vbevmdib.3gr`) with only the fonts changed to the 8514 set, boots —
+but still on a 640×480 desktop (the lobby as before, larger menu type).
+The driver takes its mode from the emulated card, and DOSBox-X 2026.10.01
+offers no startup mode for it. Two attempts, both recorded; the rig's
+desktop stays 640×480.
+
+**A fix that works for the drag and was not kept: the canvas's own
+memory.** With the alias in place, `GDI_BITBLT` kept a second copy of
+every pixel the engine wrote into DC 3 and answered every *read* of DC 3
+from that copy. The dense drag came out clean (the actor at home, one
+proxy, one figure after the release — the first time with the alias
+still on) and the lobby's scene click was unchanged. But the play's
+opening moved: 005's first 20 s window scored 3.15 against 1.83, twice,
+with the port's lead at −2.6 s instead of −5.8 s; the later windows did
+not move. The copy takes only `BitBlt`'s writes, and the engine also
+fills and writes that canvas by other calls, so a read of it in the
+opening meets a canvas the engine did not draw. Which read that is, was
+not found (no `BitBlt` reads DC 3 between 18.5 s and 22.5 s of that
+run). Reverted; the build is the alias as before. To take up again, the
+copy has to take every write to the canvas, not only blits.
+
+**The drag fix, as kept (2026-11-30): the canvas is memory, synced to
+the frame.** `dc_is_screen` no longer aliases handle 3: the canvas is
+what it is in Windows, the DC's own surface (its selected 638×460
+bitmap), so every write to it by any call lands there and every read
+sees only what the engine drew. What the engine expects on the frame it
+gets from `hwh_gdi_canvas_sync` (`gdi16_mac.c`, called from the host
+present in `main_arm64.c` before the controls are composited): once per
+present, the canvas's pixels that changed since the last one are copied
+to the frame. The sync is armed when the engine's canvas is created
+(the `CreateCompatibleDC` that takes slot 3) and disarmed if that DC is
+deleted.
+
+**Measured.** The 16-move dense drag: the actor at home, one proxy, one
+figure with its outline after the release, no copy anywhere. The lobby's
+scene click: backdrop whole, both strips filled. 005 by the stock click
+route, 75 s: the windows are the alias build's own — first 20 s 1.86
+(the shadow attempt had 3.15), lead −5.8 s. A scripted hover over a
+character thumbnail raises no highlight in this build either — as it
+did not with the alias — so the hover preview is not shown to work by
+script; it was last seen with the real cursor. The five-play re-score on
+this build is the next entry.
+
+**Parity, all five plays, full length (2026-11-30).** Same route and
+scorer as the table above; the numbers are the alias build's to the
+hundredth: 005 1.84 (353 of 353), JJFOOD 5.61 (435 of 435), PHILNED
+5.06 (506 of 506), DEMO 5.09 (187 of 187), BIOCLASS 5.91 (392 of 392).
+One 005 run of two stopped at 522 frames with no picture past the
+lobby — the click route's known race, not this change: the next run
+played whole. The fix stays.
+
+**Correction: there is no hover preview to carry.** A scripted move over
+a character thumbnail raises no highlight and draws nothing in any
+build; a scripted click on one is delivered (mouse-move, button-down,
+button-up to the main window) and its handler runs — 43 distinct
+functions from the list's selection handler `seg077_15F2` to
+`seg077_18C7`, then nothing, against 134 for the scene click, which
+ends in the area repaint. The thumbnail's frame turns orange; no
+character is staged and "Narrator" stays. A double-click and a drag of
+the thumbnail onto the stage do the same. The one run that showed a
+character on the lobby stage had the real cursor over the window and
+what it did is not known; the "hover preview" of the paragraphs above
+was that run read as a feature. So the alias carried the lobby's
+*scene* draw at 15.35 s (three stage commits with no present), and the
+stock rig shows the lobby black without input anyway; how a character
+is staged from the lobby in the stock is unobserved.
+
+**Staging works; the paragraph above mis-clicked.** The character
+strip's cells run from y 401 to 449 in the frame and the scripted clicks
+sat at y 450, one row under them — that is the selection handler that
+ran and did nothing. A click at (40, 425), after a setting click at
+(80, 354): Gus stands on the stage, his name and "mischievous" fill in,
+and the pose strip loads (`work/shots/char4.png`). So the lobby is
+driven: setting, then character, each by one click inside its cell.
+
+**The white hole, reproduced — and older than the drag fix.** With a
+setting and a character chosen, clicking the fourth setting (the green
+couch room) leaves the upper half of the stage white, with the figure on
+it; the next scene keeps it (shots 6–8 of a sequence, 56–65 % white
+pixels in the stage). It is the same with the canvas sync switched off
+(0.61 white either way), so it is not the sync's doing. The fourth
+setting's own thumbnail shows the same white top, so the scene's image
+as the program has it is white there; whether the stock Windows program
+draws that room the same way is unobserved (the rig's strips are off
+its screen), and the Mac recording's rooms are a different set (its
+first setting is a pink bedroom; the port's first is the bathroom).
+`work/shots/hole-sync.png` is the reproduction.
+
+**The asset is whole; the white is the port's.** All 55 backdrops in
+`extracted/SCENES{1,2,3}/images` (500×250) are complete pictures; the
+couch room is `SCENES1/images/180_180.png` — a white ceiling with four
+lights over a beige wall, the couch below; a bright top third, not a
+white upper half. The lobby draws that room as two bands, and the
+engine's own `CreateBitmap` calls show where the decoded bands landed:
+the top band (500×131) at `4207:0010`, the bottom (500×119) at
+`4207:FFEC` — 20 bytes past the top band's end in the same 64 KB
+segment, where 59,500 bytes cannot fit. The bathroom, which draws
+whole, has its two bands in two segments (`4029:4340`, `402A:431C`).
+The room's data is read as one 112,229-byte block and a 22101-byte one
+(`_hread h=12 pos 545962`, `pos 658195`). So the fault is in where the
+decode of the second band is placed (the engine's far allocator or the
+port's heap under it), and it is older than the drag fix. Two probes of
+the allocator were thrown away without a reading; not fixed.
+
+Two watchpoint readings since: the engine's far allocator
+(`seg061_4264`, through `429C … 4565`) creates the top band's block at
+`xx03:0010` (a fresh arena each run — the number moves), and nothing
+ever writes to `xx03:FFEC`, the address the engine hands the second
+band's `CreateBitmap`. So the second band's pointer is derived, not
+allocated: top plus 0xFFDC, one block of more than 64 KB addressed as a
+huge pointer, where the write past 0xFFFF should carry into the next
+alias selector. The port's kernel `GlobalAlloc` maps 64 KB tiles for
+such blocks (`sel + k`, the `__AHINCR` model); the far allocator's
+arenas are 4 KB, so this block is not one of those. The thumbnail is
+white from the lobby's first paint, so the decode happens at about
+15.3 s, before any click — the next probe must look there.
+
+A third, on the far allocator's own requests (`seg061_4264`, size in
+`dx:ax`, result in `es:di`): at boot it asks the kernel for two arenas,
+62,720 and 65,024 bytes (`GlobalAlloc … -> sel 4013`, `-> sel 401D`),
+and it makes **no request of 60,000 bytes or more at the lobby's load**.
+So the couch room's two bands (65,500 and 59,500 bytes) are carved out
+of memory the allocator already holds, and the second comes out 20
+bytes past the first in the same segment. That is where the fault is;
+the allocator is the engine's own lifted code, so what is wrong is
+either a free block it was handed earlier or the kernel's view of the
+arena (`sel_base`, limit) — not yet read.
+
+**Correction — the bands are decoded; the upper band is not painted.**
+At the room's two `CreateBitmap` calls both buffers hold pixels (the top
+band 676 non-zero of 675 samples, the bottom 614 of 614, read linearly
+past 0xFFEC), and the bathroom's two bands lie in one block too
+(`4029:4340`, `402A:431C`, bases 0x10000 apart). So nothing is missing
+from memory; the placement above is the engine's normal huge block
+(one 124,012-byte `GlobalAlloc`, tiles `sel + k`).
+
+What is wrong is the paint: clicked **first**, the couch room's wall is
+dark (whatever the fresh lobby's stage holds); clicked **after the
+bathroom**, the same wall is the bathroom's white — the previous
+stage shows through the room's upper band, which is not painted at all,
+while its lower band is. The asset is opaque there: its top rows are
+indices 51, 38, 36 (beiges (217,211,209), (230,210,227), (231,225,210))
+and index 60, no index 0 or 255 among them. The bathroom's two bands
+paint whole. The room is drawn as a band pair — a 1-bpp mask (512×131,
+512×119, `CreateBitmap … bits=0000:0000`) then the sprite — so the
+next thing to read is why the upper band's mask or sprite comes out
+transparent for this room only. No palette is created at a scene click
+(all five at boot), so the global palette is not what changes between
+the two orders.
+
+**Narrower: the second scene click repaints a strip, not the stage.**
+The band draws into the canvas, logged at the blit (`RECOMP_LOG_PRESENT`):
+the first click (bathroom) paints the stage as two band pairs —
+`DC4→DC3 (90,25) 421x154` + `DC2→DC3` and `DC4→DC3 (90,179) 421x78` +
+`DC2→DC3` — then both thumbnail strips, then presents `(11,7) 581x442`.
+The second click (couch room) paints **one** pair only:
+`DC4→DC3 (11,173) 439x84` + `DC2→DC3`, and the strips. Nothing touches
+the stage above y 173, so the previous scene stays there: dark on a
+fresh lobby, the bathroom's white after it. So the upper band is not
+"transparent" — it is never drawn; the paragraph above over-read it.
+No `WM_PAINT` is popped for the frame at either click, and the engine
+calls `UpdateWindow(hwnd 1)` then `ValidateRect` around the second:
+in Windows `UpdateWindow` paints at once when the region is invalid;
+the port queues a paint and the `ValidateRect` that follows cancels it
+(`USER_UPDATEWINDOW` is `msg_push(WM_PAINT)`). Whether the first click's
+full repaint comes by that route is the next thing to establish — then
+`UpdateWindow` delivers synchronously or not at all.
+
+**`UpdateWindow` now paints at once when the window has an update region
+(2026-11-30, `recomp/hal/user16_mac.c`).** One bit per window
+(`g_win_invalid`): set when a `WM_PAINT` is queued for it, cleared when
+it is validated (`BeginPaint`, `ValidateRect`); `USER_UPDATEWINDOW`
+sends the paint synchronously when the bit is set and does nothing
+when it is not — Windows' rule. Before, it queued a paint that the
+engine's next call (`ValidateRect`) cancelled.
+
+Measured: 005 by the stock click route, 75 s — every window the
+baseline's own (1.86 / 5.09 / 5.31 / 3.74 / 7.33 …), 1,759 frames. The
+five-play full-length re-score on it is running as this is written.
+
+**And the lobby, with it.** Three setting clicks in a row (bathroom,
+fifth setting, second setting): the second setting now paints its whole
+backdrop as two band pairs (`DC4→DC3 (11,11) 500x131`, `(11,142)
+500x115`) where before the switch drew none; the fifth setting still
+draws one object only (`(11,173) 439x84`), over whatever the stage
+holds. What shows after the three is still not right: the stage's
+upper part is white where the second setting's wall should be, though
+its objects (the television, the table, the jukebox) are there. One
+more reading to carry forward: the first click's top band sprite is 87 %
+index 0xFF (3,672 of 4,203 samples; the bottom band has none), and the
+band's 1-bpp mask is created with no bits and built by a pattern-invert
+of the sprite — so 0xFF is the layer's transparent index and the wall
+behind it is a separate fill. That fill is the next thing to find.

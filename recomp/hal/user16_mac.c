@@ -133,6 +133,12 @@ struct guest_msg { uint16_t hwnd, msg, wParam; uint32_t lParam; };
 static struct guest_msg g_msgq[MSGQ];
 static int g_msg_head, g_msg_tail;
 
+/* The update region, one bit per window: set when a WM_PAINT is queued
+ * for it (shown, uncovered, its child hidden), cleared when it is
+ * validated (BeginPaint, ValidateRect). UpdateWindow paints at once when
+ * the bit is set, as Windows does — and does nothing when it is not. */
+static uint8_t g_win_invalid[MAXWIN];
+
 static void msg_push(uint16_t hwnd, uint16_t msg, uint16_t wparam, uint32_t lparam) {
     /* [VERIFY] throwaway: coalesce duplicate queued D950 (qwave Next
      * Message) — the burst posts a fresh one per event; if the queue
@@ -145,7 +151,13 @@ static void msg_push(uint16_t hwnd, uint16_t msg, uint16_t wparam, uint32_t lpar
     g_msgq[g_msg_tail % MSGQ].wParam = wparam;
     g_msgq[g_msg_tail % MSGQ].lParam = lparam;
     g_msg_tail++;
+    if (msg == 0x000F && hwnd < MAXWIN) g_win_invalid[hwnd] = 1;   /* the window has an update region */
 }
+
+/* The update region, one bit per window: set when a WM_PAINT is queued
+ * for it (shown, uncovered, its child hidden), cleared when it is
+ * validated (BeginPaint, ValidateRect). UpdateWindow paints at once when
+ * the bit is set, as Windows does — and does nothing when it is not. */
 /* remove the first queued WM_PAINT for hwnd (the BeginPaint/ValidateRect
  * semantics — the update region is validated so Windows stops re-posting) */
 static void msg_remove_paint(uint16_t hwnd) {
@@ -156,9 +168,10 @@ static void msg_remove_paint(uint16_t hwnd) {
             for (int j = i; j > 0; j--)
                 g_msgq[(g_msg_head + j) % MSGQ] = g_msgq[(g_msg_head + j - 1) % MSGQ];
             g_msg_head++;
-            return;
+            break;
         }
     }
+    if (hwnd < MAXWIN) g_win_invalid[hwnd] = 0;
 }
 /* ValidateRect's other half for a window that has just painted: no
  * WM_PAINT for it stays queued. */
@@ -494,6 +507,8 @@ void USER_CREATEWINDOW(CPU *cpu) { create_window(cpu, 26, 30); }
 void USER_CREATEWINDOWEX(CPU *cpu) { create_window(cpu, 26, 34); }
 
 /* ── SHOWWINDOW(hwnd@2, cmd@0) ── */
+void dc_trace(const char *what, uint16_t h, int aux);
+
 void USER_SHOWWINDOW(CPU *cpu) {
     uint16_t hwnd = a16(cpu, 2);
     uint16_t cmd = a16(cpu, 0);
@@ -562,7 +577,7 @@ static uint16_t window_dc(uint16_t hwnd, int *w, int *h) {
     return hwh_gdi_window_dc(hwnd, l, t, r - l, b - t);
 }
 void USER_GETDC(CPU *cpu) { ret16(cpu, window_dc(a16(cpu, 0), NULL, NULL), 2); }
-void USER_RELEASEDC(CPU *cpu) { ret16(cpu, 1, 4); }
+void USER_RELEASEDC(CPU *cpu) { if (getenv("RECOMP_LOG_DC")) dc_trace("ReleaseDC", a16(cpu, 0), a16(cpu, 2)); ret16(cpu, 1, 4); }
 
 /* BEGINPAINT(hwnd@4, lpPaint@0/2) → hdc. Fills a Win16 PAINTSTRUCT:
  * hdc(2), fErase(2), rcPaint(8: 4×2), fRestore(2), fIncUpdate(2),
@@ -1500,7 +1515,7 @@ void USER_SETWINDOWTEXT(CPU *cpu) {
     }
     ret16(cpu, 1, 6);
 }
-void USER_ENABLEWINDOW(CPU *cpu) {           /* EnableWindow(hwnd@2, bEnable@0) → was enabled */
+void USER_ENABLEWINDOW(CPU *cpu) {
     int i = win_index(a16(cpu, 2));
     int was = 1;
     if (i >= 0) { was = g_wins[i].enabled; g_wins[i].enabled = a16(cpu, 0) != 0; }
@@ -1604,7 +1619,7 @@ void USER_GETKEYBOARDSTATE(CPU *cpu) {       /* 256 bytes: bit 7 down, bit 0 tog
             mem_write8(cpu, seg, (uint16_t)(off + vk), hal_key_state(vk) < 0 ? 0x80 : 0);
     ret16(cpu, 1, 4);
 }
-void USER_SETFOCUS(CPU *cpu) {               /* SetFocus(hwnd@0) → the window that had it */
+void USER_SETFOCUS(CPU *cpu) {
     hwh_spstep("setfocus");
     uint16_t was = hal_focus_set(a16(cpu, 0));
     { static int log = -1;                   /* RECOMP_LOG_MSG: the engine moving the focus */
@@ -1716,7 +1731,12 @@ void hal_msg_push(uint16_t hwnd, uint16_t msg, uint16_t wparam, uint32_t lparam)
  * a WM_PAINT push the engine sits in GetMessage with nothing rendering. */
 void USER_UPDATEWINDOW(CPU *cpu) {
     uint16_t hwnd = a16(cpu, 0);
-    msg_push(hwnd, 0x000F, 0, 0);  /* WM_PAINT */
+    /* UpdateWindow: with an update region, the window is painted now —
+     * the engine calls it and then validates the region, so a queued
+     * paint would be cancelled before it ran (a second scene click in the
+     * lobby then left the previous scene's wall on the stage). Without
+     * one, nothing happens. */
+    if (hwnd < MAXWIN && g_win_invalid[hwnd]) send_now(cpu, hwnd, 0x000F, 0, 0);
     ret16(cpu, 0, 2);
 }
 

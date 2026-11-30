@@ -1,3 +1,4 @@
+void hwh_gdi_canvas_sync(void);
 /* main_arm64.c — Stage-3: the macOS-native boot for the lifted engine.
  *
  * Replicates the stock host's boot sequence (pcrecomp
@@ -331,6 +332,7 @@ void hwh_host_frame_pump(void) {
           fprintf(stderr, "\n");
           (void)0; /* the cel dump moved to the exit destructor below */
       } }
+    hwh_gdi_canvas_sync();
     memcpy(g_shown, g_idx, sizeof g_shown);
     hwh_controls_composite(g_shown, W, H);
     hwh_metal_set_palette(g_pal);

@@ -1,0 +1,6 @@
+same clock, full resolution RGB : mean 113.05 median 117.91 p90 130.21 max 132.68
+time-warped, full resolution RGB : mean 103.60 median 97.29 p90 131.08 max 131.84
+time-warped, luma               : mean 103.37 median 96.41 p90 130.90 max 132.61
+frames matched (warped MAE < 8) : 0 of 353
+the port's lead over the Mac    : -36.4 s at Mac tick 0, 77.0 s at Mac tick 5271
+frames: 353
