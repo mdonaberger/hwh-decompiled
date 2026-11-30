@@ -4,6 +4,7 @@
 
 #include "cpu.h"
 #include "runtime_api.h"
+#include "input_mac.h"
 
 #include <time.h>
 #include <dirent.h>
@@ -337,8 +338,6 @@ void KERNEL_THROW(CPU *cpu)
 void KERNEL_WRITEPRIVATEPROFILESTRING(CPU *cpu)
     { fprintf(stderr, "[shim] KERNEL_WRITEPRIVATEPROFILESTRING\n"); ret16(cpu, 0, 16); }
 
-void KERNEL__HWRITE(CPU *cpu)
-    { fprintf(stderr, "[shim] KERNEL__HWRITE\n"); ret16(cpu, 0, 10); }
 void KERNEL___AHSHIFT(CPU *cpu)
     { fprintf(stderr, "[shim] KERNEL___AHSHIFT\n"); ret16(cpu, 0, 0); }
 /* USER_DIALOGBOX / USER_ENDDIALOG live in dialog_mac.c now. */
@@ -374,8 +373,20 @@ void USER_GETTICKCOUNT(CPU *cpu) {
 }
 void USER_GETWINDOW(CPU *cpu)
     { fprintf(stderr, "[shim] USER_GETWINDOW\n"); ret16(cpu, 0, 4); }
+/* GetWindowText(hWnd@6, lpString@2/4, nMax@0): the window's text copied,
+ * cut to nMax - 1 characters and terminated, and its length answered — 0
+ * for a window there is not. (The push order: seg064_08AB pushes the
+ * window, then the buffer, then 0x3C.) */
+__attribute__((noinline)) static uint16_t window_text(CPU *cpu, uint16_t hwnd, uint16_t seg, uint16_t off, uint16_t nmax) {
+    struct hal_win w;
+    uint16_t n = 0;
+    if (!seg || !nmax || !hal_win_get(hwnd, &w)) return 0;
+    for (; n + 1 < nmax && w.title[n]; n++) mem_write8(cpu, seg, (uint16_t)(off + n), (uint8_t)w.title[n]);
+    mem_write8(cpu, seg, (uint16_t)(off + n), 0);
+    return n;
+}
 void USER_GETWINDOWTEXT(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_GETWINDOWTEXT\n"); ret16(cpu, 0, 8); }
+    { ret16(cpu, window_text(cpu, a16(cpu, 6), a16(cpu, 4), a16(cpu, 2), a16(cpu, 0)), 8); }
 void USER_GLOBALADDATOM(CPU *cpu)
     { fprintf(stderr, "[shim] USER_GLOBALADDATOM\n"); ret16(cpu, 0, 4); }
 void USER_GLOBALDELETEATOM(CPU *cpu)
@@ -388,21 +399,13 @@ void USER_GLOBALGETATOMNAME(CPU *cpu)
  * 255); the je([0xB8]==0) branch is the success path into WinMain.
  * law: pcrecomp runtime/win16/host/win16_impl.c:1987. */
 void USER_INITAPP(CPU *cpu) { cpu->ax = 1; ret(cpu, 2); }
-void USER_ISCLIPBOARDFORMATAVAILABLE(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_ISCLIPBOARDFORMATAVAILABLE\n"); ret16(cpu, 0, 2); }
 /* USER_ISDIALOGMESSAGE lives in dialog_mac.c now. */
-void USER_ISWINDOW(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_ISWINDOW\n"); ret16(cpu, 0, 2); }
-void USER_ISWINDOWENABLED(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_ISWINDOWENABLED\n"); ret16(cpu, 0, 2); }
 /* LoadAccelerators(hInstance, lpTableName) → a nonzero accelerator handle.
  * law: pcrecomp runtime/win16/host/win16_impl.c (the fake-handle pattern). */
 void USER_LOADACCELERATORS(CPU *cpu)
     { fprintf(stderr, "[shim] LoadAccelerators -> 0x00F0\n"); ret16(cpu, 0x00F0, 6); }
 void USER_MESSAGEBEEP(CPU *cpu)
     { fprintf(stderr, "[shim] USER_MESSAGEBEEP\n"); ret16(cpu, 0, 2); }
-void USER_OPENCLIPBOARD(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_OPENCLIPBOARD\n"); ret16(cpu, 0, 2); }
 void USER_POSTAPPMESSAGE(CPU *cpu)
     { fprintf(stderr, "[shim] USER_POSTAPPMESSAGE\n"); ret16(cpu, 0, 10); }
 void USER_POSTMESSAGE(CPU *cpu) {
@@ -421,18 +424,12 @@ void USER_POSTMESSAGE(CPU *cpu) {
     ret16(cpu, 1, 10);
 }
 void USER_REALIZEPALETTE(CPU *cpu) {
-    /* Commit the captured LOGPALETTE (gdi16_mac.c's CreatePalette capture)
-     * into the presenter's BGRA table. HWH realizes an identity palette
-     * before every scene blit; without this g_pal stays black. */
-    extern uint8_t g_pal_pending[256 * 3];
-    extern uint8_t g_pal[256 * 4];
-    for (int i = 0; i < 256; i++) {
-        g_pal[i * 4 + 0] = g_pal_pending[i * 3 + 2];   /* B */
-        g_pal[i * 4 + 1] = g_pal_pending[i * 3 + 1];   /* G */
-        g_pal[i * 4 + 2] = g_pal_pending[i * 3 + 0];   /* R */
-        g_pal[i * 4 + 3] = 0xFF;
-    }
-    ret16(cpu, 1, 2);
+    /* RealizePalette(hDC@0): the entries of the palette selected into the DC
+     * become the frame's (gdi16_mac.c, hwh_pal_realize; the law is written
+     * there). The engine realizes an identity palette before every scene
+     * blit; without this the frame shows its first palette. */
+    extern int hwh_pal_realize(uint16_t hdc);
+    ret16(cpu, (uint16_t)hwh_pal_realize(a16(cpu, 0)), 2);
 }
 /* RegisterWindowMessage's id law, shared with the speech surface: it posts
  * under the id HH16 registered for "SVSyncMessages" (svtts_mac.c), so the
@@ -466,11 +463,20 @@ void USER_REGISTERWINDOWMESSAGE(CPU *cpu) {
 void USER_SCROLLDC(CPU *cpu)
     { fprintf(stderr, "[shim] USER_SCROLLDC\n"); ret16(cpu, 0, 20); }
 void USER_SELECTPALETTE(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_SELECTPALETTE\n"); ret16(cpu, 0, 6); }
+{
+    /* SelectPalette(hDC@4, hPal@2, fBackground@0): the engine pushes its
+     * arguments left to right (the string before the window in
+     * SetWindowText). The DC keeps the palette for RealizePalette. */
+    extern int hwh_pal_select(uint16_t hdc, uint16_t hpal);
+    { static int log = -1;                   /* RECOMP_LOG_MSG: each selection */
+      if (log < 0) log = getenv("RECOMP_LOG_MSG") != NULL;
+      if (log) fprintf(stderr, "[pal] SelectPalette(hdc=%04X hpal=%04X fBackground=%u)\n",
+                       a16(cpu, 4), a16(cpu, 2), a16(cpu, 0)); }
+    hwh_pal_select(a16(cpu, 4), a16(cpu, 2));
+    ret16(cpu, 0, 6);                        /* what was selected before: none of the engine's */
+}
 void USER_SETACTIVEWINDOW(CPU *cpu)
     { fprintf(stderr, "[shim] USER_SETACTIVEWINDOW\n"); ret16(cpu, 0, 2); }
-void USER_SETCLIPBOARDDATA(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_SETCLIPBOARDDATA\n"); ret16(cpu, 0, 4); }
 void USER_SETCURSOR(CPU *cpu)
     { fprintf(stderr, "[shim] USER_SETCURSOR\n"); ret16(cpu, 0, 2); }
 /* USER_SETDLGITEMTEXT lives in dialog_mac.c now. */

@@ -104,6 +104,10 @@ void hwh_menu_apply_state(const hwh_menu_item *items, int n);
 int hwh_app_file_dialog(int save, const char *title, const char *name, const char *dir,
                         const char *filters, char *out, int outsz);
 
+/* Hands a URL to the user's default browser (a web address, or a file).
+ * A background run (RECOMP_BACKGROUND=1) only logs it. 0 = handed over. */
+int hwh_app_open_url(const char *url);
+
 #ifdef __cplusplus
 }
 #endif

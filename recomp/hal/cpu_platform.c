@@ -476,10 +476,6 @@ int g_watch_armed = 0;
 void recomp_watch_hit(uint16_t seg, uint16_t off, uint16_t val) {
     static int n = 0;
     if (!g_watch_armed) return;
-    { extern uint32_t hal_timegettime_ms(void);          /* [VERIFY] throwaway */
-      static int wt = -1; const char *e;
-      if (wt < 0) { e = getenv("RECOMP_WATCH_AFTER_MS"); wt = e ? atoi(e) : 0; }
-      if (wt && (int)hal_timegettime_ms() < wt) return; }
     if (n++ >= 24) return;
     fprintf(stderr, "[WATCH] write %04X:%04X = %04X ring:", seg, off, val);
     for (int _i = 14; _i > 0; _i--) {
@@ -568,10 +564,12 @@ __attribute__((constructor)) static void fnc_arm(void) {
  * Every lifted function entry reaches recomp_sp_check (TRACE_FN under
  * RECOMP_WATCH_SP), so this is the one hook that sees each call in order:
  * it prints the entries whose lift segment is listed. RECOMP_RING_AFTER=
- * segNNN_XYYY holds the trace until that function is first entered;
+ * segNNN_XYYY holds the trace until that function is first entered,
+ * RECOMP_RING_T0=<ms> until the guest clock reaches that time;
  * RECOMP_RING_MAX caps the lines. */
 int g_ringf;
 static int rs_segs[24], rs_n, rs_on, rs_max;
+static uint32_t rs_t0;
 static const char *rs_after;
 __attribute__((constructor)) static void ring_arm(void) {
     const char *e = getenv("RECOMP_RING_SEGS");
@@ -585,17 +583,19 @@ __attribute__((constructor)) static void ring_arm(void) {
     rs_after = getenv("RECOMP_RING_AFTER");
     const char *m = getenv("RECOMP_RING_MAX");
     rs_max = m ? atoi(m) : 40000;
-    rs_on = rs_after ? 0 : 1;
+    const char *t = getenv("RECOMP_RING_T0");
+    rs_t0 = t ? (uint32_t)strtoul(t, NULL, 10) : 0;
+    rs_on = (rs_after || rs_t0) ? 0 : 1;
     g_ringf = rs_n != 0;
 }
-/* [VERIFY] throwaway: g_seg_trace_on — the segment trace prints only while a
- * probe has armed it (the time gates are gone). */
-int g_seg_trace_on;
 void recomp_ring_hit(const char *nm) {
     if (!nm) return;
-    rs_on = 1;                                 /* [VERIFY] throwaway: armed by g_seg_trace_on */
-    { extern int g_seg_trace_on;
-      if (!g_seg_trace_on) return; }
+    if (!rs_on) {
+        if (rs_t0) { extern uint32_t hal_timegettime_ms(void);
+                     if ((int32_t)(hal_timegettime_ms() - rs_t0) < 0) return; }
+        else if (strcmp(nm, rs_after)) return;
+        rs_on = 1;
+    }
     int s = (nm[3] - '0') * 100 + (nm[4] - '0') * 10 + (nm[5] - '0');
     if (rs_n >= 0) { int hit = 0; for (int k = 0; k < rs_n; k++) if (rs_segs[k] == s) { hit = 1; break; } if (!hit) return; }
     if (rs_max-- <= 0) { g_ringf = 0; fprintf(stderr, "[ring] ==== max ====\n"); return; }

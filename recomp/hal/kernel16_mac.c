@@ -13,6 +13,7 @@
 #include <string.h>
 #include <stdint.h>
 #include <time.h>
+#include <sys/stat.h>
 #include "svtran_lift.h"
 
 #include "cpu.h"
@@ -704,12 +705,12 @@ int map_guest_path(const char *g, char *host, int hostsz) {
       hostish[k] = 0;
       const char *h = (hostish[0] && hostish[1] == ':') ? hostish + 2 : hostish;
       if (!strncmp(h, "/HWH/", 5)) {
+          /* as chosen, whether or not it is there yet: a file being saved
+           * is not, and it must land where the panel put it */
           h += 4;
-          if (probe_file(h)) {
-              fprintf(stderr, "[map] \"%s\" -> \"%s\" (as chosen)\n", g, h);
-              snprintf(host, hostsz, "%s", h);
-              return 1;
-          }
+          fprintf(stderr, "[map] \"%s\" -> \"%s\" (as chosen)\n", g, h);
+          snprintf(host, hostsz, "%s", h);
+          return 1;
       }
     }
     const char *seg[16];
@@ -936,6 +937,34 @@ void KERNEL__HREAD(CPU *cpu) {
     ret(cpu, 10);
 }
 
+/* _hwrite(hFile@8, lpBuffer@4/6, cbBytes@0/2) → the bytes written as a LONG
+ * in DX:AX, or -1. The engine saves a play with it, and takes any count
+ * short of the request for an I/O error. A count of 0xFFFFFFFF closes the
+ * file. */
+void KERNEL__HWRITE(CPU *cpu) {
+    uint32_t n = (uint32_t)a16(cpu, 0) | ((uint32_t)a16(cpu, 2) << 16);
+    uint16_t boff = a16(cpu, 4), bseg = a16(cpu, 6);
+    uint16_t h = a16(cpu, 8);
+    FILE *f = file_get(h);
+    CPU *c = hal_cpu();
+    uint32_t base = c->sel_base[bseg] + boff, put = 0;
+    if (f && n == 0xFFFFFFFFu) {
+        fclose(f);
+        file_release(h);
+    } else if (f && base < c->mem_size) {
+        if (n > c->mem_size - base) n = c->mem_size - base;
+        put = (uint32_t)fwrite(c->mem + base, 1, n, f);
+        fprintf(stderr, "[kernel16] _hwrite(h=%u n=%u) -> put=%u err=%d pos=%ld\n", h, n, put, ferror(f), ftell(f));
+    } else {
+        cpu->ax = 0xFFFF; cpu->dx = 0xFFFF;   /* HFILE_ERROR as a LONG */
+        ret(cpu, 10);
+        return;
+    }
+    cpu->ax = (uint16_t)put;
+    cpu->dx = (uint16_t)(put >> 16);
+    ret(cpu, 10);
+}
+
 /* GetModuleFileName(hModule@6, lpBuffer@2/4, nSize@0) → the module's file.
  * hModule is the module's DGROUP selector; 0 answers the host module.
  * law: pcrecomp runtime/win16/host/win16_impl.c (the GetModuleFileName port).
@@ -1011,6 +1040,150 @@ static const char *ini_find(const char *section, const char *key) {
         p++;
     }
     return NULL;
+}
+
+/* ── Registration ──
+ * The port is the registered program: a play of either save format opens
+ * and plays, Hollywood's (version 100) as well as Hollywood High's. The
+ * stock is registered by THEATRIX.INI's [CVPP] ID950, a challenge, and
+ * ID951, its response; unregistered, it refuses a version-100 play. Its
+ * file factory then finds nothing for eleven of the play's objects,
+ * builds stand-ins and signals them by throwing, and the handler that
+ * catches them shows "Whoops! This show was created using the original
+ * "Hollywood."…" (seg010_0DD3 → seg023_13B0 → seg023_038B, which tests
+ * the version word alone; measured 2026-11-30: eleven throws and the box
+ * with ID951 absent, none with a valid one). The response is the
+ * validator's own function of the challenge (seg054_0F4F: the hash
+ * seg054_10C2 over the challenge as seg054_1126 packs it, the validator's
+ * tag in the high word), so the port writes a valid pair into the staged
+ * file before the guest first reads it: the challenge the file names, or
+ * the program's own (ds:[0x3666]) when it names none. RECOMP_REGISTERED=0
+ * leaves the file alone — the stock's unregistered program.
+ * keygen/keygen.py is the same computation. */
+static const char KG_ALPHABET[] = "2BCD3FGH4JKLMN5PQRST67W8YZ";   /* ds:[0x3714] */
+static const int32_t KG_TABLE[20][2] = {                          /* ds:[0x3674]: mult, div */
+    {12549, 84}, {521, 6516}, {8468, 1643}, {1383, 43549}, {6131, 4698},
+    {441, 2867}, {65416, 5196}, {1354, 35435}, {4680, 64}, {864, 54},
+    {1681, 6163}, {134, 8182}, {184, 7961}, {3211, 8798}, {43513, 5435},
+    {1646, 8161}, {6447, 9431}, {341, 9461}, {646, 4169}, {8106, 23},
+};
+
+/* base 26, the first character least significant; a character outside the
+ * alphabet counts for nothing (seg054_1215) */
+static uint32_t kg_decode(const char *s) {
+    uint32_t v = 0, m = 1;
+    for (; *s; s++) {
+        const char *c = strchr(KG_ALPHABET, toupper((unsigned char)*s));
+        if (c && *c) { v += (uint32_t)(c - KG_ALPHABET) * m; m *= 26; }
+    }
+    return v;
+}
+
+static uint16_t kg_response(uint32_t challenge) {
+    uint32_t code = 0x10000u | (challenge & 0xFFFFu);
+    const int32_t *e = KG_TABLE[code % 20];
+    int32_t product = (int32_t)((uint64_t)(uint32_t)e[0] * code); /* imul keeps the low 32 bits */
+    return (uint16_t)((uint32_t)(product / e[1]) & 0xFFFFu);      /* idiv cuts off toward zero */
+}
+
+/* every character followed by a space (seg054_114D) */
+static void kg_encode(uint16_t v, char *out) {
+    uint32_t n = v;
+    do { *out++ = KG_ALPHABET[n % 26]; *out++ = ' '; n /= 26; } while (n);
+    *out = 0;
+}
+
+static const char *ini_line_next(const char *p) {
+    const char *nl = strchr(p, '\n');
+    return nl ? nl + 1 : p + strlen(p);
+}
+
+/* the line's value when the line is `key=` at its start — copied, cut at
+ * the line's end and stripped of blanks; NULL for any other line */
+static const char *ini_line_value(const char *line, const char *key, char *val, size_t valsz) {
+    size_t k = strlen(key);
+    if (strncasecmp(line, key, k) != 0 || line[k] != '=') return NULL;
+    const char *v = line + k + 1, *e = v;
+    while (*e && *e != '\r' && *e != '\n') e++;
+    while (v < e && (*v == ' ' || *v == '\t')) v++;
+    while (e > v && (e[-1] == ' ' || e[-1] == '\t')) e--;
+    size_t n = (size_t)(e - v);
+    if (n >= valsz) n = valsz - 1;
+    memcpy(val, v, n);
+    val[n] = 0;
+    return val;
+}
+
+void hwh_stage_registration(void) {
+    const char *reg = getenv("RECOMP_REGISTERED");
+    if (reg && !atoi(reg)) return;
+    char path[320];
+    snprintf(path, sizeof path, "%s/theatrix.ini", HWH_GAME_DIR);
+    char *in = malloc(sizeof g_ini_buf), *out = malloc(sizeof g_ini_buf + 160);
+    if (!in || !out) { free(in); free(out); return; }
+    size_t n = 0;
+    FILE *f = fopen(path, "rb");
+    if (f) { n = fread(in, 1, sizeof g_ini_buf - 1, f); fclose(f); }
+    in[n] = 0;
+
+    /* the pair the file names, and whether its key answers its challenge */
+    char chal[64] = "", key[64] = "", tmp[64];
+    int in_cvpp = 0;
+    for (const char *p = in; *p; p = ini_line_next(p)) {
+        if (*p == '[') in_cvpp = strncasecmp(p, "[CVPP]", 6) == 0;
+        else if (in_cvpp) {
+            if (!chal[0]) ini_line_value(p, "ID950", chal, sizeof chal);
+            if (!key[0]) ini_line_value(p, "ID951", key, sizeof key);
+        }
+    }
+    char dflt[16], resp[16];
+    kg_encode(0x7D34, dflt);                       /* the program's own challenge */
+    const char *chal_s = chal[0] ? chal : dflt;
+    kg_encode(kg_response(kg_decode(chal_s)), resp);
+    const char *why;
+    if (!n) why = "no file";
+    else if (!key[0]) why = chal[0] ? "no key" : "no pair";
+    else if (kg_decode(key) == kg_decode(resp)) {
+        fprintf(stderr, "[register] %s already registered (ID950=\"%s\")\n", path, chal_s);
+        free(in); free(out);
+        return;
+    } else why = "the key does not answer the challenge";
+
+    /* every line kept as it was, but [CVPP]'s ID950/ID951; the pair goes
+     * in the section where it belongs, or in a new one */
+    size_t o = 0;
+    in_cvpp = 0;
+    int saw_cvpp = 0, emitted = 0;
+    for (const char *p = in; *p; ) {
+        const char *eol = ini_line_next(p);
+        if (*p == '[') {
+            if (in_cvpp && !emitted) {
+                o += (size_t)snprintf(out + o, 128, "ID950=%s\r\nID951=%s\r\n", chal_s, resp);
+                emitted = 1;
+            }
+            in_cvpp = strncasecmp(p, "[CVPP]", 6) == 0;
+            saw_cvpp |= in_cvpp;
+        } else if (in_cvpp && (ini_line_value(p, "ID950", tmp, sizeof tmp)
+                               || ini_line_value(p, "ID951", tmp, sizeof tmp))) {
+            p = eol;
+            continue;
+        }
+        memcpy(out + o, p, (size_t)(eol - p));
+        o += (size_t)(eol - p);
+        if (eol[-1] != '\n') { out[o++] = '\r'; out[o++] = '\n'; }
+        p = eol;
+    }
+    if (!emitted) {
+        if (!saw_cvpp) { memcpy(out + o, "[CVPP]\r\n", 8); o += 8; }
+        o += (size_t)snprintf(out + o, 128, "ID950=%s\r\nID951=%s\r\n", chal_s, resp);
+    }
+    mkdir(HWH_GAME_DIR, 0777);
+    int written = 0;
+    f = fopen(path, "wb");
+    if (f) { written = fwrite(out, 1, o, f) == o; if (fclose(f) != 0) written = 0; }
+    fprintf(stderr, "[register] %s %s: ID950=\"%s\" ID951=\"%s\" (%s)\n", path,
+            written ? "written" : "FAILED to write", chal_s, resp, why);
+    free(in); free(out);
 }
 
 /* KERNEL.128 GetPrivateProfileString(app@6/8, key@0/2, def@10/12, buf@14/16, sz@18, ini@20/22) */

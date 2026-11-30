@@ -274,10 +274,18 @@ void USER_GETDLGITEM(CPU *cpu) {
 }
 
 void USER_ISDIALOGMESSAGE(CPU *cpu) {
-    /* IsDialogMessage(hDlg@4, lpMsg@0/2): modeless boxes only. The native
-     * panel owns its own event loop, so keyboard/mouse messages were already
-     * consumed by AppKit; answer "not handled" and let the pump continue. */
-    ret16(cpu, 0, 6);
+    /* IsDialogMessage(hDlg@4, lpMsg@0/2): purge 6. A native panel owns its
+     * own event loop, so keyboard/mouse messages were already consumed by
+     * AppKit: it answers "not handled". A dialog the engine runs itself
+     * takes the dialog manager's keys here (controls_mac.c). */
+    uint16_t moff = a16(cpu, 0), mseg = a16(cpu, 2), hdlg = a16(cpu, 4);
+    int handled = g_dlg.active ? 0 : hwh_dialog_key(hdlg, mseg, moff);
+    { static int log = -1;                   /* RECOMP_LOG_MSG: every message the loops offer */
+      if (log < 0) log = getenv("RECOMP_LOG_MSG") != NULL;
+      if (log && mseg && mem_read16(cpu, mseg, (uint16_t)(moff + 2)) >= 0x0100 && mem_read16(cpu, mseg, (uint16_t)(moff + 2)) <= 0x0108)
+          fprintf(stderr, "[isdlg] hdlg=%u msg=%04X wp=%04X -> %d\n", hdlg,
+                  mem_read16(cpu, mseg, (uint16_t)(moff + 2)), mem_read16(cpu, mseg, (uint16_t)(moff + 4)), handled); }
+    ret16(cpu, (uint16_t)handled, 6);
 }
 
 void USER_CREATEDIALOG(CPU *cpu) {

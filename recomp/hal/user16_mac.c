@@ -59,7 +59,7 @@ static void read_asciiz(CPU *cpu, uint16_t seg, uint16_t off, char *out, int max
  * tracked but their rendering is the engine's job. */
 #define MAXWIN 512
 #define WEXTRA 64
-static struct { int created; int visible; int enabled; char title[64]; uint16_t style, ctrlid, parent;
+static struct { int created; int visible; int enabled; char title[512]; uint16_t style, ctrlid, parent;
                 uint16_t ws;             /* the window-styles word (WS_CHILD, WS_VISIBLE…; Win16 bits) */
                 char cls[20];            /* the class it was created with */
                 int x, y, w, h; } g_wins[MAXWIN];
@@ -241,7 +241,7 @@ static int msg_pop_filtered(struct guest_msg *out, uint16_t min, uint16_t max,
 uint16_t g_wndproc_seg, g_wndproc_off;   /* the frame's WndProc (seg95:0C19) */
 #define MAXCLASS 16
 #define CLASS_ATOM_BASE 0xC000          /* a window class's atom: 0xC000 and up, as in Windows */
-static struct { char name[32]; uint16_t seg, off; uint16_t bg; } g_classes[MAXCLASS];   /* bg: the class's background brush, or COLOR_x + 1 */
+static struct { char name[32]; uint16_t seg, off; uint16_t bg; uint16_t style; } g_classes[MAXCLASS];   /* bg: the class's background brush, or COLOR_x + 1; style: its style word (CS_DBLCLKS…) */
 static int g_nclass;
 
 /* the window procedure of a window's class; a class that is not
@@ -283,6 +283,7 @@ void USER_REGISTERCLASS(CPU *cpu) {
     /* RegisterClass answers an atom, and CreateWindow takes one back in
      * place of the name (MAKEINTATOM: a far pointer with no segment). */
     if (k < MAXCLASS) g_classes[k].bg = mem_read16(cpu, cseg, (uint16_t)(coff + 16));
+    if (k < MAXCLASS) g_classes[k].style = mem_read16(cpu, cseg, coff);
     uint16_t atom = k < MAXCLASS ? (uint16_t)(CLASS_ATOM_BASE + k) : 0;
     fprintf(stderr, "[regclass] \"%s\" wndproc=%04X:%04X atom=%04X (%d class%s) style=%04X bg=%04X\n",
             cls, seg, off, atom, g_nclass, g_nclass == 1 ? "" : "es",
@@ -335,8 +336,22 @@ int hal_win_get(uint16_t hwnd, struct hal_win *out) {
     out->ctrlid = g_wins[i].ctrlid;
     out->w = g_wins[i].w; out->h = g_wins[i].h;
     memcpy(out->cls, g_wins[i].cls, sizeof out->cls);
+    /* the class's style word: a registered class carries its own; of the
+     * built-in controls the list box alone takes a double-click (it has an
+     * LBN_DBLCLK to tell); the rest answer none, as they did before */
+    out->cstyle = 0;
+    for (int k = 0; k < g_nclass && k < MAXCLASS; k++)
+        if (!strcmp(g_classes[k].name, g_wins[i].cls)) { out->cstyle = g_classes[k].style; break; }
+    if (!strcasecmp(g_wins[i].cls, "listbox")) out->cstyle |= 0x0008;   /* CS_DBLCLKS */
     memcpy(out->title, g_wins[i].title, sizeof out->title);
     return 1;
+}
+
+/* A control keeps its window's text as the user changes it, so that
+ * GetWindowText reads what the control shows. */
+void hal_win_set_title(uint16_t hwnd, const char *text) {
+    if (hwnd < 1 || hwnd > (uint16_t)g_nwin || !g_wins[hwnd - 1].created) return;
+    snprintf(g_wins[hwnd - 1].title, sizeof g_wins[hwnd - 1].title, "%s", text);
 }
 int hal_win_count(void) { return g_nwin; }
 uint16_t hal_win_hwnd(int index) { return (uint16_t)(index + 1); }
@@ -394,7 +409,7 @@ static uint16_t class_background(uint16_t hwnd) {
 
 static void create_window(CPU *cpu, int cls_off, int purge) {
     uint16_t sp0 = cpu->sp;              /* entry sp (see the CS block) */
-    char cls[64] = "", title[64] = "";
+    char cls[64] = "", title[512] = "";
     uint16_t cseg = a16(cpu, cls_off + 2), coff = a16(cpu, cls_off);
     uint16_t style = a16(cpu, 18);
     uint16_t ws = a16(cpu, 20);          /* the window-styles word above the class styles */
@@ -838,6 +853,9 @@ void USER_DISPATCHMESSAGE(CPU *cpu) {
     uint16_t wp = mem_read16(cpu, mseg, (uint16_t)(moff + 4));
     uint16_t lp_lo = mem_read16(cpu, mseg, (uint16_t)(moff + 6));
     uint16_t lp_hi = mem_read16(cpu, mseg, (uint16_t)(moff + 8));
+    { extern void trace_window_arm(int entries);                     /* TEMP: the Open command after its prompt */
+      static int armed;
+      if (msg == 0x0202 && hwnd == 9 && !armed++) { trace_window_arm(600); fprintf(stderr, "[tracewin] armed at the Don't Save release\n"); } }
     /* A window of a built-in control class has its own wndproc: the
      * engine's never sees the message (controls_mac.c). */
     { uint32_t cr;
@@ -1490,28 +1508,32 @@ void USER_MESSAGEBOX(CPU *cpu) {
 }
 void USER_LOADCURSOR(CPU *cpu) { ret16(cpu, 1, 6); }
 void USER_LOADICON(CPU *cpu) { ret16(cpu, 1, 6); }
-/* USER_SETWINDOWTEXT stamps g_title_hhi_ms (file scope) on "*.HHI". */
+/* USER_SETWINDOWTEXT: the window's text is its own from then on — a static
+ * or a button redraws its caption from it (the Actions picker renames its
+ * "name" header to the character's) — and a "*.HHI" title stamps
+ * g_title_hhi_ms (file scope). */
 void USER_SETWINDOWTEXT(CPU *cpu) {
-    { /* [VERIFY] throwaway: log the title text (the document-open names
-         * the window — the stall point names itself here) */
-      static unsigned n;
-      if (n < 8) {
-          /* a16: 0=hWnd, 2=lpString off, 4=lpString seg */
-          uint16_t o = a16(cpu, 0), sg = a16(cpu, 2);
-          char buf[48]; unsigned k = 0;
-          for (; k < 44; k++) {
-              uint8_t ch = mem_read8(cpu, sg, (uint16_t)(o + k));
-              if (ch == 0 || ch < 0x20 || ch > 0x7E) break;
-              buf[k] = (char)ch;
-          }
-          buf[k] = 0;
-          fprintf(stderr, "[settext] #%u hwnd=%u text=\"%s\"\n",
-                  n, a16(cpu, 4), buf);
-          { extern uint32_t hal_timegettime_ms(void);
-            if (k > 4 && buf[k-4] == '.' && buf[k-3] == 'H'
-                && buf[k-2] == 'H' && buf[k-1] == 'I')
-                g_title_hhi_ms = hal_timegettime_ms(); }
-      }
+    uint16_t o = a16(cpu, 0), sg = a16(cpu, 2), hwnd = a16(cpu, 4);   /* the string, then the window */
+    int i = win_index(hwnd);
+    if (i < 0) { ret16(cpu, 1, 6); return; }
+    char buf[512];
+    unsigned k = 0;
+    for (; k < sizeof buf - 1 && mem_read8(cpu, sg, (uint16_t)(o + k)); k++) buf[k] = (char)mem_read8(cpu, sg, (uint16_t)(o + k));
+    buf[k] = 0;
+    snprintf(g_wins[i].title, sizeof g_wins[i].title, "%s", buf);
+    uint32_t r;
+    hwh_control_proc(hwnd, 0x000C /* WM_SETTEXT */, 0, ((uint32_t)sg << 16) | o, &r);
+    { struct hal_win w;                       /* a panel's new words go into the frame at once: the panel, then the panels above it */
+      if (hal_win_get(hwnd, &w) && !strcasecmp(w.cls, "static")) {
+          hwh_controls_panel_relay(hwnd, g_idx, 640, 460);
+          hwh_controls_underlay(hwnd, g_idx, 640, 460); } }
+    { static int log = -1;                    /* RECOMP_LOG_MSG: each new title */
+      if (log < 0) log = getenv("RECOMP_LOG_MSG") != NULL;
+      if (log) fprintf(stderr, "[settext] hwnd=%u text=\"%s\"\n", hwnd, buf); }
+    size_t n = strlen(buf);
+    if (n > 4 && !strcmp(buf + n - 4, ".HHI")) {
+        extern uint32_t hal_timegettime_ms(void);
+        g_title_hhi_ms = hal_timegettime_ms();
     }
     ret16(cpu, 1, 6);
 }
@@ -1712,10 +1734,53 @@ void USER_CLIENTTOSCREEN(CPU *cpu) { ret16(cpu, 1, 6); }
 /* USER_CREATEDIALOG / USER_GETDLGITEM / USER_GETDLGITEMTEXT /
  * USER_ENDIALOG live in dialog_mac.c now. */
 void USER_DRAWFOCUSRECT(CPU *cpu) { ret16(cpu, 1, 6); }
-void USER_GETCLIPBOARDDATA(CPU *cpu) { ret16(cpu, 0, 2); }
-void USER_EMPTYCLIPBOARD(CPU *cpu) { ret16(cpu, 1, 0); }
-void USER_CLOSECLIPBOARD(CPU *cpu) { ret16(cpu, 1, 0); }
-void USER_GETCLIPBOARDOWNER(CPU *cpu) { ret16(cpu, 0, 0); }
+/* ── The clipboard ── */
+/* As Windows keeps it: a set of (format, memory handle). A cut or a copy is
+ * OpenClipboard, EmptyClipboard and SetClipboardData of the engine's own
+ * format (0x3A19) with a GlobalAlloc handle; a paste is GetClipboardData of
+ * it. The data stays in the guest's memory, as it was given, until the
+ * clipboard is emptied — nothing of it is the host's to carry. */
+#define MAXCLIP 16
+static struct { uint16_t fmt, handle; } g_clip[MAXCLIP];
+static int g_nclip;
+static uint16_t g_clip_open, g_clip_owner;
+static int clip_find(uint16_t fmt) {
+    for (int i = 0; i < g_nclip; i++) if (g_clip[i].fmt == fmt) return i;
+    return -1;
+}
+/* OpenClipboard(hWnd@0): one task at a time; TRUE when this one holds it */
+void USER_OPENCLIPBOARD(CPU *cpu) {
+    if (g_clip_open) { ret16(cpu, 0, 2); return; }
+    g_clip_open = 1;
+    g_clip_owner = a16(cpu, 0);
+    ret16(cpu, 1, 2);
+}
+void USER_CLOSECLIPBOARD(CPU *cpu) { g_clip_open = 0; ret16(cpu, 1, 0); }
+/* EmptyClipboard: TRUE for the task that holds the clipboard */
+void USER_EMPTYCLIPBOARD(CPU *cpu) { g_nclip = 0; ret16(cpu, g_clip_open, 0); }
+/* SetClipboardData(hMem@0, uFormat@2): the handle back, or 0 */
+void USER_SETCLIPBOARDDATA(CPU *cpu) {
+    uint16_t handle = a16(cpu, 0), fmt = a16(cpu, 2);
+    int i = g_clip_open ? clip_find(fmt) : -1;
+    if (i < 0 && g_clip_open && g_nclip < MAXCLIP) i = g_nclip++;
+    if (i < 0) { ret16(cpu, 0, 4); return; }
+    g_clip[i].fmt = fmt;
+    g_clip[i].handle = handle;
+    ret16(cpu, handle, 4);
+}
+/* GetClipboardData(uFormat@0): the handle, or 0 when the format is not on it */
+void USER_GETCLIPBOARDDATA(CPU *cpu) {
+    int i = clip_find(a16(cpu, 0));
+    ret16(cpu, i >= 0 ? g_clip[i].handle : 0, 2);
+}
+void USER_GETCLIPBOARDOWNER(CPU *cpu) { ret16(cpu, g_clip_owner, 0); }
+void USER_ISCLIPBOARDFORMATAVAILABLE(CPU *cpu) { ret16(cpu, clip_find(a16(cpu, 0)) >= 0, 2); }
+/* IsWindow / IsWindowEnabled(hWnd@0), of the window table */
+void USER_ISWINDOW(CPU *cpu) { ret16(cpu, win_index(a16(cpu, 0)) >= 0, 2); }
+void USER_ISWINDOWENABLED(CPU *cpu) {
+    int i = win_index(a16(cpu, 0));
+    ret16(cpu, i >= 0 && g_wins[i].enabled, 2);
+}
 void USER_ENUMTASKWINDOWS(CPU *cpu) { ret16(cpu, 0, 10); }
 
 /* Shared with missing_stubs.c's USER_POSTMESSAGE — the guest posted-message

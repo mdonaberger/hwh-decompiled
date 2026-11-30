@@ -21,6 +21,9 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #include "app_shell.h"
+extern "C" {
+#include "../hal/input_mac.h"
+}
 
 static NSWindow *g_win;
 static NSView *g_view;
@@ -262,6 +265,7 @@ int hwh_app_open_window(int w, int h, const char *title) {
     }
     g_view = v;
     hwh_app_pump(0.05);   /* let the window surface before Metal init */
+    hwh_input_script_poll();   /* an entry at t=0 lands before the guest's first pump */
     return 0;
 }
 
@@ -658,6 +662,20 @@ int hwh_app_file_dialog(int save, const char *title, const char *name, const cha
         if (!u || (int)strlen(u) >= outsz) return 0;
         strcpy(out, u);
         return 1;
+    }
+}
+
+int hwh_app_open_url(const char *url) {
+    @autoreleasepool {
+        ensure_app();
+        NSURL *u = [NSURL URLWithString:[NSString stringWithUTF8String:url]];
+        if (!u) return -1;
+        if (g_background()) {                  /* a scripted run never opens anything */
+            fprintf(stderr, "[app] background run: not opening %s\n", url);
+            return 0;
+        }
+        [NSApp activateIgnoringOtherApps:NO];
+        return [[NSWorkspace sharedWorkspace] openURL:u] ? 0 : -1;
     }
 }
 

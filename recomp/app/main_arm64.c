@@ -213,24 +213,14 @@ void hwh_host_frame_pump(void) {
                 fprintf(stderr, "[toolbar] placed %d buttons\n", placed);
         }
       }
-      /* THE PALETTE FIX: GDI_CREATEPALETTE captures the guest's LOGPALETTE
-       * into g_pal_pending but nothing applied it — every index mapped
-       * through the stale default palette = the red-pixel-rain the user
-       * saw. Apply the pending palette before the present. */
-      { extern uint8_t g_pal_pending[256 * 3]; extern int g_pal_pending_n;
-        if (g_pal_pending_n > 0) {
-            for (int i = 0; i < 256; i++) {
-                g_pal[i * 4 + 0] = g_pal_pending[i * 3 + 2]; /* B */
-                g_pal[i * 4 + 1] = g_pal_pending[i * 3 + 1]; /* G */
-                g_pal[i * 4 + 2] = g_pal_pending[i * 3 + 0]; /* R */
-                g_pal[i * 4 + 3] = 0;
-            }
-        }
-      }
-      /* the sticky splash palette REMOVED: it overwrote the guest's
-       * realized palette every frame (the "red marching pixels") — the
-       * guest's own CreatePalette -> g_pal_pending -> g_pal is the
-       * authoritative path now */ }
+      /* The frame's palette is the engine's own, realized: CreatePalette makes
+       * an object, SelectPalette gives it to a DC, RealizePalette copies its
+       * entries into g_pal (gdi16_mac.c). Nothing is re-applied here: taking
+       * the newest created palette for every frame recolored the lobby's
+       * chrome the moment an actor's palette was made (the red UI), and the
+       * old sticky splash palette overwrote the guest's realized palette
+       * every frame (the "red marching pixels"). */
+    }
     { /* [VERIFY] the surface-object bridge probe: sample sel 4009:0210 (the
        * movie/scene surface the decoder writes) to see if the frame
        * content lives there instead of g_idx. */
@@ -631,6 +621,11 @@ int main(int argc, char *argv[]) {
         return 1;
     }
     CPU *cpu = hal_cpu();
+    /* 1b) the port is the registered program: a play of either save format
+     * opens and plays. The key is staged before the guest's first read of
+     * theatrix.ini (recomp/hal/kernel16_mac.c). */
+    { extern void hwh_stage_registration(void); hwh_stage_registration(); }
+
 
     printf("Hollywood High arm64 native — Stage 3\n");
     printf("  image: %s (%.2f MB), %d modules\n", img_path,

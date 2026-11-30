@@ -169,8 +169,17 @@ static void refresh_all(void) {
         if (g_winmenu[w].hwnd) present(g_winmenu[w].hwnd, g_winmenu[w].hmenu);
 }
 
-/* A pick: the command the engine's own handlers take. */
+/* A pick: the command the engine's own handlers take. One is the Mac's:
+ * "Theatrix on the WWW" (0x4E21) looks for the Netscape that theatnet.ini
+ * names, probes for it on disk and drives it over DDE — and with none in
+ * place answers "Web Browser specified does not exist." The page opens in
+ * the default browser instead, at the engine's own address (MAIN.RF). */
 void hwh_menu_pick(int id) {
+    if (id == 0x4E21) {
+        extern int hwh_app_open_url(const char *url);
+        hwh_app_open_url("http://www.theatrix.com/hhigh.html");
+        return;
+    }
     hal_msg_push(hal_main_hwnd(), 0x0111 /* WM_COMMAND */, (uint16_t)id, 0);
 }
 void hwh_menu_will_open(void) {
@@ -224,6 +233,10 @@ static int add_line(CPU *cpu, uint16_t hmenu, unsigned flags, uint16_t id, uint1
     }
     if (!(flags & (MF_SEPARATOR | MF_BITMAP)))
         read_text(cpu, tseg, toff, n->text, sizeof n->text);
+    { static int log = -1;                   /* RECOMP_LOG_MENU: each line the engine adds */
+      if (log < 0) log = getenv("RECOMP_LOG_MENU") != NULL;
+      if (log) fprintf(stderr, "[menu] + %04X \"%s\" (flags %04X)\n", id, n->text, flags); }
+
     box->kids[box->nkids++] = ni;
     return 1;
 }
@@ -414,7 +427,12 @@ void USER_ENABLEMENUITEM(CPU *cpu) {
     if (!n) { ret16(cpu, (uint16_t)-1, 6); return; }
     unsigned before = n->flags & (MF_GRAYED | MF_DISABLED);
     n->flags = (n->flags & ~(MF_GRAYED | MF_DISABLED)) | (how & (MF_GRAYED | MF_DISABLED));
-    if (before != (n->flags & (MF_GRAYED | MF_DISABLED))) refresh_all();
+    if (before != (n->flags & (MF_GRAYED | MF_DISABLED))) {
+        refresh_all();
+        { static int log = -1;                   /* RECOMP_LOG_MSG: the engine's enabling and greying of its commands */
+          if (log < 0) log = getenv("RECOMP_LOG_MSG") != NULL;
+          if (log) fprintf(stderr, "[menu] %s %04X \"%s\"\n", how & (MF_GRAYED | MF_DISABLED) ? "grey" : "enable", n->id, n->text); }
+    }
     ret16(cpu, (uint16_t)before, 6);
 }
 void USER_CHECKMENUITEM(CPU *cpu) {

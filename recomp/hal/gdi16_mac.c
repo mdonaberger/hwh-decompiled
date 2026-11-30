@@ -138,6 +138,24 @@ static void bmp_ensure_default(void) {
     }
 }
 
+/* ── Logical palettes ── */
+/* A palette is an object: CreatePalette copies a LOGPALETTE into a slot and
+ * answers a handle in the 0x0700 range. A DC remembers the palette selected
+ * into it, and RealizePalette(hdc) maps that palette's entries into the
+ * frame's palette (g_pal, which the presenter shows the indexed framebuffer
+ * in) — an identity mapping: the engine lays its palettes out for a
+ * 256-colour display and draws its indices direct. Creating a palette
+ * changes nothing on screen until it is realized. The engine makes one for
+ * each actor it drags and realizes the scene's own again afterwards; taking
+ * the newest created palette for the whole frame turned the lobby's chrome
+ * red, its indices read through the actor's colours. A DC with no palette
+ * selected realizes nothing. */
+#define PAL_BASE 0x0700
+#define MAXPAL 64
+struct hpal { int used, n; uint8_t rgb[256 * 3]; };   /* its entries: R, G, B each */
+static struct hpal g_hpals[MAXPAL];
+static uint16_t g_dc_pal[MAXDC + 1];       /* per DC slot (dc_index): its selected palette, 0 the default */
+
 /* ── DC management ── */
 /* A new DC's attribute state. The background mode starts TRANSPARENT: the
  * engine sets it wherever it draws text. */
@@ -151,6 +169,7 @@ static void dc_init(int i, int is_screen) {
     g_dcs[i].cur_font = -1; g_dcs[i].cur_brush = -1; g_dcs[i].txt_set = g_dcs[i].bk_set = 0;
     g_dcs[i].vo_x = g_dcs[i].vo_y = g_dcs[i].wo_x = g_dcs[i].wo_y = 0;
     g_dcs[i].clip_on = 0;
+    g_dc_pal[i] = 0;                /* the default palette: none of the engine's */
 }
 
 /* Handle 5 is the display DC (GetDC / BeginPaint). Its surface is the
@@ -806,6 +825,14 @@ void GDI_CREATECOMPATIBLEBITMAP(CPU *cpu) { /* (hdc@4, w@2, h@0) */
 void GDI_DELETEOBJECT(CPU *cpu) {
     uint16_t h = a16(cpu, 0);
     uint16_t range = h & 0xFF00u, i = h & 0xFFu;
+    if (range == PAL_BASE) {                   /* a palette: its slot is free again, and no DC holds it */
+        if (i < MAXPAL && g_hpals[i].used) {
+            g_hpals[i].used = 0;
+            for (int k = 0; k <= MAXDC; k++) if (g_dc_pal[k] == h) g_dc_pal[k] = 0;
+            ret16(cpu, 1, 2);
+        } else ret16(cpu, 0, 2);
+        return;
+    }
     if (range == 0x0400u) {                   /* a font from CreateFontIndirect */
         int fi = (int)i - 1;
         if (fi >= 0 && fi < MAXFNT) g_fnts[fi].used = 0;
@@ -1739,30 +1766,94 @@ void GDI_CREATEFONTINDIRECT(CPU *cpu) {
     ret16(cpu, idx ? HFNT(idx) : 1, 4);
 }
 void GDI_CREATEIC(CPU *cpu) { ret16(cpu, 0, 16); }
-/* ── The palette: capture the guest's LOGPALETTE so the Metal presenter can
- * map the indexed framebuffer. HWH realizes an identity 256-entry palette;
- * without this the presenter maps every index to black. ── */
-uint8_t g_pal_pending[256 * 3];      /* R,G,B per entry (no flags) */
-int g_pal_pending_n;
-extern uint8_t g_pal[256 * 4];       /* BGRA, main_arm64.c */
+/* ── Logical palettes (the objects and the law are declared with the DCs) ── */
+static struct hpal *pal_of(uint16_t hpal) {
+    if ((hpal & 0xFF00u) != PAL_BASE) return NULL;
+    int i = hpal & 0xFFu;
+    return i < MAXPAL && g_hpals[i].used ? &g_hpals[i] : NULL;
+}
 
 void GDI_CREATEPALETTE(CPU *cpu) {   /* (lpLogPalette@0/2) */
     uint16_t poff = a16(cpu, 0), pseg = a16(cpu, 2);
     uint16_t n = mem_read16(cpu, pseg, (uint16_t)(poff + 2));   /* palNumEntries */
     if (n > 256) n = 256;
+    int k;
+    for (k = 0; k < MAXPAL && g_hpals[k].used; k++) {}
+    if (k == MAXPAL) { fprintf(stderr, "[gdi16] CreatePalette: no palette slot free\n"); ret16(cpu, 0, 4); return; }
+    g_hpals[k].used = 1;
+    g_hpals[k].n = n;
     for (uint16_t i = 0; i < n; i++) {
         uint16_t eo = (uint16_t)(poff + 4 + i * 4);
         /* PALETTEENTRY: peRed@0 peGreen@1 peBlue@2 peFlags@3 (NOT RGBQUAD —
          * law: the stock's win16_impl.c:681-682) */
-        g_pal_pending[i * 3 + 0] = mem_read8(cpu, pseg, (uint16_t)(eo + 0)); /* R */
-        g_pal_pending[i * 3 + 1] = mem_read8(cpu, pseg, (uint16_t)(eo + 1)); /* G */
-        g_pal_pending[i * 3 + 2] = mem_read8(cpu, pseg, (uint16_t)(eo + 2)); /* B */
+        g_hpals[k].rgb[i * 3 + 0] = mem_read8(cpu, pseg, (uint16_t)(eo + 0)); /* R */
+        g_hpals[k].rgb[i * 3 + 1] = mem_read8(cpu, pseg, (uint16_t)(eo + 1)); /* G */
+        g_hpals[k].rgb[i * 3 + 2] = mem_read8(cpu, pseg, (uint16_t)(eo + 2)); /* B */
     }
-    g_pal_pending_n = n;
-    fprintf(stderr, "[gdi16] CreatePalette %u entries\n", n);
-    ret16(cpu, 1, 4);   /* the palette handle (single, like the stock's fake) */
+    fprintf(stderr, "[gdi16] CreatePalette %u entries -> %04X\n", n, PAL_BASE + k);
+    ret16(cpu, (uint16_t)(PAL_BASE + k), 4);
 }
-void GDI_SELECTPALETTE(CPU *cpu) { ret16(cpu, 1, 4); }
+
+/* SelectPalette(hDC, hPal): the DC's palette from now on; 0 is the default */
+int hwh_pal_select(uint16_t hdc, uint16_t hpal) {
+    int di = dc_index(hdc);
+    if (di < 0 || di > MAXDC || (hpal && !pal_of(hpal))) return 0;
+    g_dc_pal[di] = hpal;
+    return 1;
+}
+
+/* The frame's palette is the engine's as written, but for the two anchors:
+ * entry 0 is black and entry 255 white. The engine leaves those two to the
+ * display — its palettes carry whatever at 0 (dark green, 03 27 00, for the
+ * arcade) and yellow at 255 — and both originals show black and white
+ * there: the Mac master's arcade wall is black where the port, copying the
+ * entry, painted green, and its Character bar has none of the yellow
+ * outline the port drew with entry 255. (`hollywood-asset-dumper`'s decode
+ * follows the same law for 0: an image's index 0 renders black.) In a
+ * 256-colour Windows 95 these two are the first and last of the twenty
+ * static colours, which a foreground palette cannot change; the other
+ * eighteen the port does not force. The Mac master shows the engine's
+ * colours there as written — (231,0,0) at 249, (244,71,176) at 253 — and
+ * forcing the Windows set there moved BIOCLASS from 5.86 to 6.45 against
+ * it, PHILNED from 5.08 to 5.44, DEMO from 5.09 to 5.36. */
+
+/* RealizePalette(hDC): the palette's entries become the frame's — for the
+ * display DC only, with entries 0 and 255 the anchors above. A
+ * memory DC's palette maps colours inside that DC and never reaches the
+ * screen; the engine animates entries in its memory DCs' palettes (the
+ * lobby's two pen entries, which its chrome is drawn with) and realizes
+ * the display DC's once; the animated entries reaching the frame's
+ * palette is what recolored the chrome (the red lobby after a drag).
+ * Answers how many entries changed, as Windows does; a DC holding the
+ * default palette changes nothing. */
+int hwh_pal_realize(uint16_t hdc) {
+    int di = dc_index(hdc);
+    if (di < 0 || di > MAXDC) return 0;
+    struct hpal *p = pal_of(g_dc_pal[di]);
+    if (!p || !g_dcs[di].is_screen) return 0;
+    int changed = 0;
+    for (int i = 0; i < p->n; i++) {
+        static const uint8_t black[3] = {0, 0, 0}, white[3] = {255, 255, 255};
+        const uint8_t *c = p->rgb + i * 3;                  /* R, G, B */
+        if (i == 0) c = black;
+        else if (i == 255) c = white;
+        uint8_t *e = g_pal + i * 4;
+        if (e[0] != c[2] || e[1] != c[1] || e[2] != c[0]) changed++;
+        e[0] = c[2];   /* B */
+        e[1] = c[1];   /* G */
+        e[2] = c[0];   /* R */
+        e[3] = 0xFF;
+    }
+    { static int log = -1;                   /* RECOMP_LOG_MSG: each change of the frame's palette */
+      extern uint32_t hal_timegettime_ms(void);
+      if (log < 0) log = getenv("RECOMP_LOG_MSG") != NULL;
+      if (log && changed) fprintf(stderr, "[pal] Realize(hdc=%04X hpal=%04X) changed=%d t=%u\n", hdc, g_dc_pal[di], changed,
+                                  (unsigned)hal_timegettime_ms()); }
+    return changed;
+}
+
+
+void GDI_SELECTPALETTE(CPU *cpu) { ret16(cpu, 1, 4); }   /* the engine selects through USER's */
 
 /* CreatePolygonRgn (not seen from the engine): a region whose shape this
  * port does not hold; selected, it leaves the DC unclipped. */

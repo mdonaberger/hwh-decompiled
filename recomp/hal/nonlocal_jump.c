@@ -1,7 +1,9 @@
 /* nonlocal_jump.c — the lift's non-local jump (see nonlocal_jump.h). */
+#include <dlfcn.h>
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 #include <pthread.h>
 #include "nonlocal_jump.h"
 
@@ -81,7 +83,7 @@ static uint64_t g_gen;
 static uint16_t g_target_cs, g_target_ip;
 
 static unsigned long g_stat_push, g_stat_jump, g_stat_fallback, g_stat_compact;
-static int g_stat_full;
+static int g_stat_full, g_stat_deep, g_stat_depth;   /* the deepest live nesting seen */
 
 /* The live frame addresses at a moment: the chain outward from the frame
  * of the function running, which is the deepest live one. The chain runs
@@ -151,6 +153,87 @@ void recomp_jump_handoff(void) {
     }
 }
 
+static int cmp_addr(const void *a, const void *b) {
+    uintptr_t x = *(const uintptr_t *)a, y = *(const uintptr_t *)b;
+    return x < y ? -1 : x > y ? 1 : 0;
+}
+
+/* The symbol a return address lies in, without Mach-O's leading mark. */
+static const char *fn_name(uintptr_t ra) {
+    Dl_info di;
+    if (dladdr((void *)ra, &di) && di.dli_sname && *di.dli_sname)
+        return *di.dli_sname == '_' ? di.dli_sname + 1 : di.dli_sname;
+    return "?";
+}
+
+struct ranked { int count, idx; };
+static int cmp_ranked(const void *a, const void *b) {
+    const struct ranked *x = a, *y = b;
+    return x->count != y->count ? y->count - x->count : x->idx - y->idx;
+}
+
+/* The name of the function a frame's return address lies in. */
+static const char *name_of(uintptr_t ra, const uintptr_t *uniq, const char **names, int nu) {
+    const uintptr_t *p = bsearch(&ra, uniq, (size_t)nu, sizeof *uniq, cmp_addr);
+    return p ? names[p - uniq] : "?";
+}
+
+/* Name the nesting: the host frame chain from here outward, counted by
+ * function, with both ends of it and the stack it holds. Run once when the
+ * table is first full of live points, or when RECOMP_JUMP_REPORT_AT says so;
+ * a chain of 2^18 frames at most. */
+static void nesting_report(void) {
+    enum { MAX_RA = 1 << 18 };
+    uintptr_t *order = malloc(MAX_RA * sizeof *order), *uniq = malloc(MAX_RA * sizeof *uniq);
+    const char **names = malloc(MAX_RA * sizeof *names);
+    struct ranked *ranked = malloc(MAX_RA * sizeof *ranked);
+    if (!order || !uniq || !names || !ranked) {
+        fputs("[jump] nesting report: no memory for it\n", stderr);
+        goto out;
+    }
+    int n = 0;
+    uint64_t *inner = __builtin_frame_address(0), *fp = inner, *outer = fp;
+    for (; fp && n < MAX_RA; fp = (uint64_t *)fp[0]) {
+        if (fp[0] <= (uint64_t)fp || (fp[0] & 15)) break;   /* outward and aligned, or the chain ends */
+        order[n++] = (uintptr_t)fp[1];
+        outer = fp;
+    }
+    uintptr_t span = (uintptr_t)outer - (uintptr_t)inner;
+    fprintf(stderr, "[jump] nesting report: %d host frames from here outward, %lu bytes of stack (%lu a frame)%s\n", n,
+            (unsigned long)span, n ? (unsigned long)(span / (unsigned)n) : 0,
+            n == MAX_RA ? " (or more: the walk stopped at the cap)" : "");
+    memcpy(uniq, order, (size_t)n * sizeof *uniq);
+    qsort(uniq, (size_t)n, sizeof *uniq, cmp_addr);
+    int nu = 0;                                        /* unique addresses, each with its count and name */
+    for (int i = 0; i < n; i++) {
+        if (nu && uniq[i] == uniq[nu - 1]) ranked[nu - 1].count++;
+        else { uniq[nu] = uniq[i]; ranked[nu].count = 1; ranked[nu].idx = nu; names[nu] = fn_name(uniq[i]); nu++; }
+    }
+    qsort(ranked, (size_t)nu, sizeof *ranked, cmp_ranked);
+    fputs("[jump]   by function:", stderr);
+    for (int i = 0; i < nu && i < 16; i++) fprintf(stderr, " %s x%d", names[ranked[i].idx], ranked[i].count);
+    fputc('\n', stderr);
+    fputs("[jump]   innermost:", stderr);
+    for (int i = 0; i < n && i < 24; i++) fprintf(stderr, " %s", name_of(order[i], uniq, names, nu));
+    fputc('\n', stderr);
+    fputs("[jump]   outermost:", stderr);
+    for (int i = n - 40; i < n; i++) if (i >= 0) fprintf(stderr, " %s", name_of(order[i], uniq, names, nu));
+    fputc('\n', stderr);
+    /* runs of one name tell the recursion's shape and its period */
+    fputs("[jump]   innermost 400, runs:", stderr);
+    for (int i = 0; i < n && i < 400; ) {
+        const char *a = name_of(order[i], uniq, names, nu);
+        int j = i + 1;
+        while (j < n && j < 400 && !strcmp(a, name_of(order[j], uniq, names, nu))) j++;
+        fprintf(stderr, " %s", a);
+        if (j - i > 1) fprintf(stderr, "x%d", j - i);
+        i = j;
+    }
+    fputc('\n', stderr);
+out:
+    free(order); free(uniq); free(names); free(ranked);
+}
+
 uint64_t recomp_jump_push(CPU *cpu, uint64_t *tok) {
     /* the frame of the function entering: the deepest live one */
     uintptr_t here = (uintptr_t)__builtin_frame_address(1);
@@ -177,6 +260,7 @@ uint64_t recomp_jump_push(CPU *cpu, uint64_t *tok) {
                 g_stat_full = 1;
                 fprintf(stderr, "[jump] the jump-point table is full (%d): deeper functions take no jump point\n",
                         RECOMP_JUMP_MAX);
+                nesting_report();
             }
             g_handoff_pending = 0;
             return 0;
@@ -198,6 +282,17 @@ uint64_t recomp_jump_push(CPU *cpu, uint64_t *tok) {
     g_pts[g_n].frame = here;
     g_pts[g_n].ss = cpu->ss;
     g_pts[g_n].sp = sp;
+    /* RECOMP_JUMP_REPORT_AT=<depth>: name the nesting once when the live
+     * points first reach that depth. A session's own deepest loop nests
+     * about forty thousand; the first-full report waits for all 65,536. */
+    static int at = -1;
+    if (at < 0) { const char *e = getenv("RECOMP_JUMP_REPORT_AT"); at = e ? atoi(e) : 0; }
+    if (at && g_n + 1 >= at && !g_stat_deep) {
+        g_stat_deep = 1;
+        fprintf(stderr, "[jump] live points reach %d: the nesting is named once\n", g_n + 1);
+        nesting_report();
+    }
+    if (g_n + 1 > g_stat_depth) g_stat_depth = g_n + 1;
     return g_pts[g_n++].gen;
 }
 
@@ -250,7 +345,7 @@ void recomp_nonlocal_jump(CPU *cpu) {
 }
 
 __attribute__((destructor)) static void jump_report(void) {
-    if (g_stat_jump && getenv("RECOMP_JUMP_STATS"))
-        fprintf(stderr, "[jump] %lu entries, %lu jumps, %lu without an owning frame, %lu compactions\n",
-                g_stat_push, g_stat_jump, g_stat_fallback, g_stat_compact);
+    if (getenv("RECOMP_JUMP_STATS"))
+        fprintf(stderr, "[jump] %lu entries, %lu jumps, %lu without an owning frame, %lu compactions, deepest nesting %d\n",
+                g_stat_push, g_stat_jump, g_stat_fallback, g_stat_compact, g_stat_depth);
 }

@@ -40,7 +40,7 @@ enum {
     WM_SETFOCUS = 0x0007, WM_KILLFOCUS = 0x0008,
     WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101, WM_CHAR = 0x0102,
     WM_HSCROLL = 0x0114, WM_VSCROLL = 0x0115,
-    WM_MOUSEMOVE = 0x0200, WM_LBUTTONDOWN = 0x0201, WM_LBUTTONUP = 0x0202,
+    WM_MOUSEMOVE = 0x0200, WM_LBUTTONDOWN = 0x0201, WM_LBUTTONUP = 0x0202, WM_LBUTTONDBLCLK = 0x0203,
     WM_RBUTTONDOWN = 0x0204, WM_RBUTTONUP = 0x0205
 };
 enum { MK_LBUTTON = 0x01, MK_RBUTTON = 0x02, MK_SHIFT = 0x04, MK_CONTROL = 0x08 };
@@ -178,9 +178,27 @@ void hwh_input_mouse(int kind, int x, int y, int buttons, int modifiers) {
                   hwnd, lx, ly); }
     int mk = (modifiers & HWH_MOD_SHIFT ? MK_SHIFT : 0) | (modifiers & HWH_MOD_CONTROL ? MK_CONTROL : 0);
     switch (kind) {
-        case HWH_MOUSE_DOWN:
+        case HWH_MOUSE_DOWN: {
+            /* Windows: a second press on the same window, within the double-click time (500 ms)
+             * and its rectangle (4 px), is WM_LBUTTONDBLCLK when the class asks for them
+             * (CS_DBLCLKS). The sequence is down, up, double-click, up, and a third press begins
+             * a new one. The engine's own window classes ask: its script page opens a word's
+             * pronunciation on one. */
+            static uint16_t first_h;
+            static int first_x, first_y, armed;
+            static uint32_t first_ms;
+            struct hal_win cw;
+            uint32_t now = hal_timegettime_ms();
+            if (armed && first_h == hwnd && abs(x - first_x) <= 2 && abs(y - first_y) <= 2 && now - first_ms <= 500 &&
+                hal_win_get(hwnd, &cw) && (cw.cstyle & 0x0008)) {
+                hal_msg_post(hwnd, WM_LBUTTONDBLCLK, (uint16_t)(MK_LBUTTON | mk), lp);
+                armed = 0;
+                break;
+            }
             hal_msg_post(hwnd, WM_LBUTTONDOWN, (uint16_t)(MK_LBUTTON | mk), lp);
+            first_h = hwnd; first_x = x; first_y = y; first_ms = now; armed = 1;
             break;
+        }
         case HWH_MOUSE_UP:   hal_msg_post(hwnd, WM_LBUTTONUP, (uint16_t)mk, lp); break;
         case HWH_MOUSE_RDOWN: hal_msg_post(hwnd, WM_RBUTTONDOWN, (uint16_t)(MK_RBUTTON | mk), lp); break;
         case HWH_MOUSE_RUP:  hal_msg_post(hwnd, WM_RBUTTONUP, (uint16_t)mk, lp); break;
@@ -232,6 +250,12 @@ static int translated(int vk) {
 
 static void post_key(int vk, int down, int modifiers) {
     uint16_t hwnd = hal_focus_get();
+    /* No window yet to receive it: before the engine has made its window,
+     * Windows makes no key message at all. Posted to window 0 it comes
+     * back to the engine as a thread message, which its loop reads as a
+     * signal of its own: a character typed while the window opens skipped
+     * the boot script, and the lobby then parked for half a minute. */
+    if (!hwnd) return;
     { static int log = -1;                   /* RECOMP_LOG_MSG: where a key went */
       if (log < 0) log = getenv("RECOMP_LOG_MSG") != NULL;
       if (log) fprintf(stderr, "[input] key %02X %s -> hwnd=%u\n", vk, down ? "down" : "up", hwnd); }
@@ -272,6 +296,7 @@ static uint8_t latin1_byte(uint32_t u) {
 
 void hwh_input_text(const uint16_t *utf16, int count) {
     uint16_t hwnd = hal_focus_get();
+    if (!hwnd) return;                      /* as post_key: no window yet, no message */
     for (int i = 0; i < count; i++) {
         uint32_t u = utf16[i];
         if (u >= 0xD800 && u <= 0xDBFF) {        /* a surrogate pair: one character, no byte */
@@ -393,22 +418,30 @@ void hwh_input_script_poll(void) {
     static const char *script;
     static int idx, primed;
     static uint32_t due;
+    static int pending;                  /* a due time is set; it may be zero, the clock at the window's opening */
     if (!script) script = getenv("RECOMP_INPUT_SCRIPT");
     if (!script || !*script) return;
     static uint32_t t0;
+    static int based;
     /* The times count from the play's title; RECOMP_INPUT_FROM_BOOT counts
-     * them from the first poll instead, for a drive that never opens a
-     * play by title (the editor, a menu). */
-    if (!t0) {
-        t0 = g_title_hhi_ms ? g_title_hhi_ms : (getenv("RECOMP_INPUT_FROM_BOOT") ? hal_timegettime_ms() : 0);
-        if (!t0) return;
+     * them from the window's opening instead, for a drive that never opens
+     * a play by title (the editor, a menu). An entry at t=0 fires at the
+     * first poll, before the guest's first PeekMessage: a key typed before
+     * the engine ever pumps, as a keystroke that lands during the window's
+     * opening does. The engine's clock can still read zero at that poll. */
+    if (!based) {
+        if (g_title_hhi_ms) t0 = g_title_hhi_ms;
+        else if (getenv("RECOMP_INPUT_FROM_BOOT")) t0 = hal_timegettime_ms();
+        else return;                        /* the play's title sets the base */
+        based = 1;
     }
     uint32_t now = hal_timegettime_ms();
     if (!primed) {
         primed = 1;
         float t = 0;
-        if (sscanf(script, "%f:", &t) == 1) due = t0 + (uint32_t)(t * 1000.0f);
-    } else if (due && (int32_t)(now - due) >= 0) {
+        if (sscanf(script, "%f:", &t) == 1) { due = t0 + (uint32_t)(t * 1000.0f); pending = 1; }
+    }
+    if (pending && (int32_t)(now - due) >= 0) {
         const char *p = script;
         for (int k = 0; k < idx && p; k++) { p = strchr(p, ';'); if (p) p++; }
         if (p) {
@@ -422,9 +455,9 @@ void hwh_input_script_poll(void) {
             }
             idx++;
             float t = 0;
-            if (q && sscanf(q + 1, "%f:", &t) == 1) due = t0 + (uint32_t)(t * 1000.0f);
-            else due = 0;
-        } else due = 0;
+            if (q && sscanf(q + 1, "%f:", &t) == 1) { due = t0 + (uint32_t)(t * 1000.0f); pending = 1; }
+            else pending = 0;
+        } else pending = 0;
     }
     (void)g_script_done;
 }

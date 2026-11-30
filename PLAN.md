@@ -13939,9 +13939,9 @@ in eight runs of eight; with 2.0 s between clicks, in one run of two (and
 the mall once). So the fill is ordered after the draw that needs it, or
 lands on another record — which of the two is not yet read.
 
-**Next step.** Find what writes a node record's geometry (the default
-node's reads id `00FB`, 501, 7, 11) and why a node created by a later click
-is still zero at its draw.
+**Closed** ("2026-11-30, night", below): the fill ran in time and on the
+right record — on an empty block. `GlobalReAlloc`'s size table was capped
+at 512 rows; past it every trimmed block came back with nothing in it.
 
 **Two laws for the next probe.** The engine enters about 12,000 lifted
 functions between two blits, so the 4,096-entry function ring cannot be
@@ -13949,3 +13949,413 @@ scanned at blit time (it has wrapped several times over); name-filtered
 logging at `recomp_sp_check` (which every `TRACE_FN` reaches) works. And
 `work/recomp/src` is not tracked: a probe in a lifted file is removed by
 edit, not by `git checkout`.
+
+## 2026-11-30, night: the white upper stage — `GlobalReAlloc` emptied every block past the 512th allocation
+
+Closes the "Next step" of the section above. Its question was wrong in
+both halves: the node record's fill ran in time and on the right record —
+on an **empty block**.
+
+**The chain** (read off the lift; the probes are removed):
+
+1. A setting's backdrop is a resource (110 couch, 150 mall, 120 …; the
+   object layer is id+1). `seg091_207C`'s exists-check `seg068_00D0` says 0
+   for every load, so `seg091_1CA9(obj)` runs the in-container lookup:
+   `seg091_1C55(id)` finds the `.RF` directory entry, `seg097_0D03`
+   GlobalAllocs a block and `_hread`s the record into it (the engine's own
+   16-byte block header at `sel:0000`: magic `0x11111111` = cached, size
+   `+4`, links `+8/+0xC`), and stores the pointer in the descriptor's
+   first dword.
+2. `seg091_1DC4` computes `size = hdr.[0x1C] + hdr.[0x20]` (110: `0x2C +
+   0x1C68C = 116,408`, the record's length) and calls `seg097_0E6C(desc,
+   size)` → `seg097_0951(block, size)`: take the block out of the
+   discardable cache and **trim it to that size — `GlobalReAlloc(handle,
+   size+0x10, 0)` then `GlobalLock`** (`seg097_0B1E`); the descriptor is
+   re-pointed at the result (`seg097_0E70`).
+3. `seg091_1DEA` reads the header through that pointer: `+6` width,
+   `[bp-0xE]`/`[bp-0xC]` H/W, the first dword (y, x) — the image record's
+   `+0xC/+0x10/+0x14/+0x16`.
+
+**The defect.** `KERNEL_GLOBALALLOC` (recomp/hal/kernel16_mac.c) recorded
+each block in a 512-row table and `KERNEL_GLOBALREALLOC`
+(recomp/hal/gdi16_mac.c) looked the old size up there. Past 512
+allocations (selector `422A` and up; the lobby reaches it during the
+post-click preload) a block's size read as 0, so the trim took the "grow"
+branch — a fresh block, `memmove(new, old, min(0, bytes))`, nothing copied
+— and the descriptor re-pointed at the empty block. Header all zero →
+h = w = y = x = 0 → the node's rectangle `(0,0,0,0)` → the white upper
+stage.
+
+| id | raw block | after the trim | header |
+|---|---|---|---|
+| 110 | `4205:0010` (recorded) | `4205:0010`, same handle | `07 00 0B 00 FA 00 F4 01` → (7,11) 250×500 |
+| 150 | `4253:0010` (not recorded) | `4255:0010` | all zero |
+| 120 | `4281:0010` (not recorded) | `4283:0010` | all zero |
+
+The two loads run the same 470 function entries (ring traces diffed: one
+optional block apart); only the handle's bookkeeping differed.
+
+**Fix.** Size per handle, uncapped: `g_sel_size[0x10000]` in
+kernel16_mac.c (law: pcrecomp `win16_impl.c:58`), read by `GlobalSize` and
+`GlobalReAlloc`; `GlobalFree` is unchanged (still a no-op).
+`GlobalReAlloc` reports (first 8) a handle with no recorded size instead of
+handing back an empty block silently.
+
+**Verified.** Three-click lobby run (bathroom → fifth → second): every
+backdrop loads at `(7,11) 250×500` — 110 unchanged, 150 and 120 from zero;
+no unknown-handle report. Frames `work/shots/settings-fix-{1-bathroom,
+5-couch,2-arcade}.png`: the bathroom, the green couch room and the arcade
+painted whole.
+
+## 2026-11-30, night: the Actions picker — a list box the port did not have
+
+**How it is reached.** The picker exists only in the script editor view:
+lobby → setting click → character click → **Script** (the top button; it
+reads Add Scene before a scene exists), which writes the scene onto the
+text page and puts the Character bar's Actions figure (far right,
+`(605,288)`) in its working state. Clicking the figure there opens the
+picker; in the lobby view the same click only loads the cell's image.
+
+**What the engine builds** (`[createwin]`): a `blt db window class` dialog
+at (395,4) 241×309 with `OK`/`Cancel` buttons, a **`LISTBOX`**
+(`seg094_1869`, style `0x0041` = `LBS_NOTIFY|LBS_HASSTRINGS`, no sort) at
+(34,83) 160×145, and a `STATIC "name"` header it renames to the
+character's name. Then `WM_SETFONT` and one `LB_ADDSTRING` per action
+(Ruth: fourteen — laugh, cry, burp, eat an ice cream, get upset, sigh,
+juggle, stare, get scared, put on makeup, exit right, exit left, become
+invisible, pause). On OK the dialog asks `LB_GETCURSEL` and the engine
+writes the row into the script as `Ruth: (Ruth laughs)`.
+
+**Three gaps, closed.** (1) `controls_mac.c` owned COMBOBOX, SCROLLBAR,
+BUTTON and STATIC; a `LISTBOX`'s messages fell to the frame's procedure
+and the strings were dropped — the empty list the user saw. The built-in
+list box is now there: the rows in their insertion order, the chosen row
+in the Aqua highlight, its own bar when they overflow (bar, wheel, keys),
+`LBN_SELCHANGE`/`LBN_DBLCLK` with `LBS_NOTIFY`, and the `LB_` messages
+(Windows 3.1 numbers, the engine's `windows.h`). (2) `SetWindowText` was a
+logging stub; it now stores the text, so the header reads `Ruth`. (3) The
+dialog manager's keys, which the engine's loops ask for through
+`IsDialogMessage` (it answered 0): Return takes the default button, Escape
+and Break Cancel, Tab / Shift+Tab and the arrows-from-a-button move the
+focus among the tab stops. The engine never moves the focus into the
+picker itself (a child window, as in the stock), so the keyboard applies
+after a click in it; keys pressed while it is still loading (≈2 s) go to
+the main window, as the stock's own pumping does.
+
+**Verified by script** (`work/shots/actions-picker-{open,scrolled,
+inserted}.png`): the fourteen rows; six wheel notches show the last ones;
+click + OK writes `Ruth: (Pause)`; Down + Return writes `Ruth: (Ruth
+cries)`; Tab from the list lights OK and Space presses it. The user
+confirmed the picker works.
+
+## 2026-11-30, night: the red lobby — palettes were one global; now objects, realized by the display DC only
+
+**Symptom.** After a character is moved, the lobby's chrome — the window's
+right and bottom edges, the thumbnail borders, the shadows under "Choose
+your setting/characters" — turns orange-red; the scene and the thumbnails
+stay right. The Mac master (`golden/macos9/sessions/fix2.png`) shows the
+chrome dark.
+
+**Measured.** The chrome is drawn with palette index 0. Before a drag the
+frame shows entry 0 as `(3,39,0)`; after it, `(218,79,0)` — the same
+pixels, one palette entry changed. The engine creates palettes all
+session (nine to eleven per run), each the base with one or two entries
+different, and realizes them into different DCs: the display DC (5) twice
+in the first 126 ms and never again in that session; the memory DCs
+(2 = the lobby's, 4 = the theatre's) hundreds of times, animating entries
+0 and 255 (yellow `255,255,0` / orange `218,79,0` / dark green `3,39,0` /
+olive `87,95,0`). The port had one global palette: `CreatePalette`
+overwrote it and `RealizePalette` applied it, whichever DC asked; the
+presenter also re-applied the newest created palette every frame. So a
+memory DC's animated entry became the frame's.
+
+**Fix** (`recomp/hal/gdi16_mac.c`): a palette is an object (`CreatePalette`
+→ a handle in the `0x0700` range, freed by `DeleteObject`); a DC remembers
+the palette selected into it (`SelectPalette(hdc@4, hpal@2)` — the engine
+pushes left to right); `RealizePalette(hdc)` copies **the display DC's**
+palette's entries into the frame's palette and answers how many changed.
+A memory DC's palette never reaches the frame, as in Windows. The
+presenter applies nothing of its own any more. The engine calls
+`SetSystemPaletteUse` (seg095), so all 256 entries are the engine's and the
+identity mapping holds.
+
+**Verified.** Drag run: the chrome's entry is `(3,39,0)` before and after
+the drag (`work/shots/red-ui-fixed-after-drag.png`). Play 005 by the
+request route: at equal content the port's frames are pixel-identical to
+the previous build's capture (13 matched frames, MAE 0.00 at nine, ≤0.85
+at the rest), so the rule is neutral for the theatre. The time-warped score
+of that capture is not comparable (the run paced differently: 1,242 changed
+frames against 1,759) and is not recorded as a verdict.
+
+**A law.** Never again "the newest palette wins": the frame shows the
+palette realized into the display DC. The engine animates entries in its
+memory DCs' palettes and the stock's screen never follows.
+
+## 2026-11-30, night: the parked boot — a key typed before the window existed
+
+Intermittent until found: the lobby never appeared and the engine ran
+26–52 s in one loop (exits at 44–74 s for a 21 s exit-after). Reproduced
+at will, then closed.
+
+**The cause.** The port's native input posted a typed key to the focus
+window — to window 0 when there was no window yet, as a keystroke that
+lands while the window opens does (its first ~100 ms). The engine's first
+message loop peeks with a NULL window filter and reads a `hwnd=0` message
+as one of its own thread messages: it skipped the boot script's 196 load
+commands (the lobby command then came 1,400 log lines after the movie's
+close instead of 25,300, and no `D950` pump message in between) and ran
+the lobby unprepared. The lobby command's walk of its UI tree
+(`seg074_28B4…2BB8`, a 13-function cycle) nested past 65,000 host frames:
+the jump-point table filled, and every further push swept the live chain —
+the 26–52 s. Every parked log carried the signature: a `WM_CHAR` for
+`hwnd=0000` popped before the movie opened, the lobby command at log line
+~19,000, the table full 193 lines after it.
+
+**What it was not**, each tested and good: mouse moves, clicks and keys
+after the window exists (before or after the movie's close), a loaded
+machine (four launches under twelve busy cores), a fresh binary.
+
+**Fix** (`recomp/hal/input_mac.c`): a key with no window to receive it
+makes no message, as on Windows, where a keystroke before a window exists
+goes to another program. Unfixed: 3 of 3 parked. Fixed: 3 of 3 good; a
+key typed after the window exists still reaches it.
+
+**What it showed of the lift** (kept, measured). A guest loop's backward
+jumps are nested host calls: the boot's paced loader (`seg084_01E6`: load
+until this tick's time is used) nests three frames per item. A normal
+session's deepest nesting is **38,773–40,768 live points at 69 bytes a
+frame — 2.6 MB of the 8 MB stack**; the table holds 65,536, so it fills
+(at about 4.5 MB) before the stack does. `RECOMP_JUMP_STATS=1` now prints
+the deepest nesting at exit, and the nesting is named once — functions by
+count, both ends of the chain, the stack it holds — the first time the
+table fills, or when `RECOMP_JUMP_REPORT_AT=<depth>` asks. The allocator
+probes (`[farenter]`, `[farloop]`, the `GlobalAlloc … from:` chain) and
+the loader's are removed.
+
+## 2026-11-30, night: the Idea Machine, the Pronunciation Dictionary and Titles — three more dialogs drive true
+
+**Idea Machine.** The scene panel's top-right round button — the white
+bulb, lit when pressed (Mac frames f00921–f00936) — opens what the engine
+builds at (5,4) 629×255: a `STATIC` text area 373×170 and `Story Starter`
+/ `Plot Twist` / `Dialogue` / `Cancel` / `OK`. An idea button sets the
+text; OK writes it into the script as a `NARRATOR:` line. Two gaps closed.
+`SetWindowText` on a static re-laid only the panels above it, never the
+panel: the area kept its hint while the engine had the idea — the changed
+panel is laid first now (`hwh_controls_panel_relay`). And a title was 63
+characters on every path (the window record, `hal_win`, `CreateWindow`,
+`SetWindowText`): 512 now, and a left-aligned static wraps its words
+inside its width, as Windows' `SS_LEFT` does. Frames
+`work/shots/idea-machine-{story-starter,plot-twist,inserted}.png`.
+
+**Pronunciation Dictionary.** "To change the pronunciation of a word, you
+must first make a selection in the script" (MAIN16.DLL). The route: a
+double-click on a word of the script (it selects the word; the Mac shows
+it in yellow), then the scene panel's bottom-right round button (Mac
+f01049–f01053). The dialog: `Looks like:` and the word, `Sounds like:` and
+an `EDIT`, `Change All` (`BS_AUTOCHECKBOX`), `Speak` / `Cancel` / `OK`.
+Three gaps closed.
+
+1. The port never made `WM_LBUTTONDBLCLK`. Windows sends it for a second
+   press on the same window within 500 ms and 4 px when the class has
+   `CS_DBLCLKS`: the engine's own classes do (`HW\HWindow` is 0x002B) and
+   the list box, which had an `LBN_DBLCLK` to tell and never the message.
+   The class style is kept from `RegisterClass` now.
+2. Two control classes the port did not have: **`EDIT`** — its text, the
+   caret, a selection by drag, Shift and double-click, the Windows 3.1
+   `EM_` numbers (the engine's `windows.h`: `EM_GETSEL` is `WM_USER + 0`)
+   and `EN_` notifications, its text kept in the window's title; an Aqua
+   text field with a focus ring. A multi-line one (`ES_MULTILINE`) wraps
+   its words, takes the caret by line and column (Up, Down, Home and End by
+   line), scrolls by lines to keep the caret's in view and answers the line
+   messages — and **check boxes, radio buttons, group boxes** (`BS_` 2–7
+   and 9): an Aqua box or circle with the caption after it. Return from a
+   mark presses the default button, as from anywhere that is not a push
+   button.
+3. `USER_GETWINDOWTEXT` was a logging stub that copied nothing. It copies
+   the text now, cut to `nMax - 1` (hWnd@6, lpString@2/4, nMax@0 — law:
+   seg064_08AB).
+
+Frames `work/shots/pronunciation-dictionary-{open,checked}.png`.
+
+**Titles.** The scene panel's bottom-left round button (the one that reads
+"Title") opens what the engine builds at (5,4) 517×267: "Create a title:"
+and a multi-line `EDIT` 191×58 (`ES_MULTILINE | ES_AUTOVSCROLL`), "Title on
+screen" and a picker of 2 / 4 / 6 / 8 / 10 Seconds, `Cancel` / `OK`.
+Driven: a 47-character title wraps onto two lines, the caret keys move by
+line, the picker drops its list, OK closes. Frame
+`work/shots/title-dialog.png`.
+
+## 2026-11-30, night: harness laws
+
+The test loops used `pkill -9 -x hwh16` before each launch — every
+`hwh16`, including the user's own instance: the "it crashed" was that
+(no crash report existed). Loops now launch in the foreground and let the
+instance exit on its own (`RECOMP_EXIT_AFTER_MS`), and never signal a
+process they did not start.
+
+Every scripted run sets `RECOMP_BACKGROUND=1` (with
+`RECOMP_MESSAGEBOX=auto`): the window is ordered behind everything and
+never takes the keyboard. Every parked boot was a foreground launch that
+swallowed the owner's keystrokes.
+
+`RECOMP_INPUT_SCRIPT` entries at `t=0` fire at the window-open poll,
+before the guest's first `PeekMessage` (`RECOMP_INPUT_FROM_BOOT` counts
+from the window's opening; the engine's clock can still read zero there).
+That is what reproduced the park.
+
+## 2026-11-30, night: both save formats — the port is the registered program
+
+**Owner's decision (2026-11-30).** The port supports both save formats,
+Hollywood's (version 100) and Hollywood High's. The stock's refusal of a
+version-100 play is not a behaviour the port reproduces: it is the
+*unregistered* program, and the port is the registered one.
+
+**File › Open is the stock's command-line open.** Driven with
+`RECOMP_OPEN_FILE` (File › Open, id `3266`, the dialog, the pick), the
+editor shows exactly the Windows 3.1 picture `jjfood-unlocked-editor.png`:
+the black stage, Add Scene / Edit Scene / Theater, the round buttons, the
+Narrator bar with the star, the script text with its caret on the first
+line — and Theater plays the scene whole (garage, Ruth, projector, EXIT).
+The empty stage after an open is the stock's own presentation, not a lost
+attach. A live, silent audio device (`RECOMP_AUDIO=1 RECOMP_VOLUME=0`)
+changes nothing there.
+
+**The refusal, measured end to end** (throwaway probes in the lift, since
+removed). The file factory `seg010_0DD3` asks the application for an
+object by key and kind; when nothing comes back it builds a stand-in
+(`seg057_0E02`) and signals it by throwing (`seg058_18C9`). Two `seg028`
+frames rethrow; the handler `seg023_13B0` runs `seg023_1B16`, whose
+check `seg023_038B` compares the document's version word (`+0x117`) to 100
+and shows the box — **the version word alone; registration is not tested
+there.** What registration changes is the lookup:
+
+| `theatrix.ini` | lookups that come back empty | non-local jumps | the box |
+|---|---|---|---|
+| `ID951` absent | 11 | 34 | shown, again at each of the title's retries |
+| `ID951` valid (`M P 4` / `M 2 J`) | 0 | 0 | never; the play runs |
+
+The key is the validator's own function of the challenge (`seg054_0F4F`:
+`seg054_10C2` over the challenge as `seg054_1126` packs it, the tag
+`ds:[0x3660] = 1` in the high word) — any pair answers.
+
+**The key never reached the file.** `KERNEL_WRITEPRIVATEPROFILESTRING` is
+a print-only stub: nothing the Unlock dialog concludes can reach the file,
+and the staged pair above was written from outside the program. A fresh tree (`work/` is
+ignored) was therefore the unregistered program.
+
+**Fix.** `hwh_stage_registration()` (recomp/hal/kernel16_mac.c), called
+from `main` between the image load and the boot: it reads
+`work/hostbuild/game/theatrix.ini` and, unless `[CVPP] ID951` answers the
+file's `ID950`, writes a pair that does — the file's own challenge, or the
+program's (`ds:[0x3666]`, `6 K 7 B` → `6 D 4 D`) — keeping every other
+line and every other section where it was. `RECOMP_REGISTERED=0` leaves
+the file alone: the stock's unregistered program, refusal included, kept
+reachable for reference.
+
+| check | result |
+|---|---|
+| the C formula against `keygen/keygen.py` | 65 challenges, 0 disagreements |
+| fresh tree, `RECOMP_CMDLINE_PLAY`, then Theater | pair written, read back by the guest; 0 jumps; no box; 2,671 frames |
+| fresh tree, the scored route, JJFOOD, 215 s | 5,915 frames, 33 narrations; warped RGB median **5.60**, p90 6.25, 435 of 435, lead +17.9 s (the row in "all five plays re-scored": 5.61) |
+| valid pair present | untouched — "already registered", mtime equal |
+| wrong key | rewritten for the file's challenge (`M P 4` → `M 2 J`), the rest kept |
+| sections around `[CVPP]` | the pair lands inside it; with no `[CVPP]`, a new one at the end |
+| `RECOMP_REGISTERED=0`, no file | nothing written |
+
+**The theatre waits for the projector; the route is whole.** The route
+command line → editor → Theater shows the scene and holds. With the
+stream trace, Theater leaves the script stream at its end
+(`cur=1998 end=1998`) — the scored route's own Theater click does the
+same — and the scored route's second click, `(131,445)`, is the
+projector's play button: it seeks to 0 and starts the play. Driven that
+way (Theater at 26 s, the play button at 29 s): `cur=0`, eight parks, 13
+narrations, the first 22 s after the button. Not a defect: request +
+Theater + projector is the stock's own sequence.
+
+`CLAUDE.md` still prints the keygen's answer for `6 K 7 B` as `M C B`;
+the keygen gives `6 D 4 D` (it was corrected for short challenges, above).
+
+## 2026-11-30, night: the picture's own measure — every Mac frame's twin
+
+**The warp understates a picture where the lead moves fast.** JJFOOD's
+worst warped pairs (structure 2.3–2.5, ticks 3156–3216) are the dog's
+four-pose cycle: searched over all 5,915 port frames, each of those Mac
+frames has a twin at 1.59–1.60, and the poses line up one for one at the
+same half-second cadence (port frames 2575 / 2589 / 2605 / 2620, then
+back). The port plays the cycle exactly, 18 s earlier — its speech is
+shorter — and the warp's search radius did not reach it.
+
+**The measure** (scratch, `/tmp/wk/twin.py`): for every Mac frame its best
+twin among *all* port frames, by a blurred coarse search, then the
+blurred full-resolution MAE of that pair — the picture's fidelity,
+independent of timing. "Structure" is the MAE after two 3×3 box blurs;
+the same picture through two encoders measures 0.48–0.55 (the section on
+the residual). Captures: JJFOOD from this evening's self-registered run,
+the others from the five-play re-score.
+
+| play | Mac frames | twin structure: median | p90 | max | ≤ 2 | > 2.5 |
+|---|---|---|---|---|---|---|
+| 005 | 353 | 0.82 | 1.61 | 1.66 | 100% | 0% |
+| JJFOOD | 435 | 1.60 | 1.86 | 2.14 | 98% | 0% |
+| PHILNED | 506 | 1.60 | 1.75 | 2.72 | 96% | 4% |
+| BIOCLASS | 392 | 1.57 | 1.68 | 2.05 | 93% | 0% |
+| DEMO | 187 | 1.38 | 3.04 | 3.20 | 86% | 14% |
+
+With the golden's JPEG out of the way, four plays sit at their own floor
+on every frame; DEMO's 14% were a defect, next section. The weakest twins
+of every play are its opening seconds (ticks 0–375, 2.05–2.72): PHILNED's
+tick 230 is the same picture as its twin — the title over the cockpit —
+with the title glyphs' edges and the Mac's pointer on the projector button
+as the difference.
+
+## 2026-11-30, night: the static colours — the arcade's green wall, the Character bar's yellow outline
+
+**DEMO's arcade scene had no twin.** Fourteen percent of its Mac frames
+(ticks 1560–1620 and 1800–1920, 3.08–3.20) had none under 2.5: the
+arcade's back wall and ceiling, black with lamps in every Mac frame, dark
+green (03 27 00) in the port — in the theatre and in the editor alike,
+while the lobby's own thumbnail of the setting is dark. The file is black
+too: `extracted/SCENES2/images/360_360.png` (the dumper's decode) has
+41,645 pixels of (0,0,0) where the port has (3,39,0).
+
+**Where the green comes from.** The wall is drawn at logical index 0. The
+palette the engine realizes into the display (its fourth `CreatePalette`
+in a lobby run) carries (03 27 00) at 0 and yellow (FF FF 00) at 255, and
+`hwh_pal_realize` copied all 256 entries as written. In Windows those two
+values never reach the screen: entries 0–9 and 246–255 of the system
+palette are the twenty static colours, and a foreground palette's entry
+at one of those positions shows the static colour, whatever its own (the
+grey-ramp artifact: greys parked at 1–9 come out dark red, green, …). The
+engine counts on it — it parks its colour nearest each static one in that
+slot (dark red B70000 at 1, off-white F5F5F5 at 80 afterwards), which
+only makes sense if the position decides — and its own table of reserved
+slots (`HH16.EXE`'s strings; `hollywood-asset-dumper/src/palette.rs`)
+names the Windows 95 set by its distinctive entries: (192,220,192),
+(164,200,240), (255,251,240), (160,160,164).
+
+**Fix.** `hwh_pal_realize` (`recomp/hal/gdi16_mac.c`) keeps the static
+colours at the twenty positions: the Windows 95 set, which differs from
+the engine's table at 1–6 ((128,0,0) … against the engine's 191) and at 9
+((166,202,240) against (164,200,240)) — the engine's numbers are its
+nearest-match targets, not the display's.
+
+**Measured, lobby and arcade** (`22:click,160,354`, the arcade setting):
+the wall is (0,0,0), was (3,39,0); and the Character bar's yellow outline
+is gone — it was the engine's yellow at 255, shown as written. The Mac
+lobby (`user-recording-1108` f00301; client origin (362,212) in that
+recording, not the plays' (316,87)) has no yellow outline; the port had
+carried one in every capture. The other static slots move small counts:
+pink (244,71,176) → magenta at 253 (89 px, the setting thumbnails),
+(10,212,26) → (0,128,0) at 2 (22 px), (231,0,0) → (255,0,0) at 249
+(190 px), navy (5,16,78) → blue at 252 (353 px, the right panel's shadow
+dither).
+
+**Not shown by the rig.** The stock's captures (`evidence/stock-menus`,
+`evidence/stock-lobby-rig`) reach the lobby's top-left corner only, at
+2× and scaled, and the border they show is untouched by the rule; the
+right panel, where the static slots are used, was never captured. The
+chrome's dither itself is the stock's: the border in those captures is
+the same two-colour teal as the port's, where the Mac's panel is a smooth
+dark teal.
+
+

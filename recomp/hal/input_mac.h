@@ -19,14 +19,17 @@ struct hal_win {
     uint16_t hwnd, parent, ctrlid;  /* parent 0 = a top-level window; ctrlid = the id its parent knows it by */
     uint16_t style;                 /* the class styles (the low styles word: CBS_*, SBS_*…) */
     uint16_t ws;                    /* the window styles (WS_*, above) */
+    uint16_t cstyle;                /* the class's own style word (CS_DBLCLKS 0x8: a second press is a double-click) */
     int visible, enabled;
     int x, y, w, h;
     char cls[20];
-    char title[64];                 /* the text it was made with: a button's caption, a static's text */
+    char title[512];                /* the text it was made with, or given later: a button's caption, a static's text */
 };
 
 int hal_win_get(uint16_t hwnd, struct hal_win *out);
 int hal_win_count(void);
+/* Give a window's text a new value, as its control's shows now. */
+void hal_win_set_title(uint16_t hwnd, const char *text);
 uint16_t hal_win_hwnd(int index);
 /* Queue a message for the guest's message loop (PeekMessage/GetMessage). */
 void hal_msg_post(uint16_t hwnd, uint16_t msg, uint16_t wp, uint32_t lp);
@@ -55,8 +58,14 @@ int hwh_controls_composite(uint8_t *dst, int w, int h);
 /* Lay the statics (panels) that stand above hwnd — every one for hwnd 0 —
  * into a 640x460 frame, beneath the windows above them. Returns how many. */
 int hwh_controls_underlay(uint16_t hwnd, uint8_t *dst, int w, int h);
+/* Lay the panel hwnd itself into a 640x460 frame again, with its current
+ * text. Returns 1 when it was laid; a window that is not a static is 0. */
+int hwh_controls_panel_relay(uint16_t hwnd, uint8_t *dst, int w, int h);
 /* The window is destroyed: its control record and picture go. */
 void hwh_control_gone(uint16_t hwnd);
+/* IsDialogMessage for a dialog the engine runs itself: the dialog manager's
+ * keys (controls_mac.c) on the MSG at mseg:moff. Answers 1 when consumed. */
+int hwh_dialog_key(uint16_t hdlg, uint16_t mseg, uint16_t moff);
 /* A bar's position and range: SB_CTL is a scroll bar control's own, SB_HORZ
  * and SB_VERT a window's. The getters answer 0 when there is no such bar. */
 int hwh_scroll_get(uint16_t hwnd, int bar, int *pos, int *min, int *max);
