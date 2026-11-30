@@ -2042,23 +2042,29 @@ void GDI_STRETCHBLT(CPU *cpu) {
     ret16(cpu, 1, 24);
 }
 
-/* KERNEL.16 GlobalRealloc — same handle (bump allocator never moves blocks) */
-extern struct { uint32_t base, size; uint16_t sel; } g_heap[512];
-extern int g_nheap;
-#define MAXHEAP 512
+/* KERNEL.16 GlobalRealloc — same handle when the new size fits (the bump
+ * allocator never moves a block); grow -> new block, copy, old block released.
+ * law: pcrecomp runtime/win16/host/win16_impl.c:142-160.
+ * The copy is min(old, new) with `old` = the size GlobalAlloc recorded for the
+ * handle (kernel16_mac.c g_sel_size). */
+extern uint32_t g_sel_size[0x10000];
 extern CPU *hal_cpu(void);
 
-/* GlobalRealloc(hMem@4?? — stock reads hMem@a16(6), bytes@a32(2); flags@0).
- * Fits -> keep handle; grow -> new block, copy, free old; CF on failure.
- * law: pcrecomp runtime/win16/host/win16_impl.c:142-160. */
+/* GlobalRealloc(hMem@a16(6), dwBytes@a32(2), wFlags@0) -> handle; CF on failure.
+ * A handle with no recorded size is not a block this kernel handed out: real
+ * KERNEL fails the call. Report it (bounded) instead of handing back an
+ * empty block silently, as the capped table did. */
 void KERNEL_GLOBALREALLOC(CPU *cpu) {
     uint16_t hmem = a16(cpu, 6);
     uint32_t bytes = a32(cpu, 2);
     if (bytes == 0) bytes = 1;
     CPU *c = hal_cpu();
-    uint32_t old = 0;
-    for (int i = 0; i < g_nheap; i++)
-        if (g_heap[i].sel == hmem) { old = g_heap[i].size; break; }
+    uint32_t old = hmem ? g_sel_size[hmem] : 0;
+    if (!old && hmem) {
+        static int told;
+        if (told++ < 8) fprintf(stderr, "[kernel16] GlobalReAlloc: handle %04X has no recorded size (%u bytes requested) -> empty block\n",
+                                hmem, (unsigned)bytes);
+    }
     if (bytes <= old && hmem) {
         cpu->ax = hmem;
     } else {
@@ -2074,16 +2080,11 @@ void KERNEL_GLOBALREALLOC(CPU *cpu) {
                 c->sel_base[tile] = base + off;
             }
             if (c->next_sel <= nsel + (bytes >> 16)) c->next_sel = nsel + 1 + (uint16_t)(bytes >> 16);
-            if (hmem) memmove(c->mem + base, c->mem + c->sel_base[hmem],
-                              old < bytes ? old : bytes);
-            for (int i = 0; i < g_nheap; i++)
-                if (g_heap[i].sel == hmem) { g_heap[i] = g_heap[g_nheap - 1]; g_nheap--; break; }
-            if (g_nheap < MAXHEAP) {
-                g_heap[g_nheap].base = base;
-                g_heap[g_nheap].size = bytes;
-                g_heap[g_nheap].sel = nsel;
-                g_nheap++;
+            if (hmem) {
+                memmove(c->mem + base, c->mem + c->sel_base[hmem], old < bytes ? old : bytes);
+                g_sel_size[hmem] = 0;
             }
+            g_sel_size[nsel] = bytes;
             if (a16(cpu, 0) & 0x0040) memset(c->mem + base, 0, bytes);  /* GMEM_ZEROINIT */
         }
         cpu->ax = nsel;

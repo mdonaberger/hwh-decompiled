@@ -10,7 +10,12 @@ The goal of this project is to keep the logic, assets, and functionality of Holl
 > This is a preservation/interoperability project. No ownership is claimed over the original assets or trademarks. See the disclaimer at the bottom.
 
 > [!IMPORTANT]
-> **How this project was made.** This decompilation was achieved by a human guiding a single AI code agent running on a local GPU in a basement, powered by solar panels. Ethically, that's not perfect — training and running large models has a real environmental cost, even when the inference itself is solar-powered. But I believe tools like these are important when used correctly: toward preserving important software for future generations. Closed-source software may be essential for building a business, but it should not be closed *forever*. *Hollywood High* was meaningful to me growing up, and the company behind it — Theatrix Interactive — is long gone. This project is an attempt to create both a codebase that compiles to a bit-perfect match of the original binaries, and a subsequent Recomp in Rust for modern systems. The goal is preservation, not piracy.
+> **How this project was made.** This is a tool-assisted recompilation project, and was achieved by a human guiding a single AI code agent running on a local GPU (RTX 5090), in a basement, with electricity provided by solar. The assistant model was `qwen3.8-flash-next` at roughly `q4`, with an uncompressed kv cache, via `Strata`.
+> 
+> This is a fan project, and no money is being made, nor is this software for sale. Share and share alike.
+> 
+> Thanks,
+> _Mitch Effendi_
 
 ---
 
@@ -22,13 +27,7 @@ The goal of this project is to keep the logic, assets, and functionality of Holl
 | 🖼️ | **Asset extraction** — a from-scratch Rust tool pulls every sprite, sound, text string, and icon out of the game with correct colors | Done |
 | 📖 | **Ghidra decompilation** — all four original binaries decompiled to C, ~173K lines of raw output | Done |
 | 🏗️ | **Annotated C++ decompilations** — the spaghetti cleaned up into readable, subsystem-organized C++ | Done |
-| 🎯 | **Byte-identical recompilation** — HH16.EXE, UNLOCK.EXE, MAIN16.DLL all rebuild to bit-perfect MD5 matches of the originals | Done |
-
----
-
-# NEW: Watch the current state of the HHI playback engine!
-
-[![Watch BioClass.hhi playing through the new entirely open engine!](https://forge.mitch.science/mitcheffendi/hwh-decompiled/raw/branch/attempt2/misc/bioclass-render.png)](https://forge.mitch.science/mitcheffendi/hwh-decompiled/raw/branch/attempt2/misc/bioclass-render.webm)
+| 🔁 | **Recompilation** — Rebuilding HH16 for Windows, MacOS, Linux, and Android | In Progress |
 
 ---
 
@@ -139,38 +138,46 @@ To re-run decompilation (Ghidra must be installed):
   -postScript ExportAllToC.py decomp/hh16_raw.c
 ```
 
----
+# 🔁 Recompilation
 
-## 🎯 Byte-Identical Recompilation — **COMPLETE**
+This is still a work in progress, but I was able to successfully use the process of static recompilation established by a similar project (thanks, sp00nznet! https://github.com/sp00nznet/catz-recomp) to recompile 'Hollywood High' into a modern MacOS Tahoe (26.6.2) runtime.
+It is also built off of a locally-hosted LLM agent working in a loop to test decompilation patterns against a real copy of the Borland 4 C++ compiler running in a Win16 runtime via DosBox. If a block compiled to function the same as the assembly code, it was documented. It did that until every function was accounted for, and the MacOS binary successfully booted.
 
-**The goal is achieved: all three link products rebuild bit-perfect.** The `decomp/` tree, compiled with the original 1996 Borland toolchain (BCC 4.52 + TASM 5.0 + TLINK 7.1.30.1 under dosbox-x), reproduces the originals exactly:
+Once it got the blits and formats correct, it was able to paint the existing application UI quite accurately, and without a lot of implementation back-and-forth.
 
-| Product | Size | MD5 (== original) |
-|---------|------|-------------------|
-| `HH16.EXE` | 507,904 B | `7c91ab60465478e6d21c131fcfa76497` |
-| `UNLOCK.EXE` | 500,736 B | `05ad1eb9e04ccbb49fbef1b81a0353bc` |
-| `MAIN16.DLL` | 595,408 B | `e37efffc89caeb8ea4f185b397b7acb7` |
+I worked alongside it in the C++ codebase to make edits and tweaks where I could, largely along simple copy-and-omit errors on behalf of the LLM agent. They are fastidious, but boy howdy are they dumb.
 
-Every digest equals the `iso_extract/` original; the build is idempotent and deterministic (fresh compile → same MD5 across independent machines). With MD5 equality, the decompilation is *provably complete* — there is no gap between what the source says and what the shipped binaries were.
+### What's Working:
 
-### How it was done — three layers
+* The editor interface
+* The Theater interface (.hhi playback)
+* Character posing and actions
+* SFX
+* TTS (The Windows 3.1 - Windows 95 era SoftVoice TTS has been reverse-engineered and a clean-room implementation based on output data has been built here as a sidecar)
+* All 'Hollywood' content implemented and working
+* Submenus all functioning, but not all completely implemented yet
+* A handmade reproduction of the 'Times' style font that the application bundled is included as the default editor font
+* Text cards, in the correct font and styling
+* Mouth / Phenomizer pairings are all 1:1 to the original
 
-1. **Source reconstruction** — `decomp/src/` holds the readable C++ atlas (engine, sprites, scenes, text, auth); `decomp/app/` + `decomp/twin/` hold the app code as the 1996 build sliced it. The compiler-agnostic game logic lives here.
-2. **The fixup-ledger program** — a Win16 NE file carries ~21,000 relocation records that exist only at link time. `decomp/skel27/` + `decomp/skel43/` hold the ~1,500 carrier cells (one per original OBJ) and the host-side tools that synthesize and inject those records between TASM and TLINK, census-gated against the original tables.
-3. **Post-link close** — the last vendor-plane deltas (DOS stub layout, pad grid, relocation-table row order, two BCC codegen images, sector-map slack) are closed by `exe_close.py`/`dll_close.py` to the final digest.
 
-### Reproduce it
+### What's Not Working Yet:
 
-```bash
-sh decomp/skel43/RUN43.SH    # -> HH16.EXE + UNLOCK.EXE
-sh decomp/skel27/RUNCUT.SH   # -> MAIN16.DLL
-```
+* A mod framework (import new backgrounds, new characters, etc)
+* Foreground + Background pairings for every group that has them
+* Small pacing fixes (aiming to match the MacOS 7 / MacOS 8 pacing)
+* A launcher that can help add in some nice-to-have features like screen doubling, or an engine that routes TTS calls to a local or cloud TTS API
+* A native way to record and save HHI plays as video with audio
+* Need to spend time cleaning up the font on the editor -- it's crunchy
+* Asset viewer interface in the super-UI / hypervisor
+* A nice 'about' screen
+* Frame interpolation to 60fps, 90fps, 120fps, etc
+* Once the MacOS version works, make and release ports for Windows, Linux AppImage, and Android
+* Bundle the new runtime + sidecar + all game data into one executable or App folder
 
-Start at [`decomp/README.md`](decomp/README.md). The full campaign log and the law corpus (every discovered TLINK/BCC/NE law) live in [`src2/REBUILD.md`](src2/REBUILD.md); the one-file orientation is [`decomp/SUMMARY.md`](decomp/SUMMARY.md).
+I don't plan on making you go find your own ISO for this title, as it is abandonware.
 
-### The next stage: Rust Recomp
-
-The verified byte-identical codebase is the foundation for a modern, cross-platform Rust client — and because the baseline is bit-perfect, any behavioral divergence in the port is provably a port bug, never a reconstruction gap. The `port/` workspace (Rust, std-first) plays `.hhi` screenplay files end-to-end — walk, staging, speech, TTS, audio, captions, the stage-panel compositor — measured frame-by-frame against golden Mac captures (currently **9.08 mean pixel MAE** on the BioClass session, 1689 pairs) and running as an editor GUI on modern macOS. Its per-function porting ledger is `port/PROGRESS.md`; the format law is `HHI_FORMAT.md`.
+Stay tuned.
 
 ---
 

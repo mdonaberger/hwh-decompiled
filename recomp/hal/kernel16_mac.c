@@ -103,9 +103,16 @@ uint32_t hal_get_tick(void)   { return g_virt_ms / 33; }
  * The guest heap is the region after the static image in cpu->mem.
  * GlobalAlloc'd blocks get their own selectors (matching Win16 semantics),
  * with the data area at the selector's base. */
-#define MAXHEAP 512
-struct { uint32_t base, size; uint16_t sel; } g_heap[MAXHEAP];
-int g_nheap;
+#define MAXHEAP 512                     /* the log lists the first MAXHEAP blocks */
+static unsigned g_nheap;               /* blocks handed out (log only) */
+/* Requested size of every live block, indexed by its handle (== selector).
+ * Uncapped on purpose. The first version kept a 512-row table; once it was
+ * full a block's size read as 0, so GlobalReAlloc took every later block for
+ * empty and "grew" it into a fresh one with nothing copied. The engine trims
+ * each resource block to its exact size through GlobalReAlloc, so every
+ * backdrop loaded after the 512th allocation came back empty (h=0, w=0).
+ * law: pcrecomp runtime/win16/host/win16_impl.c:58 g_sel_size. */
+uint32_t g_sel_size[0x10000];
 static uint16_t g_next_sel;
 
 /* GlobalAlloc — law: pcrecomp runtime/win16/host/win16_impl.c:120-176.
@@ -126,10 +133,8 @@ void KERNEL_GLOBALALLOC(CPU *cpu) {
         c->heap_next = base + bytes;
         sel = c->next_sel++;
         c->sel_base[sel] = base;
+        g_sel_size[sel] = bytes;
         if (g_nheap < MAXHEAP) {
-            g_heap[g_nheap].base = base;
-            g_heap[g_nheap].size = bytes;
-            g_heap[g_nheap].sel = sel;
             fprintf(stderr, "[kernel16] GlobalAlloc %u bytes -> sel %04X (next %04X)\n",
                     bytes, sel, c->next_sel);
             g_nheap++;
@@ -164,16 +169,9 @@ void KERNEL_GLOBALLOCK(CPU *cpu) {          /* -> far ptr DX:AX = handle:0000 */
     ret(cpu, 2);
 }
 void KERNEL_GLOBALSIZE(CPU *cpu) {           /* (hMem@0) → DWORD size in DX:AX */
-    uint16_t h = a16(cpu, 0);
-    for (int i = 0; i < g_nheap; i++) {
-        if (g_heap[i].sel == h) {
-            cpu->ax = (uint16_t)g_heap[i].size;
-            cpu->dx = (uint16_t)(g_heap[i].size >> 16);
-            ret(cpu, 2);
-            return;
-        }
-    }
-    cpu->ax = 0; cpu->dx = 0;
+    uint32_t size = g_sel_size[a16(cpu, 0)];
+    cpu->ax = (uint16_t)size;
+    cpu->dx = (uint16_t)(size >> 16);
     ret(cpu, 2);
 }
 
