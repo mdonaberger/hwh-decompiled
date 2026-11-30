@@ -24,6 +24,7 @@
 extern void hal_msg_push(uint16_t hwnd, uint16_t msg, uint16_t wparam, uint32_t lparam);   /* user16_mac.c */
 extern uint16_t hal_main_hwnd(void);
 
+extern void hal_send_now(uint16_t hwnd, uint16_t msg, uint16_t wp, uint32_t lp);   /* user16_mac.c */
 /* ── Guest argument access ── */
 static uint16_t a16(CPU *cpu, int off) {
     return mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4 + off));
@@ -140,22 +141,30 @@ static int flatten(int ni) {
     }
     return here;
 }
-static void present(uint16_t hwnd, uint16_t hmenu) {
+static int g_menu_open;   /* a native menu is showing: do not replace the bar */
+/* Build the depth-first flat run for a menu (caller frees g_flat). */
+static struct hwh_menu_item *build_flat(uint16_t hmenu) {
     struct mnode *box = menu_box(hmenu);
-    if (!box) return;
-    /* twice the count of nodes always holds the run */
+    if (!box) return NULL;
     g_flat_cap = 2 * g_nnd + 8;
     g_flat = calloc((size_t)g_flat_cap, sizeof *g_flat);
-    if (!g_flat) return;
+    if (!g_flat) return NULL;
     g_flat_n = 0;
     for (int k = 0; k < box->nkids; k++)
         if (flatten(box->kids[k]) < 0) break;
-    hwh_app_set_menu(g_flat, g_flat_n);
+    return g_flat;
+}
+static void present(uint16_t hwnd, uint16_t hmenu) {
+    (void)hwnd;
+    if (g_menu_open) return;   /* applying state instead, while open */
+    struct hwh_menu_item *flat = build_flat(hmenu);
+    if (!flat) return;
+    hwh_app_set_menu(flat, g_flat_n);
     free(g_flat);
     g_flat = NULL;
-    (void)hwnd;
 }
 static void refresh_all(void) {
+    if (g_menu_open) return;  /* hwh_menu_will_open applies the flags in place */
     for (int w = 0; w < MAXWIN; w++)
         if (g_winmenu[w].hwnd) present(g_winmenu[w].hwnd, g_winmenu[w].hmenu);
 }
@@ -163,6 +172,25 @@ static void refresh_all(void) {
 /* A pick: the command the engine's own handlers take. */
 void hwh_menu_pick(int id) {
     hal_msg_push(hal_main_hwnd(), 0x0111 /* WM_COMMAND */, (uint16_t)id, 0);
+}
+void hwh_menu_will_open(void) {
+    /* The native menu opens from AppKit, outside the guest's message pump.
+     * Windows sends WM_INITMENU (0x0116) with the HMENU through
+     * SendMessage before showing the bar: the engine's OWL enablers
+     * (seg095_0D39 -> seg082_0859) then call EnableMenuItem to grey what
+     * the current state cannot do. Deliver it synchronously (as USER
+     * does), then apply the new flags to the already-built bar in place —
+     * replacing the whole bar while a menu is open destroys its display. */
+    for (int w = 0; w < MAXWIN; w++)
+        if (g_winmenu[w].hwnd && g_winmenu[w].hmenu) {
+            uint16_t hwnd = g_winmenu[w].hwnd, hmenu = g_winmenu[w].hmenu;
+            g_menu_open = 1;
+            hal_send_now(hwnd, 0x0116, hmenu, 0);
+            g_menu_open = 0;
+            struct hwh_menu_item *flat = build_flat(hmenu);
+            if (flat) { hwh_menu_apply_state(flat, g_flat_n); free(g_flat); g_flat = NULL; }
+            return;
+        }
 }
 
 /* ── Making and changing menus ── */
@@ -200,22 +228,26 @@ static int add_line(CPU *cpu, uint16_t hmenu, unsigned flags, uint16_t id, uint1
     return 1;
 }
 void USER_APPENDMENU(CPU *cpu) {
-    ret16(cpu, add_line(cpu, a16(cpu, 6), a16(cpu, 4), a16(cpu, 2), a16(cpu, 2), a16(cpu, 0)), 8);
+    /* Pascal pushes: lpNewItem off, lpNewItem seg, wIDNewItem, wFlags,
+     * hMenu — the calls from seg082_09DB measured at the shim. */
+    ret16(cpu, add_line(cpu, a16(cpu, 8), a16(cpu, 6), a16(cpu, 4), a16(cpu, 2), a16(cpu, 0)), 10);
 }
-/* InsertMenu(hMenu@8, wPosition@6, wFlags@4, wIDNewItem@2, lpNewItem@0/2) */
+/* InsertMenu — the engine's Pascal pushes (seg082_0CB9): hMenu,
+ * wPosition, wFlags, popup handle, text seg, text off; the far return
+ * makes the first word a16(10). */
 void USER_INSERTMENU(CPU *cpu) {
-    uint16_t hmenu = a16(cpu, 8);
-    int pos = (int16_t)a16(cpu, 6);
+    uint16_t hmenu = a16(cpu, 10);
+    int pos = (int16_t)a16(cpu, 8);
     struct mnode *box = menu_box(hmenu);
     int end = box ? box->nkids : 0;
     if (pos < 0 || pos > end) pos = end;
-    int ok = add_line(cpu, hmenu, a16(cpu, 4), a16(cpu, 2), a16(cpu, 2), a16(cpu, 0));
+    int ok = add_line(cpu, hmenu, a16(cpu, 6), a16(cpu, 4), a16(cpu, 2), a16(cpu, 0));
     if (ok && pos != end) {                          /* it went to the end: move it up */
         int last = box->kids[end];
         for (int k = end; k > pos; k--) box->kids[k] = box->kids[k - 1];
         box->kids[pos] = last;
     }
-    ret16(cpu, ok, 10);
+    ret16(cpu, ok, 12);
 }
 
 /* A menu template to read: a resource's bytes, or the engine's own memory. */
@@ -350,29 +382,44 @@ void USER_GETMENUITEMCOUNT(CPU *cpu) {
     ret16(cpu, box ? (uint16_t)box->nkids : (uint16_t)-1, 2);
 }
 
-/* The line a Check/Enable call names: by position, or the first with the id. */
+/* The line a Check/Enable call names: by position, or the first with the
+ * id. Win16 MF_BYCOMMAND searches the whole menu tree, popups included —
+ * the engine passes the top-level HMENU with an item id from a submenu. */
+static struct mnode *find_by_id(int ni, uint16_t id) {
+    struct mnode *n = &g_nd[ni];
+    if (!(n->flags & MF_POPUP) && n->id == id) return n;
+    for (int k = 0; k < n->nkids; k++) {
+        struct mnode *hit = find_by_id(n->kids[k], id);
+        if (hit) return hit;
+    }
+    return NULL;
+}
 static struct mnode *find_line(uint16_t hmenu, uint16_t id, unsigned how) {
     struct mnode *box = menu_box(hmenu);
     if (!box) return NULL;
     if (how & MF_BYPOSITION) return id < (unsigned)box->nkids ? &g_nd[box->kids[id]] : NULL;
-    for (int k = 0; k < box->nkids; k++)
-        if (!(g_nd[box->kids[k]].flags & MF_POPUP) && g_nd[box->kids[k]].id == id) return &g_nd[box->kids[k]];
+    for (int k = 0; k < box->nkids; k++) {
+        struct mnode *n = &g_nd[box->kids[k]];
+        if (!(n->flags & MF_POPUP) && n->id == id) return n;
+        if ((n->flags & MF_POPUP) && (n = find_by_id(box->kids[k], id))) return n;
+    }
     return NULL;
 }
-/* EnableMenuItem(hMenu@6, wIDEnableItem@2, wFlags@0) */
+/* The Check/Enable calls share the engine's Pascal frame (seg082_0B7B):
+ * wFlags@0, wIDItem@2, hMenu@4 (frame 6). w6 is the saved DS. */
 void USER_ENABLEMENUITEM(CPU *cpu) {
     unsigned how = a16(cpu, 0);
-    struct mnode *n = find_line(a16(cpu, 6), a16(cpu, 2), how);
+    struct mnode *n = find_line(a16(cpu, 4), a16(cpu, 2), how);
+    /* the line was found or not: the guest only needs its answer */
     if (!n) { ret16(cpu, (uint16_t)-1, 6); return; }
     unsigned before = n->flags & (MF_GRAYED | MF_DISABLED);
     n->flags = (n->flags & ~(MF_GRAYED | MF_DISABLED)) | (how & (MF_GRAYED | MF_DISABLED));
     if (before != (n->flags & (MF_GRAYED | MF_DISABLED))) refresh_all();
     ret16(cpu, (uint16_t)before, 6);
 }
-/* CheckMenuItem(hMenu@6, wIDCheckItem@2, wFlags@0) */
 void USER_CHECKMENUITEM(CPU *cpu) {
     unsigned how = a16(cpu, 0);
-    struct mnode *n = find_line(a16(cpu, 6), a16(cpu, 2), how);
+    struct mnode *n = find_line(a16(cpu, 4), a16(cpu, 2), how);
     if (!n) { ret16(cpu, (uint16_t)-1, 6); return; }
     unsigned before = n->flags & MF_CHECKED;
     n->flags = (how & MF_CHECKED) ? (n->flags | MF_CHECKED) : (n->flags & ~MF_CHECKED);

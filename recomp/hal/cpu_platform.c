@@ -584,13 +584,21 @@ __attribute__((constructor)) static void ring_arm(void) {
     rs_on = rs_after ? 0 : 1;
     g_ringf = rs_n != 0;
 }
+/* [VERIFY] throwaway: RECOMP_RING_AFTER_MS=N / RECOMP_RING_UNTIL_MS=M —
+ * the segment trace prints only while the ms clock is in [N, M). */
+static uint32_t rs_after_ms, rs_until_ms;
+__attribute__((constructor)) static void ring_after_ms_init(void) {
+    const char *m = getenv("RECOMP_RING_AFTER_MS"), *u = getenv("RECOMP_RING_UNTIL_MS");
+    if (m) rs_after_ms = (uint32_t)atoi(m);
+    if (u) rs_until_ms = (uint32_t)atoi(u);
+}
 void recomp_ring_hit(const char *nm) {
     if (!nm) return;
-    if (!rs_on) {
-        if (!rs_after || strcmp(nm, rs_after)) return;
-        rs_on = 1;
-        fprintf(stderr, "[ring] ==== start at %s ====\n", nm);
-    }
+    if (!rs_on) rs_on = 1;                      /* [VERIFY] throwaway: armed by time below */
+    { extern uint32_t hal_timegettime_ms(void);
+      uint32_t now = hal_timegettime_ms();
+      if (rs_after_ms && now < rs_after_ms) return;
+      if (rs_until_ms && now >= rs_until_ms) return; }
     int s = (nm[3] - '0') * 100 + (nm[4] - '0') * 10 + (nm[5] - '0');
     if (rs_n >= 0) { int hit = 0; for (int k = 0; k < rs_n; k++) if (rs_segs[k] == s) { hit = 1; break; } if (!hit) return; }
     if (rs_max-- <= 0) { g_ringf = 0; fprintf(stderr, "[ring] ==== max ====\n"); return; }

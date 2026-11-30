@@ -297,6 +297,139 @@ int hwh_app_message_box(const char *caption, const char *text, unsigned type) {
     }
 }
 
+/* A Win16 RT_DIALOG rendered as a native macOS panel. Three phases:
+ *   hwh_app_dialog_begin  build the panel from the parsed template (no modal yet)
+ *   hwh_app_dialog_run    run the nested modal loop, answer the button id
+ *   hwh_app_dialog_end    tear down
+ * The guest's WM_INITDIALOG / WM_COMMAND run between begin and end; they
+ * read and write the live edit fields through the calls below. */
+/* struct hwh_dlg_item is declared in app_shell.h. */
+@class HWHDialogButton;
+static NSWindow *g_dlg_panel;
+static NSMutableArray<NSTextField *> *g_dlg_fields;   /* edits AND statics */
+static NSMutableArray<NSNumber *> *g_dlg_field_ids;
+static NSMutableArray<NSTextField *> *g_dlg_edits;    /* editable only */
+static NSMutableArray<NSNumber *> *g_dlg_edit_ids;
+static NSMutableArray<HWHDialogButton *> *g_dlg_targets;
+static int g_dlg_result;
+
+static int (*g_dlg_on_button)(int id);
+
+@interface HWHDialogButton : NSObject
+@property (nonatomic) int command;
+- (void)press:(id)sender;
+@end
+@implementation HWHDialogButton
+- (void)press:(id)sender {
+    (void)sender;
+    int r = g_dlg_on_button ? g_dlg_on_button(self.command) : self.command;
+    if (r >= 0) { g_dlg_result = r; [NSApp stopModal]; }
+}
+@end
+
+void hwh_app_dialog_begin(const char *title, const struct hwh_dlg_item *items, int n) {
+    @autoreleasepool {
+        ensure_app();
+        int W = 0, H = 0;
+        for (int i = 0; i < n; i++) {
+            if (items[i].x + items[i].w > W) W = items[i].x + items[i].w;
+            if (items[i].y + items[i].h > H) H = items[i].y + items[i].h;
+        }
+        W += 20; H += 20;
+        if (W < 200) W = 200;
+        if (H < 80) H = 80;
+        NSWindow *p = [[NSWindow alloc]
+            initWithContentRect:NSMakeRect(0, 0, W, H)
+            styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable
+            backing:NSBackingStoreBuffered defer:NO];
+        [p setTitle:[NSString stringWithUTF8String:title && *title ? title : "Hollywood High"]];
+        g_dlg_panel = p;
+        g_dlg_fields = [NSMutableArray new];
+        g_dlg_field_ids = [NSMutableArray new];
+        g_dlg_edits = [NSMutableArray new];
+        g_dlg_edit_ids = [NSMutableArray new];
+        g_dlg_targets = [NSMutableArray new];
+        g_dlg_result = 2;   /* IDCANCEL: closing the panel cancels */
+        NSView *cv = p.contentView;
+        for (int i = 0; i < n; i++) {
+            const struct hwh_dlg_item *it = &items[i];
+            if (!it->cls || !*it->cls) continue;
+            NSRect fr = NSMakeRect(10 + it->x, H - 10 - it->y - it->h,
+                                   it->w > 0 ? it->w : 60, it->h > 0 ? it->h : 20);
+            NSString *txt = [NSString stringWithUTF8String:it->text ? it->text : ""];
+            if (!strcasecmp(it->cls, "Edit")) {
+                NSTextField *f = [[NSTextField alloc] initWithFrame:fr];
+                f.stringValue = txt; f.bezeled = YES; f.editable = YES; f.selectable = YES;
+                [cv addSubview:f];
+                [g_dlg_edits addObject:f]; [g_dlg_edit_ids addObject:@(it->id)];
+                [g_dlg_fields addObject:f]; [g_dlg_field_ids addObject:@(it->id)];
+            } else if (!strcasecmp(it->cls, "Static")) {
+                NSTextField *f = [[NSTextField alloc] initWithFrame:fr];
+                f.stringValue = txt; f.bezeled = NO; f.editable = NO; f.selectable = NO;
+                f.drawsBackground = NO;
+                [cv addSubview:f];
+                [g_dlg_fields addObject:f]; [g_dlg_field_ids addObject:@(it->id)];
+            } else if (!strcasecmp(it->cls, "Button")) {
+                NSButton *b = [[NSButton alloc] initWithFrame:fr];
+                b.title = txt; b.bezelStyle = NSBezelStyleRounded;
+                HWHDialogButton *t = [HWHDialogButton new];
+                t.command = it->id ? it->id : 1;
+                b.target = t; b.action = @selector(press:);
+                if (t.command == 1) b.keyEquivalent = @"\r";
+                [cv addSubview:b];
+                [g_dlg_targets addObject:t];
+            }
+        }
+        [p center];
+        [NSApp activateIgnoringOtherApps:YES];
+        [p makeKeyAndOrderFront:nil];
+    }
+}
+
+int hwh_app_dialog_run(int (*on_button)(int id)) {
+    @autoreleasepool {
+        if (!g_dlg_panel) return 2;
+        g_dlg_on_button = on_button;
+        [NSApp runModalForWindow:g_dlg_panel];
+        g_dlg_on_button = NULL;
+        [g_dlg_panel orderOut:nil];
+        return g_dlg_result;
+    }
+}
+
+void hwh_app_dialog_end(void) {
+    @autoreleasepool {
+        if (g_dlg_panel) [g_dlg_panel close];
+        g_dlg_panel = nil;
+        g_dlg_edits = nil; g_dlg_edit_ids = nil; g_dlg_targets = nil;
+        g_dlg_fields = nil; g_dlg_field_ids = nil;
+    }
+}
+
+/* Write a value into a live text control (SetDlgItemText): both edits and
+ * statics carry an item id, so the dlgproc can update either. */
+void hwh_app_dialog_set_text(int id, const char *text) {
+    @autoreleasepool {
+        if (!g_dlg_fields || !text) return;
+        NSString *s = [NSString stringWithUTF8String:text];
+        for (NSUInteger k = 0; k < g_dlg_field_ids.count; k++)
+            if (g_dlg_field_ids[k].intValue == id) { g_dlg_fields[k].stringValue = s; return; }
+    }
+}
+
+int hwh_app_dialog_edit(int id, char *buf, int bufsz) {
+    @autoreleasepool {
+        if (!g_dlg_edits || bufsz <= 0) return 0;
+        for (NSUInteger k = 0; k < g_dlg_edit_ids.count; k++)
+            if (g_dlg_edit_ids[k].intValue == id) {
+                const char *s = g_dlg_edits[k].stringValue.UTF8String;
+                snprintf(buf, (size_t)bufsz, "%s", s ? s : "");
+                return (int)strlen(buf);
+            }
+        return 0;
+    }
+}
+
 void *hwh_app_view(void) { return (__bridge void *)g_view; }
 
 /* Run the AppKit side until `seconds` from now. AppKit hands the window its
@@ -368,6 +501,13 @@ static void key_equivalent(const char *accel, NSString **chars, NSEventModifierF
 @end
 @implementation HWHMenuDelegate
 - (void)menuNeedsUpdate:(NSMenu *)menu {
+    /* Windows delivers WM_INITMENU before the menu bar appears: the
+     * engine's OWL command enablers then grey what the current document
+     * state cannot do. Coalesce the per-submenu delegate calls into one
+     * delivery per run-loop turn. */
+    static BOOL queued;
+    if (!queued) { queued = YES; hwh_menu_will_open();
+        dispatch_async(dispatch_get_main_queue(), ^{ queued = NO; }); }
     for (NSInteger k = menu.numberOfItems - 1; k >= 0; k--) {
         NSMenuItem *it = [menu itemAtIndex:k];
         if (!it.target && !it.isSeparatorItem) [menu removeItem:it];
@@ -430,6 +570,33 @@ void hwh_app_set_menu(const hwh_menu_item *items, int n) {
         [bar addItem:appItem];
         if (items && n > 0) build_menu(bar, items, n);   /* the tree's top lines are the bar's menus */
         [NSApp setMainMenu:bar];
+    }
+}
+/* Update the enabled/checked state of the items already on the main menu
+ * bar, without replacing the bar while it is open. Match by command id:
+ * the engine's enablers change flags, not titles or order. */
+static void apply_to_menu(NSMenu *m, const hwh_menu_item *items, int n) {
+    for (NSInteger k = 0; k < m.numberOfItems; k++) {
+        NSMenuItem *mi = [m itemAtIndex:k];
+        if (![mi.target isKindOfClass:[HWHMenuTarget class]]) continue;
+        int cmd = ((HWHMenuTarget *)mi.target).command;
+        for (int j = 0; j < n; j++)
+            if (items[j].id == cmd && items[j].title) {
+                mi.enabled = (items[j].flags & HWH_MENU_DISABLED) ? NO : YES;
+                mi.state = (items[j].flags & HWH_MENU_CHECKED) ? NSControlStateValueOn : NSControlStateValueOff;
+                break;
+            }
+        if (mi.submenu) apply_to_menu(mi.submenu, items, n);
+    }
+}
+void hwh_menu_apply_state(const hwh_menu_item *items, int n) {
+    @autoreleasepool {
+        NSMenu *bar = [NSApp mainMenu];
+        if (!bar) return;
+        for (NSInteger k = 0; k < bar.numberOfItems; k++) {
+            NSMenuItem *mi = [bar itemAtIndex:k];
+            if (mi.submenu) apply_to_menu(mi.submenu, items, n);
+        }
     }
 }
 

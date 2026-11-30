@@ -50,6 +50,25 @@ void hwh_input_click(int x, int y);
  * (IDOK 1, IDCANCEL 2, IDABORT 3, IDRETRY 4, IDIGNORE 5, IDYES 6, IDNO 7). */
 int  hwh_app_message_box(const char *caption, const char *text, unsigned type);
 
+/* ── Native Win16 dialog (RT_DIALOG) ──
+ * The HAL parses the template and hands its controls here; the panel is
+ * built, the guest's dlgproc populates it (WM_INITDIALOG), then a modal
+ * loop runs. Each button press calls back into the HAL, which dispatches
+ * WM_COMMAND to the dlgproc; USER_ENDDIALOG stops the loop. */
+struct hwh_dlg_item {
+    int id;
+    const char *cls;       /* "Edit", "Static", "Button", "" */
+    const char *text;
+    int x, y, w, h;        /* pixels */
+};
+void hwh_app_dialog_begin(const char *title, const struct hwh_dlg_item *items, int n);
+/* on_button(id) is called on each press; it dispatches the guest WM_COMMAND
+ * and returns the EndDialog result (>= 0, closes) or -1 (keep the panel up). */
+int  hwh_app_dialog_run(int (*on_button)(int id));
+void hwh_app_dialog_end(void);
+void hwh_app_dialog_set_text(int id, const char *text);
+int  hwh_app_dialog_edit(int id, char *buf, int bufsz);
+
 /* ── Native menu bar ──
  * A menu tree described in C, shown by the shell as the window's menu bar.
  * One depth-first run: a line with children is followed at once by theirs.
@@ -69,6 +88,12 @@ struct hwh_menu_item {
 void hwh_app_set_menu(const hwh_menu_item *items, int n);
 /* A line was chosen. Implemented in the HAL (recomp/hal/menu_mac.c). */
 void hwh_menu_pick(int id);
+/* A native menu is about to open: let the HAL run the guest's init-menu
+ * enablers before the items are shown. Implemented in menu_mac.c. */
+void hwh_menu_will_open(void);
+/* Apply grey/check flags to the items already on the native menu bar,
+ * without replacing the bar (safe while a menu is open). */
+void hwh_menu_apply_state(const hwh_menu_item *items, int n);
 
 /* ── File dialogs ──
  * An open or save panel over the game window. `filters` is the engine's

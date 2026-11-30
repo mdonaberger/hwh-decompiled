@@ -1237,7 +1237,19 @@ static void lstr_copy(CPU *cpu, int append) {
 }
 void KERNEL_LSTRCPY(CPU *cpu) { lstr_copy(cpu, 0); }
 void KERNEL_LSTRCAT(CPU *cpu) { lstr_copy(cpu, 1); }
-void KERNEL_MAKEPROCINSTANCE(CPU *cpu) { ret16(cpu, 0, 6); }
+/* MakeProcInstance(lpProc@2/4, hInstance@0): Win16 thunks are identity in
+ * the lift (no DS reload needed), so answer the same far pointer. The
+ * engine stores DX:AX and passes it back as DialogBox's lpDialogFunc;
+ * returning 0 made it pass garbage (CS:0). law: win16_impl.c:272. */
+void KERNEL_MAKEPROCINSTANCE(CPU *cpu) {
+    if (getenv("RECOMP_DLG_TRACE"))
+        fprintf(stderr, "[mpi] w: %04X %04X %04X %04X\n",
+                a16(cpu,0), a16(cpu,2), a16(cpu,4), a16(cpu,6));
+    cpu->ax = a16(cpu, 2);   /* offset */
+    cpu->dx = a16(cpu, 4);   /* selector */
+    ret(cpu, 6);
+}
+
 
 void KERNEL_SIZEOFRESOURCE(CPU *cpu) { ret16(cpu, 0, 4); }
 void KERNEL_UNLOCKSEGMENT(CPU *cpu) { ret16(cpu, 0, 2); }

@@ -1709,10 +1709,8 @@ void USER_FINDWINDOW(CPU *cpu) {
     ret16(cpu, 0, 8);
 }
 void USER_CLIENTTOSCREEN(CPU *cpu) { ret16(cpu, 1, 6); }
-void USER_CREATEDIALOG(CPU *cpu) { ret16(cpu, 0, 12); }
-void USER_ENDIALOG(CPU *cpu) { ret16(cpu, 1, 4); }
-void USER_GETDLGITEM(CPU *cpu) { ret16(cpu, 0, 4); }
-void USER_GETDLGITEMTEXT(CPU *cpu) { ret16(cpu, 0, 10); }
+/* USER_CREATEDIALOG / USER_GETDLGITEM / USER_GETDLGITEMTEXT /
+ * USER_ENDIALOG live in dialog_mac.c now. */
 void USER_DRAWFOCUSRECT(CPU *cpu) { ret16(cpu, 1, 6); }
 void USER_GETCLIPBOARDDATA(CPU *cpu) { ret16(cpu, 0, 2); }
 void USER_EMPTYCLIPBOARD(CPU *cpu) { ret16(cpu, 1, 0); }
@@ -1724,6 +1722,14 @@ void USER_ENUMTASKWINDOWS(CPU *cpu) { ret16(cpu, 0, 10); }
  * queue (the qwave scheduler's self-posted messages land here). */
 void hal_msg_push(uint16_t hwnd, uint16_t msg, uint16_t wparam, uint32_t lparam) {
     msg_push(hwnd, msg, wparam, lparam);
+}
+/* A synchronous wndproc call from the host side (the native menu opening
+ * has no guest message loop of its own). Windows delivers WM_INITMENU/
+ * WM_INITMENUPOPUP this way — SendMessage from USER, not a queued post.
+ * Uses the live CPU the guest pump last ran on. */
+void hal_send_now(uint16_t hwnd, uint16_t msg, uint16_t wp, uint32_t lp) {
+    extern CPU *g_cpup;
+    if (g_cpup) send_now(g_cpup, hwnd, msg, wp, lp);
 }
 
 /* ── USER.UpdateWindow: queue a WM_PAINT so the pump dispatches it ──

@@ -251,6 +251,68 @@ static int font_h(const struct ctl *c) {
     return h;
 }
 
+/* ── macOS (Aqua) control chrome ──
+ * The engine builds its dialogs from Win16 child windows drawn into the
+ * indexed frame, so a real NSButton/NSPopUpButton cannot simply be placed
+ * over them without a second, re-entrant event path. Their look is drawn
+ * here instead: rounded fields, vertical shading, a blue default button and
+ * a blue selection highlight — the Aqua appearance the rest of the port
+ * uses (NSAlert, the RT_DIALOG panel, NSMenu). Colours are the palette
+ * entries nearest the Aqua greys/blues; the frame stays 8-bpp and every
+ * message, hit test and state field of the control is untouched. */
+static uint8_t aqua(int r, int g, int b) { return nearest(r, g, b); }
+
+/* Row inset of a rounded rectangle of height h and corner radius. */
+static int round_inset(int r, int h, int radius) {
+    int d = (r < radius) ? radius - 1 - r
+          : (r >= h - radius) ? radius - 1 - (h - 1 - r) : 0;
+    return d < 0 ? 0 : d;
+}
+static void pic_round_fill(struct pic p, int x, int y, int w, int h, uint8_t c, int radius) {
+    if (w <= 0 || h <= 0) return;
+    if (radius > h / 2) radius = h / 2;
+    for (int r = 0; r < h; r++) {
+        int inset = round_inset(r, h, radius);
+        if (inset > w / 2) inset = w / 2;
+        pic_fill(p, x + inset, y + r, w - 2 * inset, 1, c);
+    }
+}
+static void pic_round_frame(struct pic p, int x, int y, int w, int h, uint8_t c, int radius) {
+    if (w <= 0 || h <= 0) return;
+    if (radius > h / 2) radius = h / 2;
+    for (int r = 0; r < h; r++) {
+        int inset = round_inset(r, h, radius);
+        if (inset > w / 2) inset = w / 2;
+        if (w - 2 * inset <= 0) continue;
+        pic_fill(p, x + inset, y + r, 1, 1, c);
+        pic_fill(p, x + w - 1 - inset, y + r, 1, 1, c);
+    }
+    pic_fill(p, x + radius, y, w - 2 * radius, 1, c);
+    pic_fill(p, x + radius, y + h - 1, w - 2 * radius, 1, c);
+}
+static void pic_gradient(struct pic p, int x, int y, int w, int h,
+                          uint8_t top, uint8_t bottom, int radius) {
+    if (w <= 0 || h <= 0) return;
+    if (radius > h / 2) radius = h / 2;
+    for (int r = 0; r < h; r++) {
+        int inset = round_inset(r, h, radius);
+        if (inset > w / 2) inset = w / 2;
+        pic_fill(p, x + inset, y + r, w - 2 * inset, 1, r * 2 < h ? top : bottom);
+    }
+}
+
+/* The Aqua greys used by a push button / popup field. */
+#define AQUA_FACE_TOP   aqua(255, 255, 255)
+#define AQUA_FACE_BOT   aqua(232, 233, 235)
+#define AQUA_EDGE       aqua(150, 151, 154)
+#define AQUA_INK         aqua(28, 28, 30)
+#define AQUA_BLUE        aqua(0, 90, 214)
+#define AQUA_BLUE_DARK   aqua(0, 64, 160)
+#define AQUA_BLUE_INK    aqua(255, 255, 255)
+#define AQUA_HILITE      aqua(10, 106, 232)
+#define AQUA_HILITE_INK  aqua(255, 255, 255)
+#define AQUA_RADIUS      4
+
 /* a control's corner in the frame's space: a child sits in its parent's
  * client area, and the frame's client corner is the origin of the space */
 static int corner(uint16_t hwnd, int *ax, int *ay) {
@@ -302,31 +364,36 @@ static int closed_h(const struct ctl *c) { return c->closed_h > 0 ? c->closed_h 
 #define COMBO_ARROW 7                         /* the down arrow beside the selection */
 
 static void combo_render(struct ctl *c, const struct hal_win *w, struct pic p) {
-    uint8_t white = nearest(255, 255, 255), black = nearest(0, 0, 0);
     hwh_font_t *f = font_of(c);
     int fh = font_h(c), ih = item_h(c), ch = closed_h(c);
     (void)w;
     if (ch > p.h) ch = p.h;
-    pic_fill(p, 0, 0, p.w, ch, white);                      /* the selection field */
-    pic_frame(p, 0, 0, p.w, ch, black);
+    int radius = AQUA_RADIUS;
+    /* the closed popup field: a rounded, shaded capsule with an Aqua edge */
+    pic_round_fill(p, 0, 0, p.w, ch, AQUA_FACE_BOT, radius);
+    pic_gradient(p, 1, 1, p.w - 2, ch - 2, AQUA_FACE_TOP, AQUA_FACE_BOT, radius - 1);
+    pic_round_frame(p, 0, 0, p.w, ch, AQUA_EDGE, radius);
     if (c->sel >= 0 && c->sel < c->nitems)
-        pic_text(p, 3, 1 + (ch - 2 - fh) / 2, c->items[c->sel], f, black, p.w - COMBO_ARROW - 5);
-    pic_arrow_down(p, p.w - COMBO_ARROW - 3, 1 + (ch - 5) / 2, COMBO_ARROW, black);
+        pic_text(p, 6, 1 + (ch - 2 - fh) / 2, c->items[c->sel], f, AQUA_INK, p.w - COMBO_ARROW - 10);
+    /* the up/down disclosure chevrons at the field's right edge */
+    uint8_t ink = AQUA_INK;
+    pic_arrow_up(p, p.w - COMBO_ARROW - 3, 2, 5, ink);
+    pic_arrow_down(p, p.w - COMBO_ARROW - 3, ch - 6, 5, ink);
     c->shown_h = ch;
     if (!c->dropped) return;
     int ly = ch, lh = p.h - ch;                             /* the list, while it is down */
     if (lh <= 0) return;
-    pic_fill(p, 0, ly, p.w, lh, white);
-    pic_frame(p, 0, ly, p.w, lh, black);
+    pic_fill(p, 0, ly, p.w, lh, AQUA_FACE_TOP);
+    pic_frame(p, 0, ly, p.w, lh, AQUA_EDGE);
     int lit = c->hover >= 0 && c->hover < c->nitems ? c->hover : c->sel;
     for (int i = 0; i < c->nitems; i++) {
         int iy = ly + 1 + i * ih;
         if (iy + ih > ly + lh - 1) break;
         if (i == lit) {
-            pic_fill(p, 1, iy, p.w - 2, ih, black);
-            pic_text(p, 3, iy, c->items[i], f, white, p.w - 2);
+            pic_fill(p, 1, iy, p.w - 2, ih, AQUA_HILITE);
+            pic_text(p, 4, iy, c->items[i], f, AQUA_HILITE_INK, p.w - 2);
         } else {
-            pic_text(p, 3, iy, c->items[i], f, black, p.w - 2);
+            pic_text(p, 4, iy, c->items[i], f, AQUA_INK, p.w - 2);
         }
     }
     c->shown_h = p.h;
@@ -791,19 +858,23 @@ static int inside(const struct hal_win *w, uint32_t lp) {
 }
 
 static void button_render(struct ctl *c, const struct hal_win *w, struct pic p) {
-    uint8_t white = nearest(255, 255, 255), black = nearest(0, 0, 0);
-    int inset = (w->style & BS_TYPE) == BS_DEFPUSHBUTTON ? 3 : 2;
-    pic_fill(p, 0, 0, p.w, p.h, white);
-    pic_frame(p, 0, 0, p.w, p.h, black);
-    if (inset == 3 && p.w >= 4 && p.h >= 4) pic_frame(p, 1, 1, p.w - 2, p.h - 2, black);
-    if (c->pressed && p.w > 2 * inset && p.h > 2 * inset)
-        pic_fill(p, inset, inset, p.w - 2 * inset, p.h - 2 * inset, black);
+    int def = (w->style & BS_TYPE) == BS_DEFPUSHBUTTON;
+    int radius = AQUA_RADIUS;
+    uint8_t top = def ? AQUA_BLUE : AQUA_FACE_TOP;
+    uint8_t bot = def ? AQUA_BLUE_DARK : AQUA_FACE_BOT;
+    uint8_t ink = def ? AQUA_BLUE_INK : AQUA_INK;
+    if (c->pressed) { top = def ? AQUA_BLUE_DARK : aqua(205, 206, 209);
+                      bot = def ? aqua(0, 44, 120) : aqua(186, 187, 190); }
+    /* Aqua push button: a rounded, shaded capsule; the default is blue */
+    pic_round_fill(p, 0, 0, p.w, p.h, bot, radius);
+    pic_gradient(p, 1, 1, p.w - 2, p.h - 2, top, bot, radius - 1);
+    pic_round_frame(p, 0, 0, p.w, p.h, def ? AQUA_BLUE_DARK : AQUA_EDGE, radius);
     hwh_font_t *f = font_of(c);
     int h = 12;
     hwh_font_metrics(f, &h, NULL, NULL, NULL, NULL, NULL);
     int adv = w->title[0] ? hwh_font_extent(f, (const uint8_t *)w->title, (int)strlen(w->title)) : 0;
     if (adv > 0)
-        pic_text(p, (p.w - adv) / 2, (p.h - h) / 2, w->title, f, c->pressed ? white : black, p.w - inset);
+        pic_text(p, (p.w - adv) / 2, (p.h - h) / 2, w->title, f, ink, p.w - 4);
     c->shown_h = p.h;
 }
 
@@ -861,9 +932,25 @@ static void static_render(struct ctl *c, const struct hal_win *w, struct pic p) 
 }
 
 /* ── The window procedures ── */
-static void render(struct ctl *c, const struct hal_win *w) {
+/* A control's picture is a whole rectangle, composited row by row, so a
+ * rounded shape's corners would carry whatever the buffer last held. The
+ * picture is seeded with the frame's own pixels beneath the control
+ * (dst at its corner), so the corners show the surface the control stands
+ * on — the dialog's white, the lobby's striped field, anything. A rounded
+ * control is redrawn on every composite for that reason (the frame under it
+ * may have been repainted); they are a few thousand pixels each. */
+static void render(struct ctl *c, const struct hal_win *w, uint8_t *dst, int W, int H, int ax, int ay) {
     struct pic p = { c->pix, c->pw, c->ph };
     c->shown_h = 0;
+    for (int r = 0; r < p.h; r++) {
+        uint8_t *row = p.pix + (size_t)r * p.w;
+        int fy = ay + r;
+        if (fy < 0 || fy >= H || !dst) { memset(row, 0, (size_t)p.w); continue; }
+        for (int k = 0; k < p.w; k++) {
+            int fx = ax + k;
+            row[k] = (fx >= 0 && fx < W) ? dst[(size_t)fy * W + fx] : 0;
+        }
+    }
     if (class_is(w, "combobox")) combo_render(c, w, p);
     else if (class_is(w, "scrollbar")) sb_render(c, w, p);
     else if (class_is(w, "button")) button_render(c, w, p);
@@ -880,10 +967,11 @@ static int place(struct ctl *c, uint8_t *dst, int W, int H) {
         c->pix = pix; c->pw = w.w; c->ph = w.h;
         c->dirty = 1;
     }
-    if (c->dirty) { render(c, &w); c->dirty = 0; }
-    if (c->shown_h <= 0) return 0;
     int x, y;
     if (!corner(c->hwnd, &x, &y)) return 0;
+    int rounded = class_is(&w, "button") || class_is(&w, "combobox");
+    if (c->dirty || rounded) { render(c, &w, dst, W, H, x, y); c->dirty = 0; }
+    if (c->shown_h <= 0) return 0;
     int cx = 0, cy = 0, cw = W, ch = H;
     clip_parents(c->hwnd, &cx, &cy, &cw, &ch);
     int x0 = x > cx ? x : cx, x1 = x + w.w < cx + cw ? x + w.w : cx + cw;

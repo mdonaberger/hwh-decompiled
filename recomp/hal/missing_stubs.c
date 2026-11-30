@@ -341,10 +341,7 @@ void KERNEL__HWRITE(CPU *cpu)
     { fprintf(stderr, "[shim] KERNEL__HWRITE\n"); ret16(cpu, 0, 10); }
 void KERNEL___AHSHIFT(CPU *cpu)
     { fprintf(stderr, "[shim] KERNEL___AHSHIFT\n"); ret16(cpu, 0, 0); }
-void USER_DIALOGBOX(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_DIALOGBOX\n"); ret16(cpu, 0, 12); }
-void USER_ENDDIALOG(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_ENDDIALOG\n"); ret16(cpu, 0, 4); }
+/* USER_DIALOGBOX / USER_ENDDIALOG live in dialog_mac.c now. */
 void USER_GETMESSAGEPOS(CPU *cpu) {
     /* GetMessagePos: AX = pt.x, DX = pt.y of the last message dequeued
      * (msg_write_full's pt). Returning 0 told the press handler the
@@ -393,8 +390,7 @@ void USER_GLOBALGETATOMNAME(CPU *cpu)
 void USER_INITAPP(CPU *cpu) { cpu->ax = 1; ret(cpu, 2); }
 void USER_ISCLIPBOARDFORMATAVAILABLE(CPU *cpu)
     { fprintf(stderr, "[shim] USER_ISCLIPBOARDFORMATAVAILABLE\n"); ret16(cpu, 0, 2); }
-void USER_ISDIALOGMESSAGE(CPU *cpu)
-    { extern void hwh_spstep(const char *what); hwh_spstep("isdialog"); ret16(cpu, 0, 6); }
+/* USER_ISDIALOGMESSAGE lives in dialog_mac.c now. */
 void USER_ISWINDOW(CPU *cpu)
     { fprintf(stderr, "[shim] USER_ISWINDOW\n"); ret16(cpu, 0, 2); }
 void USER_ISWINDOWENABLED(CPU *cpu)
@@ -477,8 +473,7 @@ void USER_SETCLIPBOARDDATA(CPU *cpu)
     { fprintf(stderr, "[shim] USER_SETCLIPBOARDDATA\n"); ret16(cpu, 0, 4); }
 void USER_SETCURSOR(CPU *cpu)
     { fprintf(stderr, "[shim] USER_SETCURSOR\n"); ret16(cpu, 0, 2); }
-void USER_SETDLGITEMTEXT(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_SETDLGITEMTEXT\n"); ret16(cpu, 0, 8); }
+/* USER_SETDLGITEMTEXT lives in dialog_mac.c now. */
 /* SetMessageQueue(cMsgQSize): create/resize the task message queue; returns
  * the queue handle. 0 = failure -> the engine exits "Unable to allocate
  * message queue!". law: pcrecomp runtime/win16/host/win16_impl.c:2032. */

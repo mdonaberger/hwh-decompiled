@@ -13850,3 +13850,102 @@ index 0xFF (3,672 of 4,203 samples; the bottom band has none), and the
 band's 1-bpp mask is created with no bits and built by a pattern-invert
 of the sprite — so 0xFF is the layer's transparent index and the wall
 behind it is a separate fill. That fill is the next thing to find.
+
+## 2026-11-30: the runtime-built dialog controls, in the Aqua look
+
+The user's "not macOS adapted" named the Character Profile dialog's
+controls: the star at frame (317,285) opens a dialog the engine builds
+itself — a `STATIC` panel (5,264, 631×192), a `blt db window class` host
+on the same rectangle, and `OK`, `Cancel` (`BUTTON`) and `Voice`
+(`COMBOBOX`) as its children. These are not a `USER_DIALOGBOX` template,
+so the native panel of the On-Line Setup did not cover them: they were
+drawn into the indexed frame by `controls_mac.c` as white boxes with a
+one-pixel black frame — Windows 3.1's look (`work/shots/cprof-now.png`).
+
+**The change** (`recomp/hal/controls_mac.c`, render only): `button_render`
+and `combo_render` now draw the Aqua appearance the rest of the port uses
+— a rounded, shaded push button (the default one blue), a rounded popup
+field with up/down chevrons, and a blue selection highlight in the dropped
+list. Colours are the palette entries nearest the Aqua greys/blues, so a
+palette change recolors them like every other picture. Two findings from
+the first attempt: a control's picture is composited as whole rows, so a
+rounded shape's corners carried whatever the buffer last held (black
+wedges) — `render()` now seeds the picture with the frame's own pixels
+beneath the control and a rounded control is redrawn on every composite,
+so the corners show whatever surface it stands on; and a radius of half
+the height makes a chevron, not a capsule — the radius is 4. The
+control's messages, hit tests, state and pointer path are untouched.
+
+**Measured.** Closed: `work/shots/cprof-seed.png`; the list down:
+`work/shots/cprof-drop.png` ("mellow male" on blue, the other voices in
+ink on white). Plays make no control windows: paced, full-length 005 on
+this binary scores time-warped RGB median **1.76**, 353 of 353, lead −3.1
+s → +1.7 s — the parity run's own numbers (1.72 / 1.84). One drive of two
+stalled before the lobby's controls existed (the click route's known race,
+below at "Parity, all five plays"; no rounded control had been made in that
+run), the next played whole. The same restyle reaches every `BUTTON` and
+`COMBOBOX` the engine makes, the lobby's pickers included.
+
+Still open from the same request: the actions popup at the right end of
+the Character bar is engine-drawn sprite art, not a control window, and
+by script it loads an image and shows nothing; it needs the user's
+cropped screenshot of the popup to identify what the stock shows.
+
+## 2026-11-30, later: the white upper stage — a scene's wall is painted into an empty rectangle
+
+Reproduced with the sequence above (bathroom → fifth → second): the second
+setting's objects over the bathroom's white wall. Measured by a gated trace
+at the click; the probes are removed and the tree is the one before them.
+This replaces the three readings of the two sections above.
+
+**How a setting click draws, in the engine's own order — the same on every
+click:**
+
+1. At +2…6 ms, the click-time draw: the editor's mouse handler (`seg072`)
+   hit-tests the point, finds the node and calls `seg091_6306` →
+   `seg091_64DB(scene, flag 0)`. That walks the stage list (`ds:[0x88A2]`)
+   from its front node **to the clicked scene inclusive**; per node it
+   takes the rectangle from the node's image record (`seg091_3E52`:
+   width `+0x10`, top `+0x14`, left `+0x16`), draws the node's band into
+   DC1 (`seg098_0652`; the bathroom's wall is two `SRCCOPY` bands), then
+   the overlay step `seg080_1FDC(node+0x10 = the loaded backdrop block)`
+   paints the wall as the 3-step blit (`NOTSRCCOPY`/`SRCPAINT`/`SRCAND`,
+   500×131 and 500×119) **into that same rectangle**.
+2. At +30…100 ms, the backdrop's two blocks are read (couch 112,229 +
+   22,101 B; mall 79,288 + 43,618 B) — always after the draw.
+3. At +130…190 ms, DC1 → DC3, the objects' 3-step over it, the present.
+
+**The first setting click on a fresh lobby paints whole.** The walk covers
+the default nodes (7 → 4; the default backdrop is the bathroom, node 4),
+whose records carry geometry `(7,11,512,258)`, and the wall's paint follows
+block 1's read. The mall as the first click renders whole
+(`work/shots/dbl-1st.png`): its data and its wall path are sound.
+
+**Every later setting click creates a new front node (8, 9, …) whose image
+record is zero** — id `+C`, width, top, left all 0, overlay pointer
+`node+0x10` NULL. The walk then covers that node alone; its rectangle is
+`(0,0,0,0)`; nothing is painted; the objects composite over the wall
+still in DC1. That is the white upper stage: the previous scene's wall,
+the bathroom's. [INFERENCE] The "complementary backdrops" the user named
+are these walls.
+
+**Not the data, not the ROP.** 1,823 reads, none short; `SCENES1–3.RF`
+open; the same setting renders whole as the first click. The 3-step is a
+correct transparent blit for `0xFF`.
+
+**The record can be filled, but not reliably.** Clicked second, 1.5 s
+after the first, the couch had geometry at draw time and its wall at once
+in eight runs of eight; with 2.0 s between clicks, in one run of two (and
+the mall once). So the fill is ordered after the draw that needs it, or
+lands on another record — which of the two is not yet read.
+
+**Next step.** Find what writes a node record's geometry (the default
+node's reads id `00FB`, 501, 7, 11) and why a node created by a later click
+is still zero at its draw.
+
+**Two laws for the next probe.** The engine enters about 12,000 lifted
+functions between two blits, so the 4,096-entry function ring cannot be
+scanned at blit time (it has wrapped several times over); name-filtered
+logging at `recomp_sp_check` (which every `TRACE_FN` reaches) works. And
+`work/recomp/src` is not tracked: a probe in a lifted file is removed by
+edit, not by `git checkout`.
