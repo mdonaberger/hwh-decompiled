@@ -353,6 +353,10 @@ void hal_win_set_title(uint16_t hwnd, const char *text) {
     if (hwnd < 1 || hwnd > (uint16_t)g_nwin || !g_wins[hwnd - 1].created) return;
     snprintf(g_wins[hwnd - 1].title, sizeof g_wins[hwnd - 1].title, "%s", text);
 }
+void hal_win_shift(uint16_t hwnd, int dx, int dy) {
+    int i = win_index(hwnd);
+    if (i >= 0) { g_wins[i].x += dx; g_wins[i].y += dy; }
+}
 int hal_win_count(void) { return g_nwin; }
 uint16_t hal_win_hwnd(int index) { return (uint16_t)(index + 1); }
 void hal_msg_post(uint16_t hwnd, uint16_t msg, uint16_t wp, uint32_t lp) { msg_push(hwnd, msg, wp, lp); }
@@ -1622,7 +1626,29 @@ void USER_DESTROYWINDOW(CPU *cpu) {
 }
 void USER_GETDESKTOPWINDOW(CPU *cpu) { ret16(cpu, 0, 0); }
 void USER_GETACTIVEWINDOW(CPU *cpu) { ret16(cpu, g_main_hwnd, 0); }
+
+/* WinHelp(hWnd@10, lpHelpFile@6/8, wCommand@4, dwData@0/2), purge 12 — the
+ * engine asks for HOLLYWD.HLP's index (seg026_14D7: command 3, data 0). On
+ * Windows that starts WinHelp, a program of its own; here it opens the help
+ * as a page in the default browser: tools/hlp2html.py writes
+ * recomp/app/hollywd-help.html from the file, every topic a section, the
+ * table of contents first. The page is looked up from the working directory
+ * the port keeps its other inputs in. HELP_QUIT (2) has nothing to close and
+ * answers 1. */
+void USER_WINHELP(CPU *cpu) {
+    uint16_t command = a16(cpu, 4);
+    char help[80] = "", cwd[420], url[640];
+    if (a16(cpu, 8)) read_asciiz(cpu, a16(cpu, 8), a16(cpu, 6), help, sizeof help);
+    if (command == 2) { ret16(cpu, 1, 12); return; }
+    if (!getcwd(cwd, sizeof cwd - 32)) { ret16(cpu, 0, 12); return; }
+    snprintf(url, sizeof url, "file://%s/recomp/app/hollywd-help.html", cwd);
+    extern int hwh_app_open_url(const char *url);
+    fprintf(stderr, "[help] WinHelp(\"%s\", command %u) -> %s\n", help, command, url);
+    int ok = hwh_app_open_url(url) == 0;
+    ret16(cpu, ok, 12);
+}
 void USER_GETFOCUS(CPU *cpu) { ret16(cpu, hal_focus_get(), 0); }
+
 void USER_GETCURSORPOS(CPU *cpu) {           /* GetCursorPos(lpPoint@0/2): screen = the frame's client space */
     int x = 0, y = 0;
     hal_pointer_pos(&x, &y);

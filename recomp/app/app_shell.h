@@ -108,6 +108,18 @@ int hwh_app_file_dialog(int save, const char *title, const char *name, const cha
  * A background run (RECOMP_BACKGROUND=1) only logs it. 0 = handed over. */
 int hwh_app_open_url(const char *url);
 
+/* ── Printing ──
+ * The Win16 Print dialog as macOS's own: the print panel (printer, copies,
+ * page range) or, for `setup`, the page setup sheet. The printer chosen
+ * comes back in `device`. Answers 1 when confirmed, 0 when cancelled. */
+int hwh_app_print_dialog(int setup, char *device, int device_sz, int *from, int *to, int *copies);
+/* A finished job: `n` pages, each `w`×`h` indexed pixels at `dpi` under the
+ * 256-entry BGRA palette, sent to the printer the dialog chose. With
+ * RECOMP_PRINT_DIR set, the pages are also written there (page-1.png ...).
+ * 0 = sent (or written). */
+int hwh_app_print_pages(const char *title, const uint8_t * const *pages, int n, int w, int h,
+                        int dpi, const uint8_t *pal_bgra);
+
 #ifdef __cplusplus
 }
 #endif

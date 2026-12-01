@@ -76,6 +76,7 @@ static void wr16(CPU *cpu, uint16_t s, uint16_t o, uint16_t v) { mem_write16(cpu
 static struct {
     int used;
     int is_screen;         /* 1 = draws into g_idx, 0 = offscreen buffer */
+    int is_printer;        /* 1 = a printer DC: a page at print resolution, its own palette */
     uint8_t *buf;          /* the pixel data (W×H bytes, indexed) */
     int w, h;
     uint32_t bk_color, txt_color;
@@ -91,6 +92,46 @@ static struct {
     int cl, ct, cr, cb;     /* its left, top, right, bottom */
 } g_dcs[MAXDC];
 static int g_ndc;
+/* ── The printer ──
+ * A printer DC — CreateDC with a driver other than DISPLAY, or the one
+ * PrintDlg hands back — is a page in the same 8-bit form as every other DC:
+ * US Letter at 300 dots to the inch, filled with paper white, its colours
+ * chosen from a palette of its own (black at 0 and white at 255, as the
+ * frame's anchors; the VGA colours, a 6-step cube, greys). The engine draws
+ * a page between StartPage and EndPage; each page is kept as it stood, and
+ * EndDoc hands the pages to the print panel (`hwh_app_print_pages`). */
+#define PRINT_DPI 300
+#define PRINT_W   (17 * PRINT_DPI / 2)      /* 8.5 in wide */
+#define PRINT_H   (11 * PRINT_DPI)
+static uint8_t g_print_pal[256 * 4];       /* BGRA, as g_pal */
+static void print_pal_init(void) {
+    if (g_print_pal[255 * 4 + 2] == 255 && g_print_pal[0] == 0) return;
+    static const uint8_t vga[16][3] = {
+        {0, 0, 0}, {128, 0, 0}, {0, 128, 0}, {128, 128, 0}, {0, 0, 128}, {128, 0, 128}, {0, 128, 128},
+        {192, 192, 192}, {128, 128, 128}, {255, 0, 0}, {0, 255, 0}, {255, 255, 0}, {0, 0, 255},
+        {255, 0, 255}, {0, 255, 255}, {255, 255, 255} };
+    int n = 0;
+#define PPUT(r, g, b) do { g_print_pal[n * 4 + 2] = (uint8_t)(r); g_print_pal[n * 4 + 1] = (uint8_t)(g); \
+                           g_print_pal[n * 4 + 0] = (uint8_t)(b); n++; } while (0)
+    PPUT(0, 0, 0);
+    for (int i = 1; i < 15; i++) PPUT(vga[i][0], vga[i][1], vga[i][2]);
+    for (int r = 0; r < 6; r++)
+        for (int g = 0; g < 6; g++)
+            for (int b = 0; b < 6; b++) {
+                if (r == g && g == b && (r == 0 || r == 5)) continue;      /* black and white are the anchors */
+                PPUT(r * 51, g * 51, b * 51);
+            }
+    while (n < 255) { int v = n * 255 / 254; PPUT(v, v, v); }
+    PPUT(255, 255, 255);
+#undef PPUT
+    for (int i = 0; i < 256; i++) g_print_pal[i * 4 + 3] = 0xFF;
+}
+/* the palette a DC's colours are chosen from */
+static const uint8_t *dc_pal(int di) {
+    if (di < 0 || !g_dcs[di].is_printer) return g_pal;
+    print_pal_init();
+    return g_print_pal;
+}
 
 static struct { int used; int w, h; uint8_t bpp; uint8_t *bits; uint8_t *pal;
                 uint16_t lv_seg, lv_off; uint8_t live; } g_bmps[MAXOBJ];
@@ -162,6 +203,7 @@ static uint16_t g_dc_pal[MAXDC + 1];       /* per DC slot (dc_index): its select
 static void dc_init(int i, int is_screen) {
     g_dcs[i].used = 1;
     g_dcs[i].is_screen = is_screen;
+    g_dcs[i].is_printer = 0;
     g_dcs[i].buf = NULL;            /* lazily allocated on first use */
     g_dcs[i].w = 640; g_dcs[i].h = 460;
     g_dcs[i].bk_color = 0xFFFFFF; g_dcs[i].txt_color = 0;
@@ -218,18 +260,44 @@ uint16_t hwh_gdi_window_dc(uint16_t hwnd, int x, int y, int w, int h) {
     return (uint16_t)(free_slot + 1);
 }
 
-void GDI_CREATEDC(CPU *cpu) {               /* (lpDriverName@12/14, lpDeviceName@8/10, lpOutput@4/6, lpInitData@0/2) */
+/* is the guest string at seg:off `name`, ignoring case? (no pointer is no name) */
+static int gstr_is(CPU *cpu, uint16_t seg, uint16_t off, const char *name) {
+    if (!seg) return 0;
+    for (unsigned i = 0; i < 64; i++) {
+        int c = mem_read8(cpu, seg, (uint16_t)(off + i)), n = (unsigned char)name[i];
+        if (c >= 'a' && c <= 'z') c -= ' ';
+        if (c != n) return 0;
+        if (c == 0) return 1;
+    }
+    return 0;
+}
+/* A new offscreen DC slot. `printer` makes it the printer's page instead of
+ * the 640×460 one. 0 = none left. */
+static uint16_t dc_alloc(int printer, const char *what) {
     bmp_ensure_default();
     for (int i = 0; i < MAXDC; i++) {
         if (i == SCREEN_SLOT) continue;
         if (!g_dcs[i].used) {
             dc_init(i, 0);
-            if (getenv("RECOMP_LOG_DC")) dc_trace("CreateDC", (uint16_t)(i + 1), 0);
-            ret16(cpu, (uint16_t)(i + 1), 16);
-            return;
+            if (printer) { g_dcs[i].is_printer = 1; g_dcs[i].w = PRINT_W; g_dcs[i].h = PRINT_H; }
+            if (getenv("RECOMP_LOG_DC")) dc_trace(what, (uint16_t)(i + 1), 0);
+            return (uint16_t)(i + 1);
         }
     }
-    ret16(cpu, 0, 16);
+    return 0;
+}
+/* The DC CreateDC / CreateIC make from their frame — (lpDriverName@12/14,
+ * lpDeviceName@8/10, lpOutput@4/6, lpInitData@0/2). "DISPLAY" is the
+ * offscreen DC as ever; any other driver is the printer. */
+static uint16_t dc_new(CPU *cpu, const char *what) {
+    return dc_alloc(!gstr_is(cpu, a16(cpu, 14), a16(cpu, 12), "DISPLAY"), what);
+}
+void GDI_CREATEDC(CPU *cpu) {               /* (lpDriverName@12/14, lpDeviceName@8/10, lpOutput@4/6, lpInitData@0/2) */
+    uint16_t h = dc_new(cpu, "CreateDC");
+    if (getenv("RECOMP_LOG_PRINT")) fprintf(stderr, "[print] CreateDC driver=%s%s -> hdc %04X\n",
+        gstr_is(cpu, a16(cpu, 14), a16(cpu, 12), "DISPLAY") ? "DISPLAY" : "printer",
+        a16(cpu, 14) && a16(cpu, 8) ? "" : " (no device)", h);
+    ret16(cpu, h, 16);
 }
 void GDI_CREATECOMPATIBLEDC(CPU *cpu) {     /* (hdc@0) */
     bmp_ensure_default();
@@ -342,17 +410,18 @@ static int dc_clip_type(int di) {
  * Hollywood High sets its text with PALETTERGB — the caption is
  * PALETTERGB(0,0,0) on PALETTERGB(255,255,255) — so reading that byte as
  * an index handed it 0 and 255 whatever the palette held there. */
-static int colorref_to_index(uint32_t c) {
+static int colorref_to_index_in(const uint8_t *pal, uint32_t c) {
     if ((c & 0xFF000000u) == 0x01000000u) return (int)(c & 0xFFu);
     int R = (int)(c & 0xFFu), G = (int)((c >> 8) & 0xFFu), B = (int)((c >> 16) & 0xFFu);
     int best = 0; long bestd = -1;
     for (int i = 0; i < 256; i++) {
-        long dr = R - g_pal[i * 4 + 2], dg = G - g_pal[i * 4 + 1], db = B - g_pal[i * 4];
+        long dr = R - pal[i * 4 + 2], dg = G - pal[i * 4 + 1], db = B - pal[i * 4 + 0];
         long d = dr * dr + dg * dg + db * db;
         if (bestd < 0 || d < bestd) { bestd = d; best = i; }
     }
     return best;
 }
+static int colorref_to_index(uint32_t c) { return colorref_to_index_in(g_pal, c); }
 /* Stock brushes occupy the top three slots of the brush table, so they have
  * ordinary typed handles that CreateSolidBrush can never hand out. On an
  * 8-bpp device the white brush is palette index 255 and the black brush
@@ -367,14 +436,15 @@ static void brushes_ensure_stock(void) {
     g_brushes[STOCK_NULL_SLOT].used = 1;  g_brushes[STOCK_NULL_SLOT].color = 0xFFFFFFFFu;
 }
 /* brush handle → palette index; -1 = paints nothing */
-static int brush_index(uint16_t hb) {
+static int brush_index_in(const uint8_t *pal, uint16_t hb) {
     brushes_ensure_stock();
     if ((hb & 0xFF00u) != 0x0200u) return -1;
     int i = (int)(hb & 0xFFu) - 1;
     if (i < 0 || i >= MAXOBJ || !g_brushes[i].used) return -1;
     if (g_brushes[i].color == 0xFFFFFFFFu) return -1;
-    return colorref_to_index(g_brushes[i].color);
+    return colorref_to_index_in(pal, g_brushes[i].color);
 }
+static int brush_index(uint16_t hb) { return brush_index_in(g_pal, hb); }
 
 /* The white stock brush's handle — a class's COLOR_WINDOW+1 background. */
 uint16_t hwh_gdi_stock_white_brush(void) {
@@ -548,8 +618,11 @@ static struct gsurf dc_surface(uint16_t hdc) {
     int b = g_dcs[i].cur_bmp;
     if (b >= 1 && g_bmps[b].used) { s.px = g_bmps[b].bits; s.w = g_bmps[b].w; s.h = g_bmps[b].h; }
     else {
-        if (!g_dcs[i].buf) g_dcs[i].buf = calloc(640 * 460, 1);
-        s.px = g_dcs[i].buf; s.w = 640; s.h = 460;
+        if (!g_dcs[i].buf) {
+            g_dcs[i].buf = calloc((size_t)g_dcs[i].w * g_dcs[i].h, 1);
+            if (g_dcs[i].buf && g_dcs[i].is_printer) memset(g_dcs[i].buf, 255, (size_t)g_dcs[i].w * g_dcs[i].h);
+        }
+        s.px = g_dcs[i].buf; s.w = g_dcs[i].w; s.h = g_dcs[i].h;
     }
     return s;
 }
@@ -566,7 +639,7 @@ static uint8_t *dc_pixels(uint16_t hdc) {
  * found no surface, and every FillRect of the engine's drew nothing. */
 void gdi_fillrect(CPU *cpu) {
     uint16_t hdc = a16(cpu, 6), rseg = a16(cpu, 4), roff = a16(cpu, 2);
-    int color = brush_index(a16(cpu, 0));
+    int color = brush_index_in(dc_pal(dc_index(hdc)), a16(cpu, 0));
     struct gsurf D = dc_surface(hdc);
     if (color >= 0 && D.px && rseg) {
         int l = (int16_t)mem_read16(cpu, rseg, roff), t = (int16_t)mem_read16(cpu, rseg, (uint16_t)(roff + 2));
@@ -623,12 +696,11 @@ static int dib_decode_header(CPU *cpu, uint16_t biseg, uint16_t bioff, struct gd
 static int dib_stride(const struct gdib *D) { return (D->w * D->bpp + 31) / 32 * 4; }
 
 /* nearest realized-palette (g_pal, BGRA) index for an RGB triple */
-static uint8_t dib_nearest(int R, int G, int B) {
-    extern uint8_t g_pal[256 * 4];
+static uint8_t dib_nearest(const uint8_t *pal, int R, int G, int B) {
     uint8_t best_i = 0;
     unsigned best = 0xFFFFFFFFu;
     for (unsigned i = 0; i < 256; i++) {
-        int dr = (int)g_pal[i*4+2] - R, dg = (int)g_pal[i*4+1] - G, db = (int)g_pal[i*4+0] - B;
+        int dr = (int)pal[i*4+2] - R, dg = (int)pal[i*4+1] - G, db = (int)pal[i*4+0] - B;
         unsigned d = (unsigned)(dr*dr + dg*dg + db*db);
         if (d < best) { best = d; best_i = (uint8_t)i; }
     }
@@ -652,7 +724,7 @@ void gdi_invertrect(CPU *cpu) {
             extern uint8_t g_pal[256 * 4];
             uint8_t inv[256];
             for (unsigned i = 0; i < 256; i++)
-                inv[i] = dib_nearest(255 - g_pal[i * 4 + 2], 255 - g_pal[i * 4 + 1], 255 - g_pal[i * 4]);
+                inv[i] = dib_nearest(g_pal, 255 - g_pal[i * 4 + 2], 255 - g_pal[i * 4 + 1], 255 - g_pal[i * 4]);
             for (int y = t; y < b; y++)
                 for (int x = l; x < r; x++)
                     D.px[(size_t)y * D.w + x] = inv[D.px[(size_t)y * D.w + x]];
@@ -667,7 +739,7 @@ void gdi_invertrect(CPU *cpu) {
 
 /* one DIB pixel at (x, row) — 8-bpp = the index; 1-bpp = the bit expanded;
  * 4/24-bpp = mapped to the nearest realized-palette entry */
-static uint8_t dib_pixel(const struct gdib *D, uint8_t *bits, int x, int row) {
+static uint8_t dib_pixel(const struct gdib *D, uint8_t *bits, int x, int row, const uint8_t *pal) {
     int drow = D->bottom_up ? (D->h - 1 - row) : row;
     uint8_t *p = bits + (size_t)drow * dib_stride(D);
     switch (D->bpp) {
@@ -679,12 +751,12 @@ static uint8_t dib_pixel(const struct gdib *D, uint8_t *bits, int x, int row) {
         if (v >= (unsigned)D->pal_n) return 0;
         {
             int R = D->pal[v*3+0], G = D->pal[v*3+1], B = D->pal[v*3+2];
-            return dib_nearest(R, G, B);
+            return dib_nearest(pal, R, G, B);
         }
     }
     case 24: {
         int B = p[x*3+0], G = p[x*3+1], R = p[x*3+2];
-        return dib_nearest(R, G, B);
+        return dib_nearest(pal, R, G, B);
     }
     default: return 0;
     }
@@ -693,7 +765,7 @@ static uint8_t dib_pixel(const struct gdib *D, uint8_t *bits, int x, int row) {
 /* blit the DIB region [sx, sy, dw, dh] onto the surface at (dx, dy), 1:1,
  * both rects clipped; returns the rows drawn */
 static int dib_blit(struct gsurf *D, int dx, int dy, int dw, int dh,
-                    const struct gdib *S, uint8_t *bits, int sx, int sy, const int *clip) {
+                    const struct gdib *S, uint8_t *bits, int sx, int sy, const int *clip, const uint8_t *pal) {
     /* clip: the destination DC's clip rectangle (l, t, r, b in device units), or NULL */
     if (!D->px || !bits) return 0;
     int rows = 0;
@@ -709,7 +781,7 @@ static int dib_blit(struct gsurf *D, int dx, int dy, int dw, int dh,
             if (clip && (dcol < clip[0] || dcol >= clip[2])) continue;
             int scol = sx + c;
             if (scol < 0 || scol >= S->w) continue;
-            D->px[(size_t)drow * D->w + dcol] = dib_pixel(S, bits, scol, srow);
+            D->px[(size_t)drow * D->w + dcol] = dib_pixel(S, bits, scol, srow, pal);
         }
         rows++;
     }
@@ -995,8 +1067,41 @@ void GDI_SETBKMODE(CPU *cpu) {
 void GDI_SETSTRETCHBLTMODE(CPU *cpu) { ret16(cpu, 1, 4); }
 
 /* ── GetDeviceCaps ── */
-void GDI_GETDEVICECAPS(CPU *cpu) {
+/* what the printer answers GetDeviceCaps with: a 300-dpi raster printer of
+ * 256 colours on US Letter, no unprintable margin, no banding */
+static int printer_cap(int cap) {
+    switch (cap) {
+    case 2:   return 2;          /* TECHNOLOGY: DT_RASPRINTER */
+    case 4:   return 2159;       /* HORZSIZE, mm */
+    case 6:   return 2794;       /* VERTSIZE, mm */
+    case 8:   return PRINT_W;    /* HORZRES */
+    case 10:  return PRINT_H;    /* VERTRES */
+    case 12:  return 8;          /* BITSPIXEL */
+    case 14:  return 1;          /* PLANES */
+    case 16:  return -1;         /* NUMBRUSHES: as many as needed */
+    case 18:  return 8;          /* NUMPENS */
+    case 22:  return 1;          /* NUMFONTS */
+    case 24:  return 256;        /* NUMCOLORS: the colour table's size */
+    case 28: case 30: case 32: return -1;   /* CURVECAPS, LINECAPS, POLYGONALCAPS: all */
+    case 34:  return 0x7C31;     /* TEXTCAPS: character output, any escapement, GDI does the alphabets */
+    case 36:  return 1;          /* CLIPCAPS: CP_RECTANGLE */
+    case 38:  return 0x2819;     /* RASTERCAPS: BitBlt, StretchBlt, DIBs; no RC_BANDING */
+    case 40: case 42: case 44: return PRINT_DPI;   /* ASPECTX, ASPECTXY, ASPECTY */
+    case 88: case 90: return PRINT_DPI;           /* LOGPIXELSX, LOGPIXELSY */
+    case 104: return 256;        /* SIZEPALETTE */
+    case 106: return 0;          /* NUMRESERVED */
+    case 108: return 24;         /* COLORRES */
+    case 110: return PRINT_W;    /* PHYSICALWIDTH */
+    case 111: return PRINT_H;    /* PHYSICALHEIGHT */
+    case 112: case 113: return 0;  /* PHYSICALOFFSETX, PHYSICALOFFSETY */
+    case 114: case 115: return 0;  /* SCALINGFACTORX, SCALINGFACTORY */
+    default:  return 0;
+    }
+}
+void GDI_GETDEVICECAPS(CPU *cpu) {           /* (nIndex@0, hDC@2) */
     uint16_t cap = a16(cpu, 0);
+    int di = dc_index(a16(cpu, 2));
+    if (di >= 0 && g_dcs[di].is_printer) { ret16(cpu, (uint16_t)printer_cap(cap), 4); return; }
     /* HORZRES=8 → 640, VERTRES=10 → 460, BITSPIXEL=12 → 8, PLANES=14 → 1 */
     switch (cap) {
         case 8: ret16(cpu, 640, 4); break;
@@ -1026,13 +1131,13 @@ static void blt_seed_live(CPU *cpu) {
 /* the palette index a DC's brush paints with; -1 = it paints nothing (hollow) */
 static int dc_brush_index(int di) {
     if (di < 0 || g_dcs[di].cur_brush < 0) return 0xFF;      /* default: the white stock brush */
-    return brush_index(HBRUSH_H(g_dcs[di].cur_brush + 1));
+    return brush_index_in(dc_pal(di), HBRUSH_H(g_dcs[di].cur_brush + 1));
 }
 /* Color → monochrome blits turn the source DC's background color into white
  * (1) and every other color into black; an unset background is white. */
 static uint8_t dc_bk_index(uint16_t hdc) {
     int i = dc_index(hdc);
-    if (i >= 0 && g_dcs[i].bk_set) return (uint8_t)colorref_to_index(g_dcs[i].bk_color);
+    if (i >= 0 && g_dcs[i].bk_set) return (uint8_t)colorref_to_index_in(dc_pal(i), g_dcs[i].bk_color);
     return 0xFF;
 }
 /* A raster op by its 8-bit index — bits 16–23 of the DWORD the API takes
@@ -1447,7 +1552,7 @@ static void gdi_text_blit(uint16_t hdc, int x, int y, const char *text) {
     /* the text color: the engine's SetTextColor when it set one on this DC,
      * else the bright index the bring-up bitmap font always used */
     uint8_t col = 0x0F;
-    if (di >= 0 && g_dcs[di].txt_set) col = (uint8_t)colorref_to_index(g_dcs[di].txt_color);
+    if (di >= 0 && g_dcs[di].txt_set) col = (uint8_t)colorref_to_index_in(dc_pal(di), g_dcs[di].txt_color);
     /* A DC with no font selected draws in the system font, as a DC does on
      * Windows: Win95's is MS Sans Serif at 13 px (ascent 10, descent 3) —
      * the face and metrics of the engine's own "MS Sans Serif" request. The
@@ -1478,7 +1583,7 @@ static void gdi_text_blit(uint16_t hdc, int x, int y, const char *text) {
     hwh_font_metrics(f, &h, NULL, NULL, NULL, NULL, NULL);
     if (adv <= 0 || h <= 0) return;
     if (di >= 0 && g_dcs[di].bk_mode == 2 && g_dcs[di].bk_set) {   /* OPAQUE */
-        uint8_t bg = (uint8_t)colorref_to_index(g_dcs[di].bk_color);
+        uint8_t bg = (uint8_t)colorref_to_index_in(dc_pal(di), g_dcs[di].bk_color);
         for (int r = 0; r < h; r++) {
             int py = y + r;
             if (py < ct || py >= cb) continue;
@@ -1560,7 +1665,7 @@ void GDI_STRETCHDIBITS(CPU *cpu) {
                 S.w, S.h, S.bpp, hdc, dx, dy, dw, dh); }
     int clipbox[4];
     const int *clip = dc_clip(hdc, &clipbox[0], &clipbox[1], &clipbox[2], &clipbox[3]) ? clipbox : NULL;
-    int rows = dib_blit(&D, dx, dy, dw, dh, &S, bits, sx, sy, clip);
+    int rows = dib_blit(&D, dx, dy, dw, dh, &S, bits, sx, sy, clip, dc_pal(dc_index(hdc)));
     ret(cpu, 32);
     cpu->ax = (uint16_t)rows; cpu->dx = 0;
 }
@@ -1583,7 +1688,7 @@ void GDI_SETDIBITS(CPU *cpu) {
     }
     struct gsurf B = { g_bmps[bi].bits, g_bmps[bi].w, g_bmps[bi].h };
     int rows = (lines && lines <= S.h) ? lines : S.h;
-    int drawn = dib_blit(&B, 0, start, S.w, rows, &S, bits, 0, start, NULL);
+    int drawn = dib_blit(&B, 0, start, S.w, rows, &S, bits, 0, start, NULL, g_pal);
     { /* confirmation: the 1-bpp sprite masks fill here (previously
        * inferred from the lift site only) — log the first 8. */
       static int sn; if (sn++ < 8) {
@@ -1614,7 +1719,7 @@ void GDI_SETDIBITSTODEVICE(CPU *cpu) {
                 sn, hdc, dx, dy, sw, sh, sx, sy, S.w, S.h, S.bpp, bfseg, bfoff); }
     int clipbox[4];
     const int *clip = dc_clip(hdc, &clipbox[0], &clipbox[1], &clipbox[2], &clipbox[3]) ? clipbox : NULL;
-    int rows = dib_blit(&D, dx, dy, sw, sh, &S, bits, sx, sy, clip);
+    int rows = dib_blit(&D, dx, dy, sw, sh, &S, bits, sx, sy, clip, dc_pal(dc_index(hdc)));
     ret16(cpu, (uint16_t)rows, 28);
 }
 
@@ -1681,7 +1786,7 @@ void GDI_CREATEDIBITMAP(CPU *cpu) {
     if (init_lo & 4 /* CBM_INIT */) {
         uint8_t *bits = gflat(cpu, bfseg, bfoff);
         struct gsurf B = { g_bmps[idx-1].bits, S.w, S.h };
-        dib_blit(&B, 0, 0, S.w, S.h, &S, bits, 0, 0, NULL);
+        dib_blit(&B, 0, 0, S.w, S.h, &S, bits, 0, 0, NULL, g_pal);
     }
     ret16(cpu, HBMP(idx), 20);
 }
@@ -1765,7 +1870,9 @@ void GDI_CREATEFONTINDIRECT(CPU *cpu) {
     }
     ret16(cpu, idx ? HFNT(idx) : 1, 4);
 }
-void GDI_CREATEIC(CPU *cpu) { ret16(cpu, 0, 16); }
+void GDI_CREATEIC(CPU *cpu) {               /* (lpDriverName@12/14, lpDeviceName@8/10, lpOutput@4/6, lpInitData@0/2) */
+    ret16(cpu, dc_new(cpu, "CreateIC"), 16);
+}
 /* ── Logical palettes (the objects and the law are declared with the DCs) ── */
 static struct hpal *pal_of(uint16_t hpal) {
     if ((hpal & 0xFF00u) != PAL_BASE) return NULL;
@@ -1990,12 +2097,212 @@ void GDI_GETTEXTMETRICS(CPU *cpu) {
     ret16(cpu, 1, 6);
 }
 void GDI_ROUNDRECT(CPU *cpu) { ret16(cpu, 1, 14); }
-void GDI_ESCAPE(CPU *cpu) { ret16(cpu, 0, 14); }
-void GDI_STARTDOC(CPU *cpu) { ret16(cpu, 1, 6); }
-void GDI_STARTPAGE(CPU *cpu) { ret16(cpu, 1, 2); }
-void GDI_ENDDOC(CPU *cpu) { ret16(cpu, 1, 2); }
-void GDI_ENDPAGE(CPU *cpu) { ret16(cpu, 1, 2); }
-void GDI_SETABORTPROC(CPU *cpu) { ret16(cpu, 1, 6); }
+/* ── Printing ──
+ * The Win16 Pascal frames: Escape(lpOutData@0/2, lpInData@4/6, cbInput@8,
+ * nEscape@0xA, hdc@0xC); StartDoc(lpDocInfo@0/2, hdc@4);
+ * StartPage, EndPage, EndDoc (hdc@0); SetAbortProc(proc@0/2, hdc@4).
+ * A page is the printer DC's surface as it stood at EndPage; EndDoc hands
+ * the job's pages to the shell. The abort proc is the engine's own: asked
+ * between pages, as a driver asks, it brings up the PRINTING box and
+ * answers whether to go on. */
+static uint8_t **g_pages;          /* the job's pages so far, g_job_w × g_job_h each */
+static int g_npages, g_pages_cap, g_job_w, g_job_h, g_job_aborted;
+static uint16_t g_job_dc;          /* the DC StartDoc was given; 0 = no job */
+static char g_job_title[64];
+static uint16_t g_abort_seg, g_abort_off;
+
+extern CPU *g_cpup;                                 /* the live CPU (cpu_platform.c) */
+extern void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off);
+static int print_log(void) {
+    static int on = -1;
+    if (on < 0) on = getenv("RECOMP_LOG_PRINT") ? 1 : 0;
+    return on;
+}
+static void pages_free(void) {
+    for (int i = 0; i < g_npages; i++) free(g_pages[i]);
+    free(g_pages);
+    g_pages = NULL; g_npages = g_pages_cap = 0;
+}
+/* the printer DC's index when hdc is one in a job, else -1 */
+static int job_dc_index(uint16_t hdc) {
+    int di = dc_index(hdc);
+    return (di >= 0 && g_dcs[di].used && g_dcs[di].is_printer) ? di : -1;
+}
+static int print_poll_abort(void) {
+    if (!g_abort_seg) return 1;
+    CPU *cpu = g_cpup;
+    uint16_t sp0 = cpu->sp;
+    push16(cpu, g_job_dc);
+    push16(cpu, 0);                       /* the error code: none */
+    push16(cpu, cpu->cs); push16(cpu, 0x0000);   /* a fake far return; the proc cleans its frame */
+    dispatch_far(cpu, g_abort_seg, g_abort_off);
+    cpu->sp = sp0;
+    return cpu->ax != 0;
+}
+void GDI_ESCAPE(CPU *cpu) {
+    uint16_t hdc = a16(cpu, 0xC);
+    int esc = (int16_t)a16(cpu, 0xA);
+    uint16_t oseg = a16(cpu, 2), ooff = a16(cpu, 0);
+    int printer = job_dc_index(hdc) >= 0;
+    int r = 1;
+    switch (esc) {
+    case 12:   /* GETPHYSPAGESIZE: a POINT in device units */
+        if (printer && oseg) {
+            mem_write16(cpu, oseg, ooff, PRINT_W);
+            mem_write16(cpu, oseg, (uint16_t)(ooff + 2), PRINT_H);
+        }
+        break;
+    case 13:   /* GETPRINTINGOFFSET: the unprintable margin — none here */
+        if (printer && oseg) {
+            mem_write16(cpu, oseg, ooff, 0);
+            mem_write16(cpu, oseg, (uint16_t)(ooff + 2), 0);
+        }
+        break;
+    case 3:    /* NEXTBAND: the page prints whole */
+        r = 0;
+        break;
+    default: break;
+    }
+    if (print_log()) fprintf(stderr, "[print] Escape(%d) hdc=%04X -> %d\n", esc, hdc, r);
+    ret16(cpu, (uint16_t)r, 14);
+}
+void GDI_STARTDOC(CPU *cpu) {               /* (lpDocInfo@0/2, hdc@4) */
+    uint16_t hdc = a16(cpu, 4), iseg = a16(cpu, 2), ioff = a16(cpu, 0);
+    pages_free();
+    g_job_dc = hdc; g_job_aborted = 0; g_job_w = g_job_h = 0;
+    g_job_title[0] = 0;
+    if (iseg) {                            /* DOCINFO: cbSize, lpszDocName, lpszOutput */
+        uint16_t nseg = mem_read16(cpu, iseg, (uint16_t)(ioff + 4)), noff = mem_read16(cpu, iseg, (uint16_t)(ioff + 2));
+        int k = 0;
+        for (; nseg && k < (int)sizeof g_job_title - 1; k++) {
+            uint8_t c = mem_read8(cpu, nseg, (uint16_t)(noff + k));
+            if (!c) break;
+            g_job_title[k] = (char)c;
+        }
+        g_job_title[k] = 0;
+    }
+    if (print_log()) fprintf(stderr, "[print] StartDoc hdc=%04X \"%s\"\n", hdc, g_job_title);
+    print_poll_abort();
+    ret16(cpu, 1, 6);
+}
+void GDI_STARTPAGE(CPU *cpu) {
+    uint16_t hdc = a16(cpu, 0);
+    if (job_dc_index(hdc) >= 0) {
+        struct gsurf S = dc_surface(hdc);
+        if (S.px) memset(S.px, 255, (size_t)S.w * S.h);     /* a fresh sheet, paper white */
+        g_job_w = S.w; g_job_h = S.h;
+    }
+    g_job_aborted = !print_poll_abort();
+    if (print_log() && g_job_aborted) fprintf(stderr, "[print] StartPage: the abort proc said stop\n");
+    ret16(cpu, g_job_aborted ? (uint16_t)-1 : 1, 2);
+}
+void GDI_ENDPAGE(CPU *cpu) {
+    uint16_t hdc = a16(cpu, 0);
+    if (job_dc_index(hdc) >= 0) {
+        struct gsurf S = dc_surface(hdc);
+        if (S.px && !g_job_aborted) {
+            if (g_npages == g_pages_cap) {
+                int cap = g_pages_cap ? g_pages_cap * 2 : 4;
+                uint8_t **p = (uint8_t **)realloc(g_pages, (size_t)cap * sizeof *p);
+                if (p) { g_pages = p; g_pages_cap = cap; }
+            }
+            if (g_npages < g_pages_cap) {
+                uint8_t *page = (uint8_t *)malloc((size_t)S.w * S.h);
+                if (page) { memcpy(page, S.px, (size_t)S.w * S.h); g_pages[g_npages++] = page; }
+            }
+        }
+    }
+    if (print_log()) fprintf(stderr, "[print] EndPage hdc=%04X -> page %d\n", hdc, g_npages);
+    ret16(cpu, 1, 2);
+}
+void GDI_ENDDOC(CPU *cpu) {
+    uint16_t hdc = a16(cpu, 0);
+    extern int hwh_app_print_pages(const char *title, const uint8_t * const *pages, int n, int w, int h,
+                                   int dpi, const uint8_t *pal_bgra);
+    if (print_log()) fprintf(stderr, "[print] EndDoc hdc=%04X pages=%d %dx%d%s\n",
+                             hdc, g_npages, g_job_w, g_job_h, g_job_aborted ? " (aborted)" : "");
+    if (!g_job_aborted && g_npages > 0)
+        hwh_app_print_pages(g_job_title, (const uint8_t * const *)g_pages, g_npages, g_job_w, g_job_h,
+                            PRINT_DPI, g_print_pal);
+    pages_free();
+    g_job_dc = 0;
+    ret16(cpu, 1, 2);
+}
+void GDI_SETABORTPROC(CPU *cpu) {           /* (proc@0/2, hdc@4) */
+    g_abort_off = a16(cpu, 0); g_abort_seg = a16(cpu, 2);
+    ret16(cpu, 1, 6);
+}
+/* The Win16 PRINTDLG: lStructSize@0, hwndOwner@4, hDevMode@6, hDevNames@8,
+ * hDC@0xA, Flags@0xC, nFromPage@0x10, nToPage@0x12, nMinPage@0x14,
+ * nMaxPage@0x16, nCopies@0x18. PD_PRINTSETUP (0x40) asks for the page
+ * setup sheet and no DC; PD_RETURNDC (0x100) for a printer DC. The
+ * DEVMODE and DEVNAMES it hands back are GlobalAlloc'd blocks, as the
+ * dialog's are: the DEVNAMES names the driver, the device and the port,
+ * the DEVMODE is the 3.0 record with the page set up portrait on Letter.
+ * RECOMP_PRINT_AUTO answers OK with no panel (a scripted run's route);
+ * a background run without it opens nothing and cancels. */
+void COMMDLG_PRINTDLG(CPU *cpu) {
+    extern uint16_t hal_global_alloc(uint32_t bytes, uint16_t wflags);
+    extern int hwh_app_print_dialog(int setup, char *device, int device_sz, int *from, int *to, int *copies);
+    uint16_t seg = a16(cpu, 2), off = a16(cpu, 0);
+    if (!seg) { ret16(cpu, 0, 4); return; }
+    uint32_t flags = mem_read32(cpu, seg, off + 0x0C);
+    int setup = (flags & 0x40) != 0;
+    int from = mem_read16(cpu, seg, (uint16_t)(off + 0x10)), to = mem_read16(cpu, seg, (uint16_t)(off + 0x12));
+    int copies = mem_read16(cpu, seg, (uint16_t)(off + 0x18));
+    char device[32] = "Hollywood High Printer";
+    const char *auto_answer = getenv("RECOMP_PRINT_AUTO");
+    int ok = 0;
+    if (auto_answer && *auto_answer) ok = 1;
+    else if (!getenv("RECOMP_BACKGROUND")) ok = hwh_app_print_dialog(setup, device, sizeof device, &from, &to, &copies);
+    fprintf(stderr, "[commdlg] PrintDlg flags=%08lX (%s) -> %s\n", (unsigned long)flags,
+            setup ? "Print Setup" : "Print", ok ? "ok" : "cancelled");
+    if (!ok) { ret16(cpu, 0, 4); return; }
+
+    uint16_t dn = hal_global_alloc(64, 0x0040), dm = hal_global_alloc(132, 0x0040);
+    if (!dn || !dm) { ret16(cpu, 0, 4); return; }
+    {   /* DEVNAMES: four offsets, then the driver, the device and the port */
+        uint8_t *d = gflat(cpu, dn, 0);
+        const char *names[3] = { "WINSPOOL", device, "PORTPROMPT:" };
+        int pos = 8;
+        for (int i = 0; i < 3; i++) {
+            size_t len = strlen(names[i]) + 1;
+            d[i * 2] = (uint8_t)pos; d[i * 2 + 1] = (uint8_t)(pos >> 8);
+            memcpy(d + pos, names[i], len);
+            pos += (int)len;
+        }
+        d[6] = 1;                                    /* wDefault: DN_DEFAULTPRINTER */
+    }
+    {   /* DEVMODE */
+        uint8_t *m = gflat(cpu, dm, 0);              /* GMEM_ZEROINIT: every field 0 */
+        size_t n = strlen(device);
+        memcpy(m, device, n < 32 ? n : 31);
+        mem_write16(cpu, dm, 32, 0x0300);            /* dmSpecVersion */
+        mem_write16(cpu, dm, 34, 0x0300);            /* dmDriverVersion */
+        mem_write16(cpu, dm, 36, 68);                /* dmSize */
+        mem_write16(cpu, dm, 40, 0x0001 | 0x0002 | 0x0100 | 0x0800);   /* orientation, paper, copies, quality */
+        mem_write16(cpu, dm, 44, 1);                 /* dmOrientation: portrait */
+        mem_write16(cpu, dm, 46, 1);                 /* dmPaperSize: Letter */
+        mem_write16(cpu, dm, 52, 100);               /* dmScale */
+        mem_write16(cpu, dm, 54, (uint16_t)copies);  /* dmCopies */
+        mem_write16(cpu, dm, 56, 7);                 /* dmDefaultSource: automatic */
+        mem_write16(cpu, dm, 58, PRINT_DPI);         /* dmPrintQuality, dots to the inch */
+        mem_write16(cpu, dm, 60, 1);                 /* dmColor: colour */
+        mem_write16(cpu, dm, 62, 1);                 /* dmDuplex: simplex */
+    }
+    mem_write16(cpu, seg, (uint16_t)(off + 6), dm);
+    mem_write16(cpu, seg, (uint16_t)(off + 8), dn);
+    if (!setup && (flags & 0x0100)) {
+        uint16_t h = dc_alloc(1, "PrintDlg DC");
+        mem_write16(cpu, seg, (uint16_t)(off + 0x0A), h);
+    }
+    if (flags & 0x2) {                               /* PD_PAGENUMS: the range asked for */
+        mem_write16(cpu, seg, (uint16_t)(off + 0x10), (uint16_t)from);
+        mem_write16(cpu, seg, (uint16_t)(off + 0x12), (uint16_t)to);
+    }
+    mem_write16(cpu, seg, (uint16_t)(off + 0x18), (uint16_t)copies);
+    ret16(cpu, 1, 4);
+}
 void GDI_UNREALIZEOBJECT(CPU *cpu) { ret16(cpu, 1, 2); }
 void GDI_GETSYSTEMPALETTEENTRIES(CPU *cpu) { ret16(cpu, 0, 10); }
 void GDI_GETSYSTEMPALETTEUSE(CPU *cpu) { ret16(cpu, 0, 2); }

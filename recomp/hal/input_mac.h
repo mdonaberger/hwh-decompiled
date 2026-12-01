@@ -30,6 +30,10 @@ int hal_win_get(uint16_t hwnd, struct hal_win *out);
 int hal_win_count(void);
 /* Give a window's text a new value, as its control's shows now. */
 void hal_win_set_title(uint16_t hwnd, const char *text);
+/* Move a child window within its parent's client area without the engine
+ * knowing: the control that moved it moves it back (a combo's window,
+ * while its list is open over its field — controls_mac.c). */
+void hal_win_shift(uint16_t hwnd, int dx, int dy);
 uint16_t hal_win_hwnd(int index);
 /* Queue a message for the guest's message loop (PeekMessage/GetMessage). */
 void hal_msg_post(uint16_t hwnd, uint16_t msg, uint16_t wp, uint32_t lp);

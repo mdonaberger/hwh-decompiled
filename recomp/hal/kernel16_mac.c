@@ -123,9 +123,7 @@ static uint16_t g_next_sel;
  * code walks past 0xFFFF by adding to the selector (__AHINCR model), and
  * without the tiles every access past the first 64 KB lands in the guard.
  * law: pcrecomp runtime/win16/cpu.h:845 cpu_tile_selectors. */
-void KERNEL_GLOBALALLOC(CPU *cpu) {
-    uint16_t wflags = a16(cpu, 4);
-    uint32_t bytes = a32(cpu, 0);
+uint16_t hal_global_alloc(uint32_t bytes, uint16_t wflags) {
     CPU *c = hal_cpu();
     uint32_t base = (c->heap_next + 0xFu) & ~0xFu;
     if (bytes == 0) bytes = 16;
@@ -159,6 +157,10 @@ void KERNEL_GLOBALALLOC(CPU *cpu) {
         fprintf(stderr, "[kernel16] GlobalAlloc FAIL %u bytes (base %06X + %u > heap_end %06X, next_sel %04X) -> sel 0\n",
                 bytes, base, bytes, c->heap_end, c->next_sel);
     }
+    return sel;
+}
+void KERNEL_GLOBALALLOC(CPU *cpu) {
+    uint16_t sel = hal_global_alloc(a32(cpu, 0), a16(cpu, 4));
     cpu->ax = sel;
     if (sel) cpu->flags &= ~FLAG_CF; else cpu->flags |= FLAG_CF;
     ret(cpu, 6);

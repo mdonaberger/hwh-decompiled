@@ -14308,7 +14308,7 @@ tick 230 is the same picture as its twin — the title over the cockpit —
 with the title glyphs' edges and the Mac's pointer on the projector button
 as the difference.
 
-## 2026-11-30, night: the static colours — the arcade's green wall, the Character bar's yellow outline
+## 2026-11-30, night: the two palette anchors — the arcade's green wall, the Character bar's yellow outline
 
 **DEMO's arcade scene had no twin.** Fourteen percent of its Mac frames
 (ticks 1560–1620 and 1800–1920, 3.08–3.20) had none under 2.5: the
@@ -14321,41 +14321,171 @@ too: `extracted/SCENES2/images/360_360.png` (the dumper's decode) has
 **Where the green comes from.** The wall is drawn at logical index 0. The
 palette the engine realizes into the display (its fourth `CreatePalette`
 in a lobby run) carries (03 27 00) at 0 and yellow (FF FF 00) at 255, and
-`hwh_pal_realize` copied all 256 entries as written. In Windows those two
-values never reach the screen: entries 0–9 and 246–255 of the system
-palette are the twenty static colours, and a foreground palette's entry
-at one of those positions shows the static colour, whatever its own (the
-grey-ramp artifact: greys parked at 1–9 come out dark red, green, …). The
-engine counts on it — it parks its colour nearest each static one in that
-slot (dark red B70000 at 1, off-white F5F5F5 at 80 afterwards), which
-only makes sense if the position decides — and its own table of reserved
-slots (`HH16.EXE`'s strings; `hollywood-asset-dumper/src/palette.rs`)
-names the Windows 95 set by its distinctive entries: (192,220,192),
-(164,200,240), (255,251,240), (160,160,164).
+`hwh_pal_realize` copied all 256 entries as written — which is what
+Windows does with them. The Palette Manager maps a foreground palette *by
+colour*: for each entry the closest system colour, an exact match if there
+is one, else a free slot, else the nearest (Riemersma, "The Microsoft
+Windows Palette Manager", after Ron Gery's 1992 article); the twenty
+static colours only keep their slots from being reused. So on a
+256-colour Windows 95 the wall is (3,39,0) and the Character bar carries
+its yellow outline, and on a 16-bit display the same: the original shows
+the engine's palette as written. The Mac master differs at exactly those
+two anchors: its wall is black, its Character bar has no outline.
 
-**Fix.** `hwh_pal_realize` (`recomp/hal/gdi16_mac.c`) keeps the static
-colours at the twenty positions: the Windows 95 set, which differs from
-the engine's table at 1–6 ((128,0,0) … against the engine's 191) and at 9
-((166,202,240) against (164,200,240)) — the engine's numbers are its
-nearest-match targets, not the display's.
+**First attempt, wrong and withdrawn: the twenty static colours by
+position.** Forcing them (`0–9`, `246–255` to the Windows 95 set) moved
+BIOCLASS from 5.89 to 6.45, PHILNED from 5.08 to 5.44, DEMO from 5.09 to
+5.36 and 005 from 1.84 to 1.91 against the masters: they show the engine's
+colours at the other eighteen as written — (231,0,0) at 249, (244,71,176)
+at 253 — where Windows would show (255,0,0) and (255,0,255). (The
+engine's own table of reserved slots, `HH16.EXE`'s strings and
+`hollywood-asset-dumper/src/palette.rs`, parks its nearest colour in each;
+its numbers are the targets it matched against, not the display's — its
+164,200,240 is the "pastel blue" of some drivers, the article notes.)
+
+**Fix.** `hwh_pal_realize` (`recomp/hal/gdi16_mac.c`) keeps the engine's
+entries as written and forces the two anchors only: entry 0 black, entry
+255 white — the master's rendering, and the dumper's law for an image's
+index 0 (it renders black). In Windows 95 these two are the first and last
+of the static colours, the two DirectX never frees; a Windows-faithful
+port would show the engine's green and yellow there. Two lines to change,
+if that is wanted.
 
 **Measured, lobby and arcade** (`22:click,160,354`, the arcade setting):
-the wall is (0,0,0), was (3,39,0); and the Character bar's yellow outline
-is gone — it was the engine's yellow at 255, shown as written. The Mac
-lobby (`user-recording-1108` f00301; client origin (362,212) in that
-recording, not the plays' (316,87)) has no yellow outline; the port had
-carried one in every capture. The other static slots move small counts:
-pink (244,71,176) → magenta at 253 (89 px, the setting thumbnails),
-(10,212,26) → (0,128,0) at 2 (22 px), (231,0,0) → (255,0,0) at 249
-(190 px), navy (5,16,78) → blue at 252 (353 px, the right panel's shadow
-dither).
+the wall is (0,0,0), was (3,39,0); the Character bar's yellow outline is
+gone, as in the Mac lobby (`user-recording-1108` f00301; client origin
+(362,212) in that recording, not the plays' (316,87)) — the port had
+carried one in every capture; the engine's navy (353 px) and pink (89 px)
+are back as written.
+
+**Measured, the five plays** (stock click route, 215 s, time-warped RGB
+median):
+
+| play | before | with the anchors |
+|---|---|---|
+| DEMO | 5.09, 187 of 187 | **4.84**, 187 of 187 |
+| JJFOOD | 5.61, 435 of 435 | **5.46**, 435 of 435 |
+| BIOCLASS | 5.89, 392 of 392 | 5.86, 388 of 392 |
+| 005 | 1.84, 353 of 353 | 1.83, 353 of 353 |
+| PHILNED | 5.08, 505 of 506 | **4.96**, 505 of 506 (a clean run; a first one, taken with other jobs on the machine, scored 5.29 at 364 of 506) |
+
+A reading withdrawn: that batch's PHILNED run (2,920 frames, 66 Mac
+frames unmatched) was taken for the stall recorded under "all five plays
+re-scored". It was not. The capture numbers frames by present, not by
+time — the engine served all 48 narrations and presented to 214.7 s — and
+the run had only reached the play's last pose later than its 215 s; twin
+scans were running on the machine at the time. The clean run above played
+whole. BIOCLASS's 388 of 392 are four Mac frames without a twin in the
+warp's reach, its largest gap between presents 0.57 s.
 
 **Not shown by the rig.** The stock's captures (`evidence/stock-menus`,
 `evidence/stock-lobby-rig`) reach the lobby's top-left corner only, at
-2× and scaled, and the border they show is untouched by the rule; the
-right panel, where the static slots are used, was never captured. The
-chrome's dither itself is the stock's: the border in those captures is
+2× and scaled, and say nothing of the palette's anchors. The chrome's
+dither they do show is the stock's own: the border in those captures is
 the same two-colour teal as the port's, where the Mac's panel is a smooth
 dark teal.
+
+## 2026-11-30, night: the pickers' lists scroll, and open over their field when the screen ends under them
+
+**Reported.** The mood picker showed happy … guilty and stopped: the rest
+of the list could not be reached — "any dropdown element".
+
+**Causes, three.** The native combo box (`recomp/hal/controls_mac.c`) drew
+its dropped list from the first row down and cut it at the window's
+height: no first standing row, no bar; the wheel was turned into arrow
+keys (`input_mac.c`), which change the choice. The two pickers stand at
+y = 289 in 200-px windows, so the list's last rows lay past the frame's
+bottom (460) — on Windows a dropdown that does not fit below opens above
+its field. And once a view had a bar and a wheel, every redraw clamped the
+first row back to the chosen row (`list_clamp`): neither the bar nor the
+wheel could move away from a selection — in the plain list box as well
+(the Actions picker, once a row is chosen).
+
+**Fix.** The dropped list has the list box's mechanism: a first standing
+row; a bar with a draggable thumb where the rows overflow (the rows'
+field narrowed by `LB_BAR`); the wheel as `WM_VSCROLL`/`WM_HSCROLL` to the
+picker itself — down, it scrolls the list; closed, it turns the choice
+over by a line, as before; the arrows, PageUp/PageDown, Home and End move
+a light that is brought into view, and Return takes it (a closed
+picker's arrows still change the choice at once). When the list does not
+stand whole below its field inside the parent's client area, the window is
+raised by the list's height for as long as the list is open
+(`hal_win_shift`, `user16_mac.c`; the field is then drawn at the window's
+bottom, the list over it) and comes back where the engine put it;
+`CB_GETDROPPEDCONTROLRECT` answers the list's true rectangle. A list that
+is open reads the pointer's live position (`hal_pointer_pos`) in its
+pointer messages: a release posted before the guest has handled the press
+carries coordinates against the window's old place, and the opening
+click's own release took a row. The clamps keep a view's first row in
+range only; a list box reveals its choice when the choice moves
+(`list_reveal`), a picker its light when the keys move it.
+
+**Verified by script** (`RECOMP_INPUT_FROM_BOOT=1`, editor → File > Open →
+JJFOOD, `RECOMP_LOG_MSG=1`, `RECOMP_CAPTURE` frames): the Character picker
+(23 names; field 20, rows 14, 12 whole, list 180) logs "list over the
+field, window raised -180" and opens on the chosen row; the opening click
+leaves it open; three wheel notches down and two back, a page from the
+bar, PageDown, Home (Narrator, Larry, Sid …) and End (… Anna, Ed) each
+show their rows; Return takes "Ed", a click takes "JJ". The mood picker
+(20 moods): wheeled to the end it shows guilty, paranoid, confused, bored,
+silly, panicked, pompous, content, reflective, wistful; a click takes
+"mischievous". The Actions picker (a `LISTBOX`, Ruth's fourteen) with
+"eat an ice cream" chosen: six notches reach "pause", two come back to
+"cry". Not seen on the real window by me.
+
+## 2026-11-30, night: File > Print and Print Setup
+
+**The stock's path** (the lift, `seg063`/`seg064` — OWL 2.x, Win16 Pascal
+frames): `PrintDlg(PD_PAGENUMS|PD_NOSELECTION|PD_RETURNDC)`, `CreateDC`
+from the `DEVNAMES`, `SetAbortProc`, `StartDoc(DOCINFO)`, `StartPage`,
+the page, `EndPage`, `EndDoc`; `Escape` 8 (two bytes in), 12
+`GETPHYSPAGESIZE`, 13 `GETPRINTINGOFFSET`, 3 `NEXTBAND`. Print Setup is
+`PrintDlg(PD_PRINTSETUP)`, then `CreateIC`. The help says only: "Use the
+Print command under the File menu to print out your script."
+
+**What the port had.** `PrintDlg` a stub answering 0; `CreateIC` 0; every
+`CreateDC` an offscreen 640×460 DC; the print calls answered 1 and drew
+nothing.
+
+**Fix.** A printer DC (`gdi16_mac.c`): any driver but DISPLAY, `CreateIC`,
+or the DC `PrintDlg` returns — a page 2550×3300 at 300 dpi filled paper
+white, its colours chosen from a palette of its own (black 0, white 255,
+the VGA colours, a 6-step cube, greys) through every path that took
+`g_pal` (`dc_pal`: fills, brushes, text, the DIB blits); `GetDeviceCaps`
+from a table (Letter, 300 dpi, no banding, no unprintable margin). The
+job: `StartPage` clears the sheet, `EndPage` keeps it, `EndDoc` hands the
+pages to the shell; the abort proc is the engine's, asked between pages as
+a driver asks. `PrintDlg` (`COMMDLG_PRINTDLG`, out of `missing_stubs.c`)
+runs the shell's panel and fills `DEVMODE`/`DEVNAMES` in
+`hal_global_alloc`'d blocks (split out of `KERNEL_GLOBALALLOC`). The shell
+(`app_shell.mm`): `NSPrintPanel`, or `NSPageLayout` for Print Setup; the
+job is one tall flipped view, a sheet to a page (`rectForPage:`), sent
+with `showsPrintPanel = NO` — the dialog already asked — on Letter, at
+scale 1, from the printable area's corner. `RECOMP_PRINT_AUTO=1` answers
+OK with no panel (the scripted runs' route); a background run without it
+cancels. With `RECOMP_PRINT_DIR` set, the pages are also written there as
+`page-N.png`.
+
+**Verified, background** (editor → File > Open → JJFOOD → `cmd,326D`, then
+`cmd,326C`; `RECOMP_PRINT_AUTO=1 RECOMP_LOG_PRINT=1`): `PrintDlg
+flags=00040104 (Print) -> ok`, `StartDoc "Hollywood High -
+JJFOOD.HHI"`, three `EndPage`, `EndDoc pages=3 2550x3300`, three PNGs —
+the script as the editor shows it (bold speakers, italic directions,
+wrapped, about an inch and a half of margin); `PrintDlg flags=00000040
+(Print Setup) -> ok`; no error.
+
+**Not shown.** The panels on the real window, and a job leaving for a
+printer. One scripted foreground run invoked the dialog, which answered
+cancelled — its keystrokes went to whatever was in front, and nothing was
+printed — and a throwaway program under the shell's own AppKit setup (no
+`-run`, a pumped loop; under `env -i` too) holds `runModalWithPrintInfo:`
+open until it is dismissed. A capturing queue could not be made on this
+macOS (raw queues are refused, the IPP model probes its device); the
+system default is a physical printer and was not touched.
+
+Changes: `recomp/hal/{gdi16_mac.c, kernel16_mac.c, missing_stubs.c,
+controls_mac.c, input_mac.c, input_mac.h, user16_mac.c}`,
+`recomp/app/app_shell.{h,mm}`.
+
 
 

@@ -317,8 +317,6 @@ void dos_int21(CPU *cpu) {
         break;
     }
 }
-void COMMDLG_PRINTDLG(CPU *cpu)
-    { fprintf(stderr, "[shim] COMMDLG_PRINTDLG\n"); ret16(cpu, 0, 4); }
 void DDEML_DDECREATESTRINGHANDLE(CPU *cpu)
     { fprintf(stderr, "[shim] DDEML_DDECREATESTRINGHANDLE\n"); ret16(cpu, 0, 10); }
 void DDEML_DDEFREESTRINGHANDLE(CPU *cpu)
@@ -497,8 +495,6 @@ void USER_UNREGISTERCLASS(CPU *cpu)
     { fprintf(stderr, "[shim] USER_UNREGISTERCLASS\n"); ret16(cpu, 0, 6); }
 void USER_WAITMESSAGE(CPU *cpu)
     { fprintf(stderr, "[shim] USER_WAITMESSAGE\n"); ret16(cpu, 0, 0); }
-void USER_WINHELP(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_WINHELP\n"); ret16(cpu, 0, 12); }
 /* format16 — wsprintf's engine, ported from the stock (win16_impl.c:2710).
  * wsprintf builds EVERY engine path/key/message ("C:\HHW\%s.rf", the ini
  * keys); without it the buffers keep stale text (the engine's OpenFile was

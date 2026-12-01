@@ -33,6 +33,7 @@
 #include "../app/app_shell.h"
 
 extern uint16_t g_main_hwnd;
+extern void hwh_menu_pick(int id);   /* menu_mac.c: a pick of the menu bar */
 extern uint32_t g_title_hhi_ms;
 extern uint32_t hal_timegettime_ms(void);
 
@@ -333,9 +334,8 @@ static void scroll_line(int x, int y, int vertical, int code) {
         if (vertical == (win.style & 1)) hal_msg_post(win.parent, msg, (uint16_t)code, win.hwnd);
         return;
     }
-    if (!strcasecmp(win.cls, "combobox")) {      /* the wheel moves a picker's choice by a line, as the arrows do */
-        hal_msg_post(w, WM_KEYDOWN, (uint16_t)(vertical ? (code == SB_LINEUP ? VK_UP : VK_DOWN)
-                                                       : (code == SB_LINELEFT ? VK_LEFT : VK_RIGHT)), 0);
+    if (!strcasecmp(win.cls, "combobox")) {      /* the picker takes it itself: its list scrolls while it is down; closed, its choice turns over by a line */
+        hal_msg_post(w, msg, (uint16_t)code, 0);
         return;
     }
     for (uint16_t h = w, guard = 0; h && guard++ < 8; ) {
@@ -400,7 +400,7 @@ static void script_fire(const char *p) {
     } else if (!strncmp(p, "cmd,", 4)) {
         unsigned id = 0;
         sscanf(p + 4, "%x", &id);
-        hal_msg_post(g_main_hwnd, 0x0111 /* WM_COMMAND */, (uint16_t)id, 0);
+        hwh_menu_pick((int)id);   /* as a pick on the menu bar: the same WM_COMMAND, the Mac's way for the one the engine cannot do */
     } else if (!strncmp(p, "text,", 5)) {
         for (const char *s = p + 5; *s; s++) {
             uint16_t u = (uint8_t)*s;

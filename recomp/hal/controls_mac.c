@@ -78,7 +78,8 @@ enum { CBN_SELCHANGE = 1, CBN_SETFOCUS = 3, CBN_KILLFOCUS = 4, CBN_DROPDOWN = 7,
 /* ── SCROLLBAR ── */
 #define SBS_VERT 0x0001
 enum { SB_LINEUP = 0, SB_LINEDOWN = 1, SB_PAGEUP = 2, SB_PAGEDOWN = 3,
-       SB_THUMBPOSITION = 4, SB_THUMBTRACK = 5 };
+       SB_THUMBPOSITION = 4, SB_THUMBTRACK = 5,
+       SB_LINELEFT = 0, SB_LINERIGHT = 1, SB_PAGELEFT = 2, SB_PAGERIGHT = 3 };
 /* the scroll API's bar selectors: a window's own bars, or a scroll bar control */
 enum { SB_HORZ = 0, SB_VERT = 1, SB_CTL = 2 };
 
@@ -90,6 +91,7 @@ struct ctl {
     int closed_h, item_h_set;          /* combobox: the selection field's height, a list row's (a listbox's row, set for it) */
     int sel, hover;                    /* combobox: the chosen row; the row the list highlights. listbox: the chosen row */
     int dropped, captured, opening;    /* combobox: the list is down; it holds the pointer; the list went up on this press */
+    int list_up, dy, bar_press;        /* combobox: its list opened over the field; how far the window was raised for it; the press on its bar */
     char **items; int *data;           /* combobox, listbox: the list's strings, and each row's data */
     int nitems, cap;
     int pos, min, max, page;           /* scrollbar: position, range, a page */
@@ -97,8 +99,8 @@ struct ctl {
     int check;                         /* button: a check box's or a radio button's mark (a 3-state's: 0, 1 or 2) */
     char *etext;                       /* edit: its text; top is then how far it is scrolled to the left */
     int caret, anchor;                 /* edit: the caret's place, and where a selection starts (the same: none) */
-    int dragging, drag0, pos0;         /* scrollbar: the thumb is being dragged. listbox: its bar's thumb, from row pos0 */
-    int top, tracking;                 /* listbox: its first standing row; the press that chose a row follows the pointer */
+    int dragging, drag0, pos0;         /* scrollbar: the thumb is being dragged. a list's: its bar's thumb, from row pos0 */
+    int top, tracking;                 /* a list's first standing row. listbox: the press that chose a row follows the pointer */
     uint8_t *pix;                      /* the picture: palette indices, row-major */
     int pw, ph;
     int dirty, shown_h;                /* stale?, and how many of its rows stand */
@@ -365,43 +367,104 @@ static void clip_parents(uint16_t hwnd, int *cx, int *cy, int *cw, int *ch) {
     }
 }
 
-/* ── COMBOBOX ── */
 static int item_h(const struct ctl *c) { return c->item_h_set > 0 ? c->item_h_set : font_h(c) + 1; }
 static int closed_h(const struct ctl *c) { return c->closed_h > 0 ? c->closed_h : item_h(c) + 2; }
 #define COMBO_ARROW 7                         /* the down arrow beside the selection */
+#define LB_BAR 11                             /* a list's scroll bar, at its right edge — a dropped list's or a list box's */
+
+/* The dropped list: under the field in the window's own rectangle, or over
+ * it in a window combo_place_list raised. Rows past its height are reached
+ * by the bar at its right edge, by the wheel, or by the keys, as a list
+ * box's are. */
+static int combo_list_y(const struct ctl *c) { return c->list_up ? 0 : closed_h(c); }
+/* rows that stand whole in the list */
+static int combo_rows(const struct ctl *c, const struct hal_win *w) {
+    int inner = w->h - closed_h(c) - 2;
+    return inner > 0 ? inner / item_h(c) : 0;
+}
+static int combo_scrolls(const struct ctl *c, const struct hal_win *w) { return c->nitems > combo_rows(c, w); }
+/* the width of the rows' field: the window less its frame, less its bar */
+static int combo_text_w(const struct ctl *c, const struct hal_win *w) { return w->w - 2 - (combo_scrolls(c, w) ? LB_BAR : 0); }
+static int combo_max_top(const struct ctl *c, const struct hal_win *w) {
+    int rows = combo_rows(c, w);
+    return c->nitems > rows ? c->nitems - rows : 0;
+}
+/* the row the list lights — the one under the pointer, else the chosen one; CB_ERR for none */
+static int combo_lit(const struct ctl *c) {
+    if (c->hover >= 0 && c->hover < c->nitems) return c->hover;
+    return c->sel >= 0 && c->sel < c->nitems ? c->sel : CB_ERR;
+}
+/* the first row kept in the list, within its range. The view moves on its own — the bar, the wheel — and
+ * neither the chosen row nor the lit one holds it back */
+static void combo_clamp(struct ctl *c, const struct hal_win *w) {
+    if (c->top < 0) c->top = 0;
+    if (c->top > combo_max_top(c, w)) c->top = combo_max_top(c, w);
+}
+static void combo_set_top(struct ctl *c, const struct hal_win *w, int top) {
+    if (top < 0) top = 0;
+    if (top > combo_max_top(c, w)) top = combo_max_top(c, w);
+    c->top = top;
+    c->dirty = 1;
+}
+/* its bar's thumb: where it starts and how long, in a track two pixels in from the list's ends */
+static void combo_thumb(const struct ctl *c, const struct hal_win *w, int *at, int *len) {
+    int track = w->h - closed_h(c) - 4, rows = combo_rows(c, w), max = combo_max_top(c, w);
+    *len = c->nitems > 0 && rows > 0 ? track * rows / c->nitems : track;
+    if (*len < 12) *len = 12;
+    if (*len > track) *len = track;
+    *at = combo_list_y(c) + 2 + (max > 0 ? (track - *len) * c->top / max : 0);
+}
+/* light a row (-1, none) and bring it into view, as the keys and type-ahead move the light */
+static void combo_light(struct ctl *c, const struct hal_win *w, int idx) {
+    if (idx < 0 || idx >= c->nitems) idx = CB_ERR;
+    c->hover = idx;
+    combo_clamp(c, w);
+    if (idx >= 0) {
+        int rows = combo_rows(c, w);
+        if (idx < c->top) c->top = idx;
+        if (rows > 0 && idx >= c->top + rows) c->top = idx - rows + 1;
+    }
+    c->dirty = 1;
+}
 
 static void combo_render(struct ctl *c, const struct hal_win *w, struct pic p) {
     hwh_font_t *f = font_of(c);
-    int fh = font_h(c), ih = item_h(c), ch = closed_h(c);
-    (void)w;
+    int fh = font_h(c), ih = item_h(c), ch = closed_h(c), lh = p.h - ch;
+    int fy = c->list_up ? lh : 0;                           /* the selection field's top: under a list that opened upward */
     if (ch > p.h) ch = p.h;
     int radius = AQUA_RADIUS;
     /* the closed popup field: a rounded, shaded capsule with an Aqua edge */
-    pic_round_fill(p, 0, 0, p.w, ch, AQUA_FACE_BOT, radius);
-    pic_gradient(p, 1, 1, p.w - 2, ch - 2, AQUA_FACE_TOP, AQUA_FACE_BOT, radius - 1);
-    pic_round_frame(p, 0, 0, p.w, ch, AQUA_EDGE, radius);
+    pic_round_fill(p, 0, fy, p.w, ch, AQUA_FACE_BOT, radius);
+    pic_gradient(p, 1, fy + 1, p.w - 2, ch - 2, AQUA_FACE_TOP, AQUA_FACE_BOT, radius - 1);
+    pic_round_frame(p, 0, fy, p.w, ch, AQUA_EDGE, radius);
     if (c->sel >= 0 && c->sel < c->nitems)
-        pic_text(p, 6, 1 + (ch - 2 - fh) / 2, c->items[c->sel], f, AQUA_INK, p.w - COMBO_ARROW - 10);
+        pic_text(p, 6, fy + 1 + (ch - 2 - fh) / 2, c->items[c->sel], f, AQUA_INK, p.w - COMBO_ARROW - 10);
     /* the up/down disclosure chevrons at the field's right edge */
     uint8_t ink = AQUA_INK;
-    pic_arrow_up(p, p.w - COMBO_ARROW - 3, 2, 5, ink);
-    pic_arrow_down(p, p.w - COMBO_ARROW - 3, ch - 6, 5, ink);
-    c->shown_h = ch;
+    pic_arrow_up(p, p.w - COMBO_ARROW - 3, fy + 2, 5, ink);
+    pic_arrow_down(p, p.w - COMBO_ARROW - 3, fy + ch - 6, 5, ink);
+    c->shown_h = c->list_up ? p.h : ch;
     if (!c->dropped) return;
-    int ly = ch, lh = p.h - ch;                             /* the list, while it is down */
+    int ly = combo_list_y(c);                               /* the list, while it is down */
     if (lh <= 0) return;
+    combo_clamp(c, w);
+    int rows = combo_rows(c, w), tw = combo_text_w(c, w), lit = combo_lit(c);
     pic_fill(p, 0, ly, p.w, lh, AQUA_FACE_TOP);
     pic_frame(p, 0, ly, p.w, lh, AQUA_EDGE);
-    int lit = c->hover >= 0 && c->hover < c->nitems ? c->hover : c->sel;
-    for (int i = 0; i < c->nitems; i++) {
-        int iy = ly + 1 + i * ih;
-        if (iy + ih > ly + lh - 1) break;
+    for (int i = c->top; i < c->nitems && i < c->top + rows; i++) {
+        int iy = ly + 1 + (i - c->top) * ih;
         if (i == lit) {
-            pic_fill(p, 1, iy, p.w - 2, ih, AQUA_HILITE);
-            pic_text(p, 4, iy, c->items[i], f, AQUA_HILITE_INK, p.w - 2);
+            pic_fill(p, 1, iy, tw, ih, AQUA_HILITE);
+            pic_text(p, 4, iy, c->items[i], f, AQUA_HILITE_INK, 1 + tw);
         } else {
-            pic_text(p, 4, iy, c->items[i], f, AQUA_INK, p.w - 2);
+            pic_text(p, 4, iy, c->items[i], f, AQUA_INK, 1 + tw);
         }
+    }
+    if (combo_scrolls(c, w)) {                              /* its bar: a track and a thumb, no arrows */
+        int at, len, bx = tw + 1;
+        combo_thumb(c, w, &at, &len);
+        pic_fill(p, bx, ly + 1, p.w - 1 - bx, lh - 2, aqua(236, 236, 236));
+        pic_fill(p, bx + 2, at, p.w - 1 - bx - 4, len, aqua(160, 160, 164));
     }
     c->shown_h = p.h;
 }
@@ -418,20 +481,51 @@ static void ctl_log(const char *fmt, ...) {
     va_end(ap);
 }
 
+/* Where the dropped list stands: in the window's own rectangle under the
+ * field when it holds whole inside the parent's client area; else as a
+ * Windows dropdown does when the screen ends under it — over the field.
+ * The window is raised by the list's height until the list closes, so the
+ * field stays where the engine put it and the list has the room above.
+ * Where neither side takes it, the roomier one does. */
+static void combo_place_list(struct ctl *c, const struct hal_win *w) {
+    int x, y;
+    c->list_up = 0;
+    c->dy = 0;
+    if (!corner(c->hwnd, &x, &y)) return;
+    int cx = 0, cy = 0, cw = 640, ch = 460;                  /* the frame's client area */
+    if (w->parent) clip_parents(w->parent, &cx, &cy, &cw, &ch);
+    int lh = w->h - closed_h(c);
+    int below = cy + ch - (y + closed_h(c)), above = y - cy;
+    if (lh <= below || (lh > above && below >= above)) return;
+    c->list_up = 1;
+    c->dy = -lh;
+    hal_win_shift(c->hwnd, 0, c->dy);
+}
+
 static void combo_drop(struct ctl *c, const struct hal_win *w) {
     if (c->dropped) return;
     c->dropped = 1;
     c->captured = 1;
     c->hover = CB_ERR;
+    c->bar_press = c->dragging = 0;
+    c->top = c->sel >= 0 ? c->sel : 0;        /* a list that has to scroll opens on the chosen row */
+    combo_clamp(c, w);
+    combo_place_list(c, w);
     hal_capture_set(w->hwnd);
     notify(w, CBN_DROPDOWN);
     c->dirty = 1;
+    ctl_log("hwnd=%u drop: field %d, row height %d, %d rows whole of %d, list %s, window raised %d",
+            w->hwnd, closed_h(c), item_h(c), combo_rows(c, w), c->nitems,
+            c->list_up ? "over the field" : "under the field", c->dy);
 }
 
 static void combo_close(struct ctl *c, const struct hal_win *w, int ok) {
     if (!c->dropped) return;
     c->dropped = 0;
     c->hover = CB_ERR;
+    c->bar_press = c->dragging = 0;
+    if (c->dy) { hal_win_shift(c->hwnd, 0, -c->dy); c->dy = 0; }   /* the window comes back where the engine put it */
+    c->list_up = 0;
     if (c->captured) { hal_capture_set(0); c->captured = 0; }
     notify(w, ok ? CBN_SELENDOK : CBN_SELENDCANCEL);
     notify(w, CBN_CLOSEUP);
@@ -446,14 +540,27 @@ static void combo_select(struct ctl *c, const struct hal_win *w, int idx, int te
     if (changed && tell) notify(w, CBN_SELCHANGE);
 }
 
-/* the row the pointer is on in a dropped list, or CB_ERR */
+/* the row the pointer is on in a dropped list, or CB_ERR: its bar, its
+ * field, past the last row that stands whole */
 static int item_at(struct ctl *c, uint32_t lp) {
     int ly = (int16_t)(lp >> 16), lx = (int16_t)lp;
     struct hal_win w;
     if (!hal_win_get(c->hwnd, &w)) return CB_ERR;
-    if (lx < 0 || lx >= w.w || ly <= closed_h(c)) return CB_ERR;
-    int i = (ly - closed_h(c) - 1) / item_h(c);
+    int inner = ly - combo_list_y(c) - 1, row = inner >= 0 ? inner / item_h(c) : -1;
+    if (lx < 0 || lx >= combo_text_w(c, &w) || row < 0 || row >= combo_rows(c, &w)) return CB_ERR;
+    int i = c->top + row;
     return (i >= 0 && i < c->nitems) ? i : CB_ERR;
+}
+
+/* the pointer's place in this control as it stands now, packed as a mouse
+ * message's lParam: a message carries where the pointer was when it was
+ * posted, and for a list that opened upward that may have been against the
+ * window's old place */
+static uint32_t pointer_lp(uint16_t hwnd) {
+    int px, py, ox, oy;
+    hal_pointer_pos(&px, &py);
+    if (!corner(hwnd, &ox, &oy)) return 0;
+    return ((uint32_t)(uint16_t)(py - oy) << 16) | (uint16_t)(px - ox);
 }
 
 /* the first row that matches s from `start` on (the row after it, around
@@ -519,8 +626,21 @@ static int combo_proc(struct ctl *c, const struct hal_win *w, uint16_t msg, uint
             if (wp == 0x73 || (wp == VK_DOWN && (lp & (1u << 29)))) {   /* F4, or Alt+Down (lParam's context bit) */
                 if (c->dropped) combo_close(c, w, 1);
                 else combo_drop(c, w);
+            } else if (c->dropped && (wp == VK_DOWN || wp == VK_RIGHT || wp == VK_UP || wp == VK_LEFT ||
+                                      wp == VK_PRIOR || wp == VK_NEXT || wp == VK_HOME || wp == VK_END)) {
+                /* the list is down: the arrows, the pages and the ends move its light over the rows, as a
+                 * list box's do, and the light stays in view; Return takes the row it stands on */
+                int lit = combo_lit(c), rows = combo_rows(c, w);
+                if (wp == VK_DOWN || wp == VK_RIGHT) combo_light(c, w, lit < 0 ? 0 : lit < c->nitems - 1 ? lit + 1 : lit);
+                else if (wp == VK_UP || wp == VK_LEFT) combo_light(c, w, lit < 0 ? c->nitems - 1 : lit > 0 ? lit - 1 : lit);
+                else if (wp == VK_PRIOR) combo_light(c, w, lit < 0 ? c->top : lit - rows);
+                else if (wp == VK_NEXT) combo_light(c, w, lit < 0 ? c->top + rows - 1 : lit + rows);
+                else if (wp == VK_HOME) combo_light(c, w, 0);
+                else combo_light(c, w, c->nitems - 1);
             } else if (wp == VK_RETURN && c->dropped) {
-                combo_close(c, w, 1);                       /* Return takes the list's row as it stands */
+                int lit = combo_lit(c);                      /* Return takes the lit row; with none, the choice stands */
+                if (lit >= 0) combo_select(c, w, lit, 1);
+                combo_close(c, w, 1);
             } else if ((wp == VK_DOWN || wp == VK_RIGHT) && c->nitems)
                 combo_select(c, w, c->sel < 0 ? 0 : (c->sel + 1) % c->nitems, 1);
             else if ((wp == VK_UP || wp == VK_LEFT) && c->nitems)
@@ -528,40 +648,89 @@ static int combo_proc(struct ctl *c, const struct hal_win *w, uint16_t msg, uint
             else if (wp == VK_ESCAPE) combo_close(c, w, 0);
             *result = 0;
             return 1;
-        case WM_CHAR: {                                      /* type-ahead: the next row that starts with it */
-            int ch = toupper((unsigned char)(wp & 0xFF));
+        case WM_CHAR: {                                      /* type-ahead: the next row that starts with it — the light with the list down, the choice otherwise */
+            int ch = toupper((unsigned char)(wp & 0xFF)), from = c->sel < 0 ? 0 : c->sel;
             for (int k = 1; c->nitems && k <= c->nitems; k++) {
-                int i = ((c->sel < 0 ? 0 : c->sel) + k) % c->nitems;
-                if (toupper((unsigned char)c->items[i][0]) == ch) { combo_select(c, w, i, 1); break; }
+                int i = (from + k) % c->nitems;
+                if (toupper((unsigned char)c->items[i][0]) == ch) {
+                    if (c->dropped) combo_light(c, w, i);
+                    else combo_select(c, w, i, 1);
+                    break;
+                }
             }
             *result = 0;
             return 1;
         }
         case WM_LBUTTONDOWN:
-            if (!c->dropped && ((int16_t)(lp >> 16)) >= 0 && ((int16_t)(lp >> 16)) < closed_h(c)) {
-                c->opening = 1;                              /* the press that put the list up */
-                combo_drop(c, w);
+            if (!c->dropped) {
+                if (((int16_t)(lp >> 16)) >= 0 && ((int16_t)(lp >> 16)) < closed_h(c)) {
+                    c->opening = 1;                          /* the press that put the list up */
+                    c->bar_press = 0;
+                    combo_drop(c, w);
+                }
+            } else {                                        /* the list is down: its bar takes the press — a page either way, or the thumb to drag */
+                lp = pointer_lp(c->hwnd);
+                int x = (int16_t)lp, y = (int16_t)(lp >> 16);
+                c->opening = 0;
+                c->bar_press = 0;
+                if (combo_scrolls(c, w) && x >= combo_text_w(c, w) && y >= combo_list_y(c)) {
+                    int at, len, rows = combo_rows(c, w);
+                    combo_thumb(c, w, &at, &len);
+                    if (y < at) combo_set_top(c, w, c->top - rows);
+                    else if (y >= at + len) combo_set_top(c, w, c->top + rows);
+                    else { c->dragging = 1; c->drag0 = y; c->pos0 = c->top; }
+                    c->bar_press = 1;                        /* no row is taken when this press ends */
+                }
             }
             *result = 0;
             return 1;
         case WM_MOUSEMOVE:
-            if (c->dropped) {                                /* the pointer lights a row; the choice is the release */
-                int i = item_at(c, lp);
-                if (i != c->hover) { c->hover = i; c->dirty = 1; }
+            if (c->dropped) {
+                lp = pointer_lp(c->hwnd);
+                int y = (int16_t)(lp >> 16);
+                if (c->dragging) {                           /* the thumb follows the pointer */
+                    int at, len, travel = w->h - closed_h(c) - 4, max = combo_max_top(c, w);
+                    combo_thumb(c, w, &at, &len);
+                    travel -= len;
+                    if (travel > 0 && max > 0) combo_set_top(c, w, c->pos0 + (y - c->drag0) * max / travel);
+                } else {                                     /* the pointer lights a row; the choice is the release */
+                    int i = item_at(c, lp);
+                    if (i != c->hover) { c->hover = i; c->dirty = 1; }
+                }
             }
             *result = 0;
             return 1;
         case WM_LBUTTONUP:
             if (c->dropped) {
-                int i = item_at(c, lp);
-                ctl_log("hwnd=%u up at (%d,%d): field %d, row height %d -> row %d (had %d), opening %d",
-                        w->hwnd, (int16_t)lp, (int16_t)(lp >> 16), closed_h(c), item_h(c), i, c->sel, c->opening);
-                if (!c->opening && i == CB_ERR) combo_close(c, w, 0);   /* let go elsewhere: no change */
-                else if (i != CB_ERR) { combo_select(c, w, i, 1); combo_close(c, w, 1); }
+                lp = pointer_lp(c->hwnd);
+                if (c->bar_press) { c->bar_press = 0; c->dragging = 0; }   /* the bar's press ends: the list stays down */
+                else {
+                    int i = item_at(c, lp);
+                    ctl_log("hwnd=%u up at (%d,%d): field %d, row height %d -> row %d (had %d), opening %d",
+                            w->hwnd, (int16_t)lp, (int16_t)(lp >> 16), closed_h(c), item_h(c), i, c->sel, c->opening);
+                    if (!c->opening && i == CB_ERR) combo_close(c, w, 0);   /* let go elsewhere: no change */
+                    else if (i != CB_ERR) { combo_select(c, w, i, 1); combo_close(c, w, 1); }
+                }
             }
             c->opening = 0;
             *result = 0;
             return 1;
+        case WM_VSCROLL: case WM_HSCROLL: {                  /* the wheel over the picker, as a window's own bar gets it */
+            int vertical = msg == WM_VSCROLL, code = wp & 0xFF;
+            int rows = combo_rows(c, w);
+            if (!c->dropped) {                               /* closed, it turns the choice over by a line, as the arrows do */
+                int forward = code == SB_LINEDOWN || code == SB_LINERIGHT || code == SB_PAGEDOWN || code == SB_PAGERIGHT;
+                if (c->nitems)
+                    combo_select(c, w, c->sel < 0 ? (forward ? 0 : c->nitems - 1) : (c->sel + (forward ? 1 : c->nitems - 1)) % c->nitems, 1);
+            } else if (vertical) {                           /* down, it scrolls the list: a line or a page either way */
+                if (code == SB_LINEUP) combo_set_top(c, w, c->top - 1);
+                else if (code == SB_LINEDOWN) combo_set_top(c, w, c->top + 1);
+                else if (code == SB_PAGEUP) combo_set_top(c, w, c->top - rows);
+                else if (code == SB_PAGEDOWN) combo_set_top(c, w, c->top + rows);
+            }
+            *result = 0;
+            return 1;
+        }
         case CB_GETCOUNT: *result = (uint32_t)c->nitems; return 1;
         case CB_GETCURSEL: *result = (uint32_t)(int32_t)c->sel; return 1;
         case CB_SETCURSEL: {
@@ -606,6 +775,7 @@ static int combo_proc(struct ctl *c, const struct hal_win *w, uint16_t msg, uint
             c->nitems = 0;
             c->sel = CB_ERR;
             c->hover = CB_ERR;
+            c->top = 0;
             c->dirty = 1;
             *result = 0;
             return 1;
@@ -655,13 +825,14 @@ static int combo_proc(struct ctl *c, const struct hal_win *w, uint16_t msg, uint
             *result = 0;
             return 1;
         case CB_GETDROPPEDCONTROLRECT: {                     /* the list's rectangle, in the frame's client space [VERIFY: Windows gives screen space] */
-            int x, y;
+            int x, y;                                        /* wherever the list stands: under the field, or over it in a raised window */
             *result = 0;
             if ((lp >> 16) && corner(w->hwnd, &x, &y)) {
+                int top = y + combo_list_y(c);
                 write_far_int(lp, x);
-                write_far_int(lp + 2, y + closed_h(c));
+                write_far_int(lp + 2, top);
                 write_far_int(lp + 4, x + w->w);
-                write_far_int(lp + 6, y + w->h);
+                write_far_int(lp + 6, top + w->h - closed_h(c));
                 *result = 1;
             }
             return 1;
@@ -700,7 +871,6 @@ enum { LBN_SELCHANGE = 1, LBN_DBLCLK = 2, LBN_SELCANCEL = 3, LBN_SETFOCUS = 4, L
 #define LBS_NOTIFY 0x0001
 #define LBS_SORT   0x0002
 #define LB_ERR     (-1)
-#define LB_BAR     11                       /* its scroll bar's width, at the window's right edge */
 
 /* rows that stand in the window at its row height */
 static int list_rows(const struct ctl *c, const struct hal_win *w) {
@@ -714,11 +884,16 @@ static int list_max_top(const struct ctl *c, const struct hal_win *w) {
     int rows = list_rows(c, w);
     return c->nitems > rows ? c->nitems - rows : 0;
 }
-/* the first row kept in the list, and the chosen row in view */
+/* the first row kept in the list, within its range. The view moves on its own — the bar, the wheel — and the
+ * chosen row does not hold it back: it comes into view when the choice moves (list_reveal) */
 static void list_clamp(struct ctl *c, const struct hal_win *w) {
-    int rows = list_rows(c, w);
     if (c->top < 0) c->top = 0;
     if (c->top > list_max_top(c, w)) c->top = list_max_top(c, w);
+}
+/* the chosen row in view, once the choice has moved */
+static void list_reveal(struct ctl *c, const struct hal_win *w) {
+    int rows = list_rows(c, w);
+    list_clamp(c, w);
     if (c->sel >= 0 && c->sel < c->top) c->top = c->sel;
     if (c->sel >= 0 && rows > 0 && c->sel >= c->top + rows) c->top = c->sel - rows + 1;
 }
@@ -727,7 +902,7 @@ static void list_select(struct ctl *c, const struct hal_win *w, int idx, int tel
     if (idx < 0 || idx >= c->nitems) idx = LB_ERR;
     int changed = idx != c->sel;
     c->sel = idx;
-    list_clamp(c, w);
+    list_reveal(c, w);
     c->dirty = 1;
     if (changed && tell && (w->style & LBS_NOTIFY)) notify(w, idx < 0 ? LBN_SELCANCEL : LBN_SELCHANGE);
 }

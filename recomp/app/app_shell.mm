@@ -702,3 +702,175 @@ int hwh_write_png(const char *path, const uint8_t *rgb, int w, int h) {
         return ok;
     }
 }
+
+/* ── Printing ──
+ * The engine prints to a printer DC of its own page, 2550×3300 indexed
+ * pixels at 300 dots to the inch; each page reaches hwh_app_print_pages
+ * as it stood. The Print dialog is macOS's own print panel (the page setup
+ * sheet for Print Setup); the job then goes to the printer chosen there
+ * without a second panel. A background run sends nothing: with
+ * RECOMP_PRINT_DIR set, the pages are written there as PNG files instead. */
+
+static const double kPrintPaperW = 612.0, kPrintPaperH = 792.0;   /* US Letter, points */
+
+/* an indexed page under its BGRA palette as plain RGB rows */
+static uint8_t *print_page_rgb(const uint8_t *px, const uint8_t *pal, int w, int h) {
+    size_t n = (size_t)w * h;
+    uint8_t *rgb = (uint8_t *)malloc(n * 3);
+    if (!rgb) return NULL;
+    for (size_t i = 0; i < n; i++) {
+        const uint8_t *c = pal + (size_t)px[i] * 4;
+        rgb[i * 3 + 0] = c[2]; rgb[i * 3 + 1] = c[1]; rgb[i * 3 + 2] = c[0];
+    }
+    return rgb;
+}
+
+static void print_provider_release(void *info, const void *data, size_t size) {
+    (void)info; (void)size;
+    free((void *)data);
+}
+
+/* an indexed page as an image sized in points by its resolution */
+static NSImage *print_page_image(const uint8_t *px, const uint8_t *pal, int w, int h, int dpi) {
+    uint8_t *rgb = print_page_rgb(px, pal, w, h);
+    if (!rgb) return nil;
+    CGDataProviderRef dp = CGDataProviderCreateWithData(NULL, rgb, (size_t)w * h * 3, print_provider_release);
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGImageRef img = CGImageCreate(w, h, 8, 24, w * 3, cs, kCGImageAlphaNone, dp, NULL,
+                                   false, kCGRenderingIntentDefault);
+    NSImage *image = nil;
+    if (img) {
+        NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithCGImage:img];
+        image = [[NSImage alloc] initWithSize:NSMakeSize(w * 72.0 / dpi, h * 72.0 / dpi)];
+        [image addRepresentation:rep];
+        CGImageRelease(img);
+    } else {
+        free(rgb);
+    }
+    if (dp) CGDataProviderRelease(dp);
+    if (cs) CGColorSpaceRelease(cs);
+    return image;
+}
+
+/* The job's pages as one tall flipped view, a sheet to a page: the print
+ * operation paginates it by rectForPage:. */
+@interface HWHPrintPagesView : NSView
+@property (copy) NSArray<NSImage *> *images;
+@property NSSize pageSize;          /* in points */
+@end
+
+@implementation HWHPrintPagesView
+- (BOOL)isFlipped { return YES; }   /* page 1 is the top of the view */
+- (BOOL)knowsPageRange:(NSRangePointer)range {
+    range->location = 1;
+    range->length = (NSUInteger)self.images.count;
+    return YES;
+}
+- (NSRect)rectForPage:(NSInteger)page {
+    return NSMakeRect(0, (CGFloat)(page - 1) * self.pageSize.height, self.pageSize.width, self.pageSize.height);
+}
+- (void)drawRect:(NSRect)rect {
+    NSInteger page = (NSInteger)floor(rect.origin.y / self.pageSize.height) + 1;
+    if (page < 1 || page > (NSInteger)self.images.count) return;
+    [self.images[(NSUInteger)(page - 1)] drawInRect:[self rectForPage:page]
+                                            fromRect:NSZeroRect
+                                           operation:NSCompositingOperationCopy
+                                            fraction:1.0];
+}
+@end
+
+static void print_info_set_page(NSPrintInfo *info) {
+    /* the page the engine lays out for: Letter, at scale, from the corner of
+     * the printable area — as a Windows printer DC has its origin */
+    info.paperSize = NSMakeSize(kPrintPaperW, kPrintPaperH);
+    info.topMargin = info.bottomMargin = 0;
+    info.leftMargin = info.rightMargin = 0;
+    info.scalingFactor = 1.0;
+    info.horizontallyCentered = NO;
+    info.verticallyCentered = NO;
+}
+
+int hwh_app_print_dialog(int setup, char *device, int device_sz, int *from, int *to, int *copies) {
+    @autoreleasepool {
+        ensure_app();
+        NSPrintInfo *info = [NSPrintInfo sharedPrintInfo];
+        print_info_set_page(info);
+        [NSApp activateIgnoringOtherApps:YES];
+        NSInteger r;
+        if (setup) {
+            r = [[NSPageLayout pageLayout] runModalWithPrintInfo:info];
+        } else {
+            NSPrintPanel *panel = [NSPrintPanel printPanel];
+            panel.options = NSPrintPanelShowsCopies | NSPrintPanelShowsPageRange | NSPrintPanelShowsPaperSize |
+                             NSPrintPanelShowsOrientation | NSPrintPanelShowsScaling | NSPrintPanelShowsPreview;
+            r = [panel runModalWithPrintInfo:info];
+        }
+        if (r != NSModalResponseOK) return 0;
+        NSString *name = info.printer.name;
+        if (device && device_sz > 0) snprintf(device, (size_t)device_sz, "%s", name ? name.UTF8String ?: "" : "");
+        NSNumber *asked = info.dictionary[NSPrintCopies];
+        if (copies) *copies = asked.intValue > 0 ? asked.intValue : 1;
+        (void)from; (void)to;   /* the page range stays what the engine asked for */
+        return 1;
+    }
+}
+
+/* the pages as PNG files, page-1.png onward; how many were written */
+static int print_pages_write(const char *dir, const uint8_t * const *pages, int n, int w, int h,
+                             const uint8_t *pal) {
+    NSString *path = [NSString stringWithUTF8String:dir].stringByExpandingTildeInPath;
+    NSError *err = nil;
+    if (![NSFileManager.defaultManager createDirectoryAtPath:path withIntermediateDirectories:YES
+                                                 attributes:nil error:&err]) {
+        fprintf(stderr, "[app] print: cannot make %s (%s)\n", dir, err.localizedDescription.UTF8String ?: "?");
+        return 0;
+    }
+    int written = 0;
+    for (int i = 0; i < n; i++) {
+        uint8_t *rgb = print_page_rgb(pages[i], pal, w, h);
+        if (!rgb) break;
+        char file[1024];
+        snprintf(file, sizeof file, "%s/page-%d.png", path.fileSystemRepresentation, i + 1);
+        if (hwh_write_png(file, rgb, w, h) == 0) written++;
+        free(rgb);
+    }
+    return written;
+}
+
+int hwh_app_print_pages(const char *title, const uint8_t * const *pages, int n, int w, int h,
+                        int dpi, const uint8_t *pal_bgra) {
+    @autoreleasepool {
+        const char *dir = getenv("RECOMP_PRINT_DIR");
+        if (dir && *dir) {
+            int written = print_pages_write(dir, pages, n, w, h, pal_bgra);
+            fprintf(stderr, "[app] print: %d of %d pages (%dx%d at %d dpi) written to %s\n",
+                    written, n, w, h, dpi, dir);
+        }
+        if (g_background()) {
+            fprintf(stderr, "[app] background run: job \"%s\", %d pages, not sent to a printer\n",
+                    title && *title ? title : "", n);
+            return 0;
+        }
+        ensure_app();
+        NSMutableArray<NSImage *> *images = [NSMutableArray arrayWithCapacity:(NSUInteger)n];
+        for (int i = 0; i < n; i++) {
+            NSImage *image = print_page_image(pages[i], pal_bgra, w, h, dpi);
+            if (image) [images addObject:image];
+        }
+        if (!images.count) return -1;
+        HWHPrintPagesView *view = [[HWHPrintPagesView alloc] initWithFrame:NSZeroRect];
+        view.images = images;
+        view.pageSize = NSMakeSize(w * 72.0 / dpi, h * 72.0 / dpi);
+        [view setFrameSize:NSMakeSize(view.pageSize.width, view.pageSize.height * (CGFloat)images.count)];
+        NSPrintInfo *info = [NSPrintInfo sharedPrintInfo];
+        NSPrintOperation *op = [NSPrintOperation printOperationWithView:view printInfo:info];
+        op.showsPrintPanel = NO;             /* the Print dialog already asked */
+        op.showsProgressPanel = YES;
+        op.jobTitle = title && *title ? [NSString stringWithUTF8String:title] : @"Hollywood High";
+        [NSApp activateIgnoringOtherApps:YES];
+        BOOL ok = [op runOperation];
+        fprintf(stderr, "[app] print: job \"%s\", %lu pages -> %s\n", op.jobTitle.UTF8String ?: "",
+                (unsigned long)images.count, ok ? "sent" : "failed");
+        return ok ? 0 : -1;
+    }
+}
