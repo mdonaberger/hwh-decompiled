@@ -227,6 +227,7 @@ static int windows_vk(unsigned short kc) {
  * RECOMP_INPUT_SCRIPT and frames through RECOMP_CAPTURE. A message box
  * still needs RECOMP_MESSAGEBOX=auto (a modal alert would want the
  * front), and a file dialog is not available. */
+static void panel_test_pump(void);   /* RECOMP_PANEL_TEST: see hwh_app_print_dialog */
 static bool g_background(void) {
     static int b = -1;
     if (b < 0) b = getenv("RECOMP_BACKGROUND") ? 1 : 0;
@@ -442,6 +443,7 @@ void *hwh_app_view(void) { return (__bridge void *)g_view; }
  * redraws are served as before. */
 void hwh_app_pump(double seconds) {
     @autoreleasepool {
+        panel_test_pump();   /* RECOMP_PANEL_TEST: the app never returns to the run loop */
         NSDate *until = [NSDate dateWithTimeIntervalSinceNow:seconds];
         for (;;) {
             NSEvent *e = [NSApp nextEventMatchingMask:NSEventMaskAny
@@ -798,12 +800,32 @@ static void print_info_set_page(NSPrintInfo *info) {
     info.verticallyCentered = NO;
 }
 
+static void panel_test_close(void) {
+    /* the harness's way out of a modal panel: the close button (Cancel), and
+     * the modal session if the window's own close did not end it */
+    NSWindow *k = NSApp.keyWindow;
+    if (k) [k performClose:nil];
+    if (NSApp.modalWindow) [NSApp stopModalWithCode:NSModalResponseCancel];
+}
+
 int hwh_app_print_dialog(int setup, char *device, int device_sz, int *from, int *to, int *copies) {
     @autoreleasepool {
         ensure_app();
         NSPrintInfo *info = [NSPrintInfo sharedPrintInfo];
         print_info_set_page(info);
-        [NSApp activateIgnoringOtherApps:YES];
+        const char *test = getenv("RECOMP_PANEL_TEST");
+        if (test && *test) {
+            /* a driven run: the app does not come forward, and the panel
+             * closes itself after <ms> so the run ends without a hand; the
+             * modal loop serves timers in its own mode only, so the timer
+             * goes into both */
+            NSTimer *t = [NSTimer timerWithTimeInterval:atol(test) / 1000.0 repeats:NO
+                                                  block:^(NSTimer *timer) { (void)timer; panel_test_close(); }];
+            [[NSRunLoop currentRunLoop] addTimer:t forMode:NSDefaultRunLoopMode];
+            [[NSRunLoop currentRunLoop] addTimer:t forMode:NSModalPanelRunLoopMode];
+        } else {
+            [NSApp activateIgnoringOtherApps:YES];
+        }
         NSInteger r;
         if (setup) {
             r = [[NSPageLayout pageLayout] runModalWithPrintInfo:info];
@@ -821,6 +843,26 @@ int hwh_app_print_dialog(int setup, char *device, int device_sz, int *from, int 
         (void)from; (void)to;   /* the page range stays what the engine asked for */
         return 1;
     }
+}
+
+/* RECOMP_PANEL_TEST=<ms> with RECOMP_PANEL_KIND=print|setup opens one of
+ * the native dialogs a second after the app comes up and lets it close
+ * itself: the panels the guest's PrintDlg reaches, on a driven window. */
+static void panel_test_pump(void) {
+    const char *ms = getenv("RECOMP_PANEL_TEST");
+    if (!ms || !*ms) return;
+    static int done;
+    static double t0;
+    if (!t0) t0 = [NSDate timeIntervalSinceReferenceDate];
+    if (done || [NSDate timeIntervalSinceReferenceDate] - t0 < 1.2) return;
+    done = 1;
+    const char *kind = getenv("RECOMP_PANEL_KIND");
+    int setup = kind && !strcmp(kind, "setup");
+    char dev[128] = "";
+    int from = 1, to = 1, copies = 1;
+    int ok = hwh_app_print_dialog(setup, dev, sizeof dev, &from, &to, &copies);
+    fprintf(stderr, "[app] panel test: %s -> %s\n", setup ? "Print Setup" : "Print",
+            ok ? "OK" : "cancelled");
 }
 
 /* the pages as PNG files, page-1.png onward; how many were written */

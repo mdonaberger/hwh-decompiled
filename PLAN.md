@@ -14490,13 +14490,21 @@ diagonal against 16–18 off it, ink boxes within a pixel at 30 dpi
 as a guard while the job was addressed by name, and re-enabled; the
 default never changed.
 
-**Not shown.** The panels on the real window, and a physical printer's
-unprintable margin (the capture driver has none, so the job lands 1:1).
-One scripted foreground run invoked the dialog, which answered cancelled —
-its keystrokes went to whatever was in front, and nothing was printed —
-and a throwaway program under the shell's own AppKit setup (no `-run`, a
-pumped loop; under `env -i` too) holds `runModalWithPrintInfo:` open until
-it is dismissed.
+**Shown (2026-12-01).** Both native panels, on the port's own window, from
+a driven run: `RECOMP_PANEL_TEST=<ms>` with `RECOMP_PANEL_KIND=print|setup`
+calls the same `hwh_app_print_dialog` the guest's `PrintDlg` reaches, does
+not activate the app, and closes the panel itself; a window lister took the
+images (`work/shots/panels-print.png`, `panels-page-setup.png`). Print
+panel: printer "HP Color LaserJet CP2025n", presets, copies, pages,
+colour, duplex, paper size "US Letter 8.50 by 11.00" — the engine's
+page — orientation, scaling 100%, the PDF menu, Cancel/Print. The Page
+Setup sheet: format for the same printer, US Letter, portrait, scaling 100.
+The hook runs from the app's own event pump (`panel_test_pump`): a
+`dispatch_after` never fired, because the shell pumps AppKit by hand and
+never returns to the run loop.
+
+**Still not shown.** A physical printer's unprintable margin (the capture
+driver has none, so the job lands 1:1).
 
 Changes: `recomp/hal/{gdi16_mac.c, kernel16_mac.c, missing_stubs.c,
 controls_mac.c, input_mac.c, input_mac.h, user16_mac.c}`,
@@ -14544,13 +14552,22 @@ place), OWL's dispatch for it runs `seg099_0929–0967` and changes no
 item; it is kept because Windows sends it — and `WM_ENTERIDLE(MSG_MENU)`,
 which changes nothing either.
 
-**What would settle it.** On the stock rig, a message spy on the Edit
-popup: which call enables Undo after `WM_INITMENU` — or whether Windows
-3.1's `EnableMenuItem(MF_BYCOMMAND)` through the bar's handle reaches
-submenu items at all. (The port's `find_line` searches submenus on the
-claim that Win16 does; that claim is `[INFERENCE]`, from Wine.) The
-harness has `menu[,N]`: the bar opens, and with N the drop-down at place
-N as well.
+**What would settle it.** The stock rig's message spy on the Edit popup:
+which call enables Undo after `WM_INITMENU`. The other alternative is
+measured and closed: Windows 3.1's `EnableMenuItem(MF_BYCOMMAND)` **does**
+search submenus. In the stock's own `USER.EXE` (`.vm/cdrive/WINDOWS/SYSTEM/
+USER.EXE`), export `ENABLEMENUITEM @155` (the import the lift records in
+`runtime_api.h`; `USER.DEF` agrees) is a wrapper at `seg9:0x11C7` that
+validates the handle and tail-jumps to `0xFFF`, which calls the item finder
+at `seg10:0x009C` (reached through the selector relocation at `seg9:0x1020`).
+The finder tests `MF_BYPOSITION (0x400)`; on the by-command path it walks
+the item array (stride 0x1A) from its end and, on every item with
+`MF_POPUP (0x10)` set (`test [di],0x10` → `0x00FC`), recurses into that
+popup with the same id and `MF_BYCOMMAND`. So the port's `find_line` is
+faithful, not `[INFERENCE]` — and since the lookup is recursive, OWL's grey
+pass through the bar *does* reach Undo 13001; the stock's enabled Undo is
+the remaining fact to explain on the rig. The harness has `menu[,N]`: the
+bar opens, and with N the drop-down at place N as well.
 
 Changes: `recomp/hal/{menu_mac.c, input_mac.c}`, `recomp/app/app_shell.{h,mm}`.
 
