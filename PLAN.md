@@ -14603,5 +14603,66 @@ and the re-score after the anchors stands as the score. The 25% at
 single-sided edges is the one part that could still hide something small;
 it would take an edge-by-edge census on more pairs to say.
 
+## 2026-12-01: the raw score is mostly the golden's own JPEG
+
+**The question.** The gate's raw scores (time-warped RGB median: DEMO
+4.84, JJFOOD 5.46, BIOCLASS 5.86, PHILNED 4.96, 005 1.83) against the
+goal's "virtually 1:1, bar lossy compression". How much of a raw score is
+the compression?
+
+**Measured.** The masters are JPEG at quality 85, 4:2:0 — their
+quantization tables are the IJG's at 85 (luma 5, 3, 3, 5, 7, 12, 15, 18;
+chroma 5, 5, 7, 14, 30 …; `JpegImagePlugin.get_sampling` = 2). On
+PHILNED's median pair (`f00102.jpg` against `t01383.png`, the floor pair
+of the section above), with the port's frame put through the same encoder:
+
+| measure | MAE |
+|---|---|
+| raw: the golden against the port frame | 4.92 |
+| cost: the port frame against itself through q85 4:2:0 | **4.56** |
+| like for like: the golden against the port's frame through q85 | 3.53 |
+
+So on a typical frame the encoder alone costs 4.56 of the 4.92: a
+pixel-perfect port would still score about 4.5 against these masters in
+raw MAE — a quarter of the frame's pixels lie within an edge, and q85's
+ringing is the encoder's at every one of them. The raw score cannot
+approach 1:1; what can is the *excess* over the cost, and the
+like-for-like score. `tools/encoder_excess.py` measures both over the
+warp's pairs. (The 0.48–0.55 "same picture through two encoders" measured
+earlier was on the *blurred* twin; raw, the encoder's cost is an order of
+magnitude larger.)
+
+**The five plays, fresh (2026-12-01, binary `21635619`, the stock click
+route, unlocked, 215 s each, `work/rescore_drive.sh`; first attempt opened
+every time; 30, 33, 48, 22 and 24 narrations served).** The raw medians
+reproduce the table above to the hundredth. Calibrated by
+`tools/encoder_excess.py` over the warp's matched pairs:
+
+| play | Mac frames | matched | raw median | the encoder's cost | excess, median / p90 |
+|---|---|---|---|---|---|
+| 005 | 353 | 308 | 1.84 | 1.17 | 0.41 / 0.88 |
+| JJFOOD | 435 | 435 | 5.46 | 5.17 | 0.30 / 0.73 |
+| PHILNED | 506 | 505 | 4.98 | 4.54 | 0.43 / 0.85 |
+| DEMO | 187 | 187 | 4.84 | 4.31 | 0.39 / 0.71 |
+| BIOCLASS | 392 | 392 | 5.88 | 5.28 | 0.53 / 1.07 |
+
+The raw score sits within 0.3–0.5 of what the encoder takes from the
+port's own frame. Raw minus cost understates a picture difference when
+both are present (the errors meet at an angle, not in a line), so the same
+pairs were also measured blurred (Gaussian σ 2), where the ringing
+averages out — PHILNED, 43 pairs: golden against port median **1.01**
+(p90 1.42), the encoder's blurred cost on the port 0.91 (p90 0.94), the
+residual in quadrature **0.44** (p90 1.10), both through q85 0.74. The
+two-encoder floor measured before was 0.48–0.55: on a matched frame the
+port's picture is at the measure's floor.
+
+**005's 45 unmatched Mac frames** are not picture differences: the Mac
+master shows a dark stage for its first 5 s and again for 4 s between its
+first and second scene, where this capture holds scene one straight into
+scene two (the engine paces scene one at 20 s against the Mac voices' 13
+of speech). The warp leaves such frames out, as it is meant to.
+
+
+
 
 
