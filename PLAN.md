@@ -14639,7 +14639,7 @@ earlier was on the *blurred* twin; raw, the encoder's cost is an order of
 magnitude larger.)
 
 **The five plays, fresh, on the shipping binary (`ed7ba94e`, 2026-12-01;
-the stock click route, unlocked, 215 s each, `work/rescore_drive.sh`, the
+the stock click route, unlocked, 215 s each, `tools/rescore_drive.sh`, the
 play's title stamp for the seam; first attempt opened every time; 30, 33,
 48, 22 and 24 narrations served).** Every one of the masters' 1,873 frames
 has a twin. The raw medians reproduce the table above to the hundredth.
@@ -14741,6 +14741,93 @@ offset between two runs.
 
 Changes: `recomp/hal/{kernel16_mac.c, missing_stubs.c}`,
 `recomp/app/main_arm64.c`.
+
+## 2026-12-01: the port keeps the masters' clock — the same-clock gate
+
+**The owner's decision.** Asked which comparison is the acceptance test
+for "1:1" — picture-paired (time-warped), the same clock, or a Windows 95
+recording — the owner chose the same clock: the port must also keep the
+masters' timing, a pacing mode that holds each line to the master's
+measured duration, the Win95 voices finishing early and waiting.
+
+**What was there.** `HWH_PACING_LUT` (`svtts_mac.c`) already posts a
+narration's sync notes on a caption schedule's timeline, silent clock
+only; `tools/caption_schedule.py` builds the schedule from a golden
+session and an as-is run's log, pairing captions **by order**. It had a
+schedule for one play (BIOCLASS). That pairing is wrong past the first
+caption the ink-extent detector misses — a caption the recording caught
+for one frame: 005, 37 found against 39 lines, and from "yes sir" on
+every slot belonged to another line. Nine narrations "overran" slots
+that were not theirs, one stretch lagged 6–9 s, and JJFOOD died in the
+RTL's "Stack Overflow" box when bunched, overdue notes fell 22 ms apart.
+
+**Pairing by text.** `tools/caption_ocr.py` (a Vision reader,
+`tools/caption_ocr.mm`) reads every frame of a session's caption band;
+`tools/caption_schedule_ocr.py` groups consecutive frames of one text
+into the recording's lines, takes the run's captions from its `TextOut`
+note stamps, and aligns the two by fuzzy text.
+`recomp/pacing/<play>.captions.tsv` and `<play>.caption_schedule.tsv`,
+five plays: every line paired — PHILNED 59 where the ink found 55, DEMO
+35 where it found 34.
+
+**The seam and the anchor.** The masters' tick 0 is the Play click.
+`RECOMP_CAPTURE_AT_SCRIPT_CLICK=2` makes the harness's own Play click
+tick 0 (`input_mac.c` keeps each scripted click's clock; the capture in
+`main_arm64.c` takes it), and `RECOMP_PACING_ANCHOR=2` anchors the
+schedule on the same click — without it the first narration's start, as
+before. `tools/rescore_drive.sh` sets both and the schedule by play;
+`RECOMP_PACING=0` is the engine's own pacing. The paced drives run
+320 s: a paced port takes as long as the Mac's performance (PHILNED
+253 s, DEMO 283 s), past the old 215 s.
+
+**No kick on the click route.** Two of five unpaced runs and one of five
+paced ones ended in "Runtime Error: Stack Overflow", each moments after
+the one-shot pump kick (`RECOMP_KICK_PUMP`), whose own comment says the
+stock click route does not need it: fired mid-play from the host's pump,
+the forced pump re-enters the RTL's message loop (`seg072_0000` →
+`seg061_41E5` → `seg061_4F2E`). Without it, ten of ten runs played
+whole. The driver leaves it unset; the command-injected route keeps it.
+
+**Measured, same clock, tick 0 = the Play click on both sides** (binary
+`58f4bb88`; `tools/time_warp_score.py`'s same-clock line; the lead at
+the master's last frame):
+
+| play | the engine's pacing: median / mean / p90, lead | the masters' clock: median / mean / p90, lead | picture-paired |
+|---|---|---|---|
+| 005 | 6.45 / 19.67 / 47.7 | **1.83** / 3.05 / 5.2, 0.0 s | 1.63 |
+| JJFOOD | 10.89 / 10.42 / 14.6, +28.1 s | **5.71** / 5.87 / 6.6, 0.0 s | 5.43 |
+| PHILNED | 8.45 / 8.93 / 12.5, +63.1 s | **5.12** / 5.35 / 6.4, 0.0 s | 4.95 |
+| DEMO | 33.84 / 26.00 / 50.5, +93.5 s | **4.98** / 6.26 / 6.1, 0.0 s | 4.84 |
+| BIOCLASS | 7.16 / 7.71 / 11.0, +41.5 s | **5.88** / 5.92 / 6.2, +1.2 s | 5.79 |
+
+`goldendiff --slide 4` means, engine's pacing → masters' clock: 005
+19.67 → 3.21, JJFOOD 10.41 → 5.99, PHILNED 8.94 → 5.36, DEMO 26.14 →
+6.41, BIOCLASS 7.71 → 5.92. Calibrated on the paced same-clock pairs
+(`tools/encoder_excess.py --same-clock`): the encoder's cost 1.13 /
+5.17 / 4.51 / 4.31 / 5.28, the excess 0.44 / 0.48 / 0.56 / 0.46 / 0.53
+(p90 0.76–1.79) — the picture-paired figures again. The same-clock
+medians are within 0.3 of the picture-paired ones, and the lead is gone.
+
+**What is left above the floor** sits at cuts: 005 has 5 of 353 frames
+over 10, each on one side of a transition the masters' 2-fps sampling
+places within 0.2 s of ours (the dark stage to the café: 660 against
+666); DEMO's and BIOCLASS's first frame is the click's own instant.
+
+**What the pacing cannot do.** It delays a line; it never shortens one
+whose Win95 voice is slower than the Mac's — the gaps the Mac left
+between captions take up the difference. Every lead at the end is 0.0 s
+but BIOCLASS's +1.2 s.
+
+**Pacing off is the engine's own pacing.** PHILNED, 75 s with
+`RECOMP_PACING=0`, against the unpaced gate capture at the click's
+offset: 187 of 197 sampled frames pixel-identical, 7 with a near-twin, 3
+whose twin lies just outside the search window — the clock's jitter
+between two runs.
+
+Changes: `recomp/hal/{input_mac.c, svtts_mac.c, user16_mac.c}`,
+`recomp/app/main_arm64.c`, `tools/{caption_ocr.mm, caption_ocr.py,
+caption_schedule_ocr.py, encoder_excess.py}`, `recomp/pacing/*`.
+
 
 
 
