@@ -14646,7 +14646,7 @@ reproduce the table above to the hundredth. Calibrated by
 
 | play | Mac frames | matched | raw median | the encoder's cost | excess, median / p90 |
 |---|---|---|---|---|---|
-| 005 | 353 | 308 | 1.84 | 1.17 | 0.41 / 0.88 |
+| 005 | 353 | 353 | 1.81 | 1.13 | 0.43 / 0.76 |
 | JJFOOD | 435 | 435 | 5.46 | 5.17 | 0.30 / 0.73 |
 | PHILNED | 506 | 505 | 4.98 | 4.54 | 0.43 / 0.85 |
 | DEMO | 187 | 187 | 4.84 | 4.31 | 0.39 / 0.71 |
@@ -14662,11 +14662,22 @@ residual in quadrature **0.44** (p90 1.10), both through q85 0.74. The
 two-encoder floor measured before was 0.48–0.55: on a matched frame the
 port's picture is at the measure's floor.
 
-**005's 45 unmatched Mac frames** are not picture differences: the Mac
-master shows a dark stage for its first 5 s and again for 4 s between its
-first and second scene, where this capture holds scene one straight into
-scene two (the engine paces scene one at 20 s against the Mac voices' 13
-of speech). The warp leaves such frames out, as it is meant to.
+**005's capture seam, corrected.** Its first run matched 308 of 353, and
+the 45 were read here as the Mac holding a dark stage the port does not.
+Wrong on both counts. The capture began at the *cut* detector's verdict
+(`RECOMP_CAPTURE_AT_CUT`), which fired 22 s after the Play click — on the
+cut into the café, not on the play's opening — and the opening is the
+master's own: the man alone on the dark stage, two lines ("To all my
+enemys, agent double o 5 is one of them", "my new secret weapon will get
+him out of the picture"), then the café. Read by `Vision` off the caption
+band of both timelines, the two line sequences align one for one — 33
+lines after those two, the port running 56 s faster by the end (the
+Win95 engine's voices against the Mac's) — and the café comes at 22.0 s
+after the click against the Mac's 22.2 s. The driver now takes the play's
+title stamp for its seam, the event the masters' click marks: 005 from
+it matches **353 of 353**, the opening at 0.91–1.83, median 1.81 (p90
+5.16), every Mac frame with a twin. The table's 005 row is that run.
+
 
 ## 2026-12-01: Unlock Hollywood runs natively — `hwh16 --unlock`
 
