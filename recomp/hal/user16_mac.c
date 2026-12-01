@@ -1063,7 +1063,13 @@ void hal_pump_timers(void) {
      * the host pump was reached at, and on a deep stack the called pump
      * overflowed the guest's 8 KB stack (the engine's own "Runtime Error:
      * Stack Overflow"). So it goes only when the guest is near the top of
-     * its stack — the idle gate it was meant for — and waits otherwise. */
+     * its stack — the idle gate it was meant for — and waits otherwise.
+     * Measured 2026-12-01: even from that gate the forced pump re-enters
+     * the RTL's message loop (seg072_0000 → seg061_41E5 → seg061_4F2E), and
+     * on the click route it ended in the same box in 2 of 5 unpaced runs
+     * and 1 of 5 paced ones, each moments after the kick; without it, 0 of
+     * 2, the plays whole. The click route arms the pump itself: drivers for
+     * it leave RECOMP_KICK_PUMP unset. */
     if (getenv("RECOMP_KICK_PUMP") && !g_kick_done
         && g_d950_pops >= 7 && now - g_last_d950_ms > 3000 && g_main_hwnd) {
         static uint16_t held_sp;
