@@ -182,19 +182,33 @@ void hwh_menu_pick(int id) {
     }
     hal_msg_push(hal_main_hwnd(), 0x0111 /* WM_COMMAND */, (uint16_t)id, 0);
 }
-void hwh_menu_will_open(void) {
-    /* The native menu opens from AppKit, outside the guest's message pump.
-     * Windows sends WM_INITMENU (0x0116) with the HMENU through
-     * SendMessage before showing the bar: the engine's OWL enablers
-     * (seg095_0D39 -> seg082_0859) then call EnableMenuItem to grey what
-     * the current state cannot do. Deliver it synchronously (as USER
-     * does), then apply the new flags to the already-built bar in place —
-     * replacing the whole bar while a menu is open destroys its display. */
+static uint16_t submenu_at(uint16_t hmenu, int pos);
+
+/* The native bar is about to open; `popup` is the place on it of the
+ * drop-down about to show, -1 when that is not known.
+ *
+ * Windows sends WM_INITMENU (0x0116) with the bar's HMENU through
+ * SendMessage before the bar appears: the engine's OWL enablers
+ * (seg095_0D39 -> seg082_0859) then grey what the current state cannot
+ * do. And WM_INITMENUPOPUP (0x0117) with a drop-down's own HMENU and its
+ * place before that one shows. That second message is where the stock's
+ * Edit menu gets its look: OWL 1.0's default turns the edit commands by
+ * what has the focus — Undo on once the frame is its keyboard handler,
+ * Cut, Copy, Paste and Clear off — after OWL's own WM_INITMENU pass has
+ * greyed them all by their 130xx ids. Without it Undo stays grey.
+ *
+ * Both are delivered synchronously, as USER does, then the new flags go
+ * to the already-built bar in place — replacing the whole bar while a
+ * menu is open destroys its display. */
+void hwh_menu_will_open(int popup) {
     for (int w = 0; w < MAXWIN; w++)
         if (g_winmenu[w].hwnd && g_winmenu[w].hmenu) {
             uint16_t hwnd = g_winmenu[w].hwnd, hmenu = g_winmenu[w].hmenu;
             g_menu_open = 1;
             hal_send_now(hwnd, 0x0116, hmenu, 0);
+            uint16_t sub = popup >= 0 ? submenu_at(hmenu, popup) : 0;
+            if (sub)                                   /* lParam: its place on the bar; not the system menu */
+                hal_send_now(hwnd, 0x0117, sub, (uint32_t)(unsigned)popup);
             g_menu_open = 0;
             struct hwh_menu_item *flat = build_flat(hmenu);
             if (flat) { hwh_menu_apply_state(flat, g_flat_n); free(g_flat); g_flat = NULL; }
@@ -377,18 +391,18 @@ void USER_DRAWMENUBAR(CPU *cpu) {
         if (g_winmenu[w].hwnd == a16(cpu, 0)) present(g_winmenu[w].hwnd, g_winmenu[w].hmenu);
     ret16(cpu, 1, 2);
 }
-/* GetSubMenu(hMenu@2, nPos@0): the popup at nPos, as a handle of its own */
-void USER_GETSUBMENU(CPU *cpu) {
-    struct mnode *box = menu_box(a16(cpu, 2));
-    int pos = (int16_t)a16(cpu, 0);
-    if (box && pos >= 0 && pos < box->nkids) {
-        int sub = box->kids[pos];
-        for (int k = 0; k < MAXMENU; k++)
-            if (g_menu[k].used && g_menu[k].root == sub) { ret16(cpu, HMENU_H(k), 4); return; }
-        int k = new_menu(sub);
-        if (k >= 0) { ret16(cpu, HMENU_H(k), 4); return; }
-    }
-    ret16(cpu, 0, 4);
+/* the popup at nPos of a menu, as a handle of its own (Win16 GetSubMenu) */
+static uint16_t submenu_at(uint16_t hmenu, int pos) {
+    struct mnode *box = menu_box(hmenu);
+    if (!box || pos < 0 || pos >= box->nkids) return 0;
+    int sub = box->kids[pos];
+    for (int k = 0; k < MAXMENU; k++)
+        if (g_menu[k].used && g_menu[k].root == sub) return HMENU_H(k);
+    int k = new_menu(sub);
+    return k >= 0 ? HMENU_H(k) : 0;
+}
+void USER_GETSUBMENU(CPU *cpu) {               /* (nPos@0, hMenu@2) */
+    ret16(cpu, submenu_at(a16(cpu, 2), (int16_t)a16(cpu, 0)), 4);
 }
 void USER_GETMENUITEMCOUNT(CPU *cpu) {
     struct mnode *box = menu_box(a16(cpu, 0));

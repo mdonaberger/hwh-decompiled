@@ -14475,18 +14475,115 @@ the script as the editor shows it (bold speakers, italic directions,
 wrapped, about an inch and a half of margin); `PrintDlg flags=00000040
 (Print Setup) -> ok`; no error.
 
-**Not shown.** The panels on the real window, and a job leaving for a
-printer. One scripted foreground run invoked the dialog, which answered
-cancelled — its keystrokes went to whatever was in front, and nothing was
-printed — and a throwaway program under the shell's own AppKit setup (no
-`-run`, a pumped loop; under `env -i` too) holds `runModalWithPrintInfo:`
-open until it is dismissed. A capturing queue could not be made on this
-macOS (raw queues are refused, the IPP model probes its device); the
-system default is a physical printer and was not touched.
+**The job, shown (2026-12-01).** `RECOMP_PRINT_PRINTER=<queue>` names the
+queue a job goes to, and a background run then sends it there (the
+default printer is not touched). With a throwaway queue — the generic
+PostScript model over LPD, received by a thirty-line LPD listener; raw
+queues are refused on this macOS and the IPP model probes its device —
+the port's job arrived as 1.99 MB of Quartz PostScript, and Ghostscript
+rendered it: **every page upside down** (MAE 1.6 against the drawn page
+mirrored top to bottom, 16.7 upright). The paginating view is y-down, and
+`drawInRect:` orients an image for an unflipped context unless told. With
+`respectFlipped:YES`: three pages, in order, upright — MAE 1.4–1.6 on the
+diagonal against 16–18 off it, ink boxes within a pixel at 30 dpi
+(`work/shots/print-job-vs-drawn.png`). The physical queue was paused only
+as a guard while the job was addressed by name, and re-enabled; the
+default never changed.
+
+**Not shown.** The panels on the real window, and a physical printer's
+unprintable margin (the capture driver has none, so the job lands 1:1).
+One scripted foreground run invoked the dialog, which answered cancelled —
+its keystrokes went to whatever was in front, and nothing was printed —
+and a throwaway program under the shell's own AppKit setup (no `-run`, a
+pumped loop; under `env -i` too) holds `runModalWithPrintInfo:` open until
+it is dismissed.
 
 Changes: `recomp/hal/{gdi16_mac.c, kernel16_mac.c, missing_stubs.c,
 controls_mac.c, input_mac.c, input_mac.h, user16_mac.c}`,
 `recomp/app/app_shell.{h,mm}`.
+
+## 2026-11-30, night: Edit > Undo is grey — what the engine does with the menu, and what is still open
+
+**The stock** (`evidence/stock-menus/lobby-{edit,file}.png`, the pixels
+read, not glanced at): Undo's text is black (000000) on the highlight band
+and Cut, Copy, Paste, Clear and Select All are grey (BEBEBE); New, Open,
+Close and Exit are black, Save, Save As, Print and Print Setup grey. The
+menu resource has every one of them enabled (template flags 0), so all of
+that is made at run time.
+
+**The port, by trace** (`RECOMP_LOG_MSG`, the function ring, the write
+watchpoint, probes since removed): `WM_INITMENU` reaches the frame
+(`seg095_0D39`). OWL's own pass runs first (`seg082_0824` → `07C4` →
+`0812`): it greys by computed id, `129·100+n` and `130·100+n`, one for
+each entry of the File and the Edit popup, by command through the bar's
+handle — and the engine's ids are exactly those numbers (New 12901, Open
+12902, Close 12903, Save 12905, Save As 12906, Print Setup 12908, Print
+12909, Exit 12911; Undo 13001, Cut 13003, Copy 13004, Paste 13005, Clear
+13006, Select All 13008). Then the engine's
+handler (`seg026_0D8B`): its base enables Exit; its own grey pass and
+enables run only while a byte at `ds:[1BBA]` is set or a document is open
+and a document predicate holds. That byte starts as 1 and is cleared by
+the frame's own `WM_CREATE` (`seg026_067E`), which runs when the editor
+view is built, about 13 s after boot; a menu opened before then greys
+everything with nothing to bring it back. The enables: New, Open, About,
+Close whenever a document exists; Save, Save As, Print Setup, Print when
+the screen-mode word `[4F4C]+0x14` is 2 (Script) — Edit Scene and File >
+New write 1 (Setup), the Script button and File > Open from inside the
+editor write 2 (watchpoint `403D:0D2E`) — and Undo, Cut, Copy, Clear,
+Paste, Select All each behind a check of their own. Undo's check is the
+stock's own hard-wired false: `seg092_14AF` → `seg073_4843`, the bytes
+`B0 00`, `mov al, 0`, in the image.
+
+**So.** In the port Undo is greyed by OWL's pass at every menu open, and
+nothing in the engine ever enables it. The stock shows it enabled after
+the same code: what differs is something Windows or OWL does that the
+port does not deliver. Measured and ruled out: `WM_INITMENUPOPUP` — the
+port never sent it, it now does, with the drop-down's own handle and its
+place on the bar (`hwh_menu_will_open(popup)`; the shell passes the
+place), OWL's dispatch for it runs `seg099_0929–0967` and changes no
+item; it is kept because Windows sends it — and `WM_ENTERIDLE(MSG_MENU)`,
+which changes nothing either.
+
+**What would settle it.** On the stock rig, a message spy on the Edit
+popup: which call enables Undo after `WM_INITMENU` — or whether Windows
+3.1's `EnableMenuItem(MF_BYCOMMAND)` through the bar's handle reaches
+submenu items at all. (The port's `find_line` searches submenus on the
+claim that Win16 does; that claim is `[INFERENCE]`, from Wine.) The
+harness has `menu[,N]`: the bar opens, and with N the drop-down at place
+N as well.
+
+Changes: `recomp/hal/{menu_mac.c, input_mac.c}`, `recomp/app/app_shell.{h,mm}`.
+
+## 2026-12-01: what the residual's floor is — the profile of edges both pictures have
+
+**The question.** After the palette anchors four plays sit at a twin
+structure of 1.4–1.6 on nearly every frame, against 0.48–0.55 for the same
+picture through two encoders. Where is the rest?
+
+**Measured on a floor pair**, PHILNED's median (`clean-rescore-PHILNED.HHI`:
+486 of 506 frames at 1.5), golden `f00102.jpg` against port `t01383.png`,
+both blurred as the twin measure blurs (`work/shots/residual-floor-philned.png`,
+the map at ×12):
+
+| test | result |
+|---|---|
+| registration: the golden crop shifted by half a port pixel any way | 1.52 → 3.6–5.3; the scored crop is the best by far |
+| flat zones (71% of the area) | mean difference 0.69; signed means R +0.57, G +0.09, B +0.08 — no colour law left |
+| edge zones (gradient > 24, dilated; 29% of the area) | 67% of the difference, mean 3.5 |
+| edges in the same place: edge in both pictures / edge in either (gradient > 12) | 22.6% / 23.6% of the area — 96% shared |
+| within 1 px of a **shared** edge | 70% of the difference |
+| within 1 px of an edge only one picture has | 25% |
+| the Mac's pointer (golden artefact, bottom right) | 3% |
+
+**So.** The port draws the same structure as the Mac — the edges are where
+the Mac's are — and the floor is the *profile* of those shared edges: the
+antialiasing, the JPEG and the capture on the golden's side against the
+port's hard pixels. It is the measure's floor, not a drawing defect; the
+classification's remaining causes (the opening seconds' title glyphs and
+the pointer) are of the same kind. Nothing in this is the port's to change,
+and the re-score after the anchors stands as the score. The 25% at
+single-sided edges is the one part that could still hide something small;
+it would take an edge-by-edge census on more pairs to say.
 
 
 

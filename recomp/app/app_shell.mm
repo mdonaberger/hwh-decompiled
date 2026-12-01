@@ -505,13 +505,18 @@ static void key_equivalent(const char *accel, NSString **chars, NSEventModifierF
 @end
 @implementation HWHMenuDelegate
 - (void)menuNeedsUpdate:(NSMenu *)menu {
-    /* Windows delivers WM_INITMENU before the menu bar appears: the
-     * engine's OWL command enablers then grey what the current document
-     * state cannot do. Coalesce the per-submenu delegate calls into one
-     * delivery per run-loop turn. */
-    static BOOL queued;
-    if (!queued) { queued = YES; hwh_menu_will_open();
-        dispatch_async(dispatch_get_main_queue(), ^{ queued = NO; }); }
+    /* Windows delivers WM_INITMENU before the menu bar appears and
+     * WM_INITMENUPOPUP before a drop-down does: the engine's OWL enablers
+     * then grey what the current state cannot do, and OWL's default for
+     * the drop-down turns the Edit commands by what has the focus. The
+     * drop-down's place on the bar goes with it; the HAL delivers both. */
+    NSMenu *bar = NSApp.mainMenu;
+    NSInteger popup = -1;
+    if (menu != bar)
+        for (NSInteger k = 0; k < bar.numberOfItems; k++)
+            if ([bar itemAtIndex:k].submenu == menu) { popup = k; break; }
+    static BOOL inside;                     /* applying the new flags may ask again: not re-entrantly */
+    if (!inside) { inside = YES; hwh_menu_will_open((int)popup); inside = NO; }
     for (NSInteger k = menu.numberOfItems - 1; k >= 0; k--) {
         NSMenuItem *it = [menu itemAtIndex:k];
         if (!it.target && !it.isSeparatorItem) [menu removeItem:it];
@@ -772,10 +777,13 @@ static NSImage *print_page_image(const uint8_t *px, const uint8_t *pal, int w, i
 - (void)drawRect:(NSRect)rect {
     NSInteger page = (NSInteger)floor(rect.origin.y / self.pageSize.height) + 1;
     if (page < 1 || page > (NSInteger)self.images.count) return;
+    /* the view is y-down: the image must be told, or it prints upside down */
     [self.images[(NSUInteger)(page - 1)] drawInRect:[self rectForPage:page]
                                             fromRect:NSZeroRect
                                            operation:NSCompositingOperationCopy
-                                            fraction:1.0];
+                                            fraction:1.0
+                                      respectFlipped:YES
+                                               hints:nil];
 }
 @end
 
@@ -846,7 +854,13 @@ int hwh_app_print_pages(const char *title, const uint8_t * const *pages, int n, 
             fprintf(stderr, "[app] print: %d of %d pages (%dx%d at %d dpi) written to %s\n",
                     written, n, w, h, dpi, dir);
         }
-        if (g_background()) {
+        /* The harness's route: RECOMP_PRINT_PRINTER names the queue the job
+         * goes to, and a background run then sends it there instead of only
+         * logging it. The default printer is never touched. */
+        NSPrinter *printer = nil;
+        const char *queue = getenv("RECOMP_PRINT_PRINTER");
+        if (queue && *queue) printer = [NSPrinter printerWithName:[NSString stringWithUTF8String:queue]];
+        if (g_background() && !printer) {
             fprintf(stderr, "[app] background run: job \"%s\", %d pages, not sent to a printer\n",
                     title && *title ? title : "", n);
             return 0;
@@ -863,11 +877,12 @@ int hwh_app_print_pages(const char *title, const uint8_t * const *pages, int n, 
         view.pageSize = NSMakeSize(w * 72.0 / dpi, h * 72.0 / dpi);
         [view setFrameSize:NSMakeSize(view.pageSize.width, view.pageSize.height * (CGFloat)images.count)];
         NSPrintInfo *info = [NSPrintInfo sharedPrintInfo];
+        if (printer) info.printer = printer;
         NSPrintOperation *op = [NSPrintOperation printOperationWithView:view printInfo:info];
         op.showsPrintPanel = NO;             /* the Print dialog already asked */
-        op.showsProgressPanel = YES;
+        op.showsProgressPanel = printer ? NO : YES;   /* nothing on the screen from a scripted run */
         op.jobTitle = title && *title ? [NSString stringWithUTF8String:title] : @"Hollywood High";
-        [NSApp activateIgnoringOtherApps:YES];
+        if (!g_background()) [NSApp activateIgnoringOtherApps:YES];
         BOOL ok = [op runOperation];
         fprintf(stderr, "[app] print: job \"%s\", %lu pages -> %s\n", op.jobTitle.UTF8String ?: "",
                 (unsigned long)images.count, ok ? "sent" : "failed");

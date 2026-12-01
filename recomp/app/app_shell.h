@@ -88,9 +88,11 @@ struct hwh_menu_item {
 void hwh_app_set_menu(const hwh_menu_item *items, int n);
 /* A line was chosen. Implemented in the HAL (recomp/hal/menu_mac.c). */
 void hwh_menu_pick(int id);
-/* A native menu is about to open: let the HAL run the guest's init-menu
- * enablers before the items are shown. Implemented in menu_mac.c. */
-void hwh_menu_will_open(void);
+/* A native menu is about to open. `popup` is the drop-down's place on the
+ * bar (-1 when it is not known): the HAL runs the guest's init-menu
+ * enablers, then its init-popup ones for that drop-down, before the items
+ * are shown. Implemented in menu_mac.c. */
+void hwh_menu_will_open(int popup);
 /* Apply grey/check flags to the items already on the native menu bar,
  * without replacing the bar (safe while a menu is open). */
 void hwh_menu_apply_state(const hwh_menu_item *items, int n);

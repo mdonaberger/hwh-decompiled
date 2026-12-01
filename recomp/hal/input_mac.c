@@ -376,6 +376,8 @@ void hwh_input_wheel(int x, int y, int precise, double dx, double dy, int phase,
  *   click,x,y   down,x,y   up,x,y   move,x,y   wheel,dy[,dx]
  *   key,VK      (a Windows virtual-key code, pressed and released)
  *   cmd,ID      (hex: WM_COMMAND ID to the frame, as a menu pick posts it)
+ *   menu[,N]    (the bar is about to open, and with N the drop-down at place N: the engine's enablers run,
+ *                as before a real menu)
  *   text,chars  (\n Return, \t Tab, \b Backspace, \e Escape, \s space) */
 static int g_script_done;
 static void script_fire(const char *p) {
@@ -401,6 +403,10 @@ static void script_fire(const char *p) {
         unsigned id = 0;
         sscanf(p + 4, "%x", &id);
         hwh_menu_pick((int)id);   /* as a pick on the menu bar: the same WM_COMMAND, the Mac's way for the one the engine cannot do */
+    } else if (!strncmp(p, "menu", 4)) {
+        int popup = -1;                      /* "menu,N": the drop-down at place N is about to show as well */
+        sscanf(p + 4, ",%d", &popup);
+        hwh_menu_will_open(popup);   /* the bar is about to open: the engine's enablers run, as before a real menu */
     } else if (!strncmp(p, "text,", 5)) {
         for (const char *s = p + 5; *s; s++) {
             uint16_t u = (uint8_t)*s;
