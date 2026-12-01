@@ -451,6 +451,19 @@ void hwh_host_frame_pump(void) {
                       }
                   }
               }
+              else if (getenv("RECOMP_CAPTURE_AT_SCRIPT_CLICK")) {
+                  /* RECOMP_CAPTURE_AT_SCRIPT_CLICK=N: the harness's own Nth
+                   * click. The golden masters' tick 0 is the Play click; the
+                   * harness fires that click, so its clock is the seam. */
+                  extern uint32_t hwh_input_script_click_ms(int);
+                  int nth = atoi(getenv("RECOMP_CAPTURE_AT_SCRIPT_CLICK"));
+                  uint32_t c = nth > 0 && nth <= 16 ? hwh_input_script_click_ms(nth) : 0;
+                  if (c) {
+                      t0 = c;
+                      t0_set = 1;
+                      fprintf(stderr, "[capture] scripted click %d at t0=%u ms\n", nth, t0);
+                  }
+              }
               else if (cut && *cut) {
                   /* RECOMP_CAPTURE_AT_CUT: the golden masters' tick 0 is the
                    * play's CUT to the first scene - the theater canvas painted,

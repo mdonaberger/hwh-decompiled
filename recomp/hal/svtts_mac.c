@@ -920,7 +920,18 @@ static void pac_begin(void) {
     }
     g_pac_due = calloc(g_nnotes ? g_nnotes : 1, sizeof *g_pac_due);
     if (!g_pac_due) return;
-    if (!g_pac_anchor_ms) g_pac_anchor_ms = g_t0_ms - g_pac[0].start_ms;
+    if (!g_pac_anchor_ms) {
+        /* The schedule's tick 0 is the play's start, the Play click the
+         * masters' rig marks. RECOMP_PACING_ANCHOR=<n>: the harness's Nth
+         * scripted click; without it the first job's start, as before. */
+        g_pac_anchor_ms = g_t0_ms - g_pac[0].start_ms;
+        const char *a = getenv("RECOMP_PACING_ANCHOR");
+        if (a && *a) {
+            extern uint32_t hwh_input_script_click_ms(int);
+            uint32_t c = hwh_input_script_click_ms(atoi(a));
+            if (c) g_pac_anchor_ms = c;
+        }
+    }
     int n_prev = -1;
     uint32_t t_prev = 0;
     for (int k = 0; k < nl; k++) {

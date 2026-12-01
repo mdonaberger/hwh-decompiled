@@ -380,12 +380,25 @@ void hwh_input_wheel(int x, int y, int precise, double dx, double dy, int phase,
  *                as before a real menu)
  *   text,chars  (\n Return, \t Tab, \b Backspace, \e Escape, \s space) */
 static int g_script_done;
+static uint32_t g_script_click_ms[16];   /* the clock at each scripted click, in firing order */
+static int g_script_clicks;
+/* The clock at a scripted click (nth, from 1); 0 before it fired. The
+ * masters' tick 0 is the Play click: the capture seam and the pacing
+ * anchor take the harness's own click for it. */
+uint32_t hwh_input_script_click_ms(int nth) {
+    return (nth > 0 && nth <= g_script_clicks && nth <= 16) ? g_script_click_ms[nth - 1] : 0;
+}
 static void script_fire(const char *p) {
     static int script_down;   /* a scripted press is held across the moves that follow it, as a real drag holds it */
     int x = 0, y = 0;
     if (!strncmp(p, "click,", 6) || !strncmp(p, "down,", 5) || !strncmp(p, "up,", 3) || !strncmp(p, "move,", 5)) {
         sscanf(strchr(p, ',') + 1, "%d,%d", &x, &y);
-        if (p[0] == 'c') hwh_input_click(x, y);
+        if (p[0] == 'c') {
+            uint32_t at = hal_timegettime_ms();   /* the clock before the click's effect runs */
+            if (g_script_clicks < 16) g_script_click_ms[g_script_clicks] = at;
+            g_script_clicks++;
+            hwh_input_click(x, y);
+        }
         else if (p[0] == 'd') hwh_input_mouse(HWH_MOUSE_DOWN, x, y, 1, 0);
         else if (p[0] == 'u') hwh_input_mouse(HWH_MOUSE_UP, x, y, 0, 0);
         else hwh_input_mouse(HWH_MOUSE_MOVE, x, y, script_down, 0);
