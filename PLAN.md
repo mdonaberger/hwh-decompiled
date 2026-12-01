@@ -14431,7 +14431,8 @@ show their rows; Return takes "Ed", a click takes "JJ". The mood picker
 silly, panicked, pompous, content, reflective, wistful; a click takes
 "mischievous". The Actions picker (a `LISTBOX`, Ruth's fourteen) with
 "eat an ice cream" chosen: six notches reach "pause", two come back to
-"cry". Not seen on the real window by me.
+"cry". Shots: `work/shots/picker-moods-{open,end}.png`,
+`work/shots/picker-character-end.png`. Not seen on the real window by me.
 
 ## 2026-11-30, night: File > Print and Print Setup
 
