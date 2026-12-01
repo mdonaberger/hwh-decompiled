@@ -13886,10 +13886,16 @@ below at "Parity, all five plays"; no rounded control had been made in that
 run), the next played whole. The same restyle reaches every `BUTTON` and
 `COMBOBOX` the engine makes, the lobby's pickers included.
 
-Still open from the same request: the actions popup at the right end of
-the Character bar is engine-drawn sprite art, not a control window, and
-by script it loads an image and shows nothing; it needs the user's
-cropped screenshot of the popup to identify what the stock shows.
+Closed later (the Actions picker, below): the figure at the right end of
+the Character bar exists only once a character is in the scene, and its
+popup is the `LISTBOX` dialog the engine builds — implemented and verified
+there. In the lobby, with no character chosen, the stock's own editor
+captures (`evidence/stock-vm-win31/{jjfood,005}-unlocked-editor*.png`)
+show the bar's right end empty and striped, as the port does
+(`work/shots/ed4-lobby.png`), and a click at (605, 288) there changes
+nothing in the port (0 px, `work/shots/bar-{before,after}.png`): the
+"loads the cell's image" was the engine's own no-op path, not a missing
+picture.
 
 ## 2026-11-30, later: the white upper stage — a scene's wall is painted into an empty rectangle
 
