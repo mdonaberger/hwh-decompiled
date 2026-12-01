@@ -348,8 +348,19 @@ void KERNEL_INITTASK(CPU *cpu) {
     ret(cpu, 0);
 }
 
+/* The handle a lifted module goes by in the guest's hands: its dgroup
+ * selector where that reads as a handle — 32 and up, over Windows'
+ * HINSTANCE_ERROR line — and otherwise that selector lifted over the
+ * line. UNMAIN16's dgroup is 3, and a LoadLibrary answering 3 is Windows'
+ * failure code: the shell read a good load of the unlock activity as "a
+ * file needed for the opening activity is missing" and never asked it for
+ * _SCRIPTMAIN. MAIN16's 0x3C was never under the line, so its handle is
+ * what it was. */
+static uint16_t hmod_of(const RecompModule *m) {
+    return m->dgroup >= 32 ? m->dgroup : (uint16_t)(m->dgroup + 0x0030);
+}
 /* GetModuleHandle(lpModuleName@0/2): a lifted module answers with its handle
- * (the dgroup selector — GetProcAddress keys on it); the system modules get
+ * (hmod_of — GetProcAddress keys on it); the system modules get
  * stand-ins (KERNEL -> 0x13B, matching the stock's 0x00F0+'K') so callers
  * that only check nonzero carry on. An arg already a handle: identity.
  * law: pcrecomp runtime/win16/host/win16_impl.c:2995-3012. */
@@ -373,7 +384,7 @@ void KERNEL_GETMODULEHANDLE(CPU *cpu) {
          * EXE is running by definition */
         if ((m->is_dll ? hal_module_inited(i) : 1) &&
             (!strcmp(base, fb) || !strcasecmp(base, m->name))) {
-            cpu->ax = m->dgroup;
+            cpu->ax = hmod_of(m);
             break;
         }
     }
@@ -552,7 +563,7 @@ void KERNEL_GETPROCADDRESS(CPU *cpu) {       /* (hModule@4, lpProcName@0/2) */
         uint16_t hmod = a16(cpu, 4);
         for (int mi = 0; mi < RECOMP_NUM_MODULES; mi++) {
             const RecompModule *m = &RECOMP_MODULES[mi];
-            if (m->dgroup != hmod) continue;
+            if (hmod_of(m) != hmod) continue;
             uint16_t eseg, eoff;
             if (ne_export_address(m, name, &eseg, &eoff)) {
                 cpu->ax = eoff;
@@ -643,9 +654,9 @@ void KERNEL_LOADLIBRARY(CPU *cpu) {
                 ret16(cpu, 0, 4);            /* under 32: Windows' failure answer */
                 return;
             }
-            fprintf(stderr, "[kernel16] LoadLibrary(\"%s\") -> lifted %s (dgroup %04X)\n",
-                    name, m->name, m->dgroup);
-            ret16(cpu, m->dgroup, 4);
+            fprintf(stderr, "[kernel16] LoadLibrary(\"%s\") -> lifted %s (handle %04X, dgroup %04X)\n",
+                    name, m->name, hmod_of(m), m->dgroup);
+            ret16(cpu, hmod_of(m), 4);
             return;
         }
     }
@@ -1188,6 +1199,84 @@ void hwh_stage_registration(void) {
     free(in); free(out);
 }
 
+/* KERNEL.131 WritePrivateProfileString(app@12/14, key@8/10, str@4/6, file@0/2)
+ * WritePrivateProfileString(lpAppName, lpKeyName, lpString, lpFileName) —
+ * Pascal, so the LAST-named arg is at the lowest address: lpFileName@0/2,
+ * lpString@4/6, lpKeyName@8/10, lpAppName@12/14; purge 16. A NULL key
+ * removes the section, a NULL string the key's line, anything else sets
+ * the key or replaces its line, the section made where the file has none;
+ * every other line stays as it was. The file is the one the reads map to,
+ * else the staged game dir's. The Unlock activity's conclusion lands here:
+ * as a print-only stub it kept every key from ever reaching the file. */
+void KERNEL_WRITEPRIVATEPROFILESTRING(CPU *cpu) {
+    uint16_t fnoff = a16(cpu, 0), fnseg = a16(cpu, 2);
+    uint16_t stoff = a16(cpu, 4), stseg = a16(cpu, 6);
+    uint16_t kyoff = a16(cpu, 8), kyseg = a16(cpu, 10);
+    uint16_t apoff = a16(cpu, 12), apseg = a16(cpu, 14);
+    char app[128] = "", key[128] = "", val[256] = "", file[192] = "";
+    if (apseg) read_asciiz(cpu, apseg, apoff, app, sizeof app);
+    if (kyseg) read_asciiz(cpu, kyseg, kyoff, key, sizeof key);
+    if (stseg) read_asciiz(cpu, stseg, stoff, val, sizeof val);
+    if (fnseg) read_asciiz(cpu, fnseg, fnoff, file, sizeof file);
+
+    char host[512];
+    const char *leaf = strrchr(file, '\\');
+    const char *leaf2 = strrchr(file, '/');
+    if (leaf2 && (!leaf || leaf2 > leaf)) leaf = leaf2;
+    leaf = leaf ? leaf + 1 : file;
+    if (!map_guest_path(file, host, sizeof host) || !probe_file(host))
+        snprintf(host, sizeof host, "%s/%s", HWH_GAME_DIR, leaf);
+    g_ini_loaded = 0;                           /* the next read sees the file again */
+
+    char *in = malloc(sizeof g_ini_buf), *out = malloc(sizeof g_ini_buf + 512);
+    if (!in || !out) { free(in); free(out); ret16(cpu, 0, 16); return; }
+    size_t n = 0;
+    FILE *f = fopen(host, "rb");
+    if (f) { n = fread(in, 1, sizeof g_ini_buf - 1, f); fclose(f); }
+    in[n] = 0;
+
+    size_t o = 0;
+    int in_sec = 0, removing = 0, saw_sec = 0, wrote = 0;
+    char tmp[64];
+    for (const char *p = in; *p; ) {
+        const char *eol = ini_line_next(p);
+        if (*p == '[') {
+            if (in_sec && !removing && !wrote && key[0] && val[0]) {   /* its section ended without it */
+                o += (size_t)snprintf(out + o, 512, "%s=%s\r\n", key, val);
+                wrote = 1;
+            }
+            in_sec = strncasecmp(p + 1, app, strlen(app)) == 0 && p[1 + strlen(app)] == ']';
+            saw_sec |= in_sec;
+            removing = in_sec && !key[0];
+            if (removing) { p = eol; continue; }
+        } else if (removing) { p = eol; continue; }
+        else if (in_sec && key[0] && ini_line_value(p, key, tmp, sizeof tmp)) {
+            if (!val[0]) { p = eol; continue; }                        /* a NULL string: the key goes */
+            o += (size_t)snprintf(out + o, 512, "%s=%s\r\n", key, val);
+            wrote = 1;
+            p = eol;
+            continue;
+        }
+        memcpy(out + o, p, (size_t)(eol - p));
+        o += (size_t)(eol - p);
+        if (eol[-1] != '\n') { out[o++] = '\r'; out[o++] = '\n'; }
+        p = eol;
+    }
+    if (!wrote && key[0] && val[0]) {
+        if (!saw_sec) {
+            if (o) o += (size_t)snprintf(out + o, 512, "\r\n");
+            o += (size_t)snprintf(out + o, 512, "[%s]\r\n", app);
+        }
+        o += (size_t)snprintf(out + o, 512, "%s=%s\r\n", key, val);
+    }
+    int ok = 0;
+    f = fopen(host, "wb");
+    if (f) { ok = fwrite(out, 1, o, f) == o; if (fclose(f) != 0) ok = 0; }
+    fprintf(stderr, "[ini] WritePrivateProfileString(%s, [%s] %s, \"%s\") -> %s %s\n", file, app,
+            key[0] ? key : "(section)", val, host, ok ? "written" : "FAILED to write");
+    free(in); free(out);
+    ret16(cpu, ok ? 1 : 0, 16);
+}
 /* KERNEL.128 GetPrivateProfileString(app@6/8, key@0/2, def@10/12, buf@14/16, sz@18, ini@20/22) */
 /* GetPrivateProfileString(lpAppName, lpKeyName, lpDefault, lpReturnedString,
  *   nSize, lpFileName) — Pascal, so the LAST-named arg is at the lowest
@@ -1216,6 +1305,14 @@ void KERNEL_GETPRIVATEPROFILESTRING(CPU *cpu) {
     load_ini(host_ini);
 
     const char *val = ini_find(app, key);
+    { /* RECOMP_MAIN_ACTIVITY=<name> (hwh16 --unlock sets it): the native
+       * twin of UNLOCK.EXE, which is this program booted with a prefs.ini
+       * whose "Main Activity" is the unlock activity; the name wins over
+       * the file's entry */
+        const char *act = getenv("RECOMP_MAIN_ACTIVITY");
+        if (act && *act && !strcasecmp(app, "configuration") && !strcasecmp(key, "Main Activity"))
+            val = act;
+    }
     const char *result = val ? val : def;
     char trimmed[256];
     if (val) {

@@ -594,7 +594,14 @@ static void hwh_exit_dump(void) {
 
 int main(int argc, char *argv[]) {
     signal(SIGTERM, on_terminate); signal(SIGINT, on_terminate);
-    const char *img_path = (argc > 1) ? argv[1] : "work/recomp/mem_image.bin";
+    int argi = 1;
+    if (argc > 1 && (!strcmp(argv[1], "--unlock") || !strcmp(argv[1], "unlock"))) {
+        /* hwh16 --unlock: Unlock Hollywood, the native UNLOCK.EXE — this
+         * program with the unlock activity as its main one */
+        setenv("RECOMP_MAIN_ACTIVITY", "unmain", 0);
+        argi = 2;
+    }
+    const char *img_path = (argc > argi) ? argv[argi] : "work/recomp/mem_image.bin";
 
     /* 0) The Stage-4 surface: the AppKit window first, then Metal on it */
     if (getenv("HWH_HEADLESS") == NULL) {

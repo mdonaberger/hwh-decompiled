@@ -14668,6 +14668,69 @@ first and second scene, where this capture holds scene one straight into
 scene two (the engine paces scene one at 20 s against the Mac voices' 13
 of speech). The warp leaves such frames out, as it is meant to.
 
+## 2026-12-01: Unlock Hollywood runs natively — `hwh16 --unlock`
+
+**What it is.** `UNLOCK.EXE` is the shell's own twin (500,736 B against
+`HH16.EXE`'s 507,904): the same program with a `prefs.ini` whose Main
+Activity is the unlock activity (`unmain` → `UNMAIN16.DLL` + `UNMAIN.RF`).
+The stock's readout of it is
+`.omc/org/20261104-2119/readouts/unlock-screen.png`. The port had the
+engine lifted (`UNMAIN16`, segs 1–3) but no way to launch it, and the file
+write it ends in was a print-only stub.
+
+**Why it would not start.** With `Main Activity=unmain` the shell resolved
+`C:\HHW\unmain16.dll`, loaded it — and showed "Sorry, a file needed for
+the opening activity is missing…": `KERNEL_LOADLIBRARY` answers with the
+module's dgroup selector, `0x3C` for MAIN16 but **`0x0003` for UNMAIN16**,
+and a module handle under 32 is Windows' `HINSTANCE_ERROR`. `hmod_of()`
+(`kernel16_mac.c`) answers 0x3C for MAIN16 as before and 0x33 for
+UNMAIN16; `GetModuleHandle` and `GetProcAddress` key on the same.
+
+**The write.** `KERNEL_WRITEPRIVATEPROFILESTRING` was a stub while the
+engine calls it in four places (`seg002_01F1` — the Unlock activity's —
+`seg054_07DD`, `seg062_0322`, `seg071_172A`). It is real now: a NULL key
+removes the section, a NULL string the key, anything else sets or
+replaces the key in its section, the section made where the file has
+none, every other line kept; the file is the one the reads map to
+(`theatrix.ini` → the staged game dir). A first version opened a second
+`[CVPP]` for the second key — its header test compared from the bracket —
+fixed.
+
+**The launch.** `hwh16 --unlock` (or `RECOMP_MAIN_ACTIVITY=<name>`) wins
+over the `[configuration] Main Activity` read: the shell loads
+UNMAIN16, `GetProcAddress(UNMAIN16, _SCRIPTMAIN) -> 0002:0056`, and the
+activity builds its pages — `STATIC` + `blt db window class` panels,
+`BUTTON`s, an `EDIT` for the key.
+
+**Measured, by script** (`RECOMP_REGISTERED=0`, no `theatrix.ini`): the
+engine writes its own secret code at boot (`ID950`, `ID952=rite`); the
+pages run Welcome → "What is Unlock?" → "Your Secret Code / Your Key"
+(`work/shots/unlock-{locked,key,code}.png`); the oracle's key for the
+displayed code (`keygen/keygen.py "J Z S D"` → `N 5 T`, the answer it
+gives for the file's `T` too: the screen shows the challenge packed with
+its tag) typed into the field, OK → `[ini] WritePrivateProfileString(
+theatrix.ini, [CVPP] ID951, "N 5 T") written`, and the "Congratulations!
+Hollywood is now unlocked!" page (`work/shots/unlock-typed.png`).
+Registered: the single "Hollywood is already unlocked!" page
+(`work/shots/unlock-flag.png`).
+
+**The strip beside a new page is the stock's.** A strip of the page
+before shows where the new, narrower page does not cover it: the engine's
+`WM_ERASEBKGND` handler (`seg089_09C2`) returns 0 in this state and
+nothing else repaints the main window. The stock's readout has four pages
+over each other; the port's pages are opaque and keep only that strip. A
+clip reset on released DCs (Windows' rule for common DCs) was tried and
+changed nothing; it is not in.
+
+**No effect on the plays.** PHILNED, 60 s on the final binary, against
+the morning's gate capture: 957 frames identical tick for tick, and every
+differing one has a pixel-identical twin 4–5 ticks away — the clock's
+offset between two runs.
+
+Changes: `recomp/hal/{kernel16_mac.c, missing_stubs.c}`,
+`recomp/app/main_arm64.c`.
+
+
 
 
 

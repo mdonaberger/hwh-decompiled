@@ -333,8 +333,6 @@ void KERNEL_SETHANDLECOUNT(CPU *cpu)
     { fprintf(stderr, "[shim] KERNEL_SETHANDLECOUNT\n"); ret16(cpu, 0, 2); }
 void KERNEL_THROW(CPU *cpu)
     { fprintf(stderr, "[shim] KERNEL_THROW\n"); ret16(cpu, 0, 6); }
-void KERNEL_WRITEPRIVATEPROFILESTRING(CPU *cpu)
-    { fprintf(stderr, "[shim] KERNEL_WRITEPRIVATEPROFILESTRING\n"); ret16(cpu, 0, 16); }
 
 void KERNEL___AHSHIFT(CPU *cpu)
     { fprintf(stderr, "[shim] KERNEL___AHSHIFT\n"); ret16(cpu, 0, 0); }
