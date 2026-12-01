@@ -14638,19 +14638,20 @@ warp's pairs. (The 0.48–0.55 "same picture through two encoders" measured
 earlier was on the *blurred* twin; raw, the encoder's cost is an order of
 magnitude larger.)
 
-**The five plays, fresh (2026-12-01, binary `21635619`, the stock click
-route, unlocked, 215 s each, `work/rescore_drive.sh`; first attempt opened
-every time; 30, 33, 48, 22 and 24 narrations served).** The raw medians
-reproduce the table above to the hundredth. Calibrated by
-`tools/encoder_excess.py` over the warp's matched pairs:
+**The five plays, fresh, on the shipping binary (`ed7ba94e`, 2026-12-01;
+the stock click route, unlocked, 215 s each, `work/rescore_drive.sh`, the
+play's title stamp for the seam; first attempt opened every time; 30, 33,
+48, 22 and 24 narrations served).** Every one of the masters' 1,873 frames
+has a twin. The raw medians reproduce the table above to the hundredth.
+Calibrated by `tools/encoder_excess.py` over the warp's pairs:
 
 | play | Mac frames | matched | raw median | the encoder's cost | excess, median / p90 |
 |---|---|---|---|---|---|
 | 005 | 353 | 353 | 1.81 | 1.13 | 0.43 / 0.76 |
-| JJFOOD | 435 | 435 | 5.46 | 5.17 | 0.30 / 0.73 |
-| PHILNED | 506 | 505 | 4.98 | 4.54 | 0.43 / 0.85 |
+| JJFOOD | 435 | 435 | 5.46 | 5.17 | 0.27 / 0.71 |
+| PHILNED | 506 | 506 | 4.98 | 4.53 | 0.42 / 0.85 |
 | DEMO | 187 | 187 | 4.84 | 4.31 | 0.39 / 0.71 |
-| BIOCLASS | 392 | 392 | 5.88 | 5.28 | 0.53 / 1.07 |
+| BIOCLASS | 392 | 392 | 5.86 | 5.27 | 0.53 / 1.07 |
 
 The raw score sits within 0.3–0.5 of what the encoder takes from the
 port's own frame. Raw minus cost understates a picture difference when
