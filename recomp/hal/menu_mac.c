@@ -191,11 +191,8 @@ static uint16_t submenu_at(uint16_t hmenu, int pos);
  * SendMessage before the bar appears: the engine's OWL enablers
  * (seg095_0D39 -> seg082_0859) then grey what the current state cannot
  * do. And WM_INITMENUPOPUP (0x0117) with a drop-down's own HMENU and its
- * place before that one shows. That second message is where the stock's
- * Edit menu gets its look: OWL 1.0's default turns the edit commands by
- * what has the focus — Undo on once the frame is its keyboard handler,
- * Cut, Copy, Paste and Clear off — after OWL's own WM_INITMENU pass has
- * greyed them all by their 130xx ids. Without it Undo stays grey.
+ * place before that one shows: OWL's dispatch for it changes no item in
+ * this program (measured), but Windows sends it, so the port does too.
  *
  * Both are delivered synchronously, as USER does, then the new flags go
  * to the already-built bar in place — replacing the whole bar while a

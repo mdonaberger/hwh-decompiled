@@ -14510,14 +14510,18 @@ Changes: `recomp/hal/{gdi16_mac.c, kernel16_mac.c, missing_stubs.c,
 controls_mac.c, input_mac.c, input_mac.h, user16_mac.c}`,
 `recomp/app/app_shell.{h,mm}`.
 
-## 2026-11-30, night: Edit > Undo is grey — what the engine does with the menu, and what is still open
+## 2026-11-30, night: Edit > Undo is grey — the stock's too; a misread capture, closed 2026-12-01
 
-**The stock** (`evidence/stock-menus/lobby-{edit,file}.png`, the pixels
-read, not glanced at): Undo's text is black (000000) on the highlight band
-and Cut, Copy, Paste, Clear and Select All are grey (BEBEBE); New, Open,
-Close and Exit are black, Save, Save As, Print and Print Setup grey. The
-menu resource has every one of them enabled (template flags 0), so all of
-that is made at run time.
+**The stock** (`evidence/stock-menus/lobby-{edit,file}.png`): New, Open,
+Close and Exit are black, Save, Save As, Print and Print Setup grey; Cut,
+Copy, Paste, Clear and Select All grey (BEBEBE on white). Undo sits on the
+highlight band, and was first read as "black": its pixels are a
+black/band **checkerboard**, every VM pixel alternating — how Windows 3.1
+draws a *disabled* item under the highlight; an enabled item on that band
+is solid black (the "Edit" title beside it). Zoomed
+(`work/shots/stock-undo-zoom.png`): Undo is greyed in the stock, as in the
+port. The menu resource has every item enabled (template flags 0), so all
+of that is made at run time.
 
 **The port, by trace** (`RECOMP_LOG_MSG`, the function ring, the write
 watchpoint, probes since removed): `WM_INITMENU` reaches the frame
@@ -14542,32 +14546,29 @@ Paste, Select All each behind a check of their own. Undo's check is the
 stock's own hard-wired false: `seg092_14AF` → `seg073_4843`, the bytes
 `B0 00`, `mov al, 0`, in the image.
 
-**So.** In the port Undo is greyed by OWL's pass at every menu open, and
-nothing in the engine ever enables it. The stock shows it enabled after
-the same code: what differs is something Windows or OWL does that the
-port does not deliver. Measured and ruled out: `WM_INITMENUPOPUP` — the
-port never sent it, it now does, with the drop-down's own handle and its
-place on the bar (`hwh_menu_will_open(popup)`; the shell passes the
-place), OWL's dispatch for it runs `seg099_0929–0967` and changes no
-item; it is kept because Windows sends it — and `WM_ENTERIDLE(MSG_MENU)`,
-which changes nothing either.
+**So.** The port is right: OWL's pass greys Undo at every menu open — the
+trace shows the call itself (`[menu] grey 32C9 "&Undo	Ctrl+Z"` at the
+`menu,1` step) — and nothing in the engine ever enables it, the stock's
+own hard-wired false. Two things were measured on the way and stand:
+`WM_INITMENUPOPUP`, which Windows sends and the port now delivers with the
+drop-down's own handle and its place on the bar (`hwh_menu_will_open(popup)`;
+OWL's dispatch for it, `seg099_0929–0967`, changes no item), and
+`WM_ENTERIDLE(MSG_MENU)`, which changes nothing either.
 
-**What would settle it.** The stock rig's message spy on the Edit popup:
-which call enables Undo after `WM_INITMENU`. The other alternative is
-measured and closed: Windows 3.1's `EnableMenuItem(MF_BYCOMMAND)` **does**
-search submenus. In the stock's own `USER.EXE` (`.vm/cdrive/WINDOWS/SYSTEM/
-USER.EXE`), export `ENABLEMENUITEM @155` (the import the lift records in
-`runtime_api.h`; `USER.DEF` agrees) is a wrapper at `seg9:0x11C7` that
-validates the handle and tail-jumps to `0xFFF`, which calls the item finder
-at `seg10:0x009C` (reached through the selector relocation at `seg9:0x1020`).
-The finder tests `MF_BYPOSITION (0x400)`; on the by-command path it walks
-the item array (stride 0x1A) from its end and, on every item with
-`MF_POPUP (0x10)` set (`test [di],0x10` → `0x00FC`), recurses into that
-popup with the same id and `MF_BYCOMMAND`. So the port's `find_line` is
-faithful, not `[INFERENCE]` — and since the lookup is recursive, OWL's grey
-pass through the bar *does* reach Undo 13001; the stock's enabled Undo is
-the remaining fact to explain on the rig. The harness has `menu[,N]`: the
-bar opens, and with N the drop-down at place N as well.
+**The lookup, measured in Windows 3.1's own `USER.EXE`**
+(`.vm/cdrive/WINDOWS/SYSTEM/USER.EXE`): `EnableMenuItem(MF_BYCOMMAND)`
+does search submenus. Export `ENABLEMENUITEM @155` (the import the lift
+records in `runtime_api.h`; `USER.DEF` agrees) is a wrapper at
+`seg9:0x11C7` that validates the handle and tail-jumps to `0xFFF`, which
+calls the item finder at `seg10:0x009C` (reached through the selector
+relocation at `seg9:0x1020`). The finder tests `MF_BYPOSITION (0x400)`; on
+the by-command path it walks the item array (stride 0x1A) from its end
+and, on every item with `MF_POPUP (0x10)` set (`test [di],0x10` →
+`0x00FC`), recurses into that popup with the same id and `MF_BYCOMMAND`.
+So the port's `find_line` is faithful, not `[INFERENCE]`, and OWL's grey
+pass through the bar reaches Undo 13001 in the stock as in the port. The
+harness has `menu[,N]`: the bar opens, and with N the drop-down at place
+N as well.
 
 Changes: `recomp/hal/{menu_mac.c, input_mac.c}`, `recomp/app/app_shell.{h,mm}`.
 
