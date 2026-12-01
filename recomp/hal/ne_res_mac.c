@@ -131,3 +131,28 @@ int hwh_ne_resource(const char *file, int type, const char *name, int ordinal, u
     if (table_find(m, type, name, ordinal, out, len)) return 1;
     return name && by_name_table(m, name, &type, &ordinal) && table_find(m, type, NULL, ordinal, out, len);
 }
+
+/* A cursor asked for by its name (LoadCursor(hInstance, "dragCursor")): the
+ * name table maps the name to a group cursor's ordinal (RT_GROUP_CURSOR
+ * 12), and a group lists its cursors' ids after its six-byte header —
+ * width, height and id, six bytes each. HH16's two groups carry the header
+ * and no entries (the two cursors are filed as 1 and 2 under groups 1 and 2
+ * [VERIFY: the pairing is the files' own order]), so a group with no entry
+ * stands for the cursor of its own number. The answer is the RT_CURSOR (1). */
+int hwh_ne_cursor(const char *file, const char *name, uint8_t **out, uint32_t *len) {
+    struct nmod *m = module(file);
+    int type = 0, ordinal = 0;
+    if (!m || !m->res_base) return 0;
+    if (table_find(m, 1, name, 0, out, len)) return 1;      /* a cursor filed under the name itself */
+    if (!by_name_table(m, name, &type, &ordinal)) return 0;
+    int cid = ordinal;
+    uint8_t *grp; uint32_t glen;
+    if (table_find(m, type, NULL, ordinal, &grp, &glen) && glen >= 8) {
+        uint16_t count = rd16(grp + 4);
+        for (uint16_t k = 0; k < count && 6 + 6 * (uint32_t)k + 6 <= glen; k++) {
+            uint16_t id = rd16(grp + 6 + 6 * k + 4);
+            if (id) { cid = id; break; }
+        }
+    }
+    return table_find(m, 1, NULL, cid, out, len);
+}

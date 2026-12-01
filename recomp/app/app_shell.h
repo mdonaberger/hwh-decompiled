@@ -41,6 +41,23 @@ void hwh_input_text(const uint16_t *utf16, int count);
 void hwh_input_key(int vk, int down, int modifiers);
 /* Where the caret last was, in client space; 0 when the engine has shown none. */
 int  hwh_input_caret_rect(int *x, int *y, int *h);
+/* ── The pointer's shape ──
+ * The engine sets the cursor as Windows' SetCursor does (recomp/hal/
+ * user16_mac.c); the shell shows it. The system shapes are the Mac's own
+ * where it has one (the arrow, the I-beam); the Windows 3.1 hourglass —
+ * which the Mac has no counterpart of — and the program's two cursors
+ * (HH16.EXE's hand and rotate arrow, 32×32 monochrome AND/XOR masks,
+ * rows bottom-up) come up as images of the game's own pixel size. */
+enum { HWH_CURSOR_NONE = 0, HWH_CURSOR_ARROW, HWH_CURSOR_IBEAM, HWH_CURSOR_WAIT, HWH_CURSOR_CROSS, HWH_CURSOR_MONO };
+struct hwh_cursor_mono {
+    uint8_t and_mask[128], xor_mask[128];   /* 32 rows of 4 bytes, the last row first */
+    int hot_x, hot_y;                       /* the hot spot, from the image's top left */
+};
+/* Show `kind` (HWH_CURSOR_MONO reads `mono`); `visible` 0 hides the pointer
+ * (ShowCursor's counter below zero, or SetCursor(NULL)). */
+void hwh_app_set_cursor(int kind, const struct hwh_cursor_mono *mono, int visible);
+/* The system beep (MessageBeep). */
+void hwh_app_beep(void);
 /* A click at a point of the frame's client space, for the harnesses: the
  * pointer arrives, presses and releases, by the path a real click takes. */
 void hwh_input_click(int x, int y);

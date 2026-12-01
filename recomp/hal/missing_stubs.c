@@ -367,8 +367,35 @@ void USER_GETTICKCOUNT(CPU *cpu) {
     cpu->dx = (uint16_t)(t >> 16);
     ret(cpu, 0);
 }
-void USER_GETWINDOW(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_GETWINDOW\n"); ret16(cpu, 0, 4); }
+/* GetWindow(hwnd@2, uCmd@0): the window's neighbour in the port's tree —
+ * GW_HWNDFIRST 0, GW_HWNDLAST 1, GW_HWNDNEXT 2, GW_HWNDPREV 3 (siblings,
+ * in the order they were made), GW_OWNER 4 (none here), GW_CHILD 5 (the
+ * first child). OWL walks a frame's children with it (seg098_153D). */
+uint16_t hal_win_parent(uint16_t hwnd);
+int hal_win_count(void);
+uint16_t hal_win_hwnd(int index);
+void USER_GETWINDOW(CPU *cpu) {
+    uint16_t hwnd = a16(cpu, 2);
+    int cmd = (int16_t)a16(cpu, 0), n = hal_win_count(), r = 0;
+    if (cmd == 5) {                                      /* GW_CHILD: the first window whose parent it is */
+        for (int i = 0; i < n && !r; i++)
+            if (hal_win_parent(hal_win_hwnd(i)) == hwnd) r = hal_win_hwnd(i);
+    } else if (cmd >= 0 && cmd <= 3) {
+        uint16_t parent = hal_win_parent(hwnd);
+        int self = -1, first = -1, last = -1;
+        for (int i = 0; i < n; i++) {
+            uint16_t h = hal_win_hwnd(i);
+            if (h == hwnd) self = i;
+            if (hal_win_parent(h) == parent && h) { if (first < 0) first = i; last = i; }
+        }
+        int i;
+        if (cmd == 0) r = first >= 0 ? hal_win_hwnd(first) : 0;
+        else if (cmd == 1) r = last >= 0 ? hal_win_hwnd(last) : 0;
+        else if (cmd == 2) for (i = self + 1; i < n; i++) if (hal_win_parent(hal_win_hwnd(i)) == parent) { r = hal_win_hwnd(i); break; }
+        else for (i = self - 1; i >= 0; i--) if (hal_win_parent(hal_win_hwnd(i)) == parent) { r = hal_win_hwnd(i); break; }
+    }
+    ret16(cpu, (uint16_t)r, 4);
+}
 /* GetWindowText(hWnd@6, lpString@2/4, nMax@0): the window's text copied,
  * cut to nMax - 1 characters and terminated, and its length answered — 0
  * for a window there is not. (The push order: seg064_08AB pushes the
@@ -396,14 +423,18 @@ void USER_GLOBALGETATOMNAME(CPU *cpu)
  * law: pcrecomp runtime/win16/host/win16_impl.c:1987. */
 void USER_INITAPP(CPU *cpu) { cpu->ax = 1; ret(cpu, 2); }
 /* USER_ISDIALOGMESSAGE lives in dialog_mac.c now. */
-/* LoadAccelerators(hInstance, lpTableName) → a nonzero accelerator handle.
- * law: pcrecomp runtime/win16/host/win16_impl.c (the fake-handle pattern). */
-void USER_LOADACCELERATORS(CPU *cpu)
-    { fprintf(stderr, "[shim] LoadAccelerators -> 0x00F0\n"); ret16(cpu, 0x00F0, 6); }
+/* MessageBeep(uType@0): the system sound — the Mac's own beep. (OWL's
+ * beep helper, seg097_1480.) */
 void USER_MESSAGEBEEP(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_MESSAGEBEEP\n"); ret16(cpu, 0, 2); }
-void USER_POSTAPPMESSAGE(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_POSTAPPMESSAGE\n"); ret16(cpu, 0, 10); }
+    { extern void hwh_app_beep(void); hwh_app_beep(); ret16(cpu, 1, 2); }
+/* PostAppMessage(htask@8, msg@6, wParam@4, lParam@0/2): a message to the
+ * task itself — queued with no window, as the engine's pump reads a thread
+ * message. */
+void USER_POSTAPPMESSAGE(CPU *cpu) {
+    uint32_t lparam = (uint32_t)a16(cpu, 0) | ((uint32_t)a16(cpu, 2) << 16);
+    hal_msg_push(0, a16(cpu, 6), a16(cpu, 4), lparam);
+    ret16(cpu, 1, 10);
+}
 void USER_POSTMESSAGE(CPU *cpu) {
     /* PostMessage(hwnd, msg, wParam, lParam) — Win16 __pascal pushes
      * left-to-right, so the LAST arg sits lowest: lp@0/2, wp@4, msg@6,
@@ -456,8 +487,6 @@ void USER_REGISTERWINDOWMESSAGE(CPU *cpu) {
     fprintf(stderr, "[shim] USER_REGISTERWINDOWMESSAGE(\"%s\") -> %04X\n", name, id);
     ret16(cpu, id, 4);
 }
-void USER_SCROLLDC(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_SCROLLDC\n"); ret16(cpu, 0, 20); }
 void USER_SELECTPALETTE(CPU *cpu)
 {
     /* SelectPalette(hDC@4, hPal@2, fBackground@0): the engine pushes its
@@ -471,28 +500,30 @@ void USER_SELECTPALETTE(CPU *cpu)
     hwh_pal_select(a16(cpu, 4), a16(cpu, 2));
     ret16(cpu, 0, 6);                        /* what was selected before: none of the engine's */
 }
+/* SetActiveWindow(hwnd@0): the window that was active. The port's one
+ * top-level window is the frame's; the answer is what GetActiveWindow gives. */
 void USER_SETACTIVEWINDOW(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_SETACTIVEWINDOW\n"); ret16(cpu, 0, 2); }
-void USER_SETCURSOR(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_SETCURSOR\n"); ret16(cpu, 0, 2); }
+    { extern uint16_t hal_main_hwnd(void); ret16(cpu, hal_main_hwnd(), 2); }
 /* USER_SETDLGITEMTEXT lives in dialog_mac.c now. */
 /* SetMessageQueue(cMsgQSize): create/resize the task message queue; returns
  * the queue handle. 0 = failure -> the engine exits "Unable to allocate
  * message queue!". law: pcrecomp runtime/win16/host/win16_impl.c:2032. */
 void dump_walk_table(CPU *cpu);   /* cpu_platform.c: bring-up */
 void USER_SETMESSAGEQUEUE(CPU *cpu) { dump_walk_table(cpu); ret16(cpu, 1, 2); }
+/* SetWindowPlacement(hwnd@2, lpPos@0/2): a window's restore position; the
+ * port's window is placed by the shell, and the call is answered TRUE. */
 void USER_SETWINDOWPLACEMENT(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_SETWINDOWPLACEMENT\n"); ret16(cpu, 0, 6); }
-void USER_SHOWCURSOR(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_SHOWCURSOR\n"); ret16(cpu, 0, 2); }
+    { ret16(cpu, 1, 6); }
 void USER_SWAPMOUSEBUTTON(CPU *cpu)
     { fprintf(stderr, "[shim] USER_SWAPMOUSEBUTTON\n"); ret16(cpu, 0, 2); }
-void USER_TRANSLATEACCELERATOR(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_TRANSLATEACCELERATOR\n"); ret16(cpu, 0, 8); }
+/* UnregisterClass(cls@4/2, hInstance@0): TRUE; the classes go with the task. */
 void USER_UNREGISTERCLASS(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_UNREGISTERCLASS\n"); ret16(cpu, 0, 6); }
+    { ret16(cpu, 1, 6); }
+/* WaitMessage: yields until a message comes. The host's pump runs the
+ * engine's timers and the shell from inside it; the answer is 0 — a
+ * WM_QUIT is not pending. */
 void USER_WAITMESSAGE(CPU *cpu)
-    { fprintf(stderr, "[shim] USER_WAITMESSAGE\n"); ret16(cpu, 0, 0); }
+    { extern void hwh_host_frame_pump(void); hwh_host_frame_pump(); ret16(cpu, 0, 0); }
 /* format16 — wsprintf's engine, ported from the stock (win16_impl.c:2710).
  * wsprintf builds EVERY engine path/key/message ("C:\HHW\%s.rf", the ini
  * keys); without it the buffers keep stale text (the engine's OpenFile was

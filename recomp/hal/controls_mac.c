@@ -7,8 +7,8 @@
  * A built-in control owns its window: none of its messages reach the
  * engine's own window procedure (user16_mac.c routes them here, as Windows
  * does by the window's class), and it tells its parent what happened with
- * WM_COMMAND: its id in the low byte of wParam, the notification code in
- * the high one, its window in lParam.
+ * WM_COMMAND: its id in wParam, and lParam its window in the low word and
+ * the notification code in the high one (Windows 3.1's own shape; below).
  *
  * Its picture is not drawn where it stands: the engine blits its whole
  * scene over the window, which would wipe it. Each control keeps its own
@@ -41,7 +41,7 @@ enum {
     WM_SETFOCUS = 0x0007, WM_KILLFOCUS = 0x0008, WM_ENABLE = 0x000A,
     WM_SETTEXT = 0x000C, WM_GETTEXT = 0x000D, WM_GETTEXTLENGTH = 0x000E,
     WM_PAINT = 0x000F, WM_ERASEBKGND = 0x0014, WM_SHOWWINDOW = 0x0018,
-    WM_GETDLGCODE = 0x002F, WM_NCCREATE = 0x0081,
+    WM_GETDLGCODE = 0x002F, WM_NCCREATE = 0x0081, WM_SETCURSOR = 0x0020,
     WM_SETFONT = 0x0030, WM_GETFONT = 0x0031,
     WM_KEYDOWN = 0x0100, WM_CHAR = 0x0102, WM_SYSKEYDOWN = 0x0104, WM_COMMAND = 0x0111,
     WM_HSCROLL = 0x0114, WM_VSCROLL = 0x0115,
@@ -180,9 +180,22 @@ static void write_far_int(uint32_t lp, int v) {
     mem_write16(g_cpup, (uint16_t)(lp >> 16), (uint16_t)lp, (uint16_t)(int16_t)v);
 }
 
-/* ── Telling the parent ── */
+/* ── Telling the parent ──
+ * Windows 3.1's control notifications, as its own controls send them
+ * (USER.EXE, the list box's at 0x38794 and the button's at 0x269B2, the
+ * call's arguments pushed left to right): WM_COMMAND with the control's
+ * id in wParam, and lParam the control's window in its low word and the
+ * notification code in its high one — BN_CLICKED 0, LBN_SELCHANGE 1,
+ * CBN_SELCHANGE 1 … and the edit's EN_SETFOCUS 0x100, EN_CHANGE 0x300,
+ * EN_UPDATE 0x400, EN_ERRSPACE 0x500 whole. The engine reads them so: the
+ * dialog host (seg094_0293) takes the window from lParam's low word and the
+ * code from its high one, and the frame (seg095_11CC) CBN_SELENDOK 9,
+ * CBN_DROPDOWN 7 and CBN_CLOSEUP 8 there. (The port had the code in
+ * wParam's high byte and lParam the window alone: every code read 0, a
+ * button's click — so the buttons worked and the list's, the picker's and
+ * the edit's notifications never reached their handlers.) */
 static void notify(const struct hal_win *w, int code) {
-    hal_msg_post(w->parent, WM_COMMAND, (uint16_t)(((code & 0xFF) << 8) | (w->ctrlid & 0xFF)), w->hwnd);
+    hal_msg_post(w->parent, WM_COMMAND, w->ctrlid, ((uint32_t)(code & 0xFFFF) << 16) | w->hwnd);
 }
 
 /* ── Pictures: palette indices in a row-major buffer ── */
@@ -1593,8 +1606,8 @@ static void edit_delete_sel(struct ctl *c) {
 static void edit_changed(struct ctl *c, const struct hal_win *w) {
     hal_win_set_title(w->hwnd, c->etext);
     c->dirty = 1;
-    notify(w, (EN_UPDATE >> 8) & 0xFF);
-    notify(w, (EN_CHANGE >> 8) & 0xFF);
+    notify(w, EN_UPDATE);
+    notify(w, EN_CHANGE);
 }
 
 /* ── a multi-line edit's lines ── */
@@ -1846,10 +1859,10 @@ static int edit_proc(struct ctl *c, const struct hal_win *w, uint16_t msg, uint1
             if (c->captured) { c->captured = 0; hal_capture_set(0); }
             *result = 0;
             return 1;
-        case WM_SETFOCUS: notify(w, (EN_SETFOCUS >> 8) & 0xFF); c->dirty = 1; return 1;
+        case WM_SETFOCUS: notify(w, EN_SETFOCUS); c->dirty = 1; return 1;
         case WM_KILLFOCUS:
             if (c->captured) { c->captured = 0; hal_capture_set(0); }
-            notify(w, (EN_KILLFOCUS >> 8) & 0xFF);
+            notify(w, EN_KILLFOCUS);
             c->dirty = 1;
             return 1;
         case WM_CUT: case WM_CLEAR:                         /* there is no clipboard: what leaves the text is gone */
@@ -2140,6 +2153,9 @@ int hwh_control_proc(uint16_t hwnd, uint16_t msg, uint16_t wp, uint32_t lp, uint
     *result = 0;
     switch (msg) {
         case WM_NCCREATE: *result = 1; return 1;            /* the control agrees to be made */
+        case WM_SETCURSOR:                                 /* the pointer over a control: the edit's I-beam, the rest's arrow (user16_mac.c) */
+            { extern uint16_t hal_cursor_default(uint16_t hwnd);
+              *result = hal_cursor_default(hwnd); return 1; }
         case WM_ERASEBKGND: *result = 1; return 1;          /* its picture covers it */
         case WM_SHOWWINDOW:
             c->dirty = 1;

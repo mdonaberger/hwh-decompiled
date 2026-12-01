@@ -129,7 +129,7 @@ uint32_t g_title_hhi_ms;
  * A simple ring buffer for the guest's PeekMessage/GetMessage. The host
  * pushes WM_PAINT when the window is invalidated, and the guest pumps. */
 #define MSGQ 64
-struct guest_msg { uint16_t hwnd, msg, wParam; uint32_t lParam; };
+struct guest_msg { uint16_t hwnd, msg, wParam; uint32_t lParam; uint16_t px, py; };   /* px, py: the message's point, as MSG.pt and GetMessagePos give it */
 static struct guest_msg g_msgq[MSGQ];
 static int g_msg_head, g_msg_tail;
 
@@ -139,7 +139,7 @@ static int g_msg_head, g_msg_tail;
  * the bit is set, as Windows does — and does nothing when it is not. */
 static uint8_t g_win_invalid[MAXWIN];
 
-static void msg_push(uint16_t hwnd, uint16_t msg, uint16_t wparam, uint32_t lparam) {
+static void msg_push_at(uint16_t hwnd, uint16_t msg, uint16_t wparam, uint32_t lparam, int x, int y) {
     /* [VERIFY] throwaway: coalesce duplicate queued D950 (qwave Next
      * Message) — the burst posts a fresh one per event; if the queue
      * depth nests the present cascade, one pending message converges. */
@@ -150,8 +150,18 @@ static void msg_push(uint16_t hwnd, uint16_t msg, uint16_t wparam, uint32_t lpar
     g_msgq[g_msg_tail % MSGQ].msg = msg;
     g_msgq[g_msg_tail % MSGQ].wParam = wparam;
     g_msgq[g_msg_tail % MSGQ].lParam = lparam;
+    g_msgq[g_msg_tail % MSGQ].px = (uint16_t)x;          /* a pointer message's point is its lParam's; the rest carry the pointer's place too */
+    g_msgq[g_msg_tail % MSGQ].py = (uint16_t)y;
     g_msg_tail++;
     if (msg == 0x000F && hwnd < MAXWIN) g_win_invalid[hwnd] = 1;   /* the window has an update region */
+}
+static void msg_push(uint16_t hwnd, uint16_t msg, uint16_t wparam, uint32_t lparam) {
+    msg_push_at(hwnd, msg, wparam, lparam, (int16_t)(uint16_t)lparam, (int16_t)(uint16_t)(lparam >> 16));
+}
+/* A message with a point of its own (WM_SETCURSOR's lParam is its hit test
+ * and mouse message; its point is where the pointer is). */
+void hal_msg_post_at(uint16_t hwnd, uint16_t msg, uint16_t wparam, uint32_t lparam, int x, int y) {
+    msg_push_at(hwnd, msg, wparam, lparam, x, y);
 }
 
 /* The update region, one bit per window: set when a WM_PAINT is queued
@@ -241,7 +251,7 @@ static int msg_pop_filtered(struct guest_msg *out, uint16_t min, uint16_t max,
 uint16_t g_wndproc_seg, g_wndproc_off;   /* the frame's WndProc (seg95:0C19) */
 #define MAXCLASS 16
 #define CLASS_ATOM_BASE 0xC000          /* a window class's atom: 0xC000 and up, as in Windows */
-static struct { char name[32]; uint16_t seg, off; uint16_t bg; uint16_t style; } g_classes[MAXCLASS];   /* bg: the class's background brush, or COLOR_x + 1; style: its style word (CS_DBLCLKS…) */
+static struct { char name[32]; uint16_t seg, off; uint16_t bg; uint16_t style; uint16_t hcursor; } g_classes[MAXCLASS];   /* bg: the class's background brush, or COLOR_x + 1; style: its style word (CS_DBLCLKS…); hcursor: the cursor Windows shows over its windows */
 static int g_nclass;
 
 /* the window procedure of a window's class; a class that is not
@@ -284,6 +294,7 @@ void USER_REGISTERCLASS(CPU *cpu) {
      * place of the name (MAKEINTATOM: a far pointer with no segment). */
     if (k < MAXCLASS) g_classes[k].bg = mem_read16(cpu, cseg, (uint16_t)(coff + 16));
     if (k < MAXCLASS) g_classes[k].style = mem_read16(cpu, cseg, coff);
+    if (k < MAXCLASS) g_classes[k].hcursor = mem_read16(cpu, cseg, (uint16_t)(coff + 14));   /* WNDCLASS.hCursor */
     uint16_t atom = k < MAXCLASS ? (uint16_t)(CLASS_ATOM_BASE + k) : 0;
     fprintf(stderr, "[regclass] \"%s\" wndproc=%04X:%04X atom=%04X (%d class%s) style=%04X bg=%04X\n",
             cls, seg, off, atom, g_nclass, g_nclass == 1 ? "" : "es",
@@ -646,8 +657,8 @@ static uint16_t g_last_msg_pt_x, g_last_msg_pt_y;
 static void msg_write_full(CPU *cpu, uint16_t mseg, uint16_t moff,
                            const struct guest_msg *m, uint32_t now) {
     g_last_msg_time = now;
-    g_last_msg_pt_x = (uint16_t)(m->lParam & 0xFFFF);
-    g_last_msg_pt_y = (uint16_t)((m->lParam >> 16) & 0xFFFF);
+    g_last_msg_pt_x = m->px;
+    g_last_msg_pt_y = m->py;
     wr16(cpu, mseg, moff, m->hwnd);
     wr16(cpu, mseg, (uint16_t)(moff + 2), m->msg);
     wr16(cpu, mseg, (uint16_t)(moff + 4), m->wParam);
@@ -655,8 +666,8 @@ static void msg_write_full(CPU *cpu, uint16_t mseg, uint16_t moff,
     wr16(cpu, mseg, (uint16_t)(moff + 8), (uint16_t)(m->lParam >> 16));
     wr16(cpu, mseg, (uint16_t)(moff + 10), (uint16_t)now);
     wr16(cpu, mseg, (uint16_t)(moff + 12), (uint16_t)(now >> 16));
-    wr16(cpu, mseg, (uint16_t)(moff + 14), (uint16_t)(m->lParam & 0xFFFF));  /* pt.x */
-    wr16(cpu, mseg, (uint16_t)(moff + 16), (uint16_t)((m->lParam >> 16) & 0xFFFF)); /* pt.y */
+    wr16(cpu, mseg, (uint16_t)(moff + 14), m->px);  /* pt.x */
+    wr16(cpu, mseg, (uint16_t)(moff + 16), m->py);  /* pt.y */
 }
 
 static int g_quit_posted;       /* PostQuitMessage was called: WM_QUIT is pending */
@@ -1483,6 +1494,34 @@ void USER_DEFWINDOWPROC(CPU *cpu) {
             return;
         }
     }
+    /* Closing, by USER's own rules: Alt+F4 is a system key the default turns
+     * into WM_SYSCOMMAND SC_CLOSE, and SC_CLOSE into WM_CLOSE — and WM_CLOSE
+     * would destroy the window: the frame's WM_DESTROY (seg095_0FBC) then
+     * detaches the window and posts WM_QUIT, which the engine's own pump
+     * peeks away and runs on (measured: no window, 5.5 M peeks in 25 s) —
+     * the task outlives its window. So WM_CLOSE is answered with the
+     * program's own way out, its File › Exit command (12911, which asks
+     * about unsaved changes as it does from the menu and ends by Halt). */
+    if (msg == 0x0104 && hdc == 0x73 && (a16(cpu, 2) & 0x2000)) {   /* WM_SYSKEYDOWN, F4, the Alt bit of lParam */
+        send_now(cpu, hwnd, 0x0112, 0xF060, 0);
+        ret16(cpu, 0, 10);
+        return;
+    }
+    if (msg == 0x0112 && hdc == 0xF060) {     /* WM_SYSCOMMAND, SC_CLOSE */
+        send_now(cpu, hwnd, 0x0010, 0, 0);
+        ret16(cpu, 0, 10);
+        return;
+    }
+    if (msg == 0x0010) {                      /* WM_CLOSE: File › Exit */
+        send_now(cpu, hwnd, 0x0111, 12911, 0);
+        ret16(cpu, 0, 10);
+        return;
+    }
+    if (msg == 0x0020) {                     /* WM_SETCURSOR: the class cursor, and TRUE */
+        extern uint16_t hal_cursor_default(uint16_t hwnd);
+        ret16(cpu, hal_cursor_default(hwnd), 10);
+        return;
+    }
     cpu->ax = (msg == 0x0081) ? 1 : 0;
     cpu->dx = 0;
     ret(cpu, 10);
@@ -1516,8 +1555,182 @@ void USER_MESSAGEBOX(CPU *cpu) {
     fprintf(stderr, "[MessageBox] answered %d\n", answer);
     ret16(cpu, (uint16_t)answer, 12);
 }
-void USER_LOADCURSOR(CPU *cpu) { ret16(cpu, 1, 6); }
+/* ── Cursors ──
+ * LoadCursor(hInstance@4, lpCursorName@0/2) → a handle; SetCursor(hCursor@0)
+ * sets the pointer and answers what was set before (0 removes it);
+ * ShowCursor(bShow@0) moves the display counter and answers it — the
+ * pointer shows at 0 and up, as Windows keeps it. The system cursors are
+ * asked for by their ids (IDC_ARROW 0x7F00 … IDC_SIZENS 0x7F0A; the
+ * segment is 0), and the id is the handle, as Windows shares them. A cursor
+ * of the program's is asked for by name — the engine's OWL asks
+ * "dragCursor" and "rotateCursor" — and is HH16.EXE's RT_CURSOR by that
+ * name through its name table (ne_res_mac.c): a hot spot, a
+ * BITMAPINFOHEADER with its colour table, the XOR mask and the AND mask,
+ * 32×32 monochrome, the last row first (law: the file's 0x79C00, the hand,
+ * hot spot 16,16; 0x79E00, the rotate arrow, 18,7). Its handle is
+ * 0x100 and up. The shell shows the shape (app_shell.mm). */
+enum { IDC_ARROW = 0x7F00, IDC_IBEAM, IDC_WAIT, IDC_CROSS, IDC_UPARROW, IDC_SIZE, IDC_ICON,
+       IDC_SIZENWSE, IDC_SIZENESW, IDC_SIZEWE, IDC_SIZENS };
+#define MAXCURSOR 8
+static struct { char name[24]; struct hwh_cursor_mono mono; } g_cursors[MAXCURSOR];
+static int g_ncursor;
+static uint16_t g_cursor = IDC_ARROW;   /* what SetCursor last set */
+static int g_cursor_count;              /* ShowCursor's counter: 0 at the start */
+static uint16_t rd16p(const uint8_t *p) { return (uint16_t)(p[0] | (p[1] << 8)); }
+static int rd32p(const uint8_t *p) { return (int32_t)((uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24)); }
+/* the resource's bytes into a cursor: 32×32 monochrome, the only kind the program carries */
+static int cursor_parse(const uint8_t *d, uint32_t len, struct hwh_cursor_mono *m) {
+    if (len < 52 + 256) return 0;
+    if (rd32p(d + 8) != 32 || rd32p(d + 12) != 64 || rd16p(d + 18) != 1) return 0;
+    m->hot_x = rd16p(d); m->hot_y = rd16p(d + 2);
+    memcpy(m->xor_mask, d + 52, 128);
+    memcpy(m->and_mask, d + 52 + 128, 128);
+    return 1;
+}
+/* what the pointer shows now: the shell's */
+static void cursor_apply(void) {
+    int i, kind = HWH_CURSOR_NONE;
+    for (i = 0; i < g_ncursor && g_cursor != (uint16_t)(0x100 + i); i++) {}
+    if (g_cursor && i >= g_ncursor) {
+        kind = HWH_CURSOR_ARROW;                       /* the arrow, its size variants and the icon; a handle nobody made */
+        if (g_cursor == IDC_IBEAM) kind = HWH_CURSOR_IBEAM;
+        else if (g_cursor == IDC_WAIT) kind = HWH_CURSOR_WAIT;
+        else if (g_cursor == IDC_CROSS) kind = HWH_CURSOR_CROSS;
+    } else if (i < g_ncursor) kind = HWH_CURSOR_MONO;
+    hwh_app_set_cursor(kind, i < g_ncursor ? &g_cursors[i].mono : NULL, g_cursor != 0 && g_cursor_count >= 0);
+}
+extern int hwh_ne_cursor(const char *file, const char *name, uint8_t **out, uint32_t *len);
+void USER_LOADCURSOR(CPU *cpu) {
+    uint16_t hinst = a16(cpu, 4), noff = a16(cpu, 0), nseg = a16(cpu, 2), h = 0;
+    char name[32] = "";
+    if (!hinst) {
+        h = (noff >= IDC_ARROW && noff <= IDC_SIZENS) ? noff : 0;
+    } else if (nseg) {
+        read_asciiz(cpu, nseg, noff, name, sizeof name);
+        int i;
+        for (i = 0; i < g_ncursor && strcasecmp(g_cursors[i].name, name); i++) {}
+        if (i < g_ncursor) h = (uint16_t)(0x100 + i);
+        else if (i < MAXCURSOR) {
+            uint8_t *d; uint32_t len;
+            if (hwh_ne_cursor("HH16.EXE", name, &d, &len) && cursor_parse(d, len, &g_cursors[i].mono)) {
+                snprintf(g_cursors[i].name, sizeof g_cursors[i].name, "%s", name);
+                g_ncursor = i + 1;
+                h = (uint16_t)(0x100 + i);
+            }
+        }
+    }
+    { static int log = -1;                   /* RECOMP_LOG_MSG: each load */
+      if (log < 0) log = getenv("RECOMP_LOG_MSG") != NULL;
+      if (log) fprintf(stderr, "[cursor] LoadCursor(%u, %s) -> %04X\n", hinst,
+                       nseg ? name : hinst ? "(null)" : "system", h); }
+    ret16(cpu, h, 6);
+}
+void USER_SETCURSOR(CPU *cpu) {
+    uint16_t prev = g_cursor;
+    g_cursor = a16(cpu, 0);
+    cursor_apply();
+    { static int log = -1;                   /* RECOMP_LOG_MSG: each change */
+      if (log < 0) log = getenv("RECOMP_LOG_MSG") != NULL;
+      if (log) fprintf(stderr, "[cursor] SetCursor(%04X) was %04X\n", g_cursor, prev); }
+    ret16(cpu, prev, 2);
+}
+void USER_SHOWCURSOR(CPU *cpu) {
+    g_cursor_count += a16(cpu, 0) ? 1 : -1;
+    cursor_apply();
+    ret16(cpu, (uint16_t)g_cursor_count, 2);
+}
+/* DefWindowProc's WM_SETCURSOR: the window's class cursor is set — a
+ * built-in control's too, the edit's being the I-beam, Windows' own — and
+ * with none the arrow; the message is answered TRUE. (The engine's frame
+ * answers WM_SETCURSOR itself over its client: seg095_0FD7 hit-tests the
+ * point and the figure under the pointer sets the hand.) */
+uint16_t hal_cursor_default(uint16_t hwnd) {
+    int i = win_index(hwnd);
+    uint16_t h = 0;
+    if (i >= 0) {
+        if (!strcasecmp(g_wins[i].cls, "edit")) h = IDC_IBEAM;
+        else for (int k = 0; k < g_nclass; k++)
+            if (!strcmp(g_classes[k].name, g_wins[i].cls)) { h = g_classes[k].hcursor; break; }
+    }
+    g_cursor = h ? h : IDC_ARROW;
+    cursor_apply();
+    return 1;
+}
 void USER_LOADICON(CPU *cpu) { ret16(cpu, 1, 6); }
+
+/* ── Accelerators ──
+ * LoadAccelerators(hInstance@4, lpTableName@0/2) → a handle to the table;
+ * TranslateAccelerator(hWnd@0, hAccel@2, lpMsg@4/6 — the frame the engine
+ * pushes at seg095_08D1) → TRUE when the message is a key the table knows:
+ * the command goes to the window at once as WM_COMMAND (lParam 0, the
+ * menu's own shape; Petzold 3.1: TranslateAccelerator "sends them directly
+ * to the window procedure") and the key message goes no further. The
+ * engine's table is HH16.EXE's RT_ACCELERATOR by its name, "MENUBARACCEL"
+ * through the name table: Win16 entries of five bytes — fVirt, key, cmd —
+ * ended by a zero one, the last carrying bit 7 in fVirt (law: the file's
+ * 0x7B600): Ctrl+N 12901, Ctrl+O 12902, Ctrl+W 12903, Ctrl+S 12905, Ctrl+P
+ * 12909, Alt+F4 12911, Ctrl+Z 13001, Ctrl+X 13003, Ctrl+C 13004, Ctrl+V
+ * 13005, Ctrl+A 13008 — the File and Edit menus' own shortcuts. Shift,
+ * Control and Alt must be exactly as the entry says; a key pressed with
+ * Alt is the WM_SYSKEYDOWN one. */
+struct acc16 { uint8_t fVirt, key; uint16_t cmd; };
+#define MAXACC 48
+static struct { struct acc16 e[MAXACC]; int n; uint16_t h; } g_acc[4];
+static int g_nacc;
+void USER_LOADACCELERATORS(CPU *cpu) {
+    extern int hwh_ne_resource(const char *file, int type, const char *name, int ordinal, uint8_t **out, uint32_t *len);
+    uint16_t noff = a16(cpu, 0), nseg = a16(cpu, 2), h = 0;
+    char name[32] = "";
+    if (nseg && g_nacc < 4) {
+        uint8_t *d; uint32_t len;
+        read_asciiz(cpu, nseg, noff, name, sizeof name);
+        if (hwh_ne_resource("HH16.EXE", 9 /* RT_ACCELERATOR */, name, 0, &d, &len)) {
+            int n = 0;
+            for (uint32_t p = 0; p + 5 <= len && n < MAXACC; p += 5) {
+                uint16_t cmd = rd16p(d + p + 3);
+                if (!d[p] && !d[p + 1] && !cmd) break;
+                g_acc[g_nacc].e[n].fVirt = d[p] & 0x7F;
+                g_acc[g_nacc].e[n].key = d[p + 1];
+                g_acc[g_nacc].e[n].cmd = cmd;
+                n++;
+            }
+            g_acc[g_nacc].n = n;
+            h = g_acc[g_nacc].h = (uint16_t)(0x00F0 + g_nacc);
+            g_nacc++;
+            fprintf(stderr, "[accel] LoadAccelerators(\"%s\") -> %04X, %d entries\n", name, h, n);
+        }
+    }
+    ret16(cpu, h, 6);
+}
+void USER_TRANSLATEACCELERATOR(CPU *cpu) {
+    uint16_t hwnd = a16(cpu, 0), hacc = a16(cpu, 2), mseg = a16(cpu, 6), moff = a16(cpu, 4);
+    int t;
+    for (t = 0; t < g_nacc && g_acc[t].h != hacc; t++) {}
+    if (t < g_nacc && mseg) {
+        uint16_t msg = mem_read16(cpu, mseg, (uint16_t)(moff + 2)), key = mem_read16(cpu, mseg, (uint16_t)(moff + 4));
+        { static int log = -1;                   /* RECOMP_LOG_MSG: every key the table is asked about */
+          if (log < 0) log = getenv("RECOMP_LOG_MSG") != NULL;
+          if (log && (msg == 0x0100 || msg == 0x0104)) fprintf(stderr, "[accel] asked: key %02X msg %04X shift=%d ctrl=%d alt=%d\n", key, msg,
+                           hal_key_state(0x10) >> 15, hal_key_state(0x11) >> 15, hal_key_state(0x12) >> 15); }
+        if (msg == 0x0100 || msg == 0x0104) {
+            int shift = hal_key_state(0x10) & 0x8000, ctrl = hal_key_state(0x11) & 0x8000, alt = hal_key_state(0x12) & 0x8000;
+            for (int k = 0; k < g_acc[t].n; k++) {
+                const struct acc16 *e = &g_acc[t].e[k];
+                if (e->key != key || !(e->fVirt & 0x01)) continue;   /* FVIRTKEY */
+                if (((e->fVirt & 0x04) != 0) != (shift != 0)) continue;
+                if (((e->fVirt & 0x08) != 0) != (ctrl != 0)) continue;
+                if (((e->fVirt & 0x10) != 0) != (alt != 0)) continue;
+                { static int log = -1;                   /* RECOMP_LOG_MSG: each translation */
+                  if (log < 0) log = getenv("RECOMP_LOG_MSG") != NULL;
+                  if (log) fprintf(stderr, "[accel] key %02X -> WM_COMMAND %u\n", key, e->cmd); }
+                send_now(cpu, hwnd, 0x0111, e->cmd, 0);
+                ret16(cpu, 1, 8);
+                return;
+            }
+        }
+    }
+    ret16(cpu, 0, 8);
+}
 /* USER_SETWINDOWTEXT: the window's text is its own from then on — a static
  * or a button redraws its caption from it (the Actions picker renames its
  * "name" header to the character's) — and a "*.HHI" title stamps
@@ -1798,6 +2011,9 @@ void USER_SETCLIPBOARDDATA(CPU *cpu) {
     if (i < 0) { ret16(cpu, 0, 4); return; }
     g_clip[i].fmt = fmt;
     g_clip[i].handle = handle;
+    { static int log = -1;                   /* RECOMP_LOG_MSG: what goes onto the clipboard */
+      if (log < 0) log = getenv("RECOMP_LOG_MSG") != NULL;
+      if (log) fprintf(stderr, "[clip] SetClipboardData(fmt=%u, handle=%04X)\n", fmt, handle); }
     ret16(cpu, handle, 4);
 }
 /* GetClipboardData(uFormat@0): the handle, or 0 when the format is not on it */

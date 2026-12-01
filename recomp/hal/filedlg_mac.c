@@ -107,9 +107,14 @@ static int file_dialog(CPU *cpu, int save) {
     size_t cl = strlen(cwd) + strlen(game);
     char folder[800];
     snprintf(folder, sizeof folder, "%s%s", cwd, game);
-    const char *rest = !strncmp(chosen, folder, cl) ? chosen + cl : NULL;
+    /* A bare name (the scripted drive's "JJFOOD.HHI") is a file of the
+     * engine's folder, as the panel's own pick would be. */
+    char full[1024];
+    if (chosen[0] && !strchr(chosen, '/')) snprintf(full, sizeof full, "%s/%s", folder, chosen);
+    else snprintf(full, sizeof full, "%s", chosen);
+    const char *rest = !strncmp(full, folder, cl) ? full + cl : NULL;
     if (rest && *rest == '/') snprintf(guest, sizeof guest, "C:\\HHW%s", rest);
-    else snprintf(guest, sizeof guest, "C:\\HWH%s", chosen);
+    else snprintf(guest, sizeof guest, "C:\\HWH\\%s", full);
     for (char *q = guest; *q; q++) if (*q == '/') *q = '\\';
     uint32_t n = (uint32_t)strlen(guest);
     if (n + 1 > nmax) return 0;

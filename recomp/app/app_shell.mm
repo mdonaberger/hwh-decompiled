@@ -74,10 +74,20 @@ static int windows_vk(unsigned short kc) {
     }
 }
 
+/* The letters by key code, in Windows' own virtual-key numbers (the ANSI
+ * layout; a letter's Windows code is the letter). */
+static int windows_vk_letter(unsigned short kc) {
+    static const int letters[0x22] = {
+        0x41, 0x53, 0x44, 0x46, 0x48, 0x47, 0x5A, 0x58, 0x43, 0x56, 0, 0x42, 0x51, 0x57, 0x45, 0x52, 0x59, 0x54,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x4F, 0x55 };
+    return kc < sizeof letters / sizeof letters[0] ? letters[kc] : 0;
+}
+
 @interface HWHGameView : NSView <NSTextInputClient>
 @property (strong) NSTrackingArea *tracking;
 @property (strong) NSAttributedString *marked;
 @property (strong) NSEvent *keyEvent;   /* the keyDown being interpreted */
+@property (nonatomic) int vkDown;       /* the Windows key a Control/Alt press sent down, for its release */
 @end
 
 @implementation HWHGameView
@@ -91,7 +101,12 @@ static int windows_vk(unsigned short kc) {
 
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
-- (void)resetCursorRects { [self addCursorRect:[self bounds] cursor:[NSCursor arrowCursor]]; }
+/* The pointer's shape is the engine's (hwh_app_set_cursor): the cursor rects
+ * would otherwise put the arrow back over the view at every mouse move. */
+static NSCursor *g_cursor;              /* what the engine last set (nil: the arrow) */
+static BOOL g_cursor_hidden;            /* NSCursor hide is in effect */
+- (void)resetCursorRects { [self addCursorRect:[self bounds] cursor:g_cursor ?: [NSCursor arrowCursor]]; }
+- (void)cursorUpdate:(NSEvent *)event { (void)event; [(g_cursor ?: [NSCursor arrowCursor]) set]; }
 
 - (void)updateTrackingAreas {
     [super updateTrackingAreas];
@@ -114,10 +129,12 @@ static int windows_vk(unsigned short kc) {
 - (void)mouseMoved:(NSEvent *)event {
     NSPoint p = [self clientPoint:event];
     hwh_input_mouse(HWH_MOUSE_MOVE, (int)p.x, (int)p.y, 0, modifier_flags(event.modifierFlags));
+    [(g_cursor ?: [NSCursor arrowCursor]) set];   /* the engine may have changed it on the way */
 }
 - (void)mouseDragged:(NSEvent *)event {
     NSPoint p = [self clientPoint:event];
     hwh_input_mouse(HWH_MOUSE_MOVE, (int)p.x, (int)p.y, 1, modifier_flags(event.modifierFlags));
+    [(g_cursor ?: [NSCursor arrowCursor]) set];
 }
 - (void)mouseDown:(NSEvent *)event {
     NSPoint p = [self clientPoint:event];
@@ -156,13 +173,24 @@ static int windows_vk(unsigned short kc) {
 }
 
 /* ── The keys, through the text-input system ── */
+/* Control or Option held is Windows' own combination: WM_KEYDOWN (a
+ * WM_SYSKEYDOWN under Alt) and no character — the engine's accelerator
+ * table answers Ctrl+C, X, V, A, Z, N, O, W, S, P and Alt+F4, and the text
+ * system makes nothing of them. The Command key stays the menu bar's. */
 - (void)keyDown:(NSEvent *)event {
+    int mods = modifier_flags(event.modifierFlags);
+    if ((mods & (HWH_MOD_CONTROL | HWH_MOD_ALT)) && !(mods & HWH_MOD_COMMAND)) {
+        int vk = windows_vk(event.keyCode) ?: windows_vk_letter(event.keyCode);
+        if (vk) { self.vkDown = vk; hwh_input_key(vk, 1, mods); return; }
+    }
     self.keyEvent = event;
     [self interpretKeyEvents:@[ event ]];
     self.keyEvent = nil;
 }
 - (void)keyUp:(NSEvent *)event {
-    int vk = windows_vk(event.keyCode);
+    int vk = self.vkDown;
+    self.vkDown = 0;
+    if (!vk) vk = windows_vk(event.keyCode);
     if (vk)
         hwh_input_key(vk, 0, modifier_flags(event.modifierFlags));
 }
@@ -243,6 +271,25 @@ static void ensure_app(void) {
     g_built = YES;
 }
 
+/* The window's close box is Windows' own: the frame is handed WM_CLOSE, and
+ * its default answers with the program's File › Exit (user16_mac.c: the
+ * engine's own way out, which asks about unsaved changes as the menu does).
+ * AppKit is told not to close the window itself: the engine ends the
+ * program, or keeps the window if its question is answered away. */
+@interface HWHWindowDelegate : NSObject <NSWindowDelegate>
+@end
+@implementation HWHWindowDelegate
+- (BOOL)windowShouldClose:(id)sender {
+    (void)sender;
+    uint16_t frame = 1;                   /* the first window made is the frame's (hal_main_hwnd) */
+    for (int i = 0; i < hal_win_count(); i++) {
+        struct hal_win w;
+        if (hal_win_get(hal_win_hwnd(i), &w) && !w.parent) { frame = w.hwnd; break; }
+    }
+    hal_msg_post(frame, 0x0010 /* WM_CLOSE */, 0, 0);
+    return NO;
+}
+@end
 int hwh_app_open_window(int w, int h, const char *title) {
     ensure_app();
     NSRect r = NSMakeRect(0, 0, w, h);
@@ -254,6 +301,7 @@ int hwh_app_open_window(int w, int h, const char *title) {
     [g_win setTitle:[NSString stringWithUTF8String:title]];
     HWHGameView *v = [[HWHGameView alloc] initWithFrame:r];
     g_win.contentView = v;
+    g_win.delegate = [[HWHWindowDelegate alloc] init];
     [g_win center];
     [g_win setInitialFirstResponder:v];
     if (g_background()) {
@@ -436,6 +484,168 @@ int hwh_app_dialog_edit(int id, char *buf, int bufsz) {
 }
 
 void *hwh_app_view(void) { return (__bridge void *)g_view; }
+/* ── The pointer's shape ──
+ * Windows 3.1's hourglass, the system cursor its display drivers carry
+ * (the stock's own Windows: SVGA256.DRV's cursor table, the DIB after the
+ * arrow and the diagonal arrows, its hot spot 16,16). 32×32 monochrome,
+ * rows bottom-up, the XOR mask then the AND mask: a set AND bit keeps the
+ * screen, a set XOR bit inverts what is kept and paints black what is not.
+ * The Mac has no wait cursor of its own; this is the one the program showed. */
+static const unsigned char kWaitXor[128] = {
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x1F, 0xFC, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x0A, 0xA8, 0x00,
+    0x00, 0x0D, 0x58, 0x00,
+    0x00, 0x0E, 0xB8, 0x00,
+    0x00, 0x0F, 0x78, 0x00,
+    0x00, 0x0F, 0xF8, 0x00,
+    0x00, 0x07, 0x70, 0x00,
+    0x00, 0x03, 0xE0, 0x00,
+    0x00, 0x01, 0xC0, 0x00,
+    0x00, 0x00, 0x80, 0x00,
+    0x00, 0x00, 0x80, 0x00,
+    0x00, 0x00, 0x80, 0x00,
+    0x00, 0x01, 0xC0, 0x00,
+    0x00, 0x03, 0x60, 0x00,
+    0x00, 0x06, 0xB0, 0x00,
+    0x00, 0x0D, 0x58, 0x00,
+    0x00, 0x0A, 0xA8, 0x00,
+    0x00, 0x0F, 0xD8, 0x00,
+    0x00, 0x0F, 0xF8, 0x00,
+    0x00, 0x0F, 0xF8, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x1F, 0xFC, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00
+};
+
+static const unsigned char kWaitAnd[128] = {
+    0xFF, 0xFF, 0xFF, 0xFF,
+    0xFF, 0xFF, 0xFF, 0xFF,
+    0xFF, 0x80, 0x00, 0xFF,
+    0xFF, 0x80, 0x00, 0xFF,
+    0xFF, 0x80, 0x00, 0xFF,
+    0xFF, 0xC0, 0x01, 0xFF,
+    0xFF, 0xC0, 0x01, 0xFF,
+    0xFF, 0xC0, 0x01, 0xFF,
+    0xFF, 0xC0, 0x01, 0xFF,
+    0xFF, 0xC0, 0x01, 0xFF,
+    0xFF, 0xC0, 0x01, 0xFF,
+    0xFF, 0xE0, 0x03, 0xFF,
+    0xFF, 0xF0, 0x07, 0xFF,
+    0xFF, 0xF8, 0x0F, 0xFF,
+    0xFF, 0xFC, 0x1F, 0xFF,
+    0xFF, 0xFC, 0x1F, 0xFF,
+    0xFF, 0xFC, 0x1F, 0xFF,
+    0xFF, 0xF8, 0x0F, 0xFF,
+    0xFF, 0xF0, 0x07, 0xFF,
+    0xFF, 0xE0, 0x03, 0xFF,
+    0xFF, 0xC0, 0x01, 0xFF,
+    0xFF, 0xC0, 0x01, 0xFF,
+    0xFF, 0xC0, 0x01, 0xFF,
+    0xFF, 0xC0, 0x01, 0xFF,
+    0xFF, 0xC0, 0x01, 0xFF,
+    0xFF, 0xC0, 0x01, 0xFF,
+    0xFF, 0x80, 0x00, 0xFF,
+    0xFF, 0x80, 0x00, 0xFF,
+    0xFF, 0x80, 0x00, 0xFF,
+    0xFF, 0xFF, 0xFF, 0xFF,
+    0xFF, 0xFF, 0xFF, 0xFF,
+    0xFF, 0xFF, 0xFF, 0xFF
+};
+
+/* A monochrome cursor as an NSCursor: the image is the game's own pixel
+ * size (32 points over the 640-wide client), drawn at 2x so its edges stay
+ * hard on a Retina screen. */
+static NSCursor *mono_cursor(const struct hwh_cursor_mono *m) {
+    NSBitmapImageRep *rep = [[NSBitmapImageRep alloc]
+        initWithBitmapDataPlanes:NULL pixelsWide:64 pixelsHigh:64 bitsPerSample:8 samplesPerPixel:4
+                         hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace
+                      bytesPerRow:64 * 4 bitsPerPixel:32];
+    /* the pixels go straight into the bitmap (RGBA, 8 bits, premultiplied): setColor:atX:y:
+     * wrote nothing into a rep made without planes (measured: every byte 0) */
+    uint8_t *data = rep.bitmapData;
+    for (int y = 0; y < 32; y++)
+        for (int x = 0; x < 32; x++) {
+            int src = 31 - y;                        /* the masks keep their last row first */
+            int a = (m->and_mask[src * 4 + x / 8] >> (7 - x % 8)) & 1;
+            int xo = (m->xor_mask[src * 4 + x / 8] >> (7 - x % 8)) & 1;
+            /* transparent where the screen shows through; black; white — or inverted, where the stock would invert */
+            uint8_t v = (!a && xo) ? 0x00 : 0xFF, alpha = (a && !xo) ? 0x00 : 0xFF;
+            for (int dy = 0; dy < 2; dy++)
+                for (int dx = 0; dx < 2; dx++) {
+                    uint8_t *px = data + ((y * 2 + dy) * 64 + (x * 2 + dx)) * 4;
+                    px[0] = px[1] = px[2] = v; px[3] = alpha;
+                }
+        }
+    { static const char *dump;                /* RECOMP_CURSOR_PNG=<prefix>: each cursor made, as a picture to look at */
+      static int n;
+      if (!dump) dump = getenv("RECOMP_CURSOR_PNG");
+      if (dump && *dump) {
+          char path[512];
+          snprintf(path, sizeof path, "%s-%d.png", dump, ++n);
+          NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+          [png writeToFile:[NSString stringWithUTF8String:path] atomically:YES];
+      } }
+    NSImage *img = [[NSImage alloc] initWithSize:NSMakeSize(32, 32)];
+    [img addRepresentation:rep];
+    /* the hot spot is a pixel's centre, counted from the image's top left */
+    return [[NSCursor alloc] initWithImage:img hotSpot:NSMakePoint(m->hot_x + 0.5, 32 - m->hot_y - 0.5)];
+}
+
+void hwh_app_set_cursor(int kind, const struct hwh_cursor_mono *mono, int visible) {
+    @autoreleasepool {
+        static NSCursor *wait;                  /* the hourglass, made once */
+        static struct hwh_cursor_mono last;     /* the engine's cursor last made, and its NSCursor */
+        static NSCursor *lastc;
+        NSCursor *c = nil;
+        switch (kind) {
+            case HWH_CURSOR_ARROW: c = NSCursor.arrowCursor; break;
+            case HWH_CURSOR_IBEAM: c = NSCursor.IBeamCursor; break;
+            case HWH_CURSOR_CROSS: c = NSCursor.crosshairCursor; break;
+            case HWH_CURSOR_WAIT:
+                if (!wait) {
+                    struct hwh_cursor_mono m;
+                    memcpy(m.xor_mask, kWaitXor, 128);
+                    memcpy(m.and_mask, kWaitAnd, 128);
+                    m.hot_x = 16; m.hot_y = 16;
+                    wait = mono_cursor(&m);
+                }
+                c = wait;
+                break;
+            case HWH_CURSOR_MONO:
+                /* two cursors, asked for again at every change: made anew only when the masks differ */
+                if (mono && (!lastc || memcmp(&last, mono, sizeof last) != 0)) { last = *mono; lastc = mono_cursor(mono); }
+                c = lastc;
+                break;
+            default: break;                     /* none: the pointer stays hidden while visible is 0 */
+        }
+        if (c != g_cursor) {
+            g_cursor = c;
+            if (g_win && g_view) [g_win invalidateCursorRectsForView:g_view];
+        }
+        if (!visible) {
+            if (!g_cursor_hidden) { [NSCursor hide]; g_cursor_hidden = YES; }
+            return;
+        }
+        if (g_cursor_hidden) { [NSCursor unhide]; g_cursor_hidden = NO; }
+        [(c ?: NSCursor.arrowCursor) set];
+        { static int log = -1;               /* RECOMP_LOG_MSG: what the pointer shows */
+          if (log < 0) log = getenv("RECOMP_LOG_MSG") != NULL;
+          if (log) fprintf(stderr, "[cursor] shown kind=%d %s\n", kind,
+                           [[(c ?: NSCursor.arrowCursor) description] UTF8String]); }
+    }
+}
+
+void hwh_app_beep(void) { NSBeep(); }
+
 
 /* Run the AppKit side until `seconds` from now. AppKit hands the window its
  * mouse and keyboard events only through the event queue: each is taken

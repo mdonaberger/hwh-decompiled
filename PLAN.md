@@ -14828,6 +14828,121 @@ Changes: `recomp/hal/{input_mac.c, svtts_mac.c, user16_mac.c}`,
 `recomp/app/main_arm64.c`, `tools/{caption_ocr.mm, caption_ocr.py,
 caption_schedule_ocr.py, encoder_excess.py}`, `recomp/pacing/*`.
 
+## 2026-12-01, afternoon: the pointer's shape; control notifications in Windows 3.1's own shape; the close box
+
+**The census.** The audit for this round ran the stub list against two
+drives (PHILNED 75 s by the stock click route, the editor 110 s) and the
+help file's feature list against the log. Reached and stubbed: `SetCursor`
+(690 and 74 calls), `TranslateAccelerator` (553 and 63). Not reached, and
+so implemented for the record only: `MessageBeep`, `GetWindow`,
+`ScrollDC`, `SetWindowPlacement`, `SetActiveWindow`,
+`UnregisterClass`, `WaitMessage`, `PostAppMessage`. Every other line of
+the help's contents was already driven in an earlier entry — except the
+Sound dialog's preview and the Playback button, below.
+
+**The pointer's shape.** `USER_LOADCURSOR` answered 1 and `SetCursor` 0:
+the engine asked for the hourglass (690 times in a play), the hand over a
+dragged figure and the arrow, and the Mac's pointer stayed the arrow. Now
+(`recomp/hal/user16_mac.c`, `app_shell.mm`): the system cursors are asked
+for by their ids (`IDC_ARROW` 0x7F00 … `IDC_SIZENS` 0x7F0A) and the id is
+the handle; a cursor of the program's is asked for by name — the engine's
+OWL asks `dragCursor` and `rotateCursor` — and comes from HH16.EXE's
+RT_CURSOR through its name table (`hwh_ne_cursor`, `ne_res_mac.c`): a hot
+spot, a `BITMAPINFOHEADER` with its colour table, the XOR mask and the AND
+mask, 32×32 monochrome, the last row first (the file's 0x79C00, the hand,
+hot spot 16,16; 0x79E00, the rotate arrow, 18,7). `SetCursor` sets and
+answers what was set; `ShowCursor` keeps the display count. The shell
+shows the arrow and the I-beam in the Mac's own shapes, the hourglass as
+Windows 3.1's bitmap — the display driver's (SVGA256.DRV's cursor table,
+the DIB after the arrow, hot spot 16,16), embedded as arrays — and the
+program's two as images at the game's pixel size, drawn at 2× (the pixels
+go straight into the bitmap: `setColor:atX:y:` wrote nothing into a rep
+made without planes, measured every byte 0). `RECOMP_CURSOR_PNG=<prefix>`
+writes each cursor made, to look at.
+
+**WM_SETCURSOR.** Windows asks the window under the pointer before every
+pointer message (not captured); the port never did, and the frame has a
+handler for it (`seg095_0FD7`): `GetMessagePos`, the hit test, and — on
+`ds:[0x62E9] == 0`, the engine not ready — **the hourglass**; a figure
+under the pointer, the hand. The message is queued before each pointer
+message now (`input_mac.c`), with the pointer's place as its own point
+(`hal_msg_post_at`; `MSG.pt` and `GetMessagePos` read it — the message's
+lParam is its hit test), and `DefWindowProc` answers it with the class
+cursor (the edit's the I-beam, the rest's the arrow), TRUE. Measured
+(`RECOMP_LOG_MSG`): the hourglass at the lobby's load and after File ›
+Open, `LoadCursor(103, "dragCursor") -> 0100`, `SetCursor(0100)` held
+across a drag of Gus from the lobby's stage and the arrow at the release.
+The hover preview the Mac recording shows is not this program's: its
+enable (`seg078_0726`) has no caller in the image and the gates
+`ds:[0x13D0]`, `ds:[0x62C0]` read 0 in the lobby and the script view.
+
+**Accelerators, measured dormant.** `LoadAccelerators` reads the engine's
+table now (HH16.EXE's RT_ACCELERATOR by its name `MenuBarAccel`, Win16
+entries of five bytes ended by a zero one: Ctrl+N 12901, O 12902, W 12903,
+S 12905, P 12909, Alt+F4 12911, Ctrl+Z 13001, X 13003, C 13004, V 13005,
+A 13008) and `TranslateAccelerator` sends the command at once
+(`WM_COMMAND`, lParam 0) when the key and Shift/Control/Alt are exactly
+the entry's. Measured: the engine's own pump (`seg089`) dispatches every
+key without asking the table — `[accel] asked` never prints in the lobby
+or the editor — as in the stock; the native menu's ⌘-equivalents stay the
+port's way to them. `Ctrl`/`Option` with a letter now reaches the engine
+as `WM_KEYDOWN` (a `WM_SYSKEYDOWN` under Alt) from the real keyboard
+(`app_shell.mm`), and the harness has `mods,N` and `key,VK,mods`.
+
+**Control notifications, Windows 3.1's shape.** The Sound dialog's
+preview did not play: a row chosen sent `WM_COMMAND`, the dialog host
+(`seg094_0293`) found the list's object by lParam's low word and read the
+notification from lParam's **high** word — where the port put nothing.
+USER.EXE's own senders (the list box's at 0x38794, the button's at
+0x269B2; the call's arguments pushed left to right) put the control's id
+in wParam and `MAKELONG(hwnd, code)` in lParam; the edit's EN_ codes are
+0x100 and up whole (the host's kind-0x17 handler compares 0x500, 0x300,
+0x100). The port had Win32's shape (code in wParam's high byte). Every
+button worked because BN_CLICKED is 0. `notify()` (`controls_mac.c`) sends
+the stock's shape now. Measured, `RECOMP_AUDIO=1 RECOMP_VOLUME=0`: a row
+chosen → `LB_GETCURSEL` → the button reads "Silence" → `waveOutOpen`,
+`waveOutWrite` #164–175, "Play" at the end, `waveOutReset`; the pickers
+as before (the Character picker: PageDown, Home, End, Return take "Ed";
+the mood picker; the Character Profile opens with the name).
+
+**The Sound dialog and the Playback button, driven.** The Sound and Music
+button is the speaker at (545,198) of the script view (the bulb is
+(611,198), the Title (545,240), the Pronunciation (611,238), the Playback
+(577,218)): a `Category` picker, a `LISTBOX`, `Silence`/`Cancel`/`OK`.
+The Playback button plays the script from the caret in the editor's
+stage — the cafeteria, JJ and the poodle, the button the red square, the
+current direction highlighted in the script (`work/shots/playback-*`).
+The drive must post File › Open (`cmd,3266`) with `RECOMP_OPEN_FILE`:
+without it the lobby is a new document, and the Script button writes
+"Scene: in a black setting." over nothing. A bare `RECOMP_OPEN_FILE` name
+mapped to `C:\HWH` with no separator ("cannot be opened … Error -43"):
+a bare name is a file of the engine's folder now (`filedlg_mac.c`).
+
+**The close box and Alt+F4.** The window's close button closed nothing
+(AppKit's default hides it; the engine ran on). Windows' chain —
+`WM_SYSKEYDOWN` F4 under Alt → `WM_SYSCOMMAND` SC_CLOSE → `WM_CLOSE` →
+`DestroyWindow` → `WM_DESTROY` → `PostQuitMessage` — ends in a task with
+no window whose pump peeks `WM_QUIT` away and runs on (measured:
+5.5 M peeks in 25 s). `WM_CLOSE` is answered with the program's own way
+out instead, File › Exit (12911, which asks about unsaved changes as the
+menu does); the close box posts `WM_CLOSE` to the frame and tells AppKit
+not to close the window. Measured: `post,10,0` and Alt+F4 both end the
+process (`INT21/4C`) at the click.
+
+**No effect on the plays.** PHILNED 60 s by the paced stock click route,
+against the morning's capture of the pre-change binary: 1,033 of 1,035
+frames pixel-identical to one of the base's (999 at the same tick, the
+rest within 8); the two are the click's own instant and the transitional
+frame after it, the seam's phase between runs. 3 narrations served.
+
+Harness: `char,XX` (a `WM_CHAR` of that byte), `post,MSG,WP` (a message to
+the frame), `mods,N`, `key,VK[,mods]`, `RECOMP_CURSOR_PNG`.
+
+Changes: `recomp/hal/{user16_mac.c, controls_mac.c, input_mac.c,
+input_mac.h, ne_res_mac.c, missing_stubs.c, gdi16_mac.c, filedlg_mac.c}`,
+`recomp/app/app_shell.{h,mm}`.
+
+
 
 
 

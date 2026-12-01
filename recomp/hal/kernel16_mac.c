@@ -1208,6 +1208,29 @@ void hwh_stage_registration(void) {
  * every other line stays as it was. The file is the one the reads map to,
  * else the staged game dir's. The Unlock activity's conclusion lands here:
  * as a print-only stub it kept every key from ever reaching the file. */
+/* The host file of a guest .ini: the file layer's mapping — except that
+ * the data tree's copy stands for the staged game dir's, the install's,
+ * which the stock's program reads and writes: when the mapping lands in
+ * the data tree (extracted/, the disc's files) and the game dir has a file
+ * of that name, that one is used; for a write it is made from the data
+ * one first if the game dir has none. (The engine records its WINR id in
+ * prefs.ini at the lobby; that write went into the tracked
+ * extracted/prefs.ini.) Answers 1 when the file was mapped. */
+static int profile_host(const char *file, const char *leaf, char *host, size_t hostsz, int for_write) {
+    int mapped = map_guest_path(file, host, hostsz) && probe_file(host);
+    if (mapped && !strncmp(host, HWH_DATA_DIR "/", sizeof HWH_DATA_DIR)) {
+        char staged[512];
+        snprintf(staged, sizeof staged, "%s/%s", HWH_GAME_DIR, leaf);
+        if (!probe_file(staged) && for_write) {
+            FILE *src = fopen(host, "rb"), *dst = fopen(staged, "wb");
+            if (src && dst) { char buf[4096]; size_t n; while ((n = fread(buf, 1, sizeof buf, src)) > 0) fwrite(buf, 1, n, dst); }
+            if (src) fclose(src);
+            if (dst) fclose(dst);
+        }
+        if (probe_file(staged)) snprintf(host, hostsz, "%s", staged);
+    }
+    return mapped;
+}
 void KERNEL_WRITEPRIVATEPROFILESTRING(CPU *cpu) {
     uint16_t fnoff = a16(cpu, 0), fnseg = a16(cpu, 2);
     uint16_t stoff = a16(cpu, 4), stseg = a16(cpu, 6);
@@ -1224,8 +1247,8 @@ void KERNEL_WRITEPRIVATEPROFILESTRING(CPU *cpu) {
     const char *leaf2 = strrchr(file, '/');
     if (leaf2 && (!leaf || leaf2 > leaf)) leaf = leaf2;
     leaf = leaf ? leaf + 1 : file;
-    if (!map_guest_path(file, host, sizeof host) || !probe_file(host))
-        snprintf(host, sizeof host, "%s/%s", HWH_GAME_DIR, leaf);
+    int mapped = profile_host(file, leaf, host, sizeof host, 1);
+    if (!mapped) snprintf(host, sizeof host, "%s/%s", HWH_GAME_DIR, leaf);
     g_ini_loaded = 0;                           /* the next read sees the file again */
 
     char *in = malloc(sizeof g_ini_buf), *out = malloc(sizeof g_ini_buf + 512);
@@ -1301,7 +1324,9 @@ void KERNEL_GETPRIVATEPROFILESTRING(CPU *cpu) {
      * uses (C:\HHW\prefs.ini -> extracted/prefs.ini) */
     char ini_host[512];
     const char *host_ini = file;
-    if (map_guest_path(file, ini_host, sizeof ini_host)) host_ini = ini_host;
+    { const char *lf = strrchr(file, '\\'), *lf2 = strrchr(file, '/');
+      if (lf2 && (!lf || lf2 > lf)) lf = lf2;
+      if (profile_host(file, lf ? lf + 1 : file, ini_host, sizeof ini_host, 0)) host_ini = ini_host; }
     load_ini(host_ini);
 
     const char *val = ini_find(app, key);

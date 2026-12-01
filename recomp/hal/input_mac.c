@@ -168,6 +168,16 @@ void hwh_input_mouse(int kind, int x, int y, int buttons, int modifiers) {
         hwnd = g_capture; lx = x - ax; ly = y - ay;
     } else {
         hit_test(x, y, &hwnd, &lx, &ly);
+        /* Before every pointer message, with the pointer not captured, the
+         * window under it is asked WM_SETCURSOR (wParam its own handle,
+         * lParam the hit test HTCLIENT and the message to follow), and the
+         * point travels with it as the message's own: the frame's handler
+         * reads GetMessagePos and hit-tests the stage (seg095_0FD7 — the
+         * hover preview and the hand over a figure). */
+        extern void hal_msg_post_at(uint16_t hwnd, uint16_t msg, uint16_t wparam, uint32_t lparam, int x, int y);
+        int mouse_msg = kind == HWH_MOUSE_DOWN ? WM_LBUTTONDOWN : kind == HWH_MOUSE_UP ? WM_LBUTTONUP
+                       : kind == HWH_MOUSE_RDOWN ? WM_RBUTTONDOWN : kind == HWH_MOUSE_RUP ? WM_RBUTTONUP : WM_MOUSEMOVE;
+        hal_msg_post_at(hwnd, 0x0020, hwnd, ((uint32_t)mouse_msg << 16) | 1u, x, y);
     }
     uint32_t lp = ((uint32_t)(uint16_t)ly << 16) | (uint16_t)lx;
     { static int log = -1;                   /* RECOMP_LOG_MSG: what the pointer became */
@@ -260,9 +270,13 @@ static void post_key(int vk, int down, int modifiers) {
     { static int log = -1;                   /* RECOMP_LOG_MSG: where a key went */
       if (log < 0) log = getenv("RECOMP_LOG_MSG") != NULL;
       if (log) fprintf(stderr, "[input] key %02X %s -> hwnd=%u\n", vk, down ? "down" : "up", hwnd); }
-    hal_msg_post(hwnd, down ? WM_KEYDOWN : WM_KEYUP, (uint16_t)vk, key_lparam(vk, down, modifiers));
+    /* a key pressed with Alt is a system key (WM_SYSKEYDOWN / WM_SYSKEYUP):
+     * the accelerator table's Alt+F4 is one */
+    uint16_t msg = (modifiers & HWH_MOD_ALT) ? (down ? 0x0104 : 0x0105) : (down ? WM_KEYDOWN : WM_KEYUP);
+    hal_msg_post(hwnd, msg, (uint16_t)vk, key_lparam(vk, down, modifiers));
     int ch = translated(vk);
-    if (down && ch) hal_msg_post(hwnd, WM_CHAR, (uint16_t)ch, key_lparam(vk, down, modifiers));
+    if (down && ch && !(modifiers & (HWH_MOD_ALT | HWH_MOD_CONTROL)))
+        hal_msg_post(hwnd, WM_CHAR, (uint16_t)ch, key_lparam(vk, down, modifiers));
 }
 
 void hwh_input_key(int vk, int down, int modifiers) {
@@ -374,11 +388,15 @@ void hwh_input_wheel(int x, int y, int precise, double dx, double dy, int phase,
 /* ── The harness: RECOMP_INPUT_SCRIPT ──
  * "t:action;…" — each entry fires t seconds after the play opened.
  *   click,x,y   down,x,y   up,x,y   move,x,y   wheel,dy[,dx]
- *   key,VK      (a Windows virtual-key code, pressed and released)
+ *   key,VK[,mods] (a Windows virtual-key code, pressed and released; mods 1 shift, 2 control, 4 alt — held
+ *                from the press until "mods,0", as a real modifier is held while the engine reads the key)
+ *   mods,N      (hold those modifiers, or none with 0)
  *   cmd,ID      (hex: WM_COMMAND ID to the frame, as a menu pick posts it)
  *   menu[,N]    (the bar is about to open, and with N the drop-down at place N: the engine's enablers run,
  *                as before a real menu)
- *   text,chars  (\n Return, \t Tab, \b Backspace, \e Escape, \s space) */
+ *   text,chars  (\n Return, \t Tab, \b Backspace, \e Escape, \s space)
+ *   char,XX     (a WM_CHAR of that byte, as TranslateMessage makes of Ctrl+C: 3)
+ *   post,MSG,WP (a message to the frame, hex: "post,10,0" is WM_CLOSE, the close box's) */
 static int g_script_done;
 static uint32_t g_script_click_ms[16];   /* the clock at each scripted click, in firing order */
 static int g_script_clicks;
@@ -407,11 +425,22 @@ static void script_fire(const char *p) {
     } else if (!strncmp(p, "wheel,", 6)) {
         sscanf(p + 6, "%d", &y);
         hwh_input_wheel(g_ptr_x, g_ptr_y, 0, 0, y, HWH_WHEEL_CHANGED, 0);
+    } else if (!strncmp(p, "char,", 5)) {   /* a character as TranslateMessage would make it (a control code: Ctrl+C is 3) */
+        unsigned ch = 0;
+        sscanf(p + 5, "%x", &ch);
+        hal_msg_post(hal_focus_get(), WM_CHAR, (uint16_t)ch, 1u);
+    } else if (!strncmp(p, "post,", 5)) {   /* a message to the frame, hex msg and wParam: "post,10,0" is WM_CLOSE */
+        unsigned m = 0, w = 0;
+        sscanf(p + 5, "%x,%x", &m, &w);
+        hal_msg_post(hal_main_hwnd(), (uint16_t)m, (uint16_t)w, 0);
     } else if (!strncmp(p, "key,", 4)) {
         unsigned vk = 0;
-        sscanf(p + 4, "%x", &vk);
-        hwh_input_key((int)vk, 1, 0);
-        hwh_input_key((int)vk, 0, 0);
+        int mods = g_mods;
+        sscanf(p + 4, "%x,%d", &vk, &mods);
+        hwh_input_key((int)vk, 1, mods);
+        hwh_input_key((int)vk, 0, mods);
+    } else if (!strncmp(p, "mods,", 5)) {
+        sscanf(p + 5, "%d", &g_mods);
     } else if (!strncmp(p, "cmd,", 4)) {
         unsigned id = 0;
         sscanf(p + 4, "%x", &id);

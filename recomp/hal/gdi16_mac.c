@@ -653,6 +653,62 @@ void gdi_fillrect(CPU *cpu) {
     }
     ret16(cpu, 1, 8);
 }
+
+/* ScrollDC(hDC@18, dx@16, dy@14, lprcScroll@12/10, lprcClip@8/6,
+ * hrgnUpdate@4, lprcUpdate@2/0) → TRUE; purge 20 (OWL's TWindow scroll,
+ * seg080_1E38: the rectangles are pushed as far pointers, the DC last).
+ * The bits inside the scroll rectangle — the whole DC when it is NULL —
+ * move by (dx, dy), clipped by lprcClip and the DC's own clip, in logical
+ * units taken to device ones; the uncovered part is left as it stands and
+ * its bounding rectangle, in device units, goes to lprcUpdate — empty when
+ * nothing was uncovered. */
+void USER_SCROLLDC(CPU *cpu) {
+    uint16_t hdc = a16(cpu, 18);
+    int dx = (int16_t)a16(cpu, 16), dy = (int16_t)a16(cpu, 14);
+    uint16_t rs_seg = a16(cpu, 12), rs_off = a16(cpu, 10);
+    uint16_t rc_seg = a16(cpu, 8), rc_off = a16(cpu, 6);
+    uint16_t ru_seg = a16(cpu, 2), ru_off = a16(cpu, 0);
+    struct gsurf S = dc_surface(hdc);
+    if (!S.px) { ret16(cpu, 0, 20); return; }
+    int l = 0, t = 0, r = S.w, b = S.h;
+    if (rs_seg) {
+        l = (int16_t)mem_read16(cpu, rs_seg, rs_off); t = (int16_t)mem_read16(cpu, rs_seg, (uint16_t)(rs_off + 2));
+        r = (int16_t)mem_read16(cpu, rs_seg, (uint16_t)(rs_off + 4)); b = (int16_t)mem_read16(cpu, rs_seg, (uint16_t)(rs_off + 6));
+        dc_to_device(hdc, &l, &t); dc_to_device(hdc, &r, &b);
+    }
+    if (rc_seg) {
+        int cl = (int16_t)mem_read16(cpu, rc_seg, rc_off), ct = (int16_t)mem_read16(cpu, rc_seg, (uint16_t)(rc_off + 2));
+        int cr = (int16_t)mem_read16(cpu, rc_seg, (uint16_t)(rc_off + 4)), cb = (int16_t)mem_read16(cpu, rc_seg, (uint16_t)(rc_off + 6));
+        dc_to_device(hdc, &cl, &ct); dc_to_device(hdc, &cr, &cb);
+        if (cl > l) l = cl; if (ct > t) t = ct; if (cr < r) r = cr; if (cb < b) b = cb;
+    }
+    if (l < 0) l = 0; if (t < 0) t = 0; if (r > S.w) r = S.w; if (b > S.h) b = S.h;
+    dc_clip_rect(hdc, &l, &t, &r, &b);
+    /* the part of the scroll rectangle the move lands in: its source is that shifted back */
+    int dl = l + dx, dt = t + dy, dr = r + dx, db = b + dy;
+    if (dl < l) dl = l; if (dt < t) dt = t; if (dr > r) dr = r; if (db > b) db = b;
+    for (int y = dy > 0 ? db - 1 : dt; dy > 0 ? y >= dt : y < db; y += dy > 0 ? -1 : 1) {
+        int sx = dx > 0 ? dr - 1 : dl, ex = dx > 0 ? dl : dr - 1;   /* away from the side the copy fills */
+        for (int x = sx; dx > 0 ? x >= ex : x <= ex; x += dx > 0 ? -1 : 1)
+            S.px[(size_t)y * S.w + x] = S.px[(size_t)(y - dy) * S.w + (x - dx)];
+    }
+    if (ru_seg) {                                      /* the uncovered region's bounds: the bands the move left behind */
+        int ul = l, ut = t, ur = r, ub = b, empty = 0;
+        if (!dx && !dy) empty = 1;
+        else if (!dx) { if (dy > 0) ub = t + dy; else ut = b + dy; }
+        else if (!dy) { if (dx > 0) ur = l + dx; else ul = r + dx; }
+        else {                                         /* both: the bands at the right and below, or left and above */
+            if (dx > 0) ur = l + dx; else ul = r + dx;
+            if (dy > 0) ub = t + dy; else ut = b + dy;
+            if (dx > 0) ul = l; else ur = r;          /* a corner box spanning both bands */
+            if (dy > 0) ut = t; else ub = b;
+        }
+        if (empty || ur <= ul || ub <= ut) { ul = ut = ur = ub = 0; }
+        mem_write16(cpu, ru_seg, ru_off, (uint16_t)ul); mem_write16(cpu, ru_seg, (uint16_t)(ru_off + 2), (uint16_t)ut);
+        mem_write16(cpu, ru_seg, (uint16_t)(ru_off + 4), (uint16_t)ur); mem_write16(cpu, ru_seg, (uint16_t)(ru_off + 6), (uint16_t)ub);
+    }
+    ret16(cpu, 1, 20);
+}
 /* ── The shared DIB decoder ──
  * Flat-addressed (sel_base) so >64 KB DIBs don't wrap the 16-bit offsets,
  * clipped to both the DIB and the destination surface, with the source

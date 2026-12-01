@@ -39,6 +39,8 @@ uint16_t hal_win_hwnd(int index);
 void hal_msg_post(uint16_t hwnd, uint16_t msg, uint16_t wp, uint32_t lp);
 /* Call a window's wndproc now, as SendMessage does; returns its LONG. */
 uint32_t hal_wnd_send(uint16_t hwnd, uint16_t msg, uint16_t wp, uint32_t lp);
+/* The frame: the first top-level window the engine made. */
+uint16_t hal_main_hwnd(void);
 
 /* The focus window: what GetFocus answers and where the keys go. */
 uint16_t hal_focus_get(void);
