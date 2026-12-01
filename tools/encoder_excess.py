@@ -71,14 +71,27 @@ def main():
     ap.add_argument("golden")
     ap.add_argument("--vm-manifest", required=True)
     ap.add_argument("--warp")
+    ap.add_argument("--same-clock", action="store_true",
+                    help="pair each master frame with the port frame of its own tick — the nearest earlier one "
+                         "within 6 ticks, as goldendiff's slide — instead of the warp's pairs")
     ap.add_argument("--crop-golden", default="316,87,956,542")
     ap.add_argument("--crop-candidate", default="0,5,640,460")
     a = ap.parse_args()
     cg = tuple(int(v) for v in a.crop_golden.split(','))
     cc = tuple(int(v) for v in a.crop_candidate.split(','))
     manifest = read_manifest(a.vm_manifest, a.golden)
-    warp = a.warp or a.candidate
-    rows = [r for r in read_warp(os.path.join(warp, "warp.txt")) if r[0] in manifest and r[2] < MATCH]
+    if a.same_clock:
+        import bisect
+        import glob
+        have = sorted(int(os.path.basename(f)[1:6]) for f in glob.glob(os.path.join(a.candidate, "frames", "t*.png")))
+        rows = []
+        for t in sorted(manifest):
+            k = bisect.bisect_right(have, t) - 1
+            if k >= 0 and t - have[k] <= 6:
+                rows.append((t, have[k], 0.0))
+    else:
+        warp = a.warp or a.candidate
+        rows = [r for r in read_warp(os.path.join(warp, "warp.txt")) if r[0] in manifest and r[2] < MATCH]
 
     def mae(x, y):
         return float(np.abs(x.astype(np.int16) - y.astype(np.int16)).mean())
