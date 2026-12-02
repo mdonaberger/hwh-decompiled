@@ -27,7 +27,7 @@ The goal of this project is to keep the logic, assets, and functionality of Holl
 | 🖼️ | **Asset extraction** — a from-scratch Rust tool pulls every sprite, sound, text string, and icon out of the game with correct colors | Done |
 | 📖 | **Ghidra decompilation** — all four original binaries decompiled to C, ~173K lines of raw output | Done |
 | 🏗️ | **Annotated C++ decompilations** — the spaghetti cleaned up into readable, subsystem-organized C++ | Done |
-| 🔁 | **Recompilation** — Rebuilding HH16 for Windows, MacOS, Linux, and Android | In Progress |
+| 🔁 | **Recompilation** — HH16 and its DLLs lifted to native C behind a Mac hardware-abstraction layer: the editor and the theater run natively on macOS (Apple Silicon), the five golden plays keeping the masters' clock | macOS running; Windows / Linux / Android pending |
 
 ---
 
@@ -111,7 +111,7 @@ HH16.EXE      ← optional: app/document icons + cursors
 
 ## 📖 Ghidra Decompilations
 
-All four original binaries were decompiled with Ghidra early in the project (~173K lines of raw C). The raw spaghetti dumps (`hh16_raw.c`, `main16_raw.c`, `unlock_raw.c`, `unmain16_raw.c`) served their purpose and are preserved in git history (last present at commit `3405b19d^`); the annotated, subsystem-organized versions live in `src/` and — copy-verified — in `decomp/src/`.
+All four original binaries were decompiled with Ghidra early in the project (~173K lines of raw C). The raw spaghetti dumps (`hh16_raw.c`, `main16_raw.c`, `unlock_raw.c`, `unmain16_raw.c`) served their purpose and are preserved in git history (last present at commit `3405b19d^`); the annotated, subsystem-organized versions live in `src/` (their copy-verified mirror `decomp/src/` left in the Nov 30 housekeeping — git history has it).
 
 ### Annotated decompilations (`src/`)
 
@@ -147,32 +147,60 @@ Once it got the blits and formats correct, it was able to paint the existing app
 
 I worked alongside it in the C++ codebase to make edits and tweaks where I could, largely along simple copy-and-omit errors on behalf of the LLM agent. They are fastidious, but boy howdy are they dumb.
 
+Build with `work/build_arm64_sp.sh` (→ `work/arm64build/hwh16`); `hwh16 --unlock` boots the Unlock Hollywood activity. The three days to Dec 1 — the non-local jump, the tail calls, the unlocked state, the same-clock gate, the chrome — are recorded in `CHANGELOG.md`, every measurement in `PLAN.md`.
+
 ### What's Working:
 
-* The editor interface
-* The Theater interface (.hhi playback)
+* The editor interface, drawn in the Mac build's own look: its controls (buttons, fields, popup menus, list boxes, the Script page's bar), its fonts (Geneva 10 from Apple's `bdat` strike, Geneva 12 bold cut from the original's own screen) and every dialog's window frame, measured against 2x screenshots of the original
+* Every popup — the Idea Machine, Titles, the Pronunciation Dictionary, the Character Profile and the Sound Effects bank — driven and scored against its golden (below); the Actions picker and the cast and mood lists driven and verified by script
+* The Theater interface (.hhi playback): all five golden plays match every master frame and keep the masters' clock (the same-clock gate, below)
 * Character posing and actions
 * SFX
-* TTS (The Windows 3.1 - Windows 95 era SoftVoice TTS has been reverse-engineered and a clean-room implementation based on output data has been built here as a sidecar)
+* TTS (the Windows 3.1 - Windows 95 era SoftVoice TTS has been reverse-engineered and a clean-room implementation based on output data has been built here as a sidecar; it speaks in the game's own voices, each line paced to the original's caption)
+* Unlock Hollywood runs natively (`hwh16 --unlock`), the registration write real; the keygen's challenge packing corrected against the live validator
+* Both save formats, Hollywood's (version 100) and Hollywood High's, open — the port is the registered program
+* The menus: every command in the help file's contents is driven, File > Print and Print Setup through the native print panels; the close box ends the program; the pointer takes the engine's hourglass and drag hand
 * All 'Hollywood' content implemented and working
-* Submenus all functioning, but not all completely implemented yet
 * A handmade reproduction of the 'Times' style font that the application bundled is included as the default editor font
 * Text cards, in the correct font and styling
 * Mouth / Phenomizer pairings are all 1:1 to the original
 
+### Measured (2026-12-01)
+
+The five golden plays, 320 s each from the Play click, the port against the Mac masters on the same clock (RGB MAE medians over the masters' frames; the masters are JPEG q85, which alone costs 4.3–5.3):
+
+| play | engine's pacing | masters' clock | master frames matched | lead at the last frame |
+|------|-----------------|----------------|-----------------------|------------------------|
+| 005 | 6.45 | **1.83** | 353 / 353 | 0.0 s |
+| JJFOOD | 10.89 | **5.71** | 435 / 435 | 0.0 s |
+| PHILNED | 8.45 | **5.12** | 506 / 506 | 0.0 s |
+| DEMO | 33.84 | **4.98** | 187 / 187 | 0.0 s |
+| BIOCLASS | 7.16 | **5.88** | 392 / 392 | +1.2 s |
+
+The editor's popups against 2x screenshots of the original, brought back to the 1x plane and scored as the capture would have photographed the port (MAE over the popup's rectangle; 72–88% of its pixels within 8):
+
+| popup | morning | evening |
+|-------|---------|---------|
+| Sound Effects bank | 8.01 | **4.26** |
+| Titles | 11.27 | **5.12** |
+| Pronunciation Dictionary | 13.84 | **7.26** |
+| Idea Machine | 15.86 | **11.07** |
+| Character Profile | 8.69 | **8.34** |
+
+What remains in those figures is the bold face's letter places: no per-letter advance set reproduces the screenshots' words to the column, and the screenshots' own ink edges carry that ambiguity. It is measured in `PLAN.md` and accepted as the gate.
 
 ### What's Not Working Yet:
 
 * A mod framework (import new backgrounds, new characters, etc)
 * Foreground + Background pairings for every group that has them
-* Small pacing fixes (aiming to match the MacOS 7 / MacOS 8 pacing)
+* Pacing for plays without a master capture — the five golden plays follow the masters' clock from their measured caption schedules; any other play runs on the engine's own pacing
 * A launcher that can help add in some nice-to-have features like screen doubling, or an engine that routes TTS calls to a local or cloud TTS API
 * A native way to record and save HHI plays as video with audio
-* Need to spend time cleaning up the font on the editor -- it's crunchy
+* Need to spend time cleaning up the font on the editor -- it's crunchy (the chrome's fonts are the Mac build's own since Dec 1; the Script page's is still the hand-made Times)
 * Asset viewer interface in the super-UI / hypervisor
 * A nice 'about' screen
 * Frame interpolation to 60fps, 90fps, 120fps, etc
-* Once the MacOS version works, make and release ports for Windows, Linux AppImage, and Android
+* Ports for Windows, Linux AppImage, and Android (the hardware-abstraction layer is Mac-only today: the AppKit shell, the Metal presenter)
 * Bundle the new runtime + sidecar + all game data into one executable or App folder
 
 I don't plan on making you go find your own ISO for this title, as it is abandonware.
@@ -227,21 +255,32 @@ Custom base-26 alphabet (`2BCD3FGH4JKLMN5PQRST67W8YZ`, excluding vowels and ambi
 
 ```
 hwh-decompiled/
-├── port/                  The Rust recomp workspace (hwh-play, editor GUI;
-│                            PROGRESS.md = per-function porting ledger)
-├── decomp/                  THE byte-identical reconstruction: readable C++ atlas,
-│                            carrier cells, build tools, battery runners (decomp/README.md)
-├── src2/                    Campaign archive: REBUILD.md session log + law corpus
-├── golden/                  Golden Mac captures + frozen goldendiff baselines
-├── hollywood-asset-dumper/  Rust asset extractor (gitignored; build with cargo)
+├── recomp/                  The lifted Win16 program (game.c) and its Mac HAL:
+│                            app/ (the AppKit shell), hal/ (GDI, USER, KERNEL, MMSYSTEM,
+│                            fonts, audio, the SoftVoice stream), present/ (Metal),
+│                            pacing/ (the masters' caption schedules); built by
+│                            work/build_arm64_sp.sh into work/arm64build/hwh16
+├── port/                    The clean-room SoftVoice TTS engine (crates/hwh-tts,
+│                            crates/rustvoicetts) — the speech sidecar
+├── golden/                  Golden Mac captures (macos9/), the owner's 2x editor
+│                            screenshots (editor-portion/), frozen goldendiff baselines
+├── tools/                   Measurement: time_warp_score, modal_diff, golden1x,
+│                            encoder_excess, the caption OCR, the lift's patchers
+├── fonts/                   The Mac build's faces (geneva10.bin, geneva12-bold.bin)
+│                            and the Script page's Times
+├── work/                    build_arm64_sp.sh (tracked); the drive, gate and scoring
+│                            scripts (untracked, regenerable)
+├── hollywood-asset-dumper/  Rust asset extractor
 ├── keygen/                  Web keygen (KEYGEN.html), CLI (keygen.py), writeup (KEYGEN.md)
 ├── scripts/                 ~80 one-off RE scratch scripts (disassemblers, dumpers)
 ├── extracted/               Recovered assets: 10,972 PNG, 915 WAV, 2,910 TXT
 ├── iso_extract/             Original binaries + Mac .RF files (gitignored)
 ├── src/                     Annotated C++ decompilations by subsystem
 ├── product info/            Original box art and docs
+├── PLAN.md                  The session log — every measurement and decision, newest last
+├── CHANGELOG.md             Cumulative entries per working session, newest first
 ├── HHI_FORMAT.md            The .hhi play-file format law
-└── RUN.md                   Quick command reference
+└── RUN.md                   Quick command reference (pre-attempt2 notes)
 
 ---
 

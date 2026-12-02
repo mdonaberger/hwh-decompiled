@@ -1,9 +1,242 @@
 # Changelog
 
 Cumulative entries per working session; newest first. All dates 2026.
-`port/` is the only non-frozen tree; gates = `cargo test --workspace
---release` + `cargo clippy --workspace --all-targets --release` in
-`port/`.
+The live trees are `recomp/` (the lifted Win16 program and its Mac HAL,
+built by `work/build_arm64_sp.sh` into `work/arm64build/hwh16`) and
+`port/crates/hwh-tts` (the clean-room SoftVoice engine). Gates: the five
+plays' same-clock gate (`work/gate_plays.sh`, `tools/time_warp_score.py`),
+the editor chrome against the owner's 2x goldens (`work/modal/score.sh`,
+`tools/modal_diff.py`), `cargo test -p hwh-tts`.
+
+## Dec 1 — the Mac build's own chrome, measured; the same-clock gate; Unlock Hollywood native
+
+### The editor's chrome in the Mac build's own look (`1541a5dd`, `35910b57`)
+- The Mac build drew the editor with the Mac's own art; the port drew the
+  engine's rectangles with the Win16 look. The controls are the Mac's
+  now: push buttons with the cut corners and the default ring, fields
+  with the disclosure triangle and the shadow, popup menus (every item,
+  the check mark, the purple bar and its white text, the cast list's
+  divider), list boxes two columns wider with the Mac's scroll bar (the
+  lavender end cap), the edit's yellow selection reaching the field's
+  end, and the Script page's own Mac bar. A second palette — the
+  controls' — is chosen per pixel; the window frame is golden 03's.
+- Geneva 12 bold is a hand-tuned screen bitmap Apple's `Geneva.ttf`
+  lacks: `tools/geneva_bold_extract.py` cuts 41 glyphs from the owner's
+  goldens (the rest the plain strike smeared); `fonts/geneva12-bold.bin`
+  and `fonts/geneva10.bin` (Apple's `bdat` strike) load as GVB1 bitmaps
+  in `font_mac.c`.
+- The Mac dialog layout: the top dialogs at +5,+5, the Character Profile
+  one column left, a list box two columns wider, the default ring's
+  room; a dialog takes the keyboard into its first edit (the Win16
+  SetFocus to the default button turned back); the stripes are the
+  goldens' own baked rectangles (`tools/dialog_bands.py` →
+  `dialog_bands.h`, 17 rects).
+- Each dialog sits in the Mac window's own frame: the top band of four
+  rows (90, 52, 52, 20) above the black line, the left band of five
+  columns, the white margin, the (156, 82) line and the black one at the
+  bottom; the Idea Machine, opened so low it would end under the
+  Character bar, takes the Mac window's own place (golden 07). The white
+  panel under a dialog is clipped to its frame (`user16_mac.c`), so the
+  engine's white at the rectangle it laid before the Mac moved it never
+  shows beside it.
+- Measured (`tools/modal_diff.py`, capture / sharp over the popup's own
+  rect): sound **4.26 / 5.42**, titles **5.12 / 6.18**, dictionary
+  **7.26 / 8.93**, Idea Machine **11.07 / 12.95** (its story text carries
+  the drive's own cast), Character Profile **8.34 / 9.86**, the Script
+  page's lower half **7.94 / 8.81** — from 8.01 / 11.27 / 13.84 / 15.86 /
+  8.69 / 7.94.
+- The remainder is the text: the Sound dialog's 4.26 is 3.72 on its text
+  pixels (31.6% of them, 11.35 on their own) and 0.54 on the flat chrome.
+  No integer advance-and-bearing per letter reproduces the goldens'
+  words — over the thirty-eight whose letters stand apart (241 letter
+  places) the face is a column off on 146, a least squares on 113, in
+  1/16 px the same 113 — and the goldens' ink edges after the halving's
+  deconvolution carry that column of ambiguity themselves. Three fitted
+  faces were rendered and measured, none better on the whole; the face
+  is as it was. **Owner's acceptance (2026-12-01):** the dialogs' gate
+  is the table above, not 0.2.
+
+### The same-clock gate — the port keeps the masters' clock (`9760723a` and the measure commits)
+- The owner's acceptance test for "1:1" is the same clock. Tick 0 is the
+  Play click on both sides (`RECOMP_CAPTURE_AT_SCRIPT_CLICK=N`,
+  `RECOMP_PACING_ANCHOR=N`); the masters' caption bands are read frame
+  by frame with Vision (`tools/caption_ocr.py`) and paired with the
+  run's captions by text (`tools/caption_schedule_ocr.py`) —
+  `recomp/pacing/<play>.captions.tsv` and `.caption_schedule.tsv` for
+  005, JJFOOD, PHILNED, DEMO and BIOCLASS, every line paired.
+- Same-clock medians, the engine's pacing → the masters' clock: 005
+  6.45 → **1.83**, JJFOOD 10.89 → **5.71**, PHILNED 8.45 → **5.12**,
+  DEMO 33.84 → **4.98**, BIOCLASS 7.16 → **5.88**; the lead at the
+  master's last frame +28..+94 s → **0.0 s** (BIOCLASS +1.2 s).
+  goldendiff means 19.67 / 10.41 / 8.94 / 26.14 / 7.71 → 3.21 / 5.99 /
+  5.36 / 6.41 / 5.92.
+- All 1,873 master frames have a twin (005 353, JJFOOD 435, PHILNED 506,
+  DEMO 187, BIOCLASS 392; 005 whole from its title stamp — the gate's
+  capture had begun 22 s late, on the cut into the cafe). The raw gate
+  calibrated: the masters are JPEG q85 4:2:0, and that compression alone
+  costs 4.3–5.3 raw MAE (1.2 on 005); the port's excess over the
+  encoder's cost is 0.27–0.53 median, p90 ≤ 1.07
+  (`tools/encoder_excess.py`, `--same-clock`).
+- The one-shot pump kick (`RECOMP_KICK_PUMP`) ended 3 of 10 click-route
+  runs in the RTL's Stack Overflow box — the forced pump re-entering
+  the message loop (`seg072_0000 → seg061_41E5 → seg061_4F2E`); the
+  drivers leave it unset. `work/gate_plays.sh` and `tools/rescore_drive.sh`
+  are the gate's drivers.
+
+### The shell in Windows 3.1's own shape (`acbe5f18`, `8d2d6887`, `1327ad07`, `21635619`)
+- `SetCursor`/`LoadCursor` are real: the engine's hourglass (690 calls
+  in a play), the hand over a dragged figure and the arrow reach the
+  Mac's pointer; `WM_SETCURSOR` is queued before every pointer message;
+  Windows 3.1's hourglass bitmap (SVGA256.DRV's cursor table, embedded)
+  and the program's two cursors as 2x monochrome images.
+- Control notifications carry USER.EXE's shape (the id in `wParam`,
+  `MAKELONG(hwnd, code)` in `lParam`) — the list's, picker's and edit's
+  notifications reach their handlers; measured: the Sound dialog's
+  preview plays (`waveOutOpen/Write`).
+- The close box ends the program (`WM_CLOSE` answered with File > Exit;
+  Alt+F4 and post,10,0 at the click). `LoadAccelerators` reads
+  HH16.EXE's table (dormant in the stock too). The native menu's
+  drop-downs get `WM_INITMENU` / `WM_INITMENUPOPUP`, so the engine's
+  per-popup enablers run before the items show.
+- File > Print and Print Setup shown from a driven run
+  (`RECOMP_PANEL_TEST`, `RECOMP_PANEL_KIND=print|setup`): the Print panel
+  and the Page Setup sheet on the port's own window; the print view is
+  y-down (every page had printed upside down); `RECOMP_PRINT_PRINTER`
+  sends a scripted job to a named queue — three pages, in order, upright.
+- Edit > Undo is grey in the stock too: the capture's black/band
+  checkerboard is Windows 3.1's disabled-on-highlight rendering; the
+  port was right.
+
+### Unlock Hollywood runs natively — `hwh16 --unlock` (`ed7ba94e`)
+- `LoadLibrary` answered with the module's dgroup selector (0x0003 for
+  UNMAIN16 — a handle under 32 is `HINSTANCE_ERROR`); `hmod_of()` lifts
+  it. `WritePrivateProfileString` is real (NULL key removes the section,
+  NULL string the key; the file the reads map to).
+- `hwh16 --unlock` (`RECOMP_MAIN_ACTIVITY`) boots the unlock activity as
+  the main one: Welcome → What is Unlock? → secret code / key; the
+  oracle's key, OK, and the engine writes ID951 to `theatrix.ini` and
+  shows Congratulations. Registered: the single already-unlocked page.
+
+### Housekeeping
+- `.ultrawork/` and the old session logs out of the repo (222 files,
+  162k lines).
+
+## Nov 30 — the editor's defects found by measurement; the dialogs drive true; both save formats
+
+### The editor's own defects
+- The editor drag: the cause was the port's — a bring-up shortcut
+  (`dc_is_screen`) made device context 3 the frame's own surface, and
+  the engine's third DC is a memory DC, the editor's offscreen canvas
+  (`RECOMP_INPUT_SCRIPT`, `RECOMP_LOG_BLIT`; the drag smear reproduced).
+  The alias stays: with it off, a region repaint no longer presents
+  itself (`RECOMP_LOG_PRESENT=1`).
+- The white upper stage: `GlobalReAlloc` emptied every block past the
+  512th allocation — a setting's wall was painted into an empty
+  rectangle. The red lobby: palettes were one global; now objects,
+  realized by the display DC only. The parked boot: a key typed before
+  the window existed, posted to window 0 — the intermittent 26–52 s
+  hang at the lobby, closed.
+- The two palette anchors — the arcade's green wall, the Character bar's
+  yellow outline: DEMO's arcade scene had no twin (14% of its Mac
+  frames) until they were read off the goldens.
+
+### Dialogs and lists
+- The runtime-built dialog controls drawn in the Aqua look (render only;
+  a control's picture composited as whole rows had carried black
+  wedges in a rounded corner — `render()` seeds the picture with the
+  frame's own pixels beneath). Redrawn in the Mac build's own look on
+  Dec 1.
+- The Actions picker — a list box the port did not have: the `LISTBOX`
+  dialog the engine builds, in the script editor view only, once a
+  character is in the scene.
+- The Idea Machine, the Pronunciation Dictionary and Titles drive true
+  (`SetWindowText` on a static re-laid only the panels above it — the
+  changed panel is laid first now, `hwh_controls_panel_relay`).
+- The pickers' lists scroll, and open over their field when the screen
+  ends under them (`hal_win_shift`; `CB_GETDROPPEDCONTROLRECT` answers
+  the list's true rectangle; the first standing row, the bar).
+- File > Print and Print Setup: the stock's path (`PrintDlg`, `CreateDC`
+  from the `DEVNAMES`, `SetAbortProc`, `StartDoc`, `StartPage` …)
+  driven.
+
+### The registered program
+- **Owner's decision:** the port supports both save formats, Hollywood's
+  (version 100) and Hollywood High's — the stock's refusal of a
+  version-100 play is the *unregistered* program's, and the port is the
+  registered one. File > Open is the stock's command-line open
+  (`RECOMP_OPEN_FILE`): the editor shows the Windows 3.1 picture
+  `jjfood-unlocked-editor.png`.
+- All five plays re-scored, time-warped: 005 **1.84** (353/353), JJFOOD
+  5.61 (435/435), PHILNED 5.08 (505/506), DEMO 5.09 (187/187), BIOCLASS
+  5.89 (392/392); the lead at the end +17.9 / +54.0 / +128.1 / +31.5 s
+  — the clock, closed on Dec 1.
+
+### Harness laws
+- The test loops had `pkill -9 -x hwh16` before each launch — every
+  `hwh16`, the owner's own instance included. Loops launch in the
+  foreground and let the instance exit on its own
+  (`RECOMP_EXIT_AFTER_MS`); every scripted run sets
+  `RECOMP_BACKGROUND=1` (with `RECOMP_MESSAGEBOX=auto`); no loop signals
+  a process it did not start.
+
+## Nov 29 — the non-local jump; guest jumps are tail calls; the unlocked state plays
+
+### The lift (`5f879d07`, `cd52c793`)
+- Borland EH's transfer into a catch block (stack switch + RETF) lands
+  in the lifted frame that owns the frame base BP: `recomp/hal/
+  nonlocal_jump.[ch]` — jump points with frame-chain + token liveness,
+  the assembly-saved host context, the handoff across tail jumps; every
+  lifted function takes a host jump point at entry (a C `setjmp`
+  spilled every callee-saved register and overflowed the stack). Locked
+  version-100 plays show the original's "Whoops! This show was created
+  using the orig…" instead of aborting: 34/34 jumps with owners.
+- `tools/lift/patch_tail_jumps.py`: 10,752 guest jumps were nested C
+  calls — one host frame per loop iteration (a paint loop measured
+  840k frames, 75 MB); they are musttail calls now, peak host stack use
+  2.9 MB. The port links with a 512 MB main stack.
+
+### The keygen correction (`c3a06e58`)
+- The validator packs the challenge as `0x10000 | (decode & 0xFFFF)`
+  before the hash (measured live: "M P 4" → input 0x116B2 → accepted
+  "M 2 J"; the old "Y 4 C" is refused). The unlocked editor opens.
+
+### The unlocked open's hang (`796059e4`)
+- `LoadLibrary` restored the whole CPU struct after MAIN16's init,
+  rolling back the heap cursor and the selector counter; every later
+  `GlobalAlloc` reused a live block's selector, the far heap's arena
+  aliased the runtime's near heap, and the free-run list closed into a
+  cycle. Fixed: 005, DEMO and BIOCLASS open and play unlocked; 005
+  against its Mac master 1.86 time-warped, 308 of 353 frames (the
+  locked run before: 7.34, 214 of 353).
+
+### Audio (`eb17bb7a`)
+- The game's own voice rows drove the SoftVoice engine past its output
+  word-wrap (six voices, Child among them; 340 wraps in a JJFOOD
+  session). The engine stays engine-true; the sidecar session rebuilds
+  the true signal (8 × mix, taken before the shift) through a
+  look-ahead limiter (ceiling −6 dBFS): 0 wraps, peak 50.1%, active
+  RMS −11.3 → −14.5 dBFS (`HWH_TTS_ENGINE_TRUE` restores the raw
+  stream; `cargo test -p hwh-tts`: 192 passed).
+- `recomp/hal/svtts_mac.c`: the voice device read each utterance from
+  the start of its WAV buffer — a click per sentence (44 bytes of
+  header as 22 samples) and the last 22 samples lost; fixed.
+  `RECOMP_VOLUME` sets both wave devices' volume;
+  `RECOMP_AUDIO_CAPTURE` / `_VOICE` record what each device is handed.
+
+### Scoring along time (`de779a4b`, `273e805c`, `31138c75`)
+- `tools/time_warp_score.py`: each Mac frame matched to the port frame
+  showing the same picture, scored at full resolution — JJFOOD 5.68
+  (434/435), PHILNED 5.08 (506/506), DEMO 5.15 (187/187). Every play's
+  lead over the Mac grows through the performance with the same picture
+  at the matched tick: the holds are the voices' time (speech 1.3–1.5×
+  faster than the Mac's), not a scripted wait.
+- `HWH_CAPTION_LUT`: each utterance matched to the Mac caption on
+  phonemes (an LCS over the engine's codes) and re-synthesized to last
+  the caption's window — JJFOOD same-clock 9.80 → 6.76; the same-clock
+  gate follows on Dec 1.
+
+> The entry below describes the egui-era `port/` editor (rounds 216–227),
+> retired since; the live tree is `recomp/`. Kept for history.
 
 ## Nov 13 — the chrome-only editor shell (rounds 216–226)
 
