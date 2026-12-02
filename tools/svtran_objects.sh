@@ -19,7 +19,7 @@ svtran_compile() {
     fi
     SVTRAN_PIDS=()
     for f in "$@"; do
-        clang -c $FLAGS $inc "$f" -o "$out/svt_$(basename "${f%.c}").o" &
+        "${CC:-clang}" -c $FLAGS $inc "$f" -o "$out/svt_$(basename "${f%.c}").o" &
         SVTRAN_PIDS+=($!)
     done
 }

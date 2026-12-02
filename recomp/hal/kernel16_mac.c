@@ -14,6 +14,10 @@
 #include <stdint.h>
 #include <time.h>
 #include <sys/stat.h>
+#include <dirent.h>
+#ifdef _WIN32
+#include <direct.h>
+#endif
 #include "svtran_lift.h"
 
 #include "cpu.h"
@@ -684,18 +688,57 @@ static int g_nfiles;
 
 char hwh_guest_cwd[512] = "";   /* the guest's current directory (int21 3B) */
 
-static int probe_file(const char *cand) {
+/* Resolve a candidate host path, falling back to component-by-component
+ * case-insensitive directory lookup on case-sensitive filesystems (Linux),
+ * and write the resolved on-disk path back into `cand`. */
+static int probe_file(char *cand, size_t candsz) {
     FILE *probe = fopen(cand, "rb");
     if (probe) { fclose(probe); return 1; }
-    /* case-insensitive retry: the CD names are upper-case, the guest uses
-     * mixed case ("Hollywd.rf" vs HOLLYWD.RF) */
-    char low[256]; unsigned i = 0;
-    for (; cand[i] && i < sizeof low - 1; i++)
-        low[i] = (cand[i] >= 'A' && cand[i] <= 'Z') ? (char)(cand[i] + 32) : cand[i];
-    low[i] = 0;
-    probe = fopen(low, "rb");
-    if (probe) { fclose(probe); return 1; }
-    return 0;
+    char work[512];
+    snprintf(work, sizeof work, "%s", cand);
+    char resolved[512] = "";
+    size_t rlen = 0;
+    char *p = work;
+    if (*p == '/') {
+        resolved[rlen++] = '/';
+        resolved[rlen] = 0;
+        while (*p == '/') p++;
+    }
+    while (*p) {
+        char *slash = strchr(p, '/');
+        if (slash) *slash = 0;
+        const char *dirp = rlen ? resolved : ".";
+        DIR *d = opendir(dirp);
+        if (!d) return 0;
+        const char *found = NULL;
+        char match[256];
+        struct dirent *de;
+        while ((de = readdir(d)) != NULL) {
+            if (strcasecmp(de->d_name, p) == 0) {
+                snprintf(match, sizeof match, "%s", de->d_name);
+                found = match;
+                break;
+            }
+        }
+        closedir(d);
+        if (!found) return 0;
+        if (rlen > 0 && resolved[rlen - 1] != '/') {
+            if (rlen + 1 >= sizeof resolved) return 0;
+            resolved[rlen++] = '/';
+        }
+        size_t mlen = strlen(found);
+        if (rlen + mlen >= sizeof resolved) return 0;
+        memcpy(resolved + rlen, found, mlen + 1);
+        rlen += mlen;
+        if (!slash) break;
+        p = slash + 1;
+        while (*p == '/') p++;
+    }
+    probe = fopen(resolved, "rb");
+    if (!probe) return 0;
+    fclose(probe);
+    snprintf(cand, candsz, "%s", resolved);
+    return 1;
 }
 
 int map_guest_path(const char *g, char *host, int hostsz) {
@@ -745,7 +788,7 @@ int map_guest_path(const char *g, char *host, int hostsz) {
                 *w++ = (*r == '\\') ? '/' : *r;
             *w = 0;
             fprintf(stderr, "[map?] \"%s\" cand=\"%s\"\n", g, cand);
-            if (probe_file(cand)) {
+            if (probe_file(cand, sizeof cand)) {
                 fprintf(stderr, "[map] \"%s\" -> \"%s\"\n", g, cand);
                 snprintf(host, hostsz, "%s", cand); return 1;
             }
@@ -1190,7 +1233,11 @@ void hwh_stage_registration(void) {
         if (!saw_cvpp) { memcpy(out + o, "[CVPP]\r\n", 8); o += 8; }
         o += (size_t)snprintf(out + o, 128, "ID950=%s\r\nID951=%s\r\n", chal_s, resp);
     }
+#ifdef _WIN32
+    _mkdir(HWH_GAME_DIR);
+#else
     mkdir(HWH_GAME_DIR, 0777);
+#endif
     int written = 0;
     f = fopen(path, "wb");
     if (f) { written = fwrite(out, 1, o, f) == o; if (fclose(f) != 0) written = 0; }
@@ -1217,17 +1264,17 @@ void hwh_stage_registration(void) {
  * prefs.ini at the lobby; that write went into the tracked
  * extracted/prefs.ini.) Answers 1 when the file was mapped. */
 static int profile_host(const char *file, const char *leaf, char *host, size_t hostsz, int for_write) {
-    int mapped = map_guest_path(file, host, hostsz) && probe_file(host);
+    int mapped = map_guest_path(file, host, hostsz) && probe_file(host, hostsz);
     if (mapped && !strncmp(host, HWH_DATA_DIR "/", sizeof HWH_DATA_DIR)) {
         char staged[512];
         snprintf(staged, sizeof staged, "%s/%s", HWH_GAME_DIR, leaf);
-        if (!probe_file(staged) && for_write) {
+        if (!probe_file(staged, sizeof staged) && for_write) {
             FILE *src = fopen(host, "rb"), *dst = fopen(staged, "wb");
             if (src && dst) { char buf[4096]; size_t n; while ((n = fread(buf, 1, sizeof buf, src)) > 0) fwrite(buf, 1, n, dst); }
             if (src) fclose(src);
             if (dst) fclose(dst);
         }
-        if (probe_file(staged)) snprintf(host, hostsz, "%s", staged);
+        if (probe_file(staged, sizeof staged)) snprintf(host, hostsz, "%s", staged);
     }
     return mapped;
 }

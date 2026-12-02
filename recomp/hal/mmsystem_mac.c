@@ -40,7 +40,13 @@
 
 #include "cpu.h"
 #include "runtime_api.h"
+#ifdef __APPLE__
 #include <AudioToolbox/AudioQueue.h>
+#elif defined(_WIN32)
+#include "../win/audio_win.h"
+#else
+#include "../linux/audio_linux.h"
+#endif
 
 extern void hal_set_tick(uint32_t t);
 extern uint32_t hal_get_tick(void);
@@ -97,8 +103,16 @@ void MMSYSTEM_TIMEGETTIME(CPU *cpu) {
 #define AU_RING_CAP  (32u << 20)          /* 32 MB ≈ 12 min of 22 kHz mono 16-bit */
 #define AU_PENDING   0xFFFFFFFFu
 
+#ifdef __APPLE__
 static AudioQueueRef g_aq;
 static AudioQueueBufferRef g_aq_buf[AQ_NBUF];
+#else
+static hwh_audio_linux_t *g_aq;
+static pthread_t g_au_thr;
+static int g_au_thr_up;
+static int g_au_quit;
+static pthread_cond_t g_au_cv = PTHREAD_COND_INITIALIZER;
+#endif
 static uint8_t *g_ring;
 static uint32_t g_ring_rd, g_ring_wr;     /* ring slots */
 static uint64_t g_ring_rd_total, g_ring_wr_total;   /* bytes ever taken / stored */
@@ -162,12 +176,26 @@ void voice_capture_close(void);
 static void au_dispose(void) {
     capture_close();
     voice_capture_close();
+#ifdef __APPLE__
     pthread_mutex_lock(&g_au_mu);
     g_primed = 0;                         /* the callbacks leave the buffers out */
     pthread_mutex_unlock(&g_au_mu);
     AudioQueueStop(g_aq, true);
     AudioQueueDispose(g_aq, true);
     g_aq = NULL;
+#else
+    pthread_mutex_lock(&g_au_mu);
+    g_primed = 0;
+    g_au_quit = 1;
+    pthread_cond_broadcast(&g_au_cv);
+    int join = g_au_thr_up;
+    g_au_thr_up = 0;
+    pthread_mutex_unlock(&g_au_mu);
+    if (g_aq) hwh_audio_linux_flush(g_aq);
+    if (join) pthread_join(g_au_thr, NULL);
+    if (g_aq) { hwh_audio_linux_close(g_aq); g_aq = NULL; }
+    g_au_quit = 0;
+#endif
 }
 
 /* waveOutReset, and the start of every waveOutOpen: what is queued comes
@@ -179,9 +207,14 @@ static void au_stop(void) {
     g_primed = 0;
     g_ring_rd = g_ring_wr; g_ring_rd_total = g_ring_wr_total;
     pthread_mutex_unlock(&g_au_mu);
+#ifdef __APPLE__
     if (was) AudioQueueReset(g_aq);       /* returns every enqueued buffer */
+#else
+    if (was) hwh_audio_linux_flush(g_aq);
+#endif
 }
 
+#ifdef __APPLE__
 /* Hand one buffer to the queue: as much ring audio as it holds, silence
  * for the rest. The chunks whose last byte just left the ring finish
  * inside this buffer, at a known point of the playback timeline. */
@@ -221,17 +254,55 @@ static void au_cb(void *ud, AudioQueueRef q, AudioQueueBufferRef b) {
     if (g_primed) au_output_locked(b);    /* else the queue is stopped: leave the buffer out */
     pthread_mutex_unlock(&g_au_mu);
 }
+#else
+static void *au_linux_thread(void *arg) {
+    (void)arg;
+    uint8_t buf[AQ_BUF_BYTES];
+    for (;;) {
+        pthread_mutex_lock(&g_au_mu);
+        while (!g_primed && !g_au_quit)
+            pthread_cond_wait(&g_au_cv, &g_au_mu);
+        if (g_au_quit) {
+            pthread_mutex_unlock(&g_au_mu);
+            break;
+        }
+        uint32_t cap = AQ_BUF_BYTES;
+        uint32_t n = 0;
+        int64_t start_us = g_anchor_us + (int64_t)(g_enq_bytes * 1000000ull / g_au_bps);
+        int64_t now = (int64_t)now_us();
+        if (start_us < now) {
+            g_anchor_us = now - (int64_t)(g_enq_bytes * 1000000ull / g_au_bps);
+            start_us = now;
+        }
+        uint64_t rd_before = g_ring_rd_total;
+        if (g_ring && au_used()) {
+            n = au_used() < cap ? au_used() : cap;
+            uint32_t first = (g_ring_rd + n <= AU_RING_CAP) ? n : AU_RING_CAP - g_ring_rd;
+            memcpy(buf, g_ring + g_ring_rd, first);
+            if (n > first) memcpy(buf + first, g_ring, n - first);
+            g_ring_rd = (g_ring_rd + n) % AU_RING_CAP;
+            g_ring_rd_total += n;
+        }
+        if (n < cap) memset(buf + n, g_au_silence, cap - n);
+        for (int i = 0; i < g_nchunk; i++) {
+            struct chunk *c = &g_chunk[i];
+            if (g_sched && c->due_ms == AU_PENDING && c->end_wr <= g_ring_rd_total)
+                c->due_ms = (uint32_t)((start_us + (int64_t)((c->end_wr - rd_before) * 1000000ull / g_au_bps)) / 1000);
+        }
+        g_enq_bytes += cap;
+        g_cb_ms = hal_timegettime_ms();
+        hwh_audio_linux_t *dev = g_aq;
+        pthread_mutex_unlock(&g_au_mu);
+        if (dev) hwh_audio_linux_write(dev, buf, cap, hal_output_volume());
+    }
+    return NULL;
+}
+#endif
 
 static int au_open(uint32_t rate, uint16_t ch, uint16_t bits) {
     static int off = -1;
     if (off < 0) { const char *e = getenv("RECOMP_AUDIO"); off = (e && !atoi(e)) ? 1 : 0; }
     g_au_off = 0;
-    /* The stream's format is the silent clock's too: with no device a chunk
-     * plays for its nominal length, its byte count over this rate. Left
-     * unset (this returned before it was recorded) every buffer came out
-     * 0 ms — clamped to 10 — so a 13-second music cue "played" in a tenth
-     * of a second and every wait the engine hangs on a sound collapsed
-     * with it (the scene title, the cues before each new speaker). */
     g_au_bps = rate * (bits / 8) * ch;
     g_au_silence = (bits == 8) ? 0x80 : 0x00;
     g_silent_due_ms = 0;                  /* a fresh stream: the position starts at zero */
@@ -239,6 +310,7 @@ static int au_open(uint32_t rate, uint16_t ch, uint16_t bits) {
     if (!(g_aq && rate == g_au_rate && ch == g_au_ch && bits == g_au_bits)) {
         au_dispose();
         free(g_ring); g_ring = NULL;
+#ifdef __APPLE__
         AudioStreamBasicDescription f;
         memset(&f, 0, sizeof f);
         f.mSampleRate = rate;
@@ -260,6 +332,26 @@ static int au_open(uint32_t rate, uint16_t ch, uint16_t bits) {
             free(g_ring); g_ring = NULL;
             return -1;
         }
+#else
+        g_aq = hwh_audio_linux_open("Sound & Music", rate, ch, bits);
+        if (g_aq) g_ring = malloc(AU_RING_CAP);
+        if (!g_aq || !g_ring) {
+            fprintf(stderr, "[audio] no output device — staying silent\n");
+            g_au_off = 1;
+            if (g_aq) { hwh_audio_linux_close(g_aq); g_aq = NULL; }
+            free(g_ring); g_ring = NULL;
+            return -1;
+        }
+        g_au_quit = 0;
+        if (pthread_create(&g_au_thr, NULL, au_linux_thread, NULL) == 0) {
+            g_au_thr_up = 1;
+        } else {
+            g_au_off = 1;
+            hwh_audio_linux_close(g_aq); g_aq = NULL;
+            free(g_ring); g_ring = NULL;
+            return -1;
+        }
+#endif
         g_au_rate = rate; g_au_ch = ch; g_au_bits = bits;
         g_au_bps = rate * (bits / 8) * ch;
         g_au_silence = (bits == 8) ? 0x80 : 0x00;
@@ -410,6 +502,7 @@ static void au_write(const uint8_t *p, uint32_t n, uint16_t hseg, uint16_t hoff,
         if (!g_primed) {                  /* the first write after an open or reset */
             g_cb_ms = now;                /* the liveness clock starts with the queue */
             g_enq_bytes = 0;
+#ifdef __APPLE__
             g_sched = 0;                  /* the timeline is anchored once the queue runs */
             for (int i = 0; i < AQ_NBUF; i++) au_output_locked(g_aq_buf[i]);
             AudioQueueStart(g_aq, NULL);  /* its latency must not shift the timeline */
@@ -420,6 +513,12 @@ static void au_write(const uint8_t *p, uint32_t n, uint16_t hseg, uint16_t hoff,
                     g_chunk[i].due_ms = now + (uint32_t)(g_chunk[i].end_wr * 1000ull / g_au_bps);
             g_sched = 1;
             g_primed = 1;
+#else
+            g_anchor_us = (int64_t)now_us();
+            g_sched = 1;
+            g_primed = 1;
+            pthread_cond_signal(&g_au_cv);
+#endif
         }
     }
     pthread_mutex_unlock(&g_au_mu);

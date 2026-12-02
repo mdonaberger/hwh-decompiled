@@ -1,0 +1,52 @@
+# Dockerfile.appimage — Reproducible Linux AppImage builder for Hollywood High.
+# Ubuntu 22.04 (glibc 2.35) + Clang 15 (musttail) + GTK3/FreeType/libpng/zlib
+# + stable Rust + squashfs-tools + official AppImage Type-2 runtime.
+FROM ubuntu:22.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+ARG TARGETARCH
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
+    clang-15 \
+    lld-15 \
+    pkg-config \
+    libgtk-3-dev \
+    libfreetype-dev \
+    libpng-dev \
+    zlib1g-dev \
+    squashfs-tools \
+    python3 \
+    python3-pil \
+    xvfb \
+    xauth \
+    dbus-x11 \
+    file \
+    binutils \
+    && rm -rf /var/lib/apt/lists/* \
+    && ln -sf /usr/bin/clang-15 /usr/local/bin/clang
+
+RUN ln -sf /usr/bin/clang-15 /usr/local/bin/cc
+
+# Install stable Rust toolchain (minimal profile) for building the hwh-tts sidecar.
+ENV RUSTUP_HOME=/usr/local/rustup \
+    CARGO_HOME=/usr/local/cargo \
+    PATH=/usr/local/cargo/bin:$PATH
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+    | sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path \
+    && rustc --version && cargo --version
+
+# Fetch the official static AppImage Type-2 runtime matching TARGETARCH.
+RUN mkdir -p /usr/local/share/appimage && \
+    case "${TARGETARCH}" in \
+        amd64) RT_ARCH=x86_64 ;; \
+        arm64) RT_ARCH=aarch64 ;; \
+        *) echo "Unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac && \
+    curl -fsSL -o /usr/local/share/appimage/runtime \
+      "https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-${RT_ARCH}" && \
+    chmod +x /usr/local/share/appimage/runtime && \
+    file /usr/local/share/appimage/runtime
+
+WORKDIR /src/hwh-decompiled

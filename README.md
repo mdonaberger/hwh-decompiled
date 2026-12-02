@@ -27,7 +27,7 @@ The goal of this project is to keep the logic, assets, and functionality of Holl
 | 🖼️ | **Asset extraction** — a from-scratch Rust tool pulls every sprite, sound, text string, and icon out of the game with correct colors | Done |
 | 📖 | **Ghidra decompilation** — all four original binaries decompiled to C, ~173K lines of raw output | Done |
 | 🏗️ | **Annotated C++ decompilations** — the spaghetti cleaned up into readable, subsystem-organized C++ | Done |
-| 🔁 | **Recompilation** — HH16 and its DLLs lifted to native C behind a Mac hardware-abstraction layer: the editor and the theater run natively on macOS (Apple Silicon), the five golden plays keeping the masters' clock | macOS running; Windows / Linux / Android pending |
+| 🔁 | **Recompilation** — HH16 and its DLLs lifted to native C with native macOS, Linux, and Windows HALs, clean-room SoftVoice TTS, and self-contained single-file releases ([v0.9.0](https://forge.mitch.science/mitcheffendi/hwh-decompiled/releases/tag/v0.9.0)) | macOS / Linux / Windows running; Android pending |
 
 ---
 
@@ -140,14 +140,24 @@ To re-run decompilation (Ghidra must be installed):
 
 # 🔁 Recompilation
 
-This is still a work in progress, but I was able to successfully use the process of static recompilation established by a similar project (thanks, sp00nznet! https://github.com/sp00nznet/catz-recomp) to recompile 'Hollywood High' into a modern MacOS Tahoe (26.6.2) runtime.
-It is also built off of a locally-hosted LLM agent working in a loop to test decompilation patterns against a real copy of the Borland 4 C++ compiler running in a Win16 runtime via DosBox. If a block compiled to function the same as the assembly code, it was documented. It did that until every function was accounted for, and the MacOS binary successfully booted.
+This is still a work in progress, built using static recompilation (inspired by sp00nznet's [catz-recomp](https://github.com/sp00nznet/catz-recomp)) to recompile **Hollywood High** into native runtimes for **macOS (Apple Silicon)**, **Linux (`x86_64`)**, and **Windows 11 (`AMD64`)**.
+It was built with a locally-hosted LLM agent working in a loop to test decompilation patterns against a real copy of the Borland 4 C++ compiler running in a Win16 runtime via DOSBox. If a block compiled to function the same as the assembly code, it was documented. It did that until every function was accounted for, and the native binary booted.
 
 Once it got the blits and formats correct, it was able to paint the existing application UI quite accurately, and without a lot of implementation back-and-forth.
 
 I worked alongside it in the C++ codebase to make edits and tweaks where I could, largely along simple copy-and-omit errors on behalf of the LLM agent. They are fastidious, but boy howdy are they dumb.
 
-`./build-macos.sh` builds **`dist/Hollywood High.app`** — the program, the SoftVoice sidecar, the fonts, the help and all the game content (650 MB, APFS clones) in one double-clickable bundle; it ends with a ten-second launch check on the real boot. Double-click the app — it plays the Theatrix intro, then opens the lobby — or drop a `.hhi` on it; its log is `~/Library/Logs/Hollywood High/`, its game directory (prefs, registration, saved plays) `~/Library/Application Support/Hollywood High/`. `hwh16 --unlock` boots the Unlock Hollywood activity; `work/build_arm64_sp.sh` (→ `work/arm64build/hwh16`) stays the bare engine build the harness drives (`run.sh` for a bare manual launch). The three days to Dec 1 — the non-local jump, the tail calls, the unlocked state, the same-clock gate, the chrome, the bundle — are recorded in `CHANGELOG.md`, every measurement in `PLAN.md`.
+### Pre-built Releases ([v0.9.0](https://forge.mitch.science/mitcheffendi/hwh-decompiled/releases/tag/v0.9.0))
+
+Every build bundles the lifted engine (`hwh16`), the lifted SoftVoice translator (`svtran.dll`), the clean-room Rust SoftVoice TTS sidecar (`sv-session`), fonts, help, sample plays, and all original game assets into a single self-contained download:
+
+| Platform | Build Script | Package | Notes |
+|---|---|---|---|
+| **macOS (Apple Silicon, 13.0+)** | `./build-macos.sh` | `Hollywood_High-macOS-arm64.dmg` (208 MB) | AppKit + Metal + CoreAudio + CoreText; ad-hoc signed; data in `~/Library/Application Support/Hollywood High/`, logs in `~/Library/Logs/Hollywood High/` |
+| **Linux (`x86_64`, glibc 2.34+)** | `./build-linux.sh` | `Hollywood_High-x86_64.AppImage` (227 MB) | GTK3 (X11/Wayland) + Cairo + FreeType2 + runtime-loaded PulseAudio/PipeWire/ALSA; `chmod +x` and run; data in `~/.local/share/hollywood-high/` |
+| **Windows 11 (`AMD64`)** | `./build-windows.sh` | `Hollywood_High-Windows-x64.exe` (219 MB) | Native Win32 GUI + GDI + `winmm` waveOut; zero non-system DLLs; self-extracts once into `%LOCALAPPDATA%\Hollywood High\` on first launch |
+
+Launch directly (plays the Theatrix intro, then opens the lobby), drop/pass a `.hhi` play on the command line to open it directly, or pass `--unlock` to boot the *Unlock Hollywood* activity. `work/build_arm64_sp.sh` (→ `work/arm64build/hwh16`) stays the bare engine build the macOS harness drives (`run.sh` for a bare manual launch). The three days to Dec 1 — the non-local jump, the tail calls, the unlocked state, the same-clock gate, the chrome, the bundle — are recorded in `CHANGELOG.md`, every measurement in `PLAN.md`.
 
 ### What's Working:
 
@@ -165,6 +175,7 @@ I worked alongside it in the C++ codebase to make edits and tweaks where I could
 * A handmade reproduction of the 'Times' style font that the application bundled is included as the default editor font
 * Text cards, in the correct font and styling
 * Mouth / Phenomizer pairings are all 1:1 to the original
+* Native self-contained single-file builds for **macOS (Apple Silicon `.dmg`)**, **Linux (`x86_64` `.AppImage`)**, and **Windows 11 (`AMD64` single `.exe`)**, each bundling the runtime, SoftVoice TTS sidecar, fonts, help, and all game assets
 
 ### Measured (2026-12-01)
 
@@ -190,19 +201,21 @@ The editor's popups against 2x screenshots of the original, brought back to the 
 
 What remains in those figures is the bold face's letter places: no per-letter advance set reproduces the screenshots' words to the column, and the screenshots' own ink edges carry that ambiguity. It is measured in `PLAN.md` and accepted as the gate.
 
-### What's Not Working Yet:
+### Roadmap — What's Next
 
-* A mod framework (import new backgrounds, new characters, etc)
-* Foreground + Background pairings for every group that has them
-* Pacing for plays without a master capture — the five golden plays follow the masters' clock from their measured caption schedules; any other play runs on the engine's own pacing
-* A launcher that can help add in some nice-to-have features like screen doubling, or an engine that routes TTS calls to a local or cloud TTS API
-* A native way to record and save HHI plays as video with audio
-* Need to spend time cleaning up the font on the editor -- it's crunchy (the chrome's fonts are the Mac build's own since Dec 1; the Script page's is still the hand-made Times)
-* Asset viewer interface in the super-UI / hypervisor
-* A nice 'about' screen
-* Frame interpolation to 60fps, 90fps, 120fps, etc
-* Ports for Windows, Linux AppImage, and Android (the hardware-abstraction layer is Mac-only today: the AppKit shell, the Metal presenter)
-* Bundle the new runtime + sidecar + all game data into one executable or App folder
+The full, detailed v1.0 roadmap lives in **[`roadmap/ROADMAP.md`](roadmap/ROADMAP.md)**. Highlights:
+
+* **Exhaustive mod framework** — layered virtual resource & modpack system covering characters/actors, poses/moods/actions/visemes, backgrounds/foregrounds/depth masks, props, SFX, music/ambience, voices & pronunciation dictionaries, Idea Machine prompts, title styles/fonts, UI themes/cursors/icons, intro `.wmo`/video cutscenes, and shareable play packs
+* **Modern launcher & pluggable TTS router** — unified settings/play/mod launcher plus routing SoftVoice speech calls to local or cloud AI TTS APIs (**Pocket-TTS**, **ElevenLabs**, **OpenAI**, **OpenRouter**, **Google Gemini**, etc.) with mouth/caption sync and caching
+* **Native video recording & export** — save any `.hhi` play directly from Hollywood High as **MP4** or **WebM** with synchronized audio
+* **Lossless editor font cleanup** — compare lossless golden master screenshots against the current editor font and drive error to **`< 0.01 MAE`**
+* **Multi-media Asset Explorer window** — separate OS-native window (from File/Edit/Window menu) to browse, preview, edit, export, and import video (`.wmo`), graphics (`Im08`/PICT/icons/palettes), music, SFX (`snd `), and text assets
+* **Polished 'About' screen** — describing the Hollywood High Recompilation Project, linking to [`forge.mitch.science/mitcheffendi/hwh-decompiled`](https://forge.mitch.science/mitcheffendi/hwh-decompiled), and covering its abandonware preservation status
+* **A/V enhancement pipeline** — frame interpolation (`60 / 90 / 120+ fps`), sound upscaling, and emulator-grade graphic upscaling (Nearest Neighbor, Bilinear, Bicubic, Lanczos, xBRZ/HQx/Scale2x, CRT/scanline shaders, plus optional AI upscaling)
+* **Complete original 'Hollywood' (1995) save file support** — full open/edit/play/save fidelity for version-100 *Hollywood* plays
+* **One-click auto-unlock on the Unlock modal** — derive and fill the valid completion key automatically so the engine walks through the full Unlock celebration flow
+* **'Analyze This Play' native modal** — OS-native play analytics modal modeled on `hhi-reader/hhi-viewer.html` (cast stats, dialogue breakdown, shot/scene pacing, asset inventory, `Map:` inspector, and report export)
+* **Android port** (macOS, Linux, and Windows 11 are already live)
 
 I don't plan on making you go find your own ISO for this title, as it is abandonware.
 
@@ -256,13 +269,16 @@ Custom base-26 alphabet (`2BCD3FGH4JKLMN5PQRST67W8YZ`, excluding vowels and ambi
 
 ```
 hwh-decompiled/
-├── recomp/                  The lifted Win16 program (game.c) and its Mac HAL:
-│                            app/ (the AppKit shell), hal/ (GDI, USER, KERNEL, MMSYSTEM,
-│                            fonts, audio, the SoftVoice stream), present/ (Metal),
-│                            pacing/ (the masters' caption schedules); built by
-│                            work/build_arm64_sp.sh into work/arm64build/hwh16
+├── recomp/                  The lifted Win16 program (game.c) and platform HALs:
+│                            app/ (entry + AppKit shell), hal/ (GDI, USER, KERNEL, MMSYSTEM,
+│                            fonts, audio, SoftVoice stream), present/ (Metal),
+│                            linux/ (GTK3/Cairo shell, FreeType2, PulseAudio/ALSA),
+│                            win/ (Win32 shell, GDI fonts, winmm waveOut, single-EXE SFX),
+│                            pacing/ (the masters' caption schedules)
+├── packaging/linux/         Docker builder & Type-2 AppImage packager
 ├── port/                    The clean-room SoftVoice TTS engine (crates/hwh-tts,
 │                            crates/rustvoicetts) — the speech sidecar
+├── roadmap/                 Current feature roadmap (ROADMAP.md)
 ├── golden/                  Golden Mac captures (macos9/), the owner's 2x editor
 │                            screenshots (editor-portion/), frozen goldendiff baselines
 ├── tools/                   Measurement: time_warp_score, modal_diff, golden1x,
@@ -271,9 +287,11 @@ hwh-decompiled/
 │                            and the Script page's Times
 ├── work/                    build_arm64_sp.sh (tracked); the drive, gate and scoring
 │                            scripts (untracked, regenerable)
-├── build-macos.sh           Builds dist/Hollywood High.app (the bundle, the sidecar, the
-│                            content, the launch check); Windows and Linux: docs/port-planning.md
+├── build-macos.sh           Builds dist/Hollywood High.app (macOS Apple Silicon)
+├── build-linux.sh           Builds dist/Hollywood_High-x86_64.AppImage (Linux x86_64)
+├── build-windows.sh         Builds /tmp/Hollywood_High-Windows-x64.exe (Windows 11 AMD64)
 ├── hollywood-asset-dumper/  Rust asset extractor
+├── hhi-reader/              Terminal & HTML .hhi screenplay viewer/analyzer
 ├── keygen/                  Web keygen (KEYGEN.html), CLI (keygen.py), writeup (KEYGEN.md)
 ├── scripts/                 ~80 one-off RE scratch scripts (disassemblers, dumpers)
 ├── extracted/               Recovered assets: 10,972 PNG, 915 WAV, 2,910 TXT
@@ -284,6 +302,7 @@ hwh-decompiled/
 ├── CHANGELOG.md             Cumulative entries per working session, newest first
 ├── HHI_FORMAT.md            The .hhi play-file format law
 └── RUN.md                   Quick command reference (pre-attempt2 notes)
+```
 
 ---
 

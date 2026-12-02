@@ -46,17 +46,26 @@
  * recording (tools/caption_schedule.py): posts the sync notes on the
  * recording's caption timeline — the measurement pacing, silent clock only. */
 #include <errno.h>
+#ifndef _WIN32
 #include <poll.h>
+#include <sys/wait.h>
+#endif
 #include <pthread.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/wait.h>
 #include <unistd.h>
 
+#ifdef __APPLE__
 #include <AudioToolbox/AudioQueue.h>
+#elif defined(_WIN32)
+#include <windows.h>
+#include "../win/audio_win.h"
+#else
+#include "../linux/audio_linux.h"
+#endif
 
 #include "cpu.h"
 #include "svtts_mac.h"
@@ -228,6 +237,7 @@ unsigned svtts_posted(void) { return g_sv_posted; }
  * (mmsystem_mac.c), as the two devices were under Windows. */
 #define VBUF_BYTES 4096
 #define VBUF_N 6
+#ifdef __APPLE__
 static AudioQueueRef g_vq;
 static AudioQueueBufferRef g_vbuf[VBUF_N];
 static pthread_mutex_t g_vmu = PTHREAD_MUTEX_INITIALIZER;
@@ -313,10 +323,271 @@ static int v_start(void) {
     }
     return 0;
 }
+#else
+static hwh_audio_linux_t *g_vq;
+static pthread_t g_vthr;
+static int g_vthr_up;
+static int g_vstop_req;
+static int g_vpaused;
+static pthread_mutex_t g_vmu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_vcv = PTHREAD_COND_INITIALIZER;
+static uint32_t g_voffset;
+static int g_vdone;
+static int g_voff;
+
+static void *v_linux_thread(void *arg) {
+    hwh_audio_linux_t *dev = (hwh_audio_linux_t *)arg;
+    extern float hal_output_volume(void);
+    extern void voice_capture(const unsigned char *p, uint32_t n, uint32_t rate);
+    for (;;) {
+        pthread_mutex_lock(&g_vmu);
+        while (g_vpaused && !g_vstop_req)
+            pthread_cond_wait(&g_vcv, &g_vmu);
+        if (g_vstop_req || g_voffset >= g_pcm_bytes) {
+            int stopped = g_vstop_req;
+            pthread_mutex_unlock(&g_vmu);
+            if (!stopped) hwh_audio_linux_drain(dev);
+            pthread_mutex_lock(&g_vmu);
+            if (!g_vstop_req) g_vdone = 1;
+            pthread_mutex_unlock(&g_vmu);
+            break;
+        }
+        uint32_t n = g_pcm_bytes - g_voffset;
+        if (n > VBUF_BYTES) n = VBUF_BYTES;
+        const unsigned char *p = g_pcm + g_voffset;
+        g_voffset += n;
+        pthread_mutex_unlock(&g_vmu);
+        voice_capture(p, n, g_rate);
+        if (hwh_audio_linux_write(dev, p, n, hal_output_volume()) != 0) {
+            pthread_mutex_lock(&g_vmu);
+            g_vdone = 1;
+            pthread_mutex_unlock(&g_vmu);
+            break;
+        }
+    }
+    return NULL;
+}
+
+static void v_stop(void) {
+    pthread_mutex_lock(&g_vmu);
+    g_vstop_req = 1;
+    g_vpaused = 0;
+    pthread_cond_broadcast(&g_vcv);
+    int join = g_vthr_up;
+    g_vthr_up = 0;
+    hwh_audio_linux_t *q = g_vq;
+    g_vq = NULL;
+    pthread_mutex_unlock(&g_vmu);
+    if (q) hwh_audio_linux_flush(q);
+    if (join) pthread_join(g_vthr, NULL);
+    if (q) hwh_audio_linux_close(q);
+}
+
+static int v_start(void) {
+    static int off = -1;
+    if (off < 0) { const char *e = getenv("RECOMP_AUDIO"); off = (e && !atoi(e)) ? 1 : 0; }
+    if (off) { g_voff = 1; return 0; }
+    v_stop();
+    hwh_audio_linux_t *q = hwh_audio_linux_open("Speech", g_rate, 1, 16);
+    if (!q) {
+        fprintf(stderr, "[svtts] no Linux output device — staying silent\n");
+        g_voff = 1;
+        return 0;
+    }
+    pthread_mutex_lock(&g_vmu);
+    g_vq = q;
+    g_voff = 0;
+    g_voffset = 0;
+    g_vdone = 0;
+    g_vstop_req = 0;
+    g_vpaused = 0;
+    int rc = pthread_create(&g_vthr, NULL, v_linux_thread, q);
+    if (rc == 0) g_vthr_up = 1;
+    pthread_mutex_unlock(&g_vmu);
+    if (rc != 0) {
+        hwh_audio_linux_close(q);
+        g_vq = NULL;
+        g_voff = 1;
+        return 0;
+    }
+    return 0;
+}
+#endif
 
 /* ── The sidecar ── */
+#ifdef _WIN32
+static HANDLE g_sv_proc = NULL;
+static HANDLE g_sv_rd = NULL, g_sv_wr = NULL;
+#define SV_RUNNING() (g_sv_proc != NULL)
+
+static int sv_logging(void) {
+    const char *e = getenv("RECOMP_LOG_TTS");
+    return e && *e && atoi(e);
+}
+
+static int win_file_exists(const char *p) {
+    DWORD attr = GetFileAttributesA(p);
+    return attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+static int sv_find_session(char *out, size_t cap) {
+    const char *env = getenv("HWH_TTS_SESSION");
+    if (env && *env) {
+        if (!win_file_exists(env)) {
+            fprintf(stderr, "[svtts] HWH_TTS_SESSION=%s not found\n", env);
+            return 0;
+        }
+        snprintf(out, cap, "%s", env);
+        return 1;
+    }
+    char self[1024];
+    DWORD n = GetModuleFileNameA(NULL, self, sizeof self - 1);
+    if (n > 0 && n < sizeof self) {
+        self[n] = 0;
+        char *slash = strrchr(self, '\\');
+        if (!slash) slash = strrchr(self, '/');
+        if (slash) {
+            slash[1] = 0;
+            char cand[1024];
+            snprintf(cand, sizeof cand, "%ssv-session.exe", self);
+            if (win_file_exists(cand)) { snprintf(out, cap, "%s", cand); return 1; }
+        }
+    }
+    static const char *roots[] = { "", "../", "../../", "../../../", "../../../../" };
+    const char *leaf = "port/target/release/sv-session.exe";
+    char path[1024];
+    for (unsigned i = 0; i < sizeof roots / sizeof roots[0]; i++) {
+        snprintf(path, sizeof path, "%s%s", roots[i], leaf);
+        if (win_file_exists(path)) { snprintf(out, cap, "%s", path); return 1; }
+    }
+    const char *root = getenv("HWH_ROOT");
+    if (root && *root) {
+        snprintf(path, sizeof path, "%s/%s", root, leaf);
+        if (win_file_exists(path)) { snprintf(out, cap, "%s", path); return 1; }
+    }
+    return 0;
+}
+
+static void sv_kill(void) {
+    if (g_sv_proc) {
+        TerminateProcess(g_sv_proc, 1);
+        WaitForSingleObject(g_sv_proc, 2000);
+        CloseHandle(g_sv_proc);
+        g_sv_proc = NULL;
+    }
+    if (g_sv_rd) { CloseHandle(g_sv_rd); g_sv_rd = NULL; }
+    if (g_sv_wr) { CloseHandle(g_sv_wr); g_sv_wr = NULL; }
+}
+
+static int sv_spawn(void) {
+    sv_kill();
+    char path[1024];
+    if (!sv_find_session(path, sizeof path)) {
+        fprintf(stderr, "[svtts] no speech engine: sv-session.exe not found\n");
+        return -1;
+    }
+    SECURITY_ATTRIBUTES sa;
+    memset(&sa, 0, sizeof sa);
+    sa.nLength = sizeof sa;
+    sa.bInheritHandle = TRUE;
+    HANDLE in_rd = NULL, in_wr = NULL, out_rd = NULL, out_wr = NULL;
+    if (!CreatePipe(&in_rd, &in_wr, &sa, 0) || !CreatePipe(&out_rd, &out_wr, &sa, 0)) {
+        if (in_rd) CloseHandle(in_rd); if (in_wr) CloseHandle(in_wr);
+        if (out_rd) CloseHandle(out_rd); if (out_wr) CloseHandle(out_wr);
+        return -1;
+    }
+    SetHandleInformation(in_wr, HANDLE_FLAG_INHERIT, 0);
+    SetHandleInformation(out_rd, HANDLE_FLAG_INHERIT, 0);
+
+    STARTUPINFOA si;
+    PROCESS_INFORMATION pi;
+    memset(&si, 0, sizeof si);
+    memset(&pi, 0, sizeof pi);
+    si.cb = sizeof si;
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdInput = in_rd;
+    si.hStdOutput = out_wr;
+    si.hStdError = GetStdHandle(STD_ERROR_HANDLE);
+
+    char cmdline[1100];
+    snprintf(cmdline, sizeof cmdline, "\"%s\"", path);
+    BOOL ok = CreateProcessA(path, cmdline, NULL, NULL, TRUE,
+                             CREATE_NO_WINDOW, NULL, NULL, &si, &pi);
+    CloseHandle(in_rd);
+    CloseHandle(out_wr);
+    if (!ok) {
+        CloseHandle(in_wr);
+        CloseHandle(out_rd);
+        return -1;
+    }
+    CloseHandle(pi.hThread);
+    g_sv_proc = pi.hProcess;
+    g_sv_wr = in_wr;
+    g_sv_rd = out_rd;
+    if (sv_logging()) fprintf(stderr, "[svtts] speech engine started: pid %lu, %s\n", (unsigned long)pi.dwProcessId, path);
+    return 0;
+}
+
+static int wr_all(HANDLE h, const void *p, size_t n) {
+    const unsigned char *b = (const unsigned char *)p;
+    while (n) {
+        DWORD chunk = n > 65536 ? 65536 : (DWORD)n;
+        DWORD w = 0;
+        if (!WriteFile(h, b, chunk, &w, NULL) || w == 0) return -1;
+        b += w; n -= (size_t)w;
+    }
+    return 0;
+}
+
+struct sv_rd { HANDLE fd; unsigned char buf[8192]; size_t len, pos; };
+static uint32_t g_rd_deadline;
+
+static int rd_fill(struct sv_rd *r) {
+    if (r->pos < r->len) return 0;
+    for (;;) {
+        DWORD avail = 0;
+        if (!PeekNamedPipe(r->fd, NULL, 0, NULL, &avail, NULL)) return -1;
+        if (avail > 0) break;
+        int32_t left = (int32_t)(g_rd_deadline - hal_timegettime_ms());
+        if (left <= 0) { errno = ETIMEDOUT; return -1; }
+        DWORD exit_code = 0;
+        if (g_sv_proc && GetExitCodeProcess(g_sv_proc, &exit_code) && exit_code != STILL_ACTIVE)
+            return -1;
+        Sleep(1);
+    }
+    DWORD got = 0;
+    if (!ReadFile(r->fd, r->buf, (DWORD)sizeof r->buf, &got, NULL) || got == 0) return -1;
+    r->pos = 0; r->len = (size_t)got;
+    return 0;
+}
+static int rd_bytes(struct sv_rd *r, void *dst, size_t n) {
+    unsigned char *d = (unsigned char *)dst;
+    for (size_t k = 0; k < n; ) {
+        if (rd_fill(r) != 0) return -1;
+        size_t m = r->len - r->pos;
+        if (m > n - k) m = n - k;
+        memcpy(d + k, r->buf + r->pos, m);
+        r->pos += m; k += m;
+    }
+    return 0;
+}
+static int rd_line(struct sv_rd *r, char *out, size_t cap) {
+    size_t n = 0;
+    for (;;) {
+        if (rd_fill(r) != 0) return -1;
+        unsigned char c = r->buf[r->pos++];
+        if (c == '\n') break;
+        if (c == '\r') continue;
+        if (n + 1 >= cap) return -1;
+        out[n++] = (char)c;
+    }
+    out[n] = 0;
+    return (int)n;
+}
+#else
 static pid_t g_sv_pid = -1;
 static int g_sv_rd = -1, g_sv_wr = -1;   /* its stdout, its stdin */
+#define SV_RUNNING() (g_sv_pid >= 0)
 
 static int sv_logging(void) {
     const char *e = getenv("RECOMP_LOG_TTS");
@@ -439,6 +710,7 @@ static int rd_line(struct sv_rd *r, char *out, size_t cap) {
     out[n] = 0;
     return (int)n;
 }
+#endif
 
 static int ent_reserve(unsigned n) {
     if (n <= g_ent_cap) return 0;
@@ -481,7 +753,7 @@ static void sv_open(CPU *cpu) {
     if (!g_sv_msg) g_sv_msg = hal_register_window_message("SVSyncMessages");
     memset(g_pset, 0, sizeof g_pset);     /* a new voice starts from the engine's defaults */
     g_sv_hwnd = hwnd;
-    if (g_sv_pid < 0 && sv_spawn() != 0) { cpu->ax = SV_ERR_ALLOC; cpu->dx = 0; return; }
+    if (!SV_RUNNING() && sv_spawn() != 0) { cpu->ax = SV_ERR_ALLOC; cpu->dx = 0; return; }
     if (ent_reserve(1) != 0) { cpu->ax = SV_ERR_ALLOC; cpu->dx = 0; return; }
     g_sv_open = 1;
     g_sv_state = SV_STATE_IDLE;
@@ -557,7 +829,7 @@ static uint16_t sv_engine_lost(const char *where) {
 /* Ask the sidecar for one utterance. Fills the job's PCM, notes and their
  * guest entries; 0, or the SoftVoice code SVNarrate returns. */
 static uint16_t sv_synthesize(void) {
-    if (g_sv_pid < 0 && sv_spawn() != 0) return SV_ERR_ALLOC;
+    if (!SV_RUNNING() && sv_spawn() != 0) return SV_ERR_ALLOC;
     size_t cap = strlen(g_sv_text) + 320;
     char *req = malloc(cap);            /* the request is as long as the buffer */
     if (!req) return SV_ERR_ALLOC;
@@ -731,7 +1003,13 @@ static void sv_abort(CPU *cpu) {
 static void sv_pause(CPU *cpu) {
     if (!g_sv_open) { cpu->ax = SV_ERR_HANDLE; cpu->dx = 0; return; }
     if (g_sv_state == SV_STATE_SPEAKING) {
+#ifdef __APPLE__
         if (g_vq) AudioQueuePause(g_vq);
+#else
+        pthread_mutex_lock(&g_vmu);
+        g_vpaused = 1;
+        pthread_mutex_unlock(&g_vmu);
+#endif
         g_sv_state = SV_STATE_PAUSED;
         /* the origin becomes "elapsed at pause"; the timer goes away */
         uint32_t now = hal_timegettime_ms();
@@ -744,8 +1022,15 @@ static void sv_pause(CPU *cpu) {
 static void sv_resume(CPU *cpu) {
     if (!g_sv_open) { cpu->ax = SV_ERR_HANDLE; cpu->dx = 0; return; }
     if (g_sv_state == SV_STATE_PAUSED) {
+#ifdef __APPLE__
         if (g_vq) AudioQueueStart(g_vq, NULL);
         if (g_vq) { extern float hal_output_volume(void); AudioQueueSetParameter(g_vq, kAudioQueueParam_Volume, hal_output_volume()); }
+#else
+        pthread_mutex_lock(&g_vmu);
+        g_vpaused = 0;
+        pthread_cond_broadcast(&g_vcv);
+        pthread_mutex_unlock(&g_vmu);
+#endif
         g_sv_state = SV_STATE_SPEAKING;
         uint32_t now = hal_timegettime_ms();
         g_t0_ms = now - g_t0_ms;                 /* the origin moves by the pause */

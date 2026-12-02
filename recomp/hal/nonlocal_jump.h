@@ -41,7 +41,11 @@
 #include <stdint.h>
 #include "cpu.h"
 
+#ifdef _WIN32
+typedef struct { uint64_t r[32]; } recomp_jump_ctx;
+#else
 typedef struct { uint64_t r[21]; } recomp_jump_ctx;
+#endif
 
 /* Takes the point for the function entering, with `tok` a variable in that
  * function's frame: the token is the function's own and outlives the call.

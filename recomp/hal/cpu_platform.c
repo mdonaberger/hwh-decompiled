@@ -14,7 +14,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
 #include <dlfcn.h>
+#endif
 
 #include "cpu.h"
 #include "segments.h"
@@ -418,12 +420,19 @@ void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off) {
             if (i < 24 && !miss[i].key) { miss[i].key = key; cnt = &miss[i].n; }
             (*cnt)++;
             if (*cnt <= 4 || *cnt % 500000 == 0) {
+#ifdef _WIN32
+                void *ra = __builtin_return_address(0);
+                const char *sym = "?";
+                unsigned long sym_off = (unsigned long)(uintptr_t)ra;
+#else
                 Dl_info di;
                 void *ra = __builtin_return_address(0);
                 const char *sym = (dladdr(ra, &di) && di.dli_sname) ? di.dli_sname : "?";
+                unsigned long sym_off = (unsigned long)((uintptr_t)ra - (uintptr_t)di.dli_saddr);
+#endif
                 fprintf(stderr, "[dispatch] far MISS %04X:%04X x%u from %s+0x%lx "
                         "(guest %04X:%04X words %04X %04X %04X)\n", seg, off, *cnt, sym,
-                        (unsigned long)((uintptr_t)ra - (uintptr_t)di.dli_saddr),
+                        sym_off,
                         cpu->ss, cpu->sp, mem_read16(cpu, cpu->ss, cpu->sp),
                         mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 2)),
                         mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 4)));

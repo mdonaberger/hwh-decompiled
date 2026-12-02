@@ -21,6 +21,15 @@ void hwh_gdi_canvas_sync(void);
 #include <pthread.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#ifdef __linux__
+#include <sys/resource.h>
+#endif
+#ifdef _WIN32
+#include <direct.h>
+#define HWH_MKDIR(p) _mkdir(p)
+#else
+#define HWH_MKDIR(p) mkdir((p), 0755)
+#endif
 
 #include "../hal/win16.h"
 #include "../present/metal_present.h"
@@ -35,8 +44,8 @@ void hwh_gdi_canvas_sync(void);
 
 /* The guest's GDI writes pixels here (the HAL's screen DC = DC 5). The
  * Metal presenter reads them through hwh_host_frame_pump() below. */
-uint8_t g_idx[W * H];
-uint8_t g_pal[256 * 4];
+extern uint8_t g_idx[W * H];
+extern uint8_t g_pal[256 * 4];
 /* What the screen shows: the engine's frame with the controls over it
  * (controls_mac.c), made afresh at every present. The engine's own pixels
  * stay untouched underneath, so a control that closes or hides uncovers
@@ -426,9 +435,9 @@ void hwh_host_frame_pump(void) {
               started = 1;
               g_cap_dir = dir = cap;
               char sub[1024];
-              mkdir(dir, 0755);
+              HWH_MKDIR(dir);
               snprintf(sub, sizeof sub, "%s/frames", dir);
-              mkdir(sub, 0755);
+              HWH_MKDIR(sub);
               last_idx = malloc(sizeof g_idx);
               cap_start();
               fprintf(stderr, "[capture] frames -> %s/frames/tNNNNN.png\n", dir);
@@ -618,11 +627,30 @@ static void hwh_exit_dump(void) {
 
 int main(int argc, char *argv[]) {
     signal(SIGTERM, on_terminate); signal(SIGINT, on_terminate);
+#ifdef __linux__
+    {
+        /* Mirror macOS's -Wl,-stack_size,0x20000000 (512 MB) main thread stack
+         * for deep lifted-code recursion. */
+        struct rlimit rl;
+        if (getrlimit(RLIMIT_STACK, &rl) == 0) {
+            rlim_t want = 512ul * 1024ul * 1024ul;
+            if (rl.rlim_max != RLIM_INFINITY && want > rl.rlim_max) want = rl.rlim_max;
+            if (rl.rlim_cur < want) {
+                rl.rlim_cur = want;
+                setrlimit(RLIMIT_STACK, &rl);
+            }
+        }
+    }
+#endif
     int argi = 1;
     if (argc > 1 && (!strcmp(argv[1], "--unlock") || !strcmp(argv[1], "unlock"))) {
         /* hwh16 --unlock: Unlock Hollywood, the native UNLOCK.EXE — this
          * program with the unlock activity as its main one */
+#ifdef _WIN32
+        if (!getenv("RECOMP_MAIN_ACTIVITY")) _putenv_s("RECOMP_MAIN_ACTIVITY", "unmain");
+#else
         setenv("RECOMP_MAIN_ACTIVITY", "unmain", 0);
+#endif
         argi = 2;
     }
     const char *img_path = (argc > argi) ? argv[argi] : "work/recomp/mem_image.bin";

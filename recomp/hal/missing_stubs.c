@@ -9,10 +9,24 @@
 #include <time.h>
 #include <dirent.h>
 #include <ctype.h>
+#include <sys/stat.h>
 #include <unistd.h>
+#ifndef _WIN32
 #include <dlfcn.h>
+#endif
 
 void read_asciiz(CPU *cpu, uint16_t seg, uint16_t off, char *out, int max);
+static uint8_t dirent_dos_attr(const char *base, const struct dirent *e) {
+#ifdef _WIN32
+    char full[768];
+    struct stat st;
+    snprintf(full, sizeof full, "%s%s", base, e->d_name);
+    return (stat(full, &st) == 0 && S_ISDIR(st.st_mode)) ? 0x10 : 0x20;
+#else
+    (void)base;
+    return (e->d_type == DT_DIR) ? 0x10 : 0x20;
+#endif
+}
 int map_guest_path(const char *g, char *host, int hostsz);
 
 static uint16_t a16(CPU *cpu, int off) {
@@ -25,8 +39,13 @@ static uint16_t a16(CPU *cpu, int off) {
 static struct { uintptr_t ra; unsigned n; } g_stub_seen[512];
 static int g_stub_nseen;
 static const char *stub_name(uintptr_t ra) {
+#ifdef _WIN32
+    (void)ra;
+    return "?";
+#else
     Dl_info di;
     return (dladdr((void *)ra, &di) && di.dli_sname) ? di.dli_sname : "?";
+#endif
 }
 static void stub_note(void *ra) {
     int i;
@@ -227,7 +246,7 @@ void dos_int21(CPU *cpu) {
             }
             if (match && (!*p || (p[0] == '*' && !p[1]))) {
                 snprintf(found_name, sizeof found_name, "%s", e->d_name);
-                attrs = (e->d_type == DT_DIR) ? 0x10 : 0x20;
+                attrs = dirent_dos_attr(g_dos_find[slot].base, e);
                 found = 1;
                 break;
             }
@@ -252,9 +271,10 @@ void dos_int21(CPU *cpu) {
         break;
     }
     case 0x4F: {                            /* FindNext: DTA at g_dta */
-        DIR *d = NULL;
-        for (int i = 0; i < 8; i++) if (g_dos_find[i].used) { d = g_dos_find[i].d; break; }
-        if (!d) { cpu->ax = 2; cpu->flags |= FLAG_CF; break; }
+        int fi = -1;
+        for (int i = 0; i < 8; i++) if (g_dos_find[i].used) { fi = i; break; }
+        if (fi < 0) { cpu->ax = 2; cpu->flags |= FLAG_CF; break; }
+        DIR *d = g_dos_find[fi].d;
         struct dirent *e;
         int found = 0;
         while ((e = readdir(d))) {
@@ -263,12 +283,12 @@ void dos_int21(CPU *cpu) {
             break;
         }
         if (!found) {
-            for (int i = 0; i < 8; i++) if (g_dos_find[i].used) { g_dos_find[i].used = 0; closedir(d); break; }
+            g_dos_find[fi].used = 0; closedir(d);
             cpu->ax = 2; cpu->flags |= FLAG_CF;
             break;
         }
         uint16_t s = g_dta_seg, o = g_dta_off;
-        mem_write8(cpu, s, (uint16_t)(o + 0x15), (e->d_type == DT_DIR) ? 0x10 : 0x20);
+        mem_write8(cpu, s, (uint16_t)(o + 0x15), dirent_dos_attr(g_dos_find[fi].base, e));
         mem_write16(cpu, s, (uint16_t)(o + 0x16), 0);
         mem_write16(cpu, s, (uint16_t)(o + 0x18), 0);
         mem_write16(cpu, s, (uint16_t)(o + 0x1A), 0);
@@ -308,13 +328,14 @@ void dos_int21(CPU *cpu) {
     case 0x0E:                              /* select disk: AL = drive */
         cpu->ah = 0; cpu->al = 1;           /* the number of drives */
         break;
-    default:                                /* unhandled: registers untouched */
+    default: {                              /* unhandled: registers untouched */
         static unsigned char told[256];
         if (!told[cpu->ah]) {
             told[cpu->ah] = 1;
             fprintf(stderr, "[int21] unhandled AH=%02X AX=%04X\n", cpu->ah, cpu->ax);
         }
         break;
+    }
     }
 }
 void DDEML_DDECREATESTRINGHANDLE(CPU *cpu)
