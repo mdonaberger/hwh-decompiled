@@ -29,6 +29,7 @@
 #include "cpu.h"
 #include "font_mac.h"
 #include "input_mac.h"
+#include "dialog_bands.h"
 
 extern CPU *g_cpup;
 extern uint8_t g_pal[256 * 4];            /* BGRA: the palette the frame shows in */
@@ -91,7 +92,7 @@ struct ctl {
     int closed_h, item_h_set;          /* combobox: the selection field's height, a list row's (a listbox's row, set for it) */
     int sel, hover;                    /* combobox: the chosen row; the row the list highlights. listbox: the chosen row */
     int dropped, captured, opening;    /* combobox: the list is down; it holds the pointer; the list went up on this press */
-    int list_up, dy, bar_press;        /* combobox: its list opened over the field; how far the window was raised for it; the press on its bar */
+    int list_up, dy, dh, bar_press;    /* combobox: its list opened over the field; how far the window was raised for it; how much it grew for the panel; the press on its bar */
     char **items; int *data;           /* combobox, listbox: the list's strings, and each row's data */
     int nitems, cap;
     int pos, min, max, page;           /* scrollbar: position, range, a page */
@@ -101,7 +102,8 @@ struct ctl {
     int caret, anchor;                 /* edit: the caret's place, and where a selection starts (the same: none) */
     int dragging, drag0, pos0;         /* scrollbar: the thumb is being dragged. a list's: its bar's thumb, from row pos0 */
     int top, tracking;                 /* a list's first standing row. listbox: the press that chose a row follows the pointer */
-    uint8_t *pix;                      /* the picture: palette indices, row-major */
+    uint8_t *pix;                      /* the picture: palette indices, row-major — the controls' own palette (g_ctl_pal) */
+    uint8_t *pown;                     /* per pixel of pix: 1 = the control's ink (its palette), 0 = the frame beneath shows */
     int pw, ph;
     int dirty, shown_h;                /* stale?, and how many of its rows stand */
 };
@@ -199,7 +201,14 @@ static void notify(const struct hal_win *w, int code) {
 }
 
 /* ── Pictures: palette indices in a row-major buffer ── */
-struct pic { uint8_t *pix; int w, h; };
+/* A control's picture is drawn in the CONTROLS' palette (g_ctl_pal, the
+ * Mac's system colours the original's dialogs used, which the frame's
+ * 256-colour palette does not carry), and `own` says per pixel whether the
+ * control's ink stands there: the plane's own pixel shows where it is 0
+ * (a rounded corner). The presenter reads the plane through the frame's
+ * palette where the bank plane is 0 and through g_ctl_pal where it is 1
+ * (metal_present.mm); the bank plane is written as the pictures are laid. */
+struct pic { uint8_t *pix; int w, h; uint8_t *own; };
 
 /* the palette entry nearest a color: the frame's own white and black */
 static uint8_t nearest(int r, int g, int b) {
@@ -213,13 +222,80 @@ static uint8_t nearest(int r, int g, int b) {
     return bi;
 }
 
+/* ── The controls' palette and the bank plane ──
+ * The original's Mac build drew its controls in the platinum greys (the
+ * face 222, its bevels 173 and 114, the scroll box's edges 115, 139, 172,
+ * 189 and 205), a purple menu highlight, a selection yellow, the lobby's
+ * portrait-slot blue and the scroll bar's lavender end cap; those are the
+ * fixed entries, read off the owner's goldens (golden/editor-portion/
+ * reference). The rest is a gray of every level from 18 up — the chrome
+ * pass writes the backgrounds' gradients through it — and black, white
+ * and the dark shadow 32 are the first entries. */
+uint8_t g_ctl_pal[256 * 4];
+static uint8_t g_bank[640 * 460];
+enum {
+    C_BLACK = 0, C_WHITE, C_FACE, C_MID, C_DARK, C_MENU_HILITE, C_SELECT, C_SLOT, C_LIGHT, C_SHADOW,
+    C_EDGE1,      /* the scroll box's dark edge, 115 */
+    C_EDGE2,      /* 139 */
+    C_THUMB,      /* the scroll box, 172 */
+    C_EDGE3,      /* 189 */
+    C_EDGE4,      /* its light edge, 205 */
+    C_CAP_L,      /* the scroll bar's end cap: the light lavender (its column and row, and the light stripes) */
+    C_CAP_D,      /* the dark one: the face */
+    C_YELLOW,     /* the Character bar's selected row */
+    C_CAP_DD,     /* the end cap's dark column */
+    C_CAP_LL,     /* the end cap's first row's light column */
+    C_GRAY0 = 20, /* C_GRAY0 + v - 20 is the gray of level v, 20..255 */
+};
+static void ctl_pal_init(void) {
+    static const uint8_t fixed[][3] = {
+        {0, 0, 0},        {255, 255, 255},  {222, 222, 222},  {173, 173, 173},  {114, 114, 114},
+        {95, 52, 99},     {255, 255, 168},  {128, 198, 243},  {247, 247, 247},  {32, 32, 32},
+        {115, 115, 115},  {139, 139, 139},  {172, 172, 172},  {189, 189, 189},  {205, 205, 205},
+        {235, 183, 240},  {201, 149, 208},  {251, 238, 127},
+        {169, 115, 175},  {255, 222, 255},  /* the end cap's dark column (138) and its first row's light pixel (242) */
+    };
+    unsigned n = 0;
+    for (unsigned i = 0; i < sizeof fixed / sizeof fixed[0]; i++, n++) {
+        g_ctl_pal[n * 4 + 0] = fixed[i][2]; g_ctl_pal[n * 4 + 1] = fixed[i][1];
+        g_ctl_pal[n * 4 + 2] = fixed[i][0]; g_ctl_pal[n * 4 + 3] = 0xFF;
+    }
+    for (int v = C_GRAY0; n < 256; v++, n++) {                /* a gray of every level: 255 lands on 255 */
+        g_ctl_pal[n * 4 + 0] = g_ctl_pal[n * 4 + 1] = g_ctl_pal[n * 4 + 2] = (uint8_t)v;
+        g_ctl_pal[n * 4 + 3] = 0xFF;
+    }
+}
+/* the palette entry of a gray level */
+static uint8_t gray(int v) {
+    if (v < C_GRAY0) return C_BLACK;
+    if (v > 255) v = 255;
+    return (uint8_t)(C_GRAY0 + v - 18);
+}
+/* the controls' palette entry nearest a color */
+static uint8_t ctl_nearest(int r, int g, int b) {
+    unsigned best = 0xFFFFFFFFu;
+    uint8_t bi = 0;
+    for (unsigned i = 0; i < 256; i++) {
+        int dr = (int)g_ctl_pal[i * 4 + 2] - r, dg = (int)g_ctl_pal[i * 4 + 1] - g, db = (int)g_ctl_pal[i * 4 + 0] - b;
+        unsigned d = (unsigned)(dr * dr + dg * dg + db * db);
+        if (d < best) { best = d; bi = (uint8_t)i; }
+    }
+    return bi;
+}
+const uint8_t *hwh_controls_palette(void) { return g_ctl_pal; }
+const uint8_t *hwh_controls_bank(void) { return g_bank; }
+
 static void pic_fill(struct pic p, int x, int y, int w, int h, uint8_t c) {
     if (x < 0) { w += x; x = 0; }
     if (y < 0) { h += y; y = 0; }
     if (x + w > p.w) w = p.w - x;
     if (y + h > p.h) h = p.h - y;
-    for (int r = 0; r < h; r++)
-        if (w > 0) memset(p.pix + (size_t)(y + r) * p.w + x, c, (size_t)w);
+    for (int r = 0; r < h; r++) {
+        if (w > 0) {
+            memset(p.pix + (size_t)(y + r) * p.w + x, c, (size_t)w);
+            if (p.own) memset(p.own + (size_t)(y + r) * p.w + x, 1, (size_t)w);
+        }
+    }
 }
 
 static void pic_frame(struct pic p, int x, int y, int w, int h, uint8_t c) {
@@ -247,7 +323,7 @@ static void pic_text(struct pic p, int x, int y, const char *s, hwh_font_t *f, u
         if (y + r < 0) continue;
         for (int c = 0; c < adv && x + c < lim; c++)
             if (mask[r * stride + c] && x + c >= 0)
-                p.pix[(size_t)(y + r) * p.w + x + c] = fg;
+                { p.pix[(size_t)(y + r) * p.w + x + c] = fg; if (p.own) p.own[(size_t)(y + r) * p.w + x + c] = 1; }
     }
     free(mask);
 }
@@ -267,73 +343,165 @@ static void pic_arrow_left(struct pic p, int x, int y, int n, uint8_t c) {
 }
 
 static hwh_font_t *font_of(const struct ctl *c) { return c->font ? hwh_gdi_font(c->font) : NULL; }
+/* The face a control's text is drawn in: the original's Mac build set every
+ * control of its dialogs, every popup's rows and every list box's in the
+ * bold 12 face, whatever smaller face the engine selects (golden 04: the
+ * Silence label bold where the engine selects its 9 px face; golden 08,
+ * 09: the popups' rows bold); the face is the bitmap one font_mac.c opens
+ * for an Arial 12 bold request. Elsewhere a control keeps the engine's. */
+static int in_dialog_of(uint16_t hwnd, uint16_t dlg) {
+    for (uint16_t p = hwnd, guard = 0; p && guard++ < 8; ) {
+        if (p == dlg) return 1;
+        struct hal_win pw;
+        if (!hal_win_get(p, &pw) || !pw.parent) break;
+        p = pw.parent;
+    }
+    return 0;
+}
+static int in_dialog(const struct hal_win *w) {
+    for (uint16_t p = w->hwnd, guard = 0; p && guard++ < 8; ) {
+        struct hal_win pw;
+        if (!hal_win_get(p, &pw) || !pw.parent) break;
+        if (class_is(&pw, "blt db window class")) return 1;
+        p = pw.parent;
+    }
+    return 0;
+}
+static hwh_font_t *label_font(const struct ctl *c, const struct hal_win *w) {
+    if (in_dialog(w) || class_is(w, "combobox") || class_is(w, "listbox")) return hwh_font_open("Arial", -12, 700, 0, 0);
+    return font_of(c);
+}
 static int font_h(const struct ctl *c) {
     int h = 12;
     hwh_font_metrics(font_of(c), &h, NULL, NULL, NULL, NULL, NULL);
     return h;
 }
 
-/* ── macOS (Aqua) control chrome ──
+/* ── The Mac look of the original's controls ──
  * The engine builds its dialogs from Win16 child windows drawn into the
- * indexed frame, so a real NSButton/NSPopUpButton cannot simply be placed
- * over them without a second, re-entrant event path. Their look is drawn
- * here instead: rounded fields, vertical shading, a blue default button and
- * a blue selection highlight — the Aqua appearance the rest of the port
- * uses (NSAlert, the RT_DIALOG panel, NSMenu). Colours are the palette
- * entries nearest the Aqua greys/blues; the frame stays 8-bpp and every
- * message, hit test and state field of the control is untouched. */
-static uint8_t aqua(int r, int g, int b) { return nearest(r, g, b); }
+ * indexed frame, so the platform's own controls cannot simply be placed over
+ * them without a second, re-entrant event path. Their look is drawn here as
+ * the original's Mac build drew its controls — the platinum face and its
+ * bevels, white fields with a black outline and a one-pixel shadow, the
+ * selection yellow, the purple menu highlight — every measure read off the
+ * owner's goldens (golden/editor-portion/reference, brought back to the 1x
+ * plane by tools/golden1x.py). The frame stays 8-bpp and every message, hit
+ * test and state field of the control is untouched. */
 
-/* Row inset of a rounded rectangle of height h and corner radius. */
-static int round_inset(int r, int h, int radius) {
-    int d = (r < radius) ? radius - 1 - r
-          : (r >= h - radius) ? radius - 1 - (h - 1 - r) : 0;
-    return d < 0 ? 0 : d;
-}
-static void pic_round_fill(struct pic p, int x, int y, int w, int h, uint8_t c, int radius) {
-    if (w <= 0 || h <= 0) return;
-    if (radius > h / 2) radius = h / 2;
-    for (int r = 0; r < h; r++) {
-        int inset = round_inset(r, h, radius);
-        if (inset > w / 2) inset = w / 2;
-        pic_fill(p, x + inset, y + r, w - 2 * inset, 1, c);
+/* A push button w by h at (x0, y0): a black outline with two-pixel cut
+ * corners; the face is lit along its top and left by a line of the face and
+ * one of white, shaded along its bottom and right by a line of the dark
+ * bevel and one of the mid one. The cut corners' inner pixels read 189 (the
+ * dark bevel at the bottom right), and where the mid bevel's line and column
+ * meet at that corner the pixel is the dark bevel (golden 04, the Silence
+ * button, rows 84..103). Pressed, the lit and shaded sides change places. */
+static void mac_button(struct pic p, int x0, int y0, int w, int h, int pressed) {
+    if (w < 6 || h < 6) return;
+    uint8_t lit1 = pressed ? C_DARK : C_FACE, lit2 = pressed ? C_MID : C_WHITE;
+    uint8_t dark1 = pressed ? C_FACE : C_DARK, dark2 = pressed ? C_WHITE : C_MID;
+    /* the shape: a pixel is inside unless its two distances to the nearer
+     * vertical and horizontal edges add up to less than two (the cut corner) */
+    unsigned char *inside = (unsigned char *)calloc((size_t)w * h, 1);
+    unsigned char *edge = (unsigned char *)calloc((size_t)w * h, 1);
+    if (!inside || !edge) { free(inside); free(edge); return; }
+    for (int r = 0; r < h; r++) for (int c = 0; c < w; c++) {
+        int dc = c < w / 2 ? c : w - 1 - c, dr = r < h / 2 ? r : h - 1 - r;
+        inside[r * w + c] = (unsigned char)(dc + dr >= 2);
     }
-}
-static void pic_round_frame(struct pic p, int x, int y, int w, int h, uint8_t c, int radius) {
-    if (w <= 0 || h <= 0) return;
-    if (radius > h / 2) radius = h / 2;
-    for (int r = 0; r < h; r++) {
-        int inset = round_inset(r, h, radius);
-        if (inset > w / 2) inset = w / 2;
-        if (w - 2 * inset <= 0) continue;
-        pic_fill(p, x + inset, y + r, 1, 1, c);
-        pic_fill(p, x + w - 1 - inset, y + r, 1, 1, c);
+    for (int r = 0; r < h; r++) for (int c = 0; c < w; c++) {
+        if (!inside[r * w + c]) continue;
+        int out = c == 0 || r == 0 || c == w - 1 || r == h - 1 ||
+                  !inside[r * w + c - 1] || !inside[r * w + c + 1] || !inside[(r - 1) * w + c] || !inside[(r + 1) * w + c];
+        edge[r * w + c] = (unsigned char)out;
     }
-    pic_fill(p, x + radius, y, w - 2 * radius, 1, c);
-    pic_fill(p, x + radius, y + h - 1, w - 2 * radius, 1, c);
+    for (int r = 0; r < h; r++) for (int c = 0; c < w; c++) {
+        int i = r * w + c;
+        if (!inside[i]) continue;
+        uint8_t col = C_FACE;
+        if (edge[i]) col = C_BLACK;
+        else {
+            int near = 0;                                       /* outline pixels among the eight neighbours */
+            for (int dr = -1; dr <= 1; dr++) for (int dc = -1; dc <= 1; dc++) {
+                int rr = r + dr, cc = c + dc;
+                if ((dr || dc) && rr >= 0 && rr < h && cc >= 0 && cc < w && edge[rr * w + cc]) near++;
+            }
+            if (near >= 2) col = (r < h / 2 || c < w / 2) ? C_EDGE3 : C_DARK;
+            else if (c == w - 3 && r == h - 3) col = C_DARK;
+            else {
+                int best = 99, lit = 0, dark = 0;
+                for (int dr = -2; dr <= 2; dr++) for (int dc = -2; dc <= 2; dc++) {
+                    int rr = r + dr, cc = c + dc, d = (dr < 0 ? -dr : dr) + (dc < 0 ? -dc : dc);
+                    if ((dr || dc) && d <= 2 && rr >= 0 && rr < h && cc >= 0 && cc < w && edge[rr * w + cc]) {
+                        if (d < best) { best = d; lit = dark = 0; }
+                        if (dr < 0 || dc < 0) lit = 1;
+                        if (dr > 0 || dc > 0) dark = 1;
+                    }
+                }
+                if (best <= 2) {
+                    if (lit && dark) col = C_FACE;
+                    else if (lit) col = best == 1 ? lit1 : lit2;
+                    else col = best == 1 ? dark1 : dark2;
+                }
+            }
+        }
+        pic_fill(p, x0 + c, y0 + r, 1, 1, col);
+    }
+    free(inside); free(edge);
 }
-static void pic_gradient(struct pic p, int x, int y, int w, int h,
-                          uint8_t top, uint8_t bottom, int radius) {
-    if (w <= 0 || h <= 0) return;
-    if (radius > h / 2) radius = h / 2;
-    for (int r = 0; r < h; r++) {
-        int inset = round_inset(r, h, radius);
-        if (inset > w / 2) inset = w / 2;
-        pic_fill(p, x + inset, y + r, w - 2 * inset, 1, r * 2 < h ? top : bottom);
+
+/* The default push button's ring: three pixels out around the button, a
+ * black outline with three-pixel cut corners, lit (the face) along its top
+ * and left next to the outline and shaded (the dark bevel) along its bottom
+ * and right, the mid bevel next to the button (golden 04, the OK button:
+ * the outline at 382..449 by 174..199 around the button at 385..446 by
+ * 177..196). */
+static void mac_default_ring(struct pic p, int x0, int y0, int w, int h, int rx, int ry) {
+    int X0 = x0 - rx, Y0 = y0 - ry, W = w + 2 * rx, H = h + 2 * ry;
+    for (int r = 0; r < H; r++) for (int c = 0; c < W; c++) {
+        int dc = c < W / 2 ? c : W - 1 - c, dr = r < H / 2 ? r : H - 1 - r;
+        int sum = dc + dr;
+        if (sum < 3 && !(dc == 1 && dr == 1)) continue;      /* outside the cut corner */
+        int dout = dc < dr ? dc : dr;
+        uint8_t col;
+        int stair = rx >= 3 && ((dc == 1 && (dr == 1 || dr == 2)) || (dc == 3 && dr == 0));   /* the outline's corner steps */
+        if (dout == 0 || stair) col = C_BLACK;
+        else {
+            /* the distance to the button's rectangle */
+            int din = 0, t;
+            if ((t = x0 - (X0 + c)) > din) din = t;
+            if ((t = (X0 + c) - (x0 + w - 1)) > din) din = t;
+            if ((t = y0 - (Y0 + r)) > din) din = t;
+            if ((t = (Y0 + r) - (y0 + h - 1)) > din) din = t;
+            if (din == 1) col = C_MID;
+            else if (dout == 1) col = (dr == dout && (r < H / 2)) || (dc == dout && (c < W / 2)) ? C_FACE : C_DARK;
+            else col = C_FACE;
+        }
+        pic_fill(p, X0 + c, Y0 + r, 1, 1, col);
     }
 }
 
-/* The Aqua greys used by a push button / popup field. */
-#define AQUA_FACE_TOP   aqua(255, 255, 255)
-#define AQUA_FACE_BOT   aqua(232, 233, 235)
-#define AQUA_EDGE       aqua(150, 151, 154)
-#define AQUA_INK         aqua(28, 28, 30)
-#define AQUA_BLUE        aqua(0, 90, 214)
-#define AQUA_BLUE_DARK   aqua(0, 64, 160)
-#define AQUA_BLUE_INK    aqua(255, 255, 255)
-#define AQUA_HILITE      aqua(10, 106, 232)
-#define AQUA_HILITE_INK  aqua(255, 255, 255)
-#define AQUA_RADIUS      4
+/* A Mac field — a popup's closed field, an edit, a list: white inside a
+ * one-pixel black outline, and (shadow) a one-pixel black drop shadow at
+ * its right and below, two pixels in from the top right corner and three
+ * from the bottom left (golden 04, the Category field at 130..329 by
+ * 75..93). */
+static void mac_field(struct pic p, int x0, int y0, int w, int h, int shadow) {
+    if (w < 2 || h < 2) return;
+    pic_fill(p, x0, y0, w, h, C_WHITE);
+    pic_frame(p, x0, y0, w, h, C_BLACK);
+    if (shadow) {
+        pic_fill(p, x0 + w, y0 + 2, 1, h - 1, C_BLACK);
+        pic_fill(p, x0 + 3, y0 + h, w - 2, 1, C_BLACK);
+    }
+}
+
+/* The popup field's disclosure: a solid triangle ten pixels across at its
+ * top, six rows tall, its right end seven pixels in from the field's right
+ * outline (golden 04 rows 81..86, golden 07 rows 295..300). */
+static void mac_triangle_down(struct pic p, int right, int y) {
+    for (int r = 0; r < 6; r++) pic_fill(p, right - 9 + r, y + r, 10 - 2 * r, 1, C_BLACK);
+}
+
 
 /* a control's corner in the frame's space: a child sits in its parent's
  * client area, and the frame's client corner is the origin of the space */
@@ -380,24 +548,37 @@ static void clip_parents(uint16_t hwnd, int *cx, int *cy, int *cw, int *ch) {
     }
 }
 
-static int item_h(const struct ctl *c) { return c->item_h_set > 0 ? c->item_h_set : font_h(c) + 1; }
-static int closed_h(const struct ctl *c) { return c->closed_h > 0 ? c->closed_h : item_h(c) + 2; }
-#define COMBO_ARROW 7                         /* the down arrow beside the selection */
-#define LB_BAR 11                             /* a list's scroll bar, at its right edge — a dropped list's or a list box's */
+/* The Mac popup field is 18 rows tall whatever height the engine asked for
+ * (20 in the editor's bar and its dialogs), and a dropped list's and a list
+ * box's rows are 16 (golden 04: the Category field at 75..92, the list's
+ * rows from 103 by 16; golden 07: the bar's fields at 289..306). */
+static int item_h(const struct ctl *c) { (void)c; return 16; }
+static int closed_h(const struct ctl *c) { (void)c; return 18; }
+#define COMBO_PAD 5                           /* the dropped panel's top below the field's shadow (golden 09: the field ends at 307, the panel at 312) */
+#define COMBO_TEXT 14                         /* the field's text from the field's left outline (golden 04: Animals at 144 in the field from 130) */
+#define LB_BAR 16                             /* a list box's scroll bar, at its right edge (golden 04: columns 314..329) */
 
 /* The dropped list: under the field in the window's own rectangle, or over
  * it in a window combo_place_list raised. Rows past its height are reached
  * by the bar at its right edge, by the wheel, or by the keys, as a list
  * box's are. */
-static int combo_list_y(const struct ctl *c) { return c->list_up ? 0 : closed_h(c); }
-/* rows that stand whole in the list */
-static int combo_rows(const struct ctl *c, const struct hal_win *w) {
-    int inner = w->h - closed_h(c) - 2;
-    return inner > 0 ? inner / item_h(c) : 0;
+static int combo_list_y(const struct ctl *c) { return c->list_up ? 0 : closed_h(c) + COMBO_PAD; }
+/* A Mac menu shows every item: the rows sixteen tall from the outline's
+ * own row, the outline again on the row after the last (golden 09: the
+ * moods, 321 tall). The cast popup opens with a divider first — seven blank
+ * rows, then a line on its first row's own top — and a blank row before
+ * its outline (golden 08: the outline at 18, the line at 26, Narrator's
+ * cell there, Ed's ending at 233, the outline at 235: 218 tall). */
+static int combo_band(const struct ctl *c) { return c->nitems > 0 && c->items[0] && !strcmp(c->items[0], "Narrator") ? 8 : 0; }
+static int combo_list_h(const struct ctl *c, const struct hal_win *w) {
+    int band = combo_band(c);
+    return band + c->nitems * item_h(c) + 1 + (band ? 1 : 0);
 }
+/* rows that stand whole in the panel: every item, a row cut at the panel's end left out */
+static int combo_rows(const struct ctl *c, const struct hal_win *w) { (void)w; return c->nitems; }
 static int combo_scrolls(const struct ctl *c, const struct hal_win *w) { return c->nitems > combo_rows(c, w); }
-/* the width of the rows' field: the window less its frame, less its bar */
-static int combo_text_w(const struct ctl *c, const struct hal_win *w) { return w->w - 2 - (combo_scrolls(c, w) ? LB_BAR : 0); }
+/* the width of the rows' field: the panel less its outline, its white line and the shadow */
+static int combo_text_w(const struct ctl *c, const struct hal_win *w) { (void)c; return w->w - 3; }
 static int combo_max_top(const struct ctl *c, const struct hal_win *w) {
     int rows = combo_rows(c, w);
     return c->nitems > rows ? c->nitems - rows : 0;
@@ -421,11 +602,12 @@ static void combo_set_top(struct ctl *c, const struct hal_win *w, int top) {
 }
 /* its bar's thumb: where it starts and how long, in a track two pixels in from the list's ends */
 static void combo_thumb(const struct ctl *c, const struct hal_win *w, int *at, int *len) {
-    int track = w->h - closed_h(c) - 4, rows = combo_rows(c, w), max = combo_max_top(c, w);
+    int track = combo_list_h(c, w) - 4, rows = combo_rows(c, w), max = combo_max_top(c, w);
     *len = c->nitems > 0 && rows > 0 ? track * rows / c->nitems : track;
     if (*len < 12) *len = 12;
     if (*len > track) *len = track;
     *at = combo_list_y(c) + 2 + (max > 0 ? (track - *len) * c->top / max : 0);
+    (void)w;
 }
 /* light a row (-1, none) and bring it into view, as the keys and type-ahead move the light */
 static void combo_light(struct ctl *c, const struct hal_win *w, int idx) {
@@ -440,44 +622,72 @@ static void combo_light(struct ctl *c, const struct hal_win *w, int idx) {
     c->dirty = 1;
 }
 
+/* The popup: its closed field is a Mac field with the disclosure triangle at
+ * its right and the chosen row's text in the bold face; the dropped panel
+ * is a Mac menu — the platinum face in a black outline with a white line
+ * inside its top and left and a one-pixel shadow at its right and below,
+ * its rows 16 tall from three below its top, the text 22 in from its left
+ * outline, a check mark before the chosen row and the purple highlight, its
+ * text white, over the lit row (golden 08: the cast popup, golden 09: the
+ * moods). The editor's bar draws its own fields' text, so a popup of the
+ * main window draws none. The field is the control's own rectangle (golden
+ * 04: the field at 130..329 for the control the engine lays out from the
+ * bold face's metrics; golden 07: the bar's field at 7..161 for its control
+ * 156 wide). */
+extern uint16_t g_main_hwnd;                             /* the frame window (user16_mac.c) */
+int hal_win_y(uint16_t hwnd);
+int hwh_dialog_at_top(uint16_t dlg) { return hal_win_y(dlg) < 100; }
+int hal_win_y(uint16_t hwnd) { struct hal_win w; return hal_win_get(hwnd, &w) ? w.y : 0; }
+static int combo_in_dialog(const struct hal_win *w) { return w->parent && w->parent != g_main_hwnd; }
+static void combo_field_rect(const struct ctl *c, const struct hal_win *w, int *fx, int *fw) {
+    (void)c;
+    int bottom = w->parent && w->parent != g_main_hwnd && !hwh_dialog_at_top(w->parent);
+    if (bottom) { *fx = 0; *fw = w->w - 1; }               /* the Character Profile's popups (golden 10: the field 269..446 for the control at 269, 179 wide) */
+    else { *fx = 0; *fw = w->w; }
+}
+/* is the dialog window one the engine opens at the top of the window? (the Character Profile opens at the bottom) */
+int hwh_dialog_at_top(uint16_t dlg);
+/* the check mark before the chosen row: eight rows, nine columns (golden 08, rows 47..54) */
+static const int8_t check_rows[8][4] = {
+    {7, 1, -1, 0}, {7, 2, -1, 0}, {6, 2, -1, 0}, {5, 2, -1, 0}, {0, 2, 4, 2}, {0, 5, -1, 0}, {1, 3, -1, 0}, {2, 1, -1, 0},
+};
+static void mac_check_mark(struct pic p, int x, int y) {
+    for (int r = 0; r < 8; r++)
+        for (int k = 0; k < 4 && check_rows[r][k] >= 0; k += 2)
+            pic_fill(p, x + check_rows[r][k], y + r, check_rows[r][k + 1], 1, C_BLACK);
+}
 static void combo_render(struct ctl *c, const struct hal_win *w, struct pic p) {
-    hwh_font_t *f = font_of(c);
-    int fh = font_h(c), ih = item_h(c), ch = closed_h(c), lh = p.h - ch;
-    int fy = c->list_up ? lh : 0;                           /* the selection field's top: under a list that opened upward */
-    if (ch > p.h) ch = p.h;
-    int radius = AQUA_RADIUS;
-    /* the closed popup field: a rounded, shaded capsule with an Aqua edge */
-    pic_round_fill(p, 0, fy, p.w, ch, AQUA_FACE_BOT, radius);
-    pic_gradient(p, 1, fy + 1, p.w - 2, ch - 2, AQUA_FACE_TOP, AQUA_FACE_BOT, radius - 1);
-    pic_round_frame(p, 0, fy, p.w, ch, AQUA_EDGE, radius);
-    if (c->sel >= 0 && c->sel < c->nitems)
-        pic_text(p, 6, fy + 1 + (ch - 2 - fh) / 2, c->items[c->sel], f, AQUA_INK, p.w - COMBO_ARROW - 10);
-    /* the up/down disclosure chevrons at the field's right edge */
-    uint8_t ink = AQUA_INK;
-    pic_arrow_up(p, p.w - COMBO_ARROW - 3, fy + 2, 5, ink);
-    pic_arrow_down(p, p.w - COMBO_ARROW - 3, fy + ch - 6, 5, ink);
-    c->shown_h = c->list_up ? p.h : ch;
+    hwh_font_t *f = label_font(c, w);
+    int ih = item_h(c), ch = closed_h(c), lh = combo_list_h(c, w);
+    int fy = c->list_up ? lh + COMBO_PAD : 0;                /* the selection field's top: under a list that opened upward */
+    int fx, fw;
+    combo_field_rect(c, w, &fx, &fw);
+    mac_field(p, fx, fy, fw, ch, 1);
+    mac_triangle_down(p, fx + fw - 1, fy + 6);
+    if (c->sel >= 0 && c->sel < c->nitems && f)
+        pic_text(p, fx + COMBO_TEXT, fy, c->items[c->sel], f, C_BLACK, fx + fw - 18);
+    c->shown_h = c->list_up ? p.h : ch + 1;
     if (!c->dropped) return;
-    int ly = combo_list_y(c);                               /* the list, while it is down */
+    int ly = combo_list_y(c);                               /* the panel, while it is down */
     if (lh <= 0) return;
     combo_clamp(c, w);
-    int rows = combo_rows(c, w), tw = combo_text_w(c, w), lit = combo_lit(c);
-    pic_fill(p, 0, ly, p.w, lh, AQUA_FACE_TOP);
-    pic_frame(p, 0, ly, p.w, lh, AQUA_EDGE);
+    int rows = combo_rows(c, w), tw = combo_text_w(c, w), lit = combo_lit(c), band = combo_band(c);
+    pic_fill(p, 0, ly, p.w, lh, C_FACE);
+    pic_fill(p, 1, ly + 1, p.w - 2, 1, C_WHITE);            /* the white line inside the top and the left */
+    pic_fill(p, 1, ly + 1, 1, lh - 2, C_WHITE);
+    pic_frame(p, 0, ly, p.w - 1, lh - 1, C_BLACK);         /* the outline, a column and a row in: the shadow's room */
+    pic_fill(p, p.w - 1, ly + 2, 1, lh - 3, C_BLACK);      /* the shadow at the right and below */
+    pic_fill(p, 3, ly + lh - 1, p.w - 3, 1, C_BLACK);
+    if (band) pic_fill(p, 1, ly + band, p.w - 2, 1, C_BLACK);   /* the divider, on the first row's own top */
     for (int i = c->top; i < c->nitems && i < c->top + rows; i++) {
-        int iy = ly + 1 + (i - c->top) * ih;
+        int iy = ly + band + (i - c->top) * ih;              /* the row's cell: its top is the text's */
         if (i == lit) {
-            pic_fill(p, 1, iy, tw, ih, AQUA_HILITE);
-            pic_text(p, 4, iy, c->items[i], f, AQUA_HILITE_INK, 1 + tw);
+            pic_fill(p, 1, iy, tw, ih, C_MENU_HILITE);
+            pic_text(p, 22, iy, c->items[i], f, C_WHITE, 1 + tw);
         } else {
-            pic_text(p, 4, iy, c->items[i], f, AQUA_INK, 1 + tw);
+            pic_text(p, 22, iy, c->items[i], f, C_BLACK, 1 + tw);
         }
-    }
-    if (combo_scrolls(c, w)) {                              /* its bar: a track and a thumb, no arrows */
-        int at, len, bx = tw + 1;
-        combo_thumb(c, w, &at, &len);
-        pic_fill(p, bx, ly + 1, p.w - 1 - bx, lh - 2, aqua(236, 236, 236));
-        pic_fill(p, bx + 2, at, p.w - 1 - bx - 4, len, aqua(160, 160, 164));
+        if (i == c->sel) mac_check_mark(p, 4, iy + 5);
     }
     c->shown_h = p.h;
 }
@@ -498,8 +708,10 @@ static void ctl_log(const char *fmt, ...) {
  * field when it holds whole inside the parent's client area; else as a
  * Windows dropdown does when the screen ends under it — over the field.
  * The window is raised by the list's height until the list closes, so the
- * field stays where the engine put it and the list has the room above.
- * Where neither side takes it, the roomier one does. */
+ * field stays where the engine put it and the list has the room above (a
+ * list with no room above the field pushes the field down, as a menu that
+ * outgrows the screen does). The control grows to hold the panel. Where
+ * neither side takes it, the roomier one does. */
 static void combo_place_list(struct ctl *c, const struct hal_win *w) {
     int x, y;
     c->list_up = 0;
@@ -507,11 +719,14 @@ static void combo_place_list(struct ctl *c, const struct hal_win *w) {
     if (!corner(c->hwnd, &x, &y)) return;
     int cx = 0, cy = 0, cw = 640, ch = 460;                  /* the frame's client area */
     if (w->parent) clip_parents(w->parent, &cx, &cy, &cw, &ch);
-    int lh = w->h - closed_h(c);
+    int lh = combo_list_h(c, w);
+    c->dh = closed_h(c) + COMBO_PAD + lh - w->h;           /* the panel's room: the control grows to the panel's height and the field's */
+    if (c->dh > 0) hal_win_resize(c->hwnd, 0, c->dh);
     int below = cy + ch - (y + closed_h(c)), above = y - cy;
     if (lh <= below || (lh > above && below >= above)) return;
     c->list_up = 1;
-    c->dy = -lh;
+    c->dy = -lh - COMBO_PAD;                  /* the field comes to stand under the panel */
+    if (y + c->dy < cy) c->dy = cy - y;
     hal_win_shift(c->hwnd, 0, c->dy);
 }
 
@@ -538,6 +753,7 @@ static void combo_close(struct ctl *c, const struct hal_win *w, int ok) {
     c->hover = CB_ERR;
     c->bar_press = c->dragging = 0;
     if (c->dy) { hal_win_shift(c->hwnd, 0, -c->dy); c->dy = 0; }   /* the window comes back where the engine put it */
+    if (c->dh) { hal_win_resize(c->hwnd, 0, -c->dh); c->dh = 0; }   /* and to its size */
     c->list_up = 0;
     if (c->captured) { hal_capture_set(0); c->captured = 0; }
     notify(w, ok ? CBN_SELENDOK : CBN_SELENDCANCEL);
@@ -559,7 +775,7 @@ static int item_at(struct ctl *c, uint32_t lp) {
     int ly = (int16_t)(lp >> 16), lx = (int16_t)lp;
     struct hal_win w;
     if (!hal_win_get(c->hwnd, &w)) return CB_ERR;
-    int inner = ly - combo_list_y(c) - 1, row = inner >= 0 ? inner / item_h(c) : -1;
+    int inner = ly - combo_list_y(c) - combo_band(c), row = inner >= 0 ? inner / item_h(c) : -1;
     if (lx < 0 || lx >= combo_text_w(c, &w) || row < 0 || row >= combo_rows(c, &w)) return CB_ERR;
     int i = c->top + row;
     return (i >= 0 && i < c->nitems) ? i : CB_ERR;
@@ -887,12 +1103,22 @@ enum { LBN_SELCHANGE = 1, LBN_DBLCLK = 2, LBN_SELCANCEL = 3, LBN_SETFOCUS = 4, L
 
 /* rows that stand in the window at its row height */
 static int list_rows(const struct ctl *c, const struct hal_win *w) {
+    int h = w->h - 2;                                  /* the rows stand between the outline rows */
+    (void)c;
+    return h > 0 ? h / item_h(c) : 0;
+}
+static int list_rows_unused(const struct ctl *c, const struct hal_win *w) {
     int h = w->h - 2;
     return h > 0 ? h / item_h(c) : 0;
 }
 static int list_scrolls(const struct ctl *c, const struct hal_win *w) { return c->nitems > list_rows(c, w); }
 /* the width of the rows' field: the window less its frame, less its bar */
-static int list_text_w(const struct ctl *c, const struct hal_win *w) { return w->w - 2 - (list_scrolls(c, w) ? LB_BAR : 0); }
+/* the width of the rows' field: the window less its outline and the bar, which a Mac list always has */
+static int list_text_w(const struct ctl *c, const struct hal_win *w) { (void)c; return w->w - 1 - LB_BAR; }
+/* the scroll bar's track: between the line under the end cap and the line over
+ * the arrow boxes — the list's height less the cap's 15, the three lines, the
+ * two boxes' 14 and the two outline rows (golden 04: 50 rows in a 98-row list) */
+static int list_track(const struct hal_win *w) { int t = w->h - 48; return t > 0 ? t : 0; }
 static int list_max_top(const struct ctl *c, const struct hal_win *w) {
     int rows = list_rows(c, w);
     return c->nitems > rows ? c->nitems - rows : 0;
@@ -928,18 +1154,11 @@ static void list_set_top(struct ctl *c, const struct hal_win *w, int top) {
 /* the row under the pointer, or LB_ERR: beside the rows, or past the last */
 static int list_row_at(const struct ctl *c, const struct hal_win *w, uint32_t lp) {
     int x = (int16_t)lp, y = (int16_t)(lp >> 16);
-    if (x < 0 || x >= list_text_w(c, w) || y < 1) return LB_ERR;
-    int i = c->top + (y - 1) / item_h(c);
+    if (x < 1 || x >= list_text_w(c, w) || y < 0) return LB_ERR;
+    int i = c->top + y / item_h(c);                    /* the first row's cell is the outline's own row */
     return i < c->nitems ? i : LB_ERR;
 }
-/* its bar's thumb: where it starts and how long, in a track two pixels in from the window's ends */
-static void list_thumb(const struct ctl *c, const struct hal_win *w, int *at, int *len) {
-    int track = w->h - 4, rows = list_rows(c, w), max = list_max_top(c, w);
-    *len = rows > 0 ? track * rows / c->nitems : track;
-    if (*len < 12) *len = 12;
-    if (*len > track) *len = track;
-    *at = 2 + (max > 0 ? (track - *len) * c->top / max : 0);
-}
+/* its bar's thumb: where it starts and how long, in the track under the end cap */
 /* where a sorted list keeps s; an unsorted one takes it at its end */
 static int list_slot(const struct ctl *c, const struct hal_win *w, const char *s) {
     if (!(w->style & LBS_SORT)) return c->nitems;
@@ -948,28 +1167,78 @@ static int list_slot(const struct ctl *c, const struct hal_win *w, const char *s
     return i;
 }
 
+/* A Mac list box: a white field in a black outline, its rows 16 tall from the
+ * top outline's own row (the glyphs' ink starts four down), the text five in
+ * from the outline, the chosen row a yellow bar from the second column to
+ * the bar and a row below the cell, its text black; the scroll bar at its
+ * right is sixteen columns wide — a striped lavender end cap with its pip at
+ * the top, the scroll box (172, a dark edge 115 and 139 at its left and a
+ * light one 189 and 205 at its right) in a track between black lines, and
+ * two arrow boxes with white top and left edges, 189 bottom and right ones
+ * and black arrows (golden 04: the Sound Effects list at 61..329 by
+ * 103..200). */
+static void mac_list_bar(struct pic p, int bx, int iw, int T) {
+    pic_fill(p, bx, 1, 1, 17 + T + 30 + 1, C_BLACK);        /* the bar's outline at the list's side, to the bottom one */
+    /* the end cap, fifteen rows: dark lavender with a light first column, its
+     * first row light, its last dark; a dark column at its right; the pip — four
+     * light and four purple lines (golden 04, rows 104..118) */
+    pic_fill(p, bx + 1, 1, iw, 15, C_CAP_D);
+    pic_fill(p, bx + 1, 1, 1, 14, C_CAP_L);
+    pic_fill(p, bx + 1, 1, 1, 1, C_CAP_LL);
+    pic_fill(p, bx + 2, 1, iw - 2, 1, C_CAP_L);
+    pic_fill(p, bx + iw, 2, 1, 13, C_CAP_DD);
+    for (int k = 0; k < 4; k++) {
+        pic_fill(p, bx + 4, 4 + 2 * k, 7, 1, C_CAP_L);
+        pic_fill(p, bx + 5, 5 + 2 * k, 7, 1, C_MENU_HILITE);
+    }
+    pic_fill(p, bx + 2, 15, iw - 1, 1, C_CAP_DD);
+    pic_fill(p, bx + 1, 16, iw, 1, C_BLACK);                 /* the line under the cap */
+    /* the scroll box fills the track — a dark top row, a darker edge (115,
+     * 139) at its left, a light one (189) at its right and the lightest (205)
+     * over the outline column beside it (golden 04, rows 120..169; golden 03,
+     * the Script page's bar, rows 335..424: the page fits, the list does not,
+     * and both show the box the track long) */
+    pic_fill(p, bx + 1, 17, iw, T, C_FACE);
+    pic_fill(p, bx + 1, 17, iw - 1, 1, C_EDGE1);
+    pic_fill(p, bx + iw, 17, 1, 1, C_EDGE4);
+    if (T >= 2) {
+        pic_fill(p, bx + 1, 18, 1, T - 1, C_EDGE1);
+        pic_fill(p, bx + 2, 18, iw - 2, 1, C_EDGE2);         /* the second row: the darker edge across */
+        pic_fill(p, bx + 2, 19, 1, T - 2, C_EDGE2);
+        pic_fill(p, bx + 3, 19, iw - 4, T - 2, C_THUMB);
+        pic_fill(p, bx + iw, 18, 1, T - 1, C_EDGE3);
+        if (bx + iw + 1 < p.w) pic_fill(p, bx + iw + 1, 18, 1, T - 1, C_EDGE4);   /* the box's light edge over the outline column */
+        if (bx + iw + 2 < p.w) pic_fill(p, bx + iw + 2, 18, 1, T - 1, C_BLACK);   /* which moves out by the box */
+    }
+    pic_fill(p, bx + 1, 17 + T, iw, 1, C_BLACK);             /* the line over the arrow boxes */
+    for (int k = 0; k < 2; k++) {                            /* the arrow boxes, fourteen rows each */
+        int ay = 18 + T + k * 15;
+        pic_fill(p, bx + 1, ay, iw, 14, C_FACE);
+        pic_fill(p, bx + 1, ay, iw - 1, 1, C_WHITE);
+        pic_fill(p, bx + 1, ay + 1, 1, 12, C_WHITE);
+        pic_fill(p, bx + iw, ay, 1, 1, C_FACE);
+        pic_fill(p, bx + iw, ay + 1, 1, 12, C_EDGE3);
+        pic_fill(p, bx + 1, ay + 13, 1, 1, C_FACE);
+        pic_fill(p, bx + 2, ay + 13, iw - 1, 1, C_EDGE3);
+        for (int r = 0; r < 4; r++) {
+            if (k == 0) pic_fill(p, bx + 7 - r, ay + 5 + r, 2 + 2 * r, 1, C_BLACK);
+            else pic_fill(p, bx + 4 + r, ay + 5 + r, 8 - 2 * r, 1, C_BLACK);
+        }
+        if (k == 0) pic_fill(p, bx + 1, ay + 14, iw, 1, C_BLACK);
+    }
+}
 static void list_render(struct ctl *c, const struct hal_win *w, struct pic p) {
-    hwh_font_t *f = font_of(c);
+    hwh_font_t *f = label_font(c, w);
     int ih = item_h(c), tw = list_text_w(c, w);
     list_clamp(c, w);
-    pic_fill(p, 0, 0, p.w, p.h, AQUA_FACE_TOP);
-    pic_frame(p, 0, 0, p.w, p.h, AQUA_EDGE);
+    mac_field(p, 0, 0, p.w - 1, p.h, 0);                     /* the window is two columns wider than the engine's list: the outline lands one past it, and the scroll box's edge pushes it out one more beside the box (golden 04: 61..329 for 268, 330 beside the box) */
     for (int i = c->top; i < c->nitems; i++) {
-        int iy = 1 + (i - c->top) * ih;
+        int iy = (i - c->top) * ih;
         if (iy + ih > p.h - 1) break;
-        if (i == c->sel) {
-            pic_fill(p, 1, iy, tw, ih, AQUA_HILITE);
-            pic_text(p, 4, iy, c->items[i], f, AQUA_HILITE_INK, 1 + tw);
-        } else {
-            pic_text(p, 4, iy, c->items[i], f, AQUA_INK, 1 + tw);
-        }
+        if (i == c->sel) pic_fill(p, 2, iy + 1, tw - 1, ih, C_SELECT);
+        pic_text(p, 5, iy, c->items[i], f, C_BLACK, 1 + tw);
     }
-    if (list_scrolls(c, w)) {                 /* its bar: a track and a thumb, no arrows */
-        int at, len, bx = tw + 1;
-        list_thumb(c, w, &at, &len);
-        pic_fill(p, bx, 1, p.w - 1 - bx, p.h - 2, aqua(236, 236, 236));
-        pic_fill(p, bx + 2, at, p.w - 1 - bx - 4, len, aqua(160, 160, 164));
-    }
+    mac_list_bar(p, p.w - LB_BAR - 1, LB_BAR - 2, list_track(w));   /* the bar at the list engine-wide; the extra column is the box's edge and its outline */
     c->shown_h = p.h;
 }
 
@@ -1012,12 +1281,11 @@ static int list_proc(struct ctl *c, const struct hal_win *w, uint16_t msg, uint1
             c->captured = 1;
             hal_capture_set(w->hwnd);
             c->tracking = 0;
-            if (list_scrolls(c, w) && x >= list_text_w(c, w)) {   /* its bar: a page either way, or the thumb to drag */
-                int at, len;
-                list_thumb(c, w, &at, &len);
-                if (y < at) list_set_top(c, w, c->top - rows);
-                else if (y >= at + len) list_set_top(c, w, c->top + rows);
-                else { c->dragging = 1; c->drag0 = y; c->pos0 = c->top; }
+            if (list_scrolls(c, w) && x >= list_text_w(c, w)) {   /* its bar, as the Mac's: the cap takes nothing, the track pages, the arrows step */
+                int track = list_track(w), arrows = 18 + track;
+                if (y >= 17 && y < 17 + track) list_set_top(c, w, c->top + (y - 17 < track / 2 ? -rows : rows));
+                else if (y >= arrows && y < arrows + 14) list_set_top(c, w, c->top - 1);
+                else if (y >= arrows + 15) list_set_top(c, w, c->top + 1);
             } else {
                 int i = list_row_at(c, w, lp);
                 if (i != LB_ERR) list_select(c, w, i, 1);
@@ -1029,12 +1297,7 @@ static int list_proc(struct ctl *c, const struct hal_win *w, uint16_t msg, uint1
         }
         case WM_MOUSEMOVE: {
             int y = (int16_t)(lp >> 16);
-            if (c->dragging) {                                /* the thumb follows the pointer */
-                int at, len, travel = w->h - 4, max = list_max_top(c, w);
-                list_thumb(c, w, &at, &len);
-                travel -= len;
-                if (travel > 0 && max > 0) list_set_top(c, w, c->pos0 + (y - c->drag0) * max / travel);
-            } else if (c->tracking) {                        /* the press that chose a row follows the pointer */
+            if (c->tracking) {                               /* the press that chose a row follows the pointer */
                 int i = list_row_at(c, w, lp);
                 if (i != LB_ERR && i != c->sel) list_select(c, w, i, 1);
             }
@@ -1170,62 +1433,38 @@ static int list_proc(struct ctl *c, const struct hal_win *w, uint16_t msg, uint1
 }
 
 /* ── SCROLLBAR ── */
-/* The Mac's: a white track with a frame, a black bar for the thumb, and a
- * square arrow box at each end. */
-#define SB_ARROW 16
-
+/* The window's own bar is a Mac's, as a list box's is (mac_list_bar): the
+ * striped end cap at the top, the scroll box the track long, the two arrow
+ * boxes together at the bottom (golden 03: the Script page's bar, seventeen
+ * columns from 618 — one wider than the Win16 control, which the layout
+ * gives it — by 138 rows from 318: the cap 319..333, the track 335..424, the
+ * arrows 426..439 and 441..454). A bar of another shape — one laid out
+ * horizontally — keeps the plain frame it had. */
 static int sb_vertical(const struct hal_win *w) { return (w->style & SBS_VERT) != 0; }
 static int sb_across(const struct hal_win *w) { return sb_vertical(w) ? w->w : w->h; }
 static int sb_span(const struct hal_win *w) { return sb_vertical(w) ? w->h : w->w; }
-/* the arrow boxes are squares, as wide as the bar */
-static int sb_arrow(const struct hal_win *w) {
-    int a = sb_across(w);
-    return a < SB_ARROW ? (a > 0 ? a : 0) : SB_ARROW;
-}
-static int sb_len(const struct hal_win *w) { return sb_span(w) - 2 * sb_arrow(w); }
-static int sb_thumb_len(const struct ctl *c, int len) {
-    int range = c->max - c->min + 1;
-    int n = range > 0 ? len / range : len;
-    if (n < 8) n = 8;
-    return n > len ? len : n;
-}
-static int sb_thumb_at(const struct ctl *c, int len, int th) {
-    int range = c->max - c->min;
-    return range > 0 ? (len - th) * (c->pos - c->min) / range : 0;
-}
-/* a page, in the range's units: what the thumb's length covers of the track */
-static int sb_page(const struct ctl *c, int len) {
-    int page = len > 0 ? (c->max - c->min) * sb_thumb_len(c, len) / len : 1;
-    return page > 0 ? page : 1;
-}
+static int sb_len(const struct hal_win *w) { return sb_span(w) - 48; }   /* the track, between the cap's line and the arrows' */
+static int sb_mac(const struct hal_win *w) { return sb_vertical(w) && sb_across(w) >= 16 && sb_len(w) > 0; }
+static int sb_page(const struct ctl *c, int len) { (void)len; return (c->max - c->min) / 2 + 1; }
 
 static void sb_render(struct ctl *c, const struct hal_win *w, struct pic p) {
-    int vertical = sb_vertical(w), across = sb_across(w), span = sb_span(w);
-    int a = sb_arrow(w);
-    uint8_t white = nearest(255, 255, 255), black = nearest(0, 0, 0);
+    int across = sb_across(w), span = sb_span(w);
+    if (sb_mac(w)) {
+        pic_fill(p, 0, 0, p.w, p.h, C_FACE);
+        pic_fill(p, 0, 0, p.w, 1, C_BLACK);                 /* the outline's top */
+        pic_fill(p, 0, span - 1, p.w, 1, C_BLACK);          /* and bottom */
+        pic_fill(p, p.w - 1, 0, 1, p.h, C_BLACK);           /* and the side away from the page */
+        mac_list_bar(p, 0, across - 2, sb_len(w));
+        c->shown_h = p.h;
+        return;
+    }
+    uint8_t white = ctl_nearest(255, 255, 255), black = ctl_nearest(0, 0, 0);
     pic_fill(p, 0, 0, p.w, p.h, white);
     pic_frame(p, 0, 0, p.w, p.h, black);
-    int len = sb_len(w), th = sb_thumb_len(c, len), t = sb_thumb_at(c, len, th);
-    if (len > 0) {
-        if (vertical) pic_fill(p, 3, a + t, across - 6, th, black);
-        else pic_fill(p, a + t, 3, th, across - 6, black);
-    }
-    /* the lines between the arrow boxes and the track, and the arrowheads */
-    if (vertical) {
-        pic_fill(p, 1, a, across - 2, 1, black);
-        pic_fill(p, 1, span - a, across - 2, 1, black);
-        if (a >= 7) {
-            pic_arrow_up(p, across / 2 - 3, a / 2 - 2, 7, black);
-            pic_arrow_down(p, across / 2 - 3, span - a / 2 - 2, 7, black);
-        }
-    } else {
-        pic_fill(p, a, 1, 1, across - 2, black);
-        pic_fill(p, span - a, 1, 1, across - 2, black);
-        if (a >= 7) {
-            pic_arrow_left(p, a / 2 - 2, across / 2 - 3, 7, black);
-            pic_arrow_right(p, span - a / 2 - 2, across / 2 - 3, 7, black);
-        }
-    }
+    int a = sb_across(w), len = sb_len(w);
+    if (len > 0) pic_fill(p, 3, a, across - 6, len, black);
+    pic_fill(p, 1, a, across - 2, 1, black);
+    pic_fill(p, 1, span - a, across - 2, 1, black);
     c->shown_h = p.h;
 }
 
@@ -1246,33 +1485,48 @@ static void sb_set(struct ctl *c, const struct hal_win *w, int pos, int code) {
 }
 
 static int sb_proc(struct ctl *c, const struct hal_win *w, uint16_t msg, uint16_t wp, uint32_t lp, uint32_t *result) {
-    int vertical = sb_vertical(w), a = sb_arrow(w), span = sb_span(w);
+    int vertical = sb_vertical(w), a = sb_across(w), span = sb_span(w);
     int len = sb_len(w);
     int along = vertical ? (int16_t)(lp >> 16) : (int16_t)lp;
+    if (sb_mac(w)) {                                       /* the Mac bar: the cap takes nothing, the track pages, the arrows step */
+        int track = 17, arrows = span - 30;
+        switch (msg) {
+            case WM_LBUTTONDOWN:
+                if (along >= track && along < track + len) sb_set(c, w, c->pos + (along - track < len / 2 ? -sb_page(c, len) : sb_page(c, len)),
+                                                                  along - track < len / 2 ? SB_PAGEUP : SB_PAGEDOWN);
+                else if (along >= arrows && along < arrows + 14) sb_set(c, w, c->pos - 1, SB_LINEUP);
+                else if (along >= arrows + 15) sb_set(c, w, c->pos + 1, SB_LINEDOWN);
+                *result = 0;
+                return 1;
+            case WM_MOUSEMOVE:
+            case WM_LBUTTONUP:
+                *result = 0;
+                return 1;
+            case WM_KEYDOWN:
+                if (wp == VK_UP || wp == VK_LEFT) sb_set(c, w, c->pos - 1, SB_LINEUP);
+                else if (wp == VK_DOWN || wp == VK_RIGHT) sb_set(c, w, c->pos + 1, SB_LINEDOWN);
+                else if (wp == VK_PRIOR) sb_set(c, w, c->pos - sb_page(c, len), SB_PAGEUP);
+                else if (wp == VK_NEXT) sb_set(c, w, c->pos + sb_page(c, len), SB_PAGEDOWN);
+                *result = 0;
+                return 1;
+            default: return 0;
+        }
+    }
+    a = a < 16 ? (a > 0 ? a : 0) : 16;                     /* the plain bar's arrow boxes are squares */
     switch (msg) {
         case WM_LBUTTONDOWN:
             if (along < a) {
                 sb_set(c, w, c->pos - 1, SB_LINEUP);
             } else if (along >= span - a) {
                 sb_set(c, w, c->pos + 1, SB_LINEDOWN);
+            } else if (along - a < len / 2) {
+                sb_set(c, w, c->pos - sb_page(c, len), SB_PAGEUP);
             } else {
-                int t = sb_thumb_at(c, len, sb_thumb_len(c, len)), th = sb_thumb_len(c, len);
-                if (along - a < t) sb_set(c, w, c->pos - sb_page(c, len), SB_PAGEUP);
-                else if (along - a >= t + th) sb_set(c, w, c->pos + sb_page(c, len), SB_PAGEDOWN);
-                else {
-                    c->dragging = 1;
-                    c->drag0 = along;
-                    c->pos0 = c->pos;
-                    hal_capture_set(w->hwnd);
-                }
+                sb_set(c, w, c->pos + sb_page(c, len), SB_PAGEDOWN);
             }
             *result = 0;
             return 1;
         case WM_MOUSEMOVE:
-            if (c->dragging) {
-                int travel = len > sb_thumb_len(c, len) ? len - sb_thumb_len(c, len) : 1;
-                sb_set(c, w, c->pos0 + (along - c->drag0) * (c->max - c->min) / travel, SB_THUMBTRACK);
-            }
             *result = 0;
             return 1;
         case WM_LBUTTONUP:
@@ -1371,86 +1625,66 @@ static int inside(const struct hal_win *w, uint32_t lp) {
 }
 
 /* the cells of a circle d wide, in integers: doubled coordinates keep its centre exact */
-static int circle_inside(int i, int j, int d) {
-    int c = d - 1, x = 2 * i - c, y = 2 * j - c;
-    return x * x + y * y <= d * d;
-}
-static void pic_circle_fill(struct pic p, int x, int y, int d, uint8_t c) {
-    for (int j = 0; j < d; j++) for (int i = 0; i < d; i++)
-        if (circle_inside(i, j, d)) pic_fill(p, x + i, y + j, 1, 1, c);
-}
-/* its rim: the cells inside that touch one outside */
-static void pic_circle_frame(struct pic p, int x, int y, int d, uint8_t c) {
-    for (int j = 0; j < d; j++) for (int i = 0; i < d; i++) {
-        if (!circle_inside(i, j, d)) continue;
-        if (!circle_inside(i - 1, j, d) || !circle_inside(i + 1, j, d) ||
-            !circle_inside(i, j - 1, d) || !circle_inside(i, j + 1, d)) pic_fill(p, x + i, y + j, 1, 1, c);
-    }
-}
 /* a check mark, 7 by 6 */
 static const uint8_t check_bits[6][7] = {
     {0, 0, 0, 0, 0, 0, 1}, {0, 0, 0, 0, 0, 1, 1}, {1, 0, 0, 0, 1, 1, 0},
     {1, 1, 0, 1, 1, 0, 0}, {0, 1, 1, 1, 0, 0, 0}, {0, 1, 1, 0, 0, 0, 0},
 };
 #define MARK_BOX 12
+#define MARK_DX 1                             /* the box from the control's left, and below its top */
+#define MARK_DY 2
+#define MARK_TEXT 17                          /* the caption from the control's left, a row above its top (golden 06: Change All) */
 
-/* a check box or a radio button: the mark at the left, the caption after it */
+/* a check box: a white square in a black outline, twelve by twelve, two
+ * below the control's top and one in from its left; checked, a black check
+ * mark within; the caption in the bold face after it (golden 06). A radio
+ * button is the same box with a filled dot. */
 static void mark_render(struct ctl *c, const struct hal_win *w, struct pic p, int radio) {
-    int by = (p.h - MARK_BOX) / 2;
-    int on = c->check != 0;
-    if (radio) {
-        pic_circle_fill(p, 0, by, MARK_BOX, on ? AQUA_HILITE : AQUA_FACE_TOP);
-        pic_circle_frame(p, 0, by, MARK_BOX, on ? AQUA_BLUE_DARK : AQUA_EDGE);
-    } else {
-        pic_round_fill(p, 0, by, MARK_BOX, MARK_BOX, on ? AQUA_HILITE : AQUA_FACE_TOP, 3);
-        pic_round_frame(p, 0, by, MARK_BOX, MARK_BOX, on ? AQUA_BLUE_DARK : AQUA_EDGE, 3);
-        if (c->check == 1)
-            for (int j = 0; j < 6; j++) for (int i = 0; i < 7; i++)
-                if (check_bits[j][i]) pic_fill(p, 2 + i, by + 3 + j, 1, 1, AQUA_HILITE_INK);
-        else if (c->check == 2)
-            pic_fill(p, 3, by + 5, MARK_BOX - 6, 2, AQUA_HILITE_INK);
+    int bx = MARK_DX, by = MARK_DY, on = c->check != 0;
+    pic_fill(p, bx, by, MARK_BOX, MARK_BOX, C_WHITE);
+    pic_frame(p, bx, by, MARK_BOX, MARK_BOX, C_BLACK);
+    if (on && radio) {
+        for (int j = 3; j < 9; j++) for (int i = 3; i < 9; i++)
+            if ((i - 6) * (i - 6) + (j - 6) * (j - 6) <= 6) pic_fill(p, bx + i, by + j, 1, 1, C_BLACK);
+    } else if (on) {
+        for (int j = 0; j < 6; j++) for (int i = 0; i < 7; i++)
+            if (check_bits[j][i]) pic_fill(p, bx + 2 + i, by + 3 + j, 1, 1, C_BLACK);
+        if (c->check == 2) pic_fill(p, bx + 3, by + 5, MARK_BOX - 6, 2, C_BLACK);
     }
-    hwh_font_t *f = font_of(c);
-    if (w->title[0] && f) pic_text(p, MARK_BOX + 5, (p.h - font_h(c)) / 2, w->title, f, w->enabled ? AQUA_INK : AQUA_EDGE, p.w - 2);
+    hwh_font_t *f = label_font(c, w);
+    if (w->title[0] && f) pic_text(p, MARK_TEXT, -1, w->title, f, C_BLACK, p.w - 2);
     c->shown_h = p.h;
 }
 
-/* a group box: a frame with its caption interrupting the top line */
+/* a group box: the engine's bitmaps draw the platinum groups of the dialogs
+ * themselves; a Win16 group box of the engine's own (if one is ever made)
+ * is a black outline with a cut corner */
 static void group_render(struct ctl *c, const struct hal_win *w, struct pic p) {
-    hwh_font_t *f = font_of(c);
-    int fh = font_h(c), gap = 6, tw = 0;
-    if (w->title[0] && f) tw = hwh_font_extent(f, (const uint8_t *)w->title, (int)strlen(w->title));
-    pic_fill(p, 0, fh / 2, gap, 1, AQUA_EDGE);
-    if (gap + tw + 4 < p.w) pic_fill(p, gap + tw + 4, fh / 2, p.w - gap - tw - 4, 1, AQUA_EDGE);
-    pic_fill(p, 0, fh / 2, 1, p.h - fh / 2, AQUA_EDGE);
-    pic_fill(p, p.w - 1, fh / 2, 1, p.h - fh / 2, AQUA_EDGE);
-    pic_fill(p, 0, p.h - 1, p.w, 1, AQUA_EDGE);
-    if (tw > 0) pic_text(p, gap + 2, 0, w->title, f, AQUA_INK, p.w - 2);
+    (void)c; (void)w;
+    pic_frame(p, 0, 0, p.w, p.h, C_BLACK);
     c->shown_h = p.h;
 }
 
+/* A push button is the Mac button two rows shorter than the engine's control
+ * from its top (golden 04: 20 rows for 22; golden 06: 18 for 20; golden 10),
+ * its caption in the bold face centred and one row down; the default one has
+ * the ring three pixels out around it. */
 static void button_render(struct ctl *c, const struct hal_win *w, struct pic p) {
     int type = w->style & BS_TYPE;
     if (type == BS_CHECKBOX || type == BS_AUTOCHECKBOX || type == BS_3STATE || type == BS_AUTO3STATE) { mark_render(c, w, p, 0); return; }
     if (type == BS_RADIOBUTTON || type == BS_AUTORADIOBUTTON) { mark_render(c, w, p, 1); return; }
     if (type == BS_GROUPBOX) { group_render(c, w, p); return; }
     int def = type == BS_DEFPUSHBUTTON;
-    int radius = AQUA_RADIUS;
-    uint8_t top = def ? AQUA_BLUE : AQUA_FACE_TOP;
-    uint8_t bot = def ? AQUA_BLUE_DARK : AQUA_FACE_BOT;
-    uint8_t ink = def ? AQUA_BLUE_INK : AQUA_INK;
-    if (c->pressed) { top = def ? AQUA_BLUE_DARK : aqua(205, 206, 209);
-                      bot = def ? aqua(0, 44, 120) : aqua(186, 187, 190); }
-    /* Aqua push button: a rounded, shaded capsule; the default is blue */
-    pic_round_fill(p, 0, 0, p.w, p.h, bot, radius);
-    pic_gradient(p, 1, 1, p.w - 2, p.h - 2, top, bot, radius - 1);
-    pic_round_frame(p, 0, 0, p.w, p.h, def ? AQUA_BLUE_DARK : AQUA_EDGE, radius);
-    hwh_font_t *f = font_of(c);
-    int h = 12;
-    hwh_font_metrics(f, &h, NULL, NULL, NULL, NULL, NULL);
-    int adv = w->title[0] ? hwh_font_extent(f, (const uint8_t *)w->title, (int)strlen(w->title)) : 0;
+    int tall = p.h - 6 >= 22;                              /* the engine's button 22 rows tall: its ring three out every way */
+    int ox = def ? (tall ? 3 : 2) : 0, oy = def ? 3 : 0, bw = p.w - 2 * ox, bh = p.h - 2 * oy;
+    int h = bh - 2 > 5 ? bh - 2 : bh;
+    pic_fill(p, 0, 0, p.w, p.h, C_WHITE);
+    if (def) mac_default_ring(p, ox, oy, bw, h, tall ? 3 : 2, 3);
+    mac_button(p, ox, oy, bw, h, c->pressed);
+    hwh_font_t *f = label_font(c, w);
+    int adv = w->title[0] && f ? hwh_font_extent(f, (const uint8_t *)w->title, (int)strlen(w->title)) : 0;
     if (adv > 0)
-        pic_text(p, (p.w - adv) / 2, (p.h - h) / 2, w->title, f, ink, p.w - 4);
+        pic_text(p, ox + (bw - adv) / 2, oy + 1, w->title, f, C_BLACK, p.w - 4);
     c->shown_h = p.h;
 }
 
@@ -1540,13 +1774,22 @@ static void wrapped_text(struct pic p, int x, int y, const char *s, hwh_font_t *
  * panel its other controls sit on: a white field with no frame. */
 /* A left-aligned static wraps its words inside its width, a line to the
  * height of its font, as Windows' does; any other keeps one line. */
+/* A label's text stands three columns left of and one row above its control's
+ * corner (golden 05: Create a title:; golden 06: Looks like:; golden 10:
+ * Name:), in the bold face; a wrapped one starts there and wraps a column
+ * before the control's right edge. The engine's dialogs draw their groups
+ * themselves; a blank static stays the white panel it is. */
+#define STATIC_DX (-3)
+#define STATIC_DY (-1)
+/* A static is laid into the frame itself, under the controls, in the frame's
+ * own palette (nearest), not in the bank's. */
 static void static_render(struct ctl *c, const struct hal_win *w, struct pic p) {
     pic_fill(p, 0, 0, p.w, p.h, nearest(255, 255, 255));
     if (w->title[0]) {
-        hwh_font_t *f = font_of(c);
+        hwh_font_t *f = label_font(c, w);
         uint8_t ink = nearest(0, 0, 0);
-        if ((w->style & 0xF) == 0 /* SS_LEFT */ && f) wrapped_text(p, 1, 1, w->title, f, ink, p.w - 1, p.h, font_h(c));
-        else pic_text(p, 1, 1, w->title, f, ink, p.w - 1);
+        if ((w->style & 0xF) == 0 /* SS_LEFT */ && f) wrapped_text(p, 1 + STATIC_DX, 1 + STATIC_DY, w->title, f, ink, p.w - 1, p.h, font_h(c));
+        else pic_text(p, 1 + STATIC_DX, 1 + STATIC_DY, w->title, f, ink, p.w - 1);
     }
     c->shown_h = p.h;
 }
@@ -1606,6 +1849,9 @@ static void edit_delete_sel(struct ctl *c) {
 static void edit_changed(struct ctl *c, const struct hal_win *w) {
     hal_win_set_title(w->hwnd, c->etext);
     c->dirty = 1;
+    { static int log = -1;                   /* RECOMP_LOG_MSG: the text after each change, and the caret */
+      if (log < 0) log = getenv("RECOMP_LOG_MSG") != NULL;
+      if (log) fprintf(stderr, "[edit] hwnd=%u caret=%d text=\"%s\"\n", w->hwnd, c->caret, c->etext); }
     notify(w, EN_UPDATE);
     notify(w, EN_CHANGE);
 }
@@ -1658,9 +1904,12 @@ static int edit_layout(struct ctl *c, const struct hal_win *w, int *starts) {
     return edit_lines(c, font_of(c), w->w - 2 * EDIT_PAD, starts, EDIT_LINES_MAX);
 }
 
-/* the text from a to b at x on y, the selected part of it on blue */
+/* the text from a to b at x on y, the selected part of it on blue. A
+ * single-line field's selection that reaches the text's end runs on to the
+ * field's last column but three (golden 10: Gus chosen, the bar from 273 to
+ * 443 in the field 270..446). */
 static void edit_draw(struct ctl *c, hwh_font_t *f, struct pic p, int a, int b, int x, int y, int fh,
-                      int s0, int s1, uint8_t ink) {
+                      int s0, int s1, uint8_t ink, int one_line) {
     if (s0 < a) s0 = a;                                     /* the selection, cut to what is drawn */
     if (s0 > b) s0 = b;
     if (s1 < a) s1 = a;
@@ -1670,12 +1919,16 @@ static void edit_draw(struct ctl *c, hwh_font_t *f, struct pic p, int a, int b, 
         int len = to[k] - from[k];
         if (len <= 0) continue;
         int rx = x + edit_width(f, c->etext + a, from[k] - a);
-        if (k == 1) pic_fill(p, rx, y, edit_width(f, c->etext + from[k], len), fh, AQUA_HILITE);
+        if (k == 1) {
+            int sw = edit_width(f, c->etext + from[k], len);
+            if (one_line && s1 == b && rx + sw < p.w - 4) sw = p.w - 4 - rx;
+            pic_fill(p, rx, y, sw, fh + 2, C_SELECT);          /* the selection: yellow, two rows past the cell */
+        }
         char run[EDIT_MAX];
         if (len >= (int)sizeof run) len = (int)sizeof run - 1;
         memcpy(run, c->etext + from[k], (size_t)len);
         run[len] = 0;
-        pic_text(p, rx, y, run, f, k == 1 ? AQUA_HILITE_INK : ink, p.w - EDIT_PAD);
+        pic_text(p, rx, y, run, f, C_BLACK, p.w - EDIT_PAD);
     }
 }
 
@@ -1700,43 +1953,48 @@ static int edit_index_xy(struct ctl *c, const struct hal_win *w, hwh_font_t *f, 
     return best;
 }
 
-/* an Aqua text field: a rounded white field, a blue ring while it has the
- * focus, the selection on blue, and the caret. A multi-line edit wraps its
- * words and scrolls by lines to keep the caret's in view. */
+/* A Mac edit field: a white field in a black outline, its text in the bold
+ * face three columns in and two rows down, the selection a yellow bar two
+ * rows past the text's cell with the text black over it, the caret a black
+ * line seventeen rows tall from a row below the cell's top (golden 05: the
+ * caret at 70, rows 103..119; golden 06: Hollywood at 61,134 in the field
+ * from 57,132; golden 10: Gus selected). A multi-line edit wraps its words
+ * and scrolls by lines to keep the caret's in view. */
+#define EDIT_TEXT_X 3
+#define EDIT_TEXT_Y 2
+#define EDIT_LINE 16
+#define CARET_H 17
 static void edit_render(struct ctl *c, const struct hal_win *w, struct pic p) {
     edit_text(c, w);
-    hwh_font_t *f = font_of(c);
-    int fh = font_h(c), n = (int)strlen(c->etext);
+    hwh_font_t *f = label_font(c, w);
+    int n = (int)strlen(c->etext);
     int focused = hal_focus_get() == w->hwnd;
     int s0, s1;
     edit_sel(c, &s0, &s1);
-    pic_round_fill(p, 0, 0, p.w, p.h, AQUA_FACE_TOP, AQUA_RADIUS);
-    pic_round_frame(p, 0, 0, p.w, p.h, focused ? AQUA_BLUE : AQUA_EDGE, AQUA_RADIUS);
-    uint8_t ink = w->enabled ? AQUA_INK : AQUA_EDGE;
+    mac_field(p, 0, 0, p.w, p.h, 0);
     if (!(w->style & 0x0004)) {
-        int ty = (p.h - fh) / 2;
-        int cx = EDIT_PAD + edit_width(f, c->etext, c->caret) - c->top;   /* the caret stays in view */
+        int cx = EDIT_TEXT_X + edit_width(f, c->etext, c->caret) - c->top;   /* the caret stays in view */
         if (cx > p.w - EDIT_PAD) c->top += cx - (p.w - EDIT_PAD);
-        if (cx < EDIT_PAD) c->top -= EDIT_PAD - cx;
+        if (cx < EDIT_TEXT_X) c->top -= EDIT_TEXT_X - cx;
         if (c->top < 0) c->top = 0;
-        edit_draw(c, f, p, 0, n, EDIT_PAD - c->top, ty, fh, s0, s1, ink);
-        if (focused) pic_fill(p, EDIT_PAD + edit_width(f, c->etext, c->caret) - c->top, ty, 1, fh, AQUA_INK);
+        edit_draw(c, f, p, 0, n, EDIT_TEXT_X - c->top, EDIT_TEXT_Y, font_h(c), s0, s1, C_BLACK, 1);
+        if (focused) pic_fill(p, EDIT_TEXT_X + edit_width(f, c->etext, c->caret) - c->top, EDIT_TEXT_Y + 1, 1, CARET_H, C_BLACK);
         c->shown_h = p.h;
         return;
     }
     int starts[EDIT_LINES_MAX];
     int nl = edit_layout(c, w, starts);
-    int visible = (p.h - 2 * EDIT_PAD_Y) / fh, cl = edit_line_of(starts, nl, c->caret);
+    int visible = (p.h - 2 * EDIT_TEXT_Y) / EDIT_LINE, cl = edit_line_of(starts, nl, c->caret);
     if (visible < 1) visible = 1;
     if (cl < c->top) c->top = cl;                           /* the caret's line stays in view */
     if (cl >= c->top + visible) c->top = cl - visible + 1;
     for (int k = c->top; k < nl && k < c->top + visible; k++) {
         int len = edit_line_len(c->etext, starts[k], starts[k + 1]);
-        edit_draw(c, f, p, starts[k], starts[k] + len, EDIT_PAD, EDIT_PAD_Y + (k - c->top) * fh, fh, s0, s1, ink);
+        edit_draw(c, f, p, starts[k], starts[k] + len, EDIT_TEXT_X, EDIT_TEXT_Y + (k - c->top) * EDIT_LINE, font_h(c), s0, s1, C_BLACK, 0);
     }
     if (focused)
-        pic_fill(p, EDIT_PAD + edit_width(f, c->etext + starts[cl], c->caret - starts[cl]),
-                 EDIT_PAD_Y + (cl - c->top) * fh, 1, fh, AQUA_INK);
+        pic_fill(p, EDIT_TEXT_X + edit_width(f, c->etext + starts[cl], c->caret - starts[cl]),
+                 EDIT_TEXT_Y + 1 + (cl - c->top) * EDIT_LINE, 1, CARET_H, C_BLACK);
     c->shown_h = p.h;
 }
 
@@ -1859,7 +2117,12 @@ static int edit_proc(struct ctl *c, const struct hal_win *w, uint16_t msg, uint1
             if (c->captured) { c->captured = 0; hal_capture_set(0); }
             *result = 0;
             return 1;
-        case WM_SETFOCUS: notify(w, EN_SETFOCUS); c->dirty = 1; return 1;
+        case WM_SETFOCUS:
+            /* a Mac edit field takes its whole text as the selection when it
+             * gets the focus by the dialog (golden 10: Gus selected in the
+             * Character Profile's Name field) */
+            if (in_dialog(w) && n) { c->anchor = 0; c->caret = n; }
+            notify(w, EN_SETFOCUS); c->dirty = 1; return 1;
         case WM_KILLFOCUS:
             if (c->captured) { c->captured = 0; hal_capture_set(0); }
             notify(w, EN_KILLFOCUS);
@@ -1934,6 +2197,29 @@ static int edit_proc(struct ctl *c, const struct hal_win *w, uint16_t msg, uint1
     }
 }
 
+/* Where the Mac build drew a label the engine draws with TextOut: in one of
+ * its dialogs, two pixels up and left of where the engine puts it (golden
+ * 04: Category:'s cell at 62,75 for the engine's 64,77; golden 05: Title
+ * on screen:'s at 69,189 for 73,191); in the editor's bar, a popup field's text
+ * five columns further right (golden 07: Gus at 22 for the engine's 17).
+ * The DC's owner window tells which; a DC without an owner is the main
+ * window's, and the bar's fields are its popups. */
+void hwh_control_text_adjust(uint16_t owner, int *x, int *y) {
+    struct hal_win w;
+    if (owner && hal_win_get(owner, &w) && w.parent && class_is(&w, "blt db window class")) { *x -= 2; *y -= 2; return; }
+    if (owner && owner != g_main_hwnd) return;
+    int n = hal_win_count();
+    for (int k = 0; k < n; k++) {
+        struct hal_win f;
+        uint16_t h = hal_win_hwnd((uint16_t)k);
+        if (h == owner || !hal_win_get(h, &f) || !f.visible || f.parent != owner || !class_is(&f, "combobox")) continue;
+        int fx, fw, cx, cy;
+        if (!corner(h, &cx, &cy)) continue;
+        combo_field_rect(NULL, &f, &fx, &fw);
+        if (*x >= cx + fx && *x < cx + fx + fw && *y >= cy && *y < cy + closed_h(NULL)) { *x += 5; return; }
+    }
+}
+
 /* ── The window procedures ── */
 /* A control's picture is a whole rectangle, composited row by row, so a
  * rounded shape's corners would carry whatever the buffer last held. The
@@ -1943,8 +2229,9 @@ static int edit_proc(struct ctl *c, const struct hal_win *w, uint16_t msg, uint1
  * control is redrawn on every composite for that reason (the frame under it
  * may have been repainted); they are a few thousand pixels each. */
 static void render(struct ctl *c, const struct hal_win *w, uint8_t *dst, int W, int H, int ax, int ay) {
-    struct pic p = { c->pix, c->pw, c->ph };
+    struct pic p = { c->pix, c->pw, c->ph, c->pown };
     c->shown_h = 0;
+    if (p.own) memset(p.own, 0, (size_t)p.w * (size_t)p.h);
     for (int r = 0; r < p.h; r++) {
         uint8_t *row = p.pix + (size_t)r * p.w;
         int fy = ay + r;
@@ -1962,14 +2249,18 @@ static void render(struct ctl *c, const struct hal_win *w, uint8_t *dst, int W, 
     else if (class_is(w, "edit")) edit_render(c, w, p);
 }
 
-/* put one control's picture over the frame */
-static int place(struct ctl *c, uint8_t *dst, int W, int H) {
+/* put one control's picture over dst: the shown plane (banked: the picture's
+ * own pixels go to the bank plane, its palette is the controls') or the
+ * frame itself (the static panels the engine's own painting comes over:
+ * the frame's palette, no bank) */
+static int place(struct ctl *c, uint8_t *dst, int W, int H, int banked) {
     struct hal_win w;
     if (!hal_win_get(c->hwnd, &w) || w.w <= 0 || w.h <= 0 || !showing(c->hwnd)) return 0;
     if (!c->pix || c->pw != w.w || c->ph != w.h) {
         uint8_t *pix = realloc(c->pix, (size_t)w.w * (size_t)w.h);
-        if (!pix) return 0;
-        c->pix = pix; c->pw = w.w; c->ph = w.h;
+        uint8_t *own = banked ? realloc(c->pown, (size_t)w.w * (size_t)w.h) : c->pown;
+        if (!pix || (banked && !own)) { free(pix); return 0; }
+        c->pix = pix; c->pown = own; c->pw = w.w; c->ph = w.h;
         c->dirty = 1;
     }
     int x, y;
@@ -1981,8 +2272,11 @@ static int place(struct ctl *c, uint8_t *dst, int W, int H) {
     clip_parents(c->hwnd, &cx, &cy, &cw, &ch);
     int x0 = x > cx ? x : cx, x1 = x + w.w < cx + cw ? x + w.w : cx + cw;
     int y0 = y > cy ? y : cy, y1 = y + c->shown_h < cy + ch ? y + c->shown_h : cy + ch;
-    for (int ry = y0; ry < y1; ry++)
-        memcpy(dst + (size_t)ry * W + x0, c->pix + (size_t)(ry - y) * c->pw + (x0 - x), (size_t)(x1 - x0));
+    for (int ry = y0; ry < y1; ry++) {
+        size_t at = (size_t)(ry - y) * c->pw + (x0 - x);
+        memcpy(dst + (size_t)ry * W + x0, c->pix + at, (size_t)(x1 - x0));
+        if (banked) memcpy(g_bank + (size_t)ry * W + x0, c->pown + at, (size_t)(x1 - x0));
+    }
     return x1 > x0 && y1 > y0;
 }
 
@@ -2004,21 +2298,201 @@ static int is_panel(struct ctl *c) {
     return hal_win_get(c->hwnd, &w) && class_is(&w, "static");
 }
 
+static void hwh_chrome_pass(uint8_t *dst, int W, int H);
+
 int hwh_controls_composite(uint8_t *dst, int W, int H) {
     static uint8_t pal_seen[256 * 4];
+    static int pal_ready;
+    if (!pal_ready) { ctl_pal_init(); pal_ready = 1; }
     if (memcmp(pal_seen, g_pal, sizeof pal_seen)) {         /* a new palette recolors every picture */
         memcpy(pal_seen, g_pal, sizeof pal_seen);
         for (int i = 0; i < MAXCTL; i++) g_ctl[i].dirty = 1;
         hwh_controls_underlay(0, dst, W, H);
         if (dst != g_idx) hwh_controls_underlay(0, g_idx, W, H);
     }
+    /* the bank is this composite's alone: what the controls do not cover reads
+     * the frame's palette, whoever drew it since */
+    memset(g_bank, 0, (size_t)(W > 640 ? 640 : W) * (size_t)(H > 460 ? 460 : H));
+    hwh_chrome_pass(dst, W, H);                             /* the window's frame and the smooth backgrounds, under the controls */
     int placed = 0;
-    for (int pass = 0; pass < 2; pass++)                    /* a dropped list goes last: over its siblings */
-        for (int i = 0; i < MAXCTL; i++) {
-            struct ctl *c = &g_ctl[i];
-            if (c->used && c->dropped == pass && !is_panel(c) && place(c, dst, W, H)) placed++;
+    /* a control stands over the ones its window stands over: the editor's
+     * bar fields under a dialog's controls (golden 10 shows the bar's fields
+     * hidden by the Character Profile), a dropped list over its siblings */
+    int order[MAXCTL], rank[MAXCTL], n = 0;
+    int ndlg = 0;
+    uint16_t dlgs[16];                                       /* the dialogs the engine has open */
+    for (int k = 0; k < hal_win_count() && ndlg < 16; k++) {
+        struct hal_win d;
+        uint16_t h = hal_win_hwnd((uint16_t)k);
+        if (hal_win_get(h, &d) && d.visible && strstr(d.cls, "blt db")) dlgs[ndlg++] = h;
+    }
+    for (int i = 0; i < MAXCTL; i++) {
+        struct ctl *c = &g_ctl[i];
+        if (!c->used || is_panel(c)) continue;
+        int covered = 0;                                     /* a modal dialog covers what stands under it */
+        for (int k = 0; k < ndlg && !covered; k++)
+            if (!in_dialog_of(c->hwnd, dlgs[k]) && hal_win_above(dlgs[k], c->hwnd)) covered = 1;
+        if (covered) continue;
+        rank[i] = c->dropped ? MAXCTL : 0;
+        for (int j = 0; j < MAXCTL; j++) {
+            struct ctl *d = &g_ctl[j];
+            if (i != j && d->used && !is_panel(d) && c->dropped == d->dropped && hal_win_above(c->hwnd, d->hwnd)) rank[i]++;
         }
+        order[n++] = i;
+    }
+    for (int a = 1; a < n; a++) {                           /* insertion sort by rank, stable */
+        int key = order[a], kr = rank[key], b = a - 1;
+        while (b >= 0 && rank[order[b]] > kr) { order[b + 1] = order[b]; b--; }
+        order[b + 1] = key;
+    }
+    for (int k = 0; k < n; k++) {
+        struct ctl *c = &g_ctl[order[k]];
+        if (place(c, dst, W, H, 1)) placed++;
+    }
     return placed;
+}
+
+/* ── The window's chrome ──
+ * The original's window had a black frame line with a light line and a white
+ * margin inside it along its top and left (golden 04, 07: the line at
+ * column 9 and row 7, 189 next to it, white to column 14 and row 12), its
+ * right line at column 635 and its bottom one at row 452 (golden 02); and
+ * its backgrounds — the title band, the lobby's field, the Character bar —
+ * were smooth gradients, where the engine's Win16 build ships them
+ * dithered. The pass lays the frame over the shown frame and replaces each
+ * dithered gray by the mean of its neighbourhood through the bank plane,
+ * where a striped field shows (every pixel of its 3 by 3 neighbourhood is
+ * one of the dither's grays — a sprite's lone gray stays), before the
+ * controls are laid over it. A dialog the engine opens in the window gets
+ * the same frame around its own rectangle: the line two pixels out at its
+ * top and left, the light line and the white margin inside, and at its right
+ * the white margin, a dark line (156, 82) and the black one two columns in
+ * from the engine's right edge (golden 04: columns 503..509 for the dialog
+ * ending at 510). */
+static int dither_gray(const uint8_t *c) {                   /* c: BGRA, as g_pal keeps it */
+    static const int g[][3] = { {188, 189, 189}, {143, 140, 141}, {128, 126, 136}, {157, 165, 162}, {163, 177, 175},
+                                {151, 147, 159}, {194, 196, 201}, {201, 208, 204}, {155, 154, 142} };
+    for (unsigned i = 0; i < sizeof g / sizeof g[0]; i++)
+        if (abs(c[2] - g[i][0]) <= 7 && abs(c[1] - g[i][1]) <= 7 && abs(c[0] - g[i][2]) <= 7) return 1;
+    return 0;
+}
+static void chrome_smooth(uint8_t *dst, int W, int H) {
+    for (int y = 1; y + 1 < H && y + 1 < 460; y++) for (int x = 1; x + 1 < W && x + 1 < 640; x++) {
+        int sum = 0, n = 0;
+        for (int r = -1; r <= 1 && n == ((r + 1) * 3); r++) for (int c = -1; c <= 1; c++) {
+            const uint8_t *p = g_pal + (size_t)dst[(size_t)(y + r) * W + x + c] * 4;
+            if (!dither_gray(p)) break;
+            sum += p[0] + p[1] + p[2];
+            n++;
+        }
+        if (n != 9) continue;
+        size_t i = (size_t)y * W + x;
+        dst[i] = gray((sum + 13) / 27);
+        g_bank[i] = 1;
+    }
+}
+static void chrome_line(uint8_t *dst, int W, int H, int x, int y, int w, int h, uint8_t c) {
+    for (int r = 0; r < h; r++) for (int k = 0; k < w; k++) {
+        int px = x + k, py = y + r;
+        if (px < 0 || px >= W || py < 0 || py >= H || px >= 640 || py >= 460) continue;
+        size_t i = (size_t)py * W + px;
+        dst[i] = c;
+        g_bank[i] = 1;
+    }
+}
+/* is the Script page standing: its bar (the frame's own scroll bar) laid out to a height */
+static int script_page_up(void) {
+    for (int k = 0; k < hal_win_count(); k++) {
+        struct hal_win w;
+        uint16_t h = hal_win_hwnd((uint16_t)k);
+        if (hal_win_get(h, &w) && w.visible && !strcmp(w.cls, "scrollbar") && w.parent == g_main_hwnd && w.h > 0) return 1;
+    }
+    return 0;
+}
+static void hwh_chrome_pass(uint8_t *dst, int W, int H) {
+    chrome_smooth(dst, W, H);
+    /* the window's frame: the engine's own (its top edge is row 6, the
+     * stage's picture stands from row 7 at column 11, the left border two
+     * columns wide beside the stage — golden 03, the Script screen), over
+     * which the chrome draws nothing, but for the Script page's white, which
+     * reaches the border's columns where the page stands (golden 03: rows
+     * 318..454, columns 9 and 10); the theater and the lobby have no page
+     * and keep the engine's border whole */
+    if (script_page_up()) {
+        chrome_line(dst, W, H, 9, 318, 1, 137, C_WHITE);
+        chrome_line(dst, W, H, 10, 318, 1, 137, C_WHITE);
+    }
+    /* the dialogs' stripes and frames */
+    int n = hal_win_count();
+    for (int k = 0; k < n; k++) {
+        struct hal_win w;
+        uint16_t h = hal_win_hwnd((uint16_t)k);
+        if (!hal_win_get(h, &w) || !w.visible || !strstr(w.cls, "blt db")) continue;
+        int x = w.x, y = w.y, r = w.x + w.w, b = w.y + w.h;  /* the engine's rectangle, as the HAL placed it */
+        for (unsigned t = 0; t < sizeof g_dialog_bands / sizeof g_dialog_bands[0]; t++) {
+            const typeof(g_dialog_bands[0]) *bd = &g_dialog_bands[t];
+            if (bd->w != w.w || bd->h != w.h) continue;
+            int found = !bd->child;
+            for (int j = 0; !found && j < n; j++) {         /* a same-sized dialog is told apart by a child's title */
+                struct hal_win c;
+                uint16_t ch = hal_win_hwnd((uint16_t)j);
+                if (hal_win_get(ch, &c) && c.parent == h && !strcmp(c.title, bd->child)) found = 1;
+            }
+            if (!found) continue;
+            for (int rr = 0; rr < bd->bh; rr++) for (int cc = 0; cc < bd->bw; cc++) {
+                int px = x + bd->x + cc, py = y + bd->y + rr;
+                if (px < 0 || px >= W || py < 0 || py >= H || px >= 640 || py >= 460) continue;
+                size_t i = (size_t)py * W + px;
+                dst[i] = gray(bd->px[rr * bd->bw + cc]);
+                g_bank[i] = 1;
+            }
+        }
+        if (b > 452) b = 452;
+        chrome_line(dst, W, H, x - 2, y - 2, r - 7 - (x - 2), 1, C_BLACK);
+        chrome_line(dst, W, H, x - 2, y - 2, 1, b - (y - 2), C_BLACK);
+        chrome_line(dst, W, H, r - 8, y - 2, 2, b - (y - 2), C_BLACK);
+        chrome_line(dst, W, H, x - 1, y - 1, r - 8 - (x - 1), 1, C_EDGE3);
+        chrome_line(dst, W, H, x - 1, y - 1, 1, b - (y - 1), C_EDGE3);
+        chrome_line(dst, W, H, x, y, r - 13 - x, 4, C_WHITE);
+        chrome_line(dst, W, H, x, y, 4, b - y, C_WHITE);
+        chrome_line(dst, W, H, r - 13, y, 3, b - y, C_WHITE);
+        chrome_line(dst, W, H, r - 10, y - 1, 1, b - (y - 1), gray(156));
+        chrome_line(dst, W, H, r - 9, y - 1, 1, b - (y - 1), gray(82));
+        /* a dark band four columns wide follows the outline where the dialog
+         * reaches past the window's panel, and the desktop's edge beyond it
+         * (golden 06: columns 633..639; golden 10: 629..638) */
+        if (r >= 636) {
+            static const int band[] = { 90, 52, 52, 20 };
+            for (int k = 0; k < 4; k++) chrome_line(dst, W, H, r - 7 + k, y - 2, 1, b - (y - 2), gray(band[k]));
+            if (r >= 639) {
+                chrome_line(dst, W, H, r - 2, y - 2, 3, b - (y - 2), gray(14));
+            } else {
+                chrome_line(dst, W, H, r - 3, y - 2, 1, b - (y - 2), gray(82));
+                chrome_line(dst, W, H, r - 2, y - 2, 4, b - (y - 2), gray(222));
+                chrome_line(dst, W, H, r + 2, y - 2, 1, b - (y - 2), gray(82));
+            }
+        }
+        if (y > 100 && w.h > 0) {                          /* a dialog opened at the window's bottom shows its bottom edge (golden 10: white to 445, the line at 446..447, black 448..449) */
+            int bb = y + w.h;
+            chrome_line(dst, W, H, x, bb - 13, r - 13 - x, 3, C_WHITE);
+            chrome_line(dst, W, H, r - 13, bb - 13, 3, 3, C_WHITE);
+            chrome_line(dst, W, H, r - 10, bb - 10, 1, 3, gray(156));
+            chrome_line(dst, W, H, r - 9, bb - 10, 1, 3, gray(82));
+            /* the desktop's dither past the dialog's border, then the light edge at the screen's end (golden 10: 629..633, 634, 635..638, 639) */
+            static const int desk[] = { 90, 52, 52, 19, 10 };
+            for (int k = 0; k < 5; k++) chrome_line(dst, W, H, r - 6 + k, y - 2, 1, b - (y - 2), gray(desk[k]));
+            chrome_line(dst, W, H, r - 1, y - 2, 1, b - (y - 2), gray(82));
+            chrome_line(dst, W, H, r, y - 2, 4, b - (y - 2), gray(222));
+            chrome_line(dst, W, H, r + 4, y - 2, 1, b - (y - 2), gray(82));
+            chrome_line(dst, W, H, x - 2, bb - 8, r - 7 - (x - 2), 1, C_BLACK);
+            chrome_line(dst, W, H, x - 2, bb - 7, r - 7 - (x - 2), 1, C_BLACK);
+            chrome_line(dst, W, H, x - 1, bb - 6, r - 7 - (x - 1), 1, C_WHITE);
+            chrome_line(dst, W, H, x - 1, bb - 5, r - 7 - (x - 1), 1, gray(106));
+            chrome_line(dst, W, H, x - 1, bb - 4, r - 7 - (x - 1), 1, gray(108));
+            chrome_line(dst, W, H, x - 1, bb - 3, r - 7 - (x - 1), 1, gray(90));
+            chrome_line(dst, W, H, x - 1, bb - 2, r - 7 - (x - 1), 1, gray(57));
+        }
+    }
 }
 
 /* Lay the visible statics that stand above hwnd into the frame — every
@@ -2033,7 +2507,7 @@ int hwh_controls_underlay(uint16_t hwnd, uint8_t *dst, int W, int H) {
         struct ctl *c = panel_of((uint16_t)h);
         if (!c || (hwnd && !hal_win_above((uint16_t)h, hwnd))) continue;
         c->dirty = 1;
-        laid += place(c, dst, W, H);
+        laid += place(c, dst, W, H, 0);
     }
     return laid;
 }
@@ -2042,7 +2516,7 @@ int hwh_controls_panel_relay(uint16_t hwnd, uint8_t *dst, int W, int H) {
     struct ctl *c = panel_of(hwnd);
     if (!c) return 0;
     c->dirty = 1;
-    return place(c, dst, W, H);
+    return place(c, dst, W, H, 0);
 }
 
 /* The window is destroyed: its record goes, and with it its picture. */
@@ -2052,6 +2526,8 @@ void hwh_control_gone(uint16_t hwnd) {
     if (c->hwnd == hwnd && c->used) {
         free(c->pix);
         c->pix = NULL;
+        free(c->pown);
+        c->pown = NULL;
         for (int i = 0; i < c->nitems; i++) free(c->items[i]);   /* a combo's or a list's rows go with it */
         free(c->items); free(c->data);
         c->items = NULL; c->data = NULL; c->nitems = c->cap = 0;

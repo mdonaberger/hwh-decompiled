@@ -43,6 +43,11 @@ uint8_t g_pal[256 * 4];
  * them again, as a popup does. */
 static uint8_t g_shown[W * H];
 extern int hwh_controls_composite(uint8_t *dst, int w, int h);
+extern const uint8_t *hwh_controls_palette(void);   /* the controls' 256-entry BGRA palette (controls_mac.c) */
+extern const uint8_t *hwh_controls_bank(void);      /* per pixel of the plane: 1 = that palette */
+static const uint8_t *g_bank;                       /* the last composite's bank plane */
+/* a shown pixel's colour: the controls' palette where the bank says so, the frame's elsewhere */
+static const uint8_t *shown_color(unsigned i) { return (g_bank[i] ? hwh_controls_palette() : g_pal) + (size_t)g_shown[i] * 4; }
 
 /* ── Stage-4 surface: window + Metal + the event pump ──
  * hwh_host_frame_pump() runs from the guest's message shims (the guest
@@ -325,7 +330,10 @@ void hwh_host_frame_pump(void) {
     hwh_gdi_canvas_sync();
     memcpy(g_shown, g_idx, sizeof g_shown);
     hwh_controls_composite(g_shown, W, H);
+    g_bank = hwh_controls_bank();
     hwh_metal_set_palette(g_pal);
+    hwh_metal_set_control_palette(hwh_controls_palette());
+    hwh_metal_set_bank(g_bank);
     { static unsigned pn; pn++;
       if ((pn % 30) == 1) {
           unsigned nz = 0;
@@ -389,7 +397,7 @@ void hwh_host_frame_pump(void) {
                 fprintf(fp, "P6\n%u %u\n255\n",
                         (unsigned)(sizeof g_shown / 460), 460u);
                 for (unsigned i = 0; i < sizeof g_shown; i++) {
-                    const uint8_t *c = g_pal + g_shown[i] * 4;  /* BGRA */
+                    const uint8_t *c = shown_color(i);  /* BGRA */
                     fputc(c[2], fp); fputc(c[1], fp); fputc(c[0], fp);
                 }
                 fclose(fp);
@@ -413,6 +421,7 @@ void hwh_host_frame_pump(void) {
           static uint32_t t0, last_tick = 0xFFFFFFFFu;
           static uint8_t *last_idx;
           static uint32_t last_pal[256];
+          static uint8_t last_bank[W * H];
           if (!started) {
               started = 1;
               g_cap_dir = dir = cap;
@@ -507,17 +516,19 @@ void hwh_host_frame_pump(void) {
           if (t0_set && (int32_t)(now - t0) >= 0) {
               uint32_t tick = (uint32_t)((now - t0) * 30u / 1000u);
               int same = tick == last_tick && !memcmp(g_shown, last_idx, sizeof g_shown)
-                      && !memcmp(g_pal, last_pal, sizeof last_pal);
+                      && !memcmp(g_pal, last_pal, sizeof last_pal)
+                      && !memcmp(g_bank, last_bank, sizeof last_bank);
               if (!same) {
                   last_tick = tick;
                   memcpy(last_idx, g_shown, sizeof g_shown);
                   memcpy(last_pal, g_pal, sizeof last_pal);
+                  memcpy(last_bank, g_bank, sizeof last_bank);
                   uint8_t *f = malloc(4 + (size_t)W * H * 3);
                   if (f) {
                       memcpy(f, &tick, 4);
                       uint8_t *rgb = f + 4;
                       for (unsigned i = 0; i < (unsigned)W * H; i++) {
-                        const uint8_t *c = g_pal + g_shown[i] * 4;   /* BGRA */
+                        const uint8_t *c = shown_color(i);   /* BGRA */
                           *rgb++ = c[2]; *rgb++ = c[1]; *rgb++ = c[0];
                       }
                       cap_push(f);

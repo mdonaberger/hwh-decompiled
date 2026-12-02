@@ -281,12 +281,7 @@ static void ensure_app(void) {
 @implementation HWHWindowDelegate
 - (BOOL)windowShouldClose:(id)sender {
     (void)sender;
-    uint16_t frame = 1;                   /* the first window made is the frame's (hal_main_hwnd) */
-    for (int i = 0; i < hal_win_count(); i++) {
-        struct hal_win w;
-        if (hal_win_get(hal_win_hwnd(i), &w) && !w.parent) { frame = w.hwnd; break; }
-    }
-    hal_msg_post(frame, 0x0010 /* WM_CLOSE */, 0, 0);
+    hal_msg_post(hal_main_hwnd(), 0x0010 /* WM_CLOSE */, 0, 0);
     return NO;
 }
 @end

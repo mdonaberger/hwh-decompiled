@@ -14935,6 +14935,26 @@ frames pixel-identical to one of the base's (999 at the same tick, the
 rest within 8); the two are the click's own instant and the transitional
 frame after it, the seam's phase between runs. 3 narrations served.
 
+**The five plays, same clock, on this binary** (`acbe5f18`;
+`tools/rescore_drive.sh`, 320 s each, the masters' clock, the Play click
+for the seam; 30, 33, 48, 22 and 24 narrations served). Every master frame
+matched; the lead at the master's last frame 0.0 s (BIOCLASS +1.2 s);
+`tools/encoder_excess.py --same-clock`:
+
+| play | Mac frames | raw median | the encoder's cost | excess, median / p90 |
+|---|---|---|---|---|
+| 005 | 353 | 1.83 | 1.13 | 0.48 / 0.88 |
+| JJFOOD | 435 | 5.65 | 5.17 | 0.48 / 1.44 |
+| PHILNED | 506 | 5.10 | 4.50 | 0.57 / 1.53 |
+| DEMO | 187 | 4.97 | 4.31 | 0.46 / 0.76 |
+| BIOCLASS | 392 | 5.88 | 5.28 | 0.53 / 1.07 |
+
+The same-clock medians of the morning's table (1.83 / 5.71 / 5.12 / 4.98 /
+5.88) reproduced to the hundredth, window by window. The editor's drives
+with the notification fix: Edit Scene → the bathroom → Script; the
+Narrator's profile (the star with the Narrator selected: Voice, Cancel,
+OK); the Character picker, the mood picker, the Character Profile.
+
 Harness: `char,XX` (a `WM_CHAR` of that byte), `post,MSG,WP` (a message to
 the frame), `mods,N`, `key,VK[,mods]`, `RECOMP_CURSOR_PNG`.
 
@@ -14942,10 +14962,111 @@ Changes: `recomp/hal/{user16_mac.c, controls_mac.c, input_mac.c,
 input_mac.h, ne_res_mac.c, missing_stubs.c, gdi16_mac.c, filedlg_mac.c}`,
 `recomp/app/app_shell.{h,mm}`.
 
+## 2026-12-01, evening: the editor's chrome in the Mac build's own look — measured against the owner's goldens
 
+**The target.** `golden/editor-portion/reference/` holds eleven 2x
+screenshots of the original's Mac build (the editor empty, the bathroom,
+the Script screen, the Sound Effects, Titles, Pronunciation and Idea
+Machine dialogs, the cast and mood popups, the Character Profile, the File
+menu). The Mac build drew its controls and dialogs with the Mac's own art
+— the platinum buttons and fields, Geneva's screen faces, popup menus with
+the check mark and the purple bar, the Mac's scroll bar (the lavender end
+cap, the box the track long, both arrows together at the bottom), the
+dialogs five pixels down and right of the Win16 rectangles (the Character
+Profile one column left). The port drew the engine's rectangles with the
+Win16 look; this round gives the controls the Mac's.
 
+**The goldens at 1x** (`tools/golden1x.py`): the 2x screenshot halved and
+deconvolved to the 1x plane (the capture reads white as 248, its halving a
+quarter-phase bilinear). `tools/modal_diff.py` puts a port frame against
+one: the plane's origin found from the window frame by a search around
+(18,28), then two measures — **sharp** (the golden at 1x against the
+port's frame) and **capture** (the port's frame through the capture's
+model: the (1,6,1)/8 blur, white to 248). `tools/modal_measure.py` and
+`tools/golden_rects.py` read the goldens' rects; `tools/golden_origin.py`
+their origins; `work/modal/drive.sh` drives the editor into each golden's
+state (a popup open, the pickers held open by press-and-move) and
+`work/modal/score.sh` prints the table.
 
+**The faces** (`fonts/`, cut from the goldens): Geneva 12 **bold** is a
+hand-tuned Mac OS 9 screen bitmap Apple's Geneva.ttf does not carry (its
+'bdat' strike is the plain face — `tools/geneva_bdat.py`, which yields
+`geneva10.bin` for the small captions). `tools/geneva_bold_extract.py` cuts
+the bold from the goldens' own words: 41 glyphs read off "Category:",
+"bluebird", the cast and mood lists, the dialogs' labels; a glyph no golden
+shows is the plain strike smeared one pixel right (`fonts/geneva12-bold.bin`,
+GVB1: ascent 12, descent 3, 95 glyphs). `font_mac.c` loads the bitmaps and
+draws them on the rounded cumulative pen; "Arial 12 bold" and the dialog
+labels resolve to the bold face, "MS Sans Serif" 9 to the small one.
 
+**The controls** (`controls_mac.c`): the Mac's push button (a black outline
+with two-pixel cut corners, the face lit at the top and left, shaded at the
+dark and mid bevels, the text centred) and the default ring — three pixels
+out around a 22-row button, three rows out and two columns in around a
+20-row one, the control grown to hold it; the field (a white box in a black
+outline, one column and row of shadow right and below, the disclosure
+triangle); the popup as a Mac menu — every item, the rows sixteen tall from
+the outline's row, the check mark at the chosen row, the purple bar and its
+white text, the cast list's divider (seven blank rows and a line before its
+first row); the list box two columns wider than its control with the Mac's
+scroll bar (the end cap of four light and four purple stripes, the box the
+track long with its 115/139/172/189/205 bevels, the two arrow boxes at the
+bottom); the edit (the yellow bar two rows past the cell, a selection that
+reaches the text's end running on to the field's last column but three, the
+caret); the statics; the labels' own positions (`hwh_control_text_adjust`,
+`gdi16_mac.c`). The Script page's own scroll bar is the same Mac bar
+(golden 03: 618..634 by 318..455 — the cap 319..333, the track 335..424,
+the arrows 426..439 and 441..454), the layout giving the control one column
+more than the Win16 build does. A bank plane (`metal_present`) chooses the
+controls' palette (a second 256) against the frame's, so the game's 8-bpp
+frame keeps its palette under them.
 
+**The dialogs' layout** (`user16_mac.c mac_layout`): the Sound Effects,
+Titles, Pronunciation and Idea Machine dialogs and their bitmaps at +5,+5
+of the engine's rectangles; the Character Profile one column left; its
+edit two rows lower and one column narrower; the white panel under a dialog
+ending at its right margin; a list box's two extra columns; the default
+ring's room. A dialog the engine opens takes the keyboard into its first
+edit field, as the Mac's did (golden 10: the Name field focused, its text
+selected) — the Win16 build's own SetFocus to the default button a moment
+later is turned back to the edit. The chrome pass (`hwh_chrome_pass`) lays
+the dialogs' baked stripes (`tools/dialog_bands.py` -> `dialog_bands.h`, 17
+rectangles of the goldens' own bitmaps), the dialog frames' lines per
+golden, and the window frame: the engine's own border, with the Script
+page's white at the border's columns where the page stands — the theater
+and the lobby keep the engine's border whole.
 
+**Measured** (`work/modal/score.sh`; capture / sharp, the popup's own
+rectangle): sound **8.01 / 9.32**, titles **11.27 / 12.45**, dictionary
+**13.84 / 15.52**, Idea Machine **15.86 / 17.63**, Character Profile
+**8.69 / 10.27**, the Script screen's lower half **7.94 / 8.80**. The sharp
+figure is the goldens' own blur (a 29%-edge art at q85 with the capture's
+halving — the plays' masters score 4.5 raw on the same account); the
+capture figure is what the port would have scored had it been photographed
+as the goldens were. The cast and mood popups match their goldens row for
+row (the check mark, the purple bar, the divider, the items' pitch 16); the
+Idea Machine's remainder is its buttons' 1-2 px and the story starter's
+bracketed last word, the Script screen's the drive's own state (the play's
+cast, the stage's figures) — not the chrome.
 
+**The plays.** The five plays' gate (`work/gate_plays.sh`: 320 s each by
+the stock click route, the masters' clock, `tools/time_warp_score.py`
+against each master): 005 1.83 / JJFOOD 5.69 / PHILNED 5.11 / DEMO 4.98 /
+BIOCLASS 5.88 same-clock medians, 353/435/504/187/392 of the masters'
+frames matched, the lead 0.0 s at the last frame (BIOCLASS +1.1 s) — the
+morning's table (1.83 / 5.71 / 5.12 / 4.98 / 5.88) reproduced window by
+window with the editor's chrome in place. PHILNED's two unmatched frames
+are the play's first half second: the master shows the dark stage at ticks
+5 and 20 and the port the title (the port's title stands from tick 3; the
+pre-change capture's did too — scored: the base /tmp/hh-base, 73 of 506
+and the same 35.6 maximum — the opening's order, not this wave). The
+chrome's only mark on a play's frame is the smoothing of the stage's own
+dither at its bottom edge (golden 03's smooth backgrounds, the pass's
+stated law); measured, it moves no play's median.
+
+Changes: `recomp/hal/{controls_mac.c, user16_mac.c, font_mac.c, gdi16_mac.c,
+input_mac.h}`, `recomp/app/main_arm64.c`, `recomp/present/metal_present.{h,mm}`,
+`fonts/{geneva10.bin, geneva10.json, geneva12-bold.bin}`, `recomp/hal/dialog_bands.h`,
+`tools/{golden1x.py, golden_origin.py, golden_rects.py, modal_diff.py,
+modal_measure.py, geneva_bdat.py, geneva_bold_extract.py, dialog_bands.py}`,
+`work/modal/*`, `work/gate_plays.sh`.

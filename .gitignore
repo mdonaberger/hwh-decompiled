@@ -544,3 +544,4 @@ archives/
 /recomp/build/
 /recomp/hwh16
 /hwh16
+__pycache__/

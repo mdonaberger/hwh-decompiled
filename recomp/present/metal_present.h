@@ -20,8 +20,16 @@ extern "C" {
  * (renders into an offscreen texture; fetch with hwh_metal_last_bgra). */
 int  hwh_metal_init(void *ns_view);
 
-/* 256*4 bytes, BGRA byte order (B,G,R,A per entry), alpha 0xFF. */
+/* The frame's palette: 256*4 bytes, BGRA byte order (B,G,R,A per entry),
+ * alpha 0xFF — the LUT's first half. The controls the HAL draws (the Mac
+ * look of the editor's dialogs, recomp/hal/controls_mac.c) carry their own
+ * colours in the second half, 256 entries more, chosen per pixel by the
+ * bank plane: bank[p] = 0 -> LUT[idx], 1 -> LUT[256 + idx]. */
 void hwh_metal_set_palette(const uint8_t *bgra_256x4);
+void hwh_metal_set_control_palette(const uint8_t *bgra_256x4);
+
+/* bank[640*460], 0 or 1 per pixel; NULL = the frame's palette everywhere. */
+void hwh_metal_set_bank(const uint8_t *bank_640x460);
 
 /* Upload idx[640*460] (8-bit indices), render through the palette LUT,
  * present to the drawable (window mode) or copy back (headless). */

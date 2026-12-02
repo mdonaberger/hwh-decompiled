@@ -46,6 +46,7 @@ extern uint32_t hal_get_tick(void);
  * the Metal presenter reads. */
 extern uint8_t g_idx[640 * 460];
 extern uint8_t g_pal[256 * 4];
+void hwh_control_text_adjust(uint16_t owner, int *x, int *y);   /* controls_mac.c: the Mac build's label positions */
 
 /* ── Guest memory access helpers ── */
 static uint16_t a16(CPU *cpu, int off) {
@@ -692,18 +693,12 @@ void USER_SCROLLDC(CPU *cpu) {
         for (int x = sx; dx > 0 ? x >= ex : x <= ex; x += dx > 0 ? -1 : 1)
             S.px[(size_t)y * S.w + x] = S.px[(size_t)(y - dy) * S.w + (x - dx)];
     }
-    if (ru_seg) {                                      /* the uncovered region's bounds: the bands the move left behind */
-        int ul = l, ut = t, ur = r, ub = b, empty = 0;
-        if (!dx && !dy) empty = 1;
-        else if (!dx) { if (dy > 0) ub = t + dy; else ut = b + dy; }
-        else if (!dy) { if (dx > 0) ur = l + dx; else ul = r + dx; }
-        else {                                         /* both: the bands at the right and below, or left and above */
-            if (dx > 0) ur = l + dx; else ul = r + dx;
-            if (dy > 0) ub = t + dy; else ut = b + dy;
-            if (dx > 0) ul = l; else ur = r;          /* a corner box spanning both bands */
-            if (dy > 0) ut = t; else ub = b;
-        }
-        if (empty || ur <= ul || ub <= ut) { ul = ut = ur = ub = 0; }
+    if (ru_seg) {                                      /* the uncovered region's bounds: the band the move left behind */
+        int ul = l, ut = t, ur = r, ub = b;             /* both axes moved: an L of a band each way, whose bounds are the whole rectangle */
+        if (!dx && !dy) { ul = ut = ur = ub = 0; }
+        else if (!dx) { if (dy > 0) { ub = t + dy; if (ub > b) ub = b; } else { ut = b + dy; if (ut < t) ut = t; } }   /* the band at the top, or the bottom */
+        else if (!dy) { if (dx > 0) { ur = l + dx; if (ur > r) ur = r; } else { ul = r + dx; if (ul < l) ul = l; } }   /* the band at the left, or the right */
+        if (ur <= ul || ub <= ut) { ul = ut = ur = ub = 0; }
         mem_write16(cpu, ru_seg, ru_off, (uint16_t)ul); mem_write16(cpu, ru_seg, (uint16_t)(ru_off + 2), (uint16_t)ut);
         mem_write16(cpu, ru_seg, (uint16_t)(ru_off + 4), (uint16_t)ur); mem_write16(cpu, ru_seg, (uint16_t)(ru_off + 6), (uint16_t)ub);
     }
@@ -1638,6 +1633,8 @@ static void gdi_text_blit(uint16_t hdc, int x, int y, const char *text) {
     int h, adv = hwh_font_extent(f, (const uint8_t *)text, n);
     hwh_font_metrics(f, &h, NULL, NULL, NULL, NULL, NULL);
     if (adv <= 0 || h <= 0) return;
+    { static int tl = -1; if (tl < 0) tl = getenv("RECOMP_LOG_TEXT") != NULL;
+      if (tl) fprintf(stderr, "[text] \"%s\" at (%d,%d) font %04X h=%d adv=%d\n", text, x, y, di >= 0 ? g_dcs[di].cur_font : 0, h, adv); }
     if (di >= 0 && g_dcs[di].bk_mode == 2 && g_dcs[di].bk_set) {   /* OPAQUE */
         uint8_t bg = (uint8_t)colorref_to_index_in(dc_pal(di), g_dcs[di].bk_color);
         for (int r = 0; r < h; r++) {
@@ -1684,6 +1681,9 @@ void GDI_TEXTOUT(CPU *cpu) {
          * schedule reads straight off this log. */
         fprintf(stderr, "[gdi16] TextOut(%04X, %d,%d, \"%s\") @%u ms note=%u\n", hdc, x, y, text,
                 hal_timegettime_ms(), svtts_posted());
+        { int di = dc_index(hdc);                          /* the Mac build's label positions */
+          if (di >= 0) hwh_control_text_adjust(g_dcs[di].owner, &x, &y);
+          if (getenv("RECOMP_LOG_TEXT") && di >= 0) fprintf(stderr, "[text] owner=%u vo=(%d,%d) -> (%d,%d)\n", g_dcs[di].owner, g_dcs[di].vo_x, g_dcs[di].vo_y, x, y); }
         gdi_text_blit(hdc, x, y, text);
         { static unsigned cn; cn++;
           if ((cn % 10) == 1) {
@@ -1924,6 +1924,7 @@ void GDI_CREATEFONTINDIRECT(CPU *cpu) {
             g_fnts[idx - 1].underline = underline;
         }
     }
+    if (getenv("RECOMP_LOG_TEXT")) fprintf(stderr, "[font] handle %04X \"%s\" height %d weight %d%s\n", idx ? HFNT(idx) : 1, face, height, weight, italic ? " italic" : "");
     ret16(cpu, idx ? HFNT(idx) : 1, 4);
 }
 void GDI_CREATEIC(CPU *cpu) {               /* (lpDriverName@12/14, lpDeviceName@8/10, lpOutput@4/6, lpInitData@0/2) */

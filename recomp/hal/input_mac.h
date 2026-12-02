@@ -34,6 +34,7 @@ void hal_win_set_title(uint16_t hwnd, const char *text);
  * knowing: the control that moved it moves it back (a combo's window,
  * while its list is open over its field — controls_mac.c). */
 void hal_win_shift(uint16_t hwnd, int dx, int dy);
+void hal_win_resize(uint16_t hwnd, int dw, int dh);
 uint16_t hal_win_hwnd(int index);
 /* Queue a message for the guest's message loop (PeekMessage/GetMessage). */
 void hal_msg_post(uint16_t hwnd, uint16_t msg, uint16_t wp, uint32_t lp);

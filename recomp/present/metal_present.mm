@@ -23,10 +23,12 @@ static id<MTLDevice>           g_dev;
 static id<MTLCommandQueue>     g_q;
 static CAMetalLayer *          g_layer;
 static id<MTLTexture>          g_idx;   /* R8Uint      640x460 */
-static id<MTLTexture>          g_lut;   /* BGRA8Unorm  256x1   */
+static id<MTLTexture>          g_lut;   /* BGRA8Unorm  512x1: the frame's palette, then the controls' */
+static id<MTLTexture>          g_bank;  /* R8Uint      640x460: 1 = the pixel reads the controls' half */
 static id<MTLTexture>          g_off;   /* BGRA8Unorm  640x460 (headless target) */
 static id<MTLRenderPipelineState> g_pso;
 static uint8_t                 g_back[640 * 460 * 4];
+static const uint8_t           g_zero_bank[640 * 460] = {0};
 static int                     g_headless;
 static int                     g_capture_on;
 
@@ -52,10 +54,11 @@ vertex VOut vs(uint vid [[vertex_id]]) {
 
 fragment float4 fs(VOut in [[stage_in]],
                    texture2d<uint>  idxTex [[texture(0)]],
-                   texture2d<float> lut    [[texture(1)]]) {
+                   texture2d<float> lut    [[texture(1)]],
+                   texture2d<uint>  bank   [[texture(2)]]) {
     uint2 tc = uint2(in.uv * float2(640.0, 460.0));
     uint idx = idxTex.read(tc).r;
-    return lut.read(uint2(idx, 0));
+    return lut.read(uint2(idx + 256u * bank.read(tc).r, 0));
 }
 )MSL";
 
@@ -74,9 +77,16 @@ int hwh_metal_init(void *ns_view) {
 
     MTLTextureDescriptor *dl = [MTLTextureDescriptor
         texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
-        width:256 height:1 mipmapped:NO];
+        width:512 height:1 mipmapped:NO];
     dl.usage = MTLTextureUsageShaderRead;
     g_lut = [g_dev newTextureWithDescriptor:dl];
+
+    MTLTextureDescriptor *db = [MTLTextureDescriptor
+        texture2DDescriptorWithPixelFormat:MTLPixelFormatR8Uint
+        width:640 height:460 mipmapped:NO];
+    db.usage = MTLTextureUsageShaderRead;
+    g_bank = [g_dev newTextureWithDescriptor:db];
+    hwh_metal_set_bank(NULL);
 
     MTLTextureDescriptor *doff = [MTLTextureDescriptor
         texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
@@ -129,6 +139,20 @@ void hwh_metal_set_palette(const uint8_t *bgra_256x4) {
              bytesPerRow:256 * 4];
 }
 
+void hwh_metal_set_control_palette(const uint8_t *bgra_256x4) {
+    [g_lut replaceRegion:MTLRegionMake2D(256, 0, 256, 1)
+             mipmapLevel:0
+               withBytes:bgra_256x4
+             bytesPerRow:256 * 4];
+}
+
+void hwh_metal_set_bank(const uint8_t *bank_640x460) {
+    [g_bank replaceRegion:MTLRegionMake2D(0, 0, 640, 460)
+             mipmapLevel:0
+               withBytes:bank_640x460 ? bank_640x460 : g_zero_bank
+             bytesPerRow:640];
+}
+
 static void encode_into(id<MTLCommandBuffer> cb, id<MTLTexture> dst) {
     MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
     rp.colorAttachments[0].texture = dst;
@@ -138,6 +162,7 @@ static void encode_into(id<MTLCommandBuffer> cb, id<MTLTexture> dst) {
     [enc setRenderPipelineState:g_pso];
     [enc setFragmentTexture:g_idx atIndex:0];
     [enc setFragmentTexture:g_lut atIndex:1];
+    [enc setFragmentTexture:g_bank atIndex:2];
     [enc drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
     [enc endEncoding];
 }

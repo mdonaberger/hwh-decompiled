@@ -93,6 +93,7 @@ int hal_win_above(uint16_t a, uint16_t b) {
         int ip = win_index(p); if (ip < 0) break;
         p = g_wins[ip].parent;
     }
+    if (g_wins[ia].parent == g_wins[ib].parent) return ia > ib;   /* siblings: the later-made one stands above */
     int da = win_depth(ia), db = win_depth(ib);
     while (da > db) { ia = win_index(g_wins[ia].parent); da--; }
     while (db > da) { ib = win_index(g_wins[ib].parent); db--; }
@@ -368,6 +369,11 @@ void hal_win_shift(uint16_t hwnd, int dx, int dy) {
     int i = win_index(hwnd);
     if (i >= 0) { g_wins[i].x += dx; g_wins[i].y += dy; }
 }
+/* a window grown by dw, dh while a dropped popup shows (its panel is taller than the control) */
+void hal_win_resize(uint16_t hwnd, int dw, int dh) {
+    int i = win_index(hwnd);
+    if (i >= 0 && g_wins[i].w + dw > 0 && g_wins[i].h + dh > 0) { g_wins[i].w += dw; g_wins[i].h += dh; }
+}
 int hal_win_count(void) { return g_nwin; }
 uint16_t hal_win_hwnd(int index) { return (uint16_t)(index + 1); }
 void hal_msg_post(uint16_t hwnd, uint16_t msg, uint16_t wp, uint32_t lp) { msg_push(hwnd, msg, wp, lp); }
@@ -422,6 +428,54 @@ static uint16_t class_background(uint16_t hwnd) {
     return 0;
 }
 
+/* ── The Mac build's dialog layout ──
+ * The original's Mac build placed the dialogs the engine opens at the top
+ * of the window five pixels further down and right than its Win16 build
+ * does: in the owner's goldens every control of the Sound Effects, Titles,
+ * Pronunciation and Idea Machine dialogs and the dialog's own bitmap stand
+ * at +5,+5 of the Win16 rectangle (golden 04: the OK button's outline at
+ * 385,177 for the control at 374,168 in the dialog at 6,4), and the
+ * Character Profile, opened at the bottom, one column to the left (golden
+ * 10: its frame line at 2, its Name field at 270,304 for the engine's
+ * 271,302). The white panel under a dialog ends at the dialog's right
+ * margin. A dialog's list box is two columns wider than its control (golden
+ * 04: the list's outline at 61..329 for the control 50..317 wide at 268,
+ * and one column more for the scroll box's edge, which pushes the outline
+ * out beside it). A default push button's ring is three pixels out around
+ * a button the engine makes 22 rows tall (golden 04: the ring at 382..449
+ * by 174..199 around the OK at 385..446 by 177..196) and, around one 20
+ * rows tall, three rows out above and below but two columns in at the
+ * sides, the ring's outline the control's own columns (golden 06: the ring
+ * at 515..580 by 193..216 around the OK at 517..578 by 196..213; golden 10
+ * the same) — the control grows to hold the ring. The Character Profile's
+ * edit field sits two rows lower and one column narrower than its control
+ * (golden 10). */
+static int is_dialog_class(const char *cls) { return strstr(cls, "blt db") != NULL; }
+static uint16_t g_focus_edit_dialog;   /* the dialog whose first edit was just focused, and when */
+static uint32_t g_focus_edit_at;
+extern uint32_t hal_timegettime_ms(void);
+static void mac_layout(int i) {
+    typeof(g_wins[0]) *W = &g_wins[i], *P;
+    if (W->parent && W->parent <= (uint16_t)g_nwin && is_dialog_class(g_wins[W->parent - 1].cls)) {
+        int bottom = g_wins[W->parent - 1].y > 100;
+        if (!strcmp(W->cls, "LISTBOX")) W->w += 2;
+        else if (!strcmp(W->cls, "BUTTON") && (W->style & 0x000F) == 0x0001) {
+            if (W->h >= 22) { W->x -= 3; W->w += 6; }    /* the ring three out every way */
+            W->y -= 3; W->h += 6;                          /* (a shorter button's ring keeps the control's columns) */
+        }
+        else if (!strcmp(W->cls, "EDIT") && bottom) { W->y += 2; W->w -= 1; }
+        return;
+    }
+    if (!strcmp(W->cls, "scrollbar") && W->parent == g_main_hwnd) { W->w += 1; return; }   /* the Script page's bar: one column wider than the Win16 control (golden 03: 618..634) */
+    if (!is_dialog_class(W->cls)) return;
+    int bottom = W->y != 4;                               /* the dialog opened at the window's bottom */
+    P = i > 0 ? &g_wins[i - 1] : NULL;                    /* the white panel the engine made just before, under the dialog */
+    int panel = P && P->created && !strcmp(P->cls, "STATIC") && P->parent == W->parent &&
+                P->x == W->x && P->y == W->y && P->w == W->w && P->h == W->h;
+    if (bottom) W->x -= 1; else { W->x += 5; W->y += 5; }
+    if (panel) { P->x = W->x; P->y = W->y; P->w -= 10; }  /* the panel follows, and ends at the dialog's right margin */
+}
+
 static void create_window(CPU *cpu, int cls_off, int purge) {
     uint16_t sp0 = cpu->sp;              /* entry sp (see the CS block) */
     char cls[64] = "", title[512] = "";
@@ -454,6 +508,7 @@ static void create_window(CPU *cpu, int cls_off, int purge) {
         g_wins[g_nwin].w = (int16_t)a16(cpu, 12);   /* cx, cy */
         g_wins[g_nwin].h = (int16_t)a16(cpu, 10);
         if (g_wins[g_nwin].x == -32768) { g_wins[g_nwin].x = 0; g_wins[g_nwin].y = 0; }
+        mac_layout(g_nwin);
         strncpy(g_wins[g_nwin].title, title, sizeof g_wins[g_nwin].title - 1);
         fprintf(stderr, "[createwin] n=%d class=\"%s\" title=\"%s\" style=%04X parent=%04X at (%d,%d) %dx%d\n",
                 g_nwin, cls, title, style, a16(cpu, 8),
@@ -565,6 +620,21 @@ void USER_SHOWWINDOW(CPU *cpu) {
         /* A window shown takes its place over the panels beneath it (its
          * parent's, with its own among them) at once. */
         if (cmd != 0) hwh_controls_underlay(g_wins[hwnd - 1].parent, g_idx, 640, 460);
+        /* A dialog the engine opens takes the keyboard focus into its first
+         * edit field, as the original's Mac build did (golden 10: the Name
+         * field of the Character Profile holds the focus, its text selected).
+         * The Win16 build hands it to the default button a moment later
+         * (SetFocus(hwnd=7), measured right after the Character Profile
+         * shows); that one call is turned back to the edit. */
+        if (cmd != 0 && is_dialog_class(g_wins[hwnd - 1].cls)) {
+            for (int j = 0; j < g_nwin; j++)
+                if (g_wins[j].parent == hwnd && g_wins[j].visible && !strcmp(g_wins[j].cls, "EDIT")) {
+                    g_focus_edit_dialog = hwnd;
+                    g_focus_edit_at = hal_timegettime_ms();
+                    hal_focus_set((uint16_t)(j + 1));
+                    break;
+                }
+        }
         /* A hidden child leaves a hole in its parent's picture: the parent
          * repaints there (InvalidateRect on hide, as under Windows). */
         if (was && !cmd && g_wins[hwnd - 1].parent)
@@ -1888,7 +1958,14 @@ void USER_GETKEYBOARDSTATE(CPU *cpu) {       /* 256 bytes: bit 7 down, bit 0 tog
 }
 void USER_SETFOCUS(CPU *cpu) {
     hwh_spstep("setfocus");
-    uint16_t was = hal_focus_set(a16(cpu, 0));
+    uint16_t target = a16(cpu, 0);
+    struct hal_win t;
+    if (g_focus_edit_dialog && hal_timegettime_ms() - g_focus_edit_at < 2000 &&
+        hal_win_get(target, &t) && t.parent == g_focus_edit_dialog) {
+        target = hal_focus_get();                          /* the dialog's own default-button habit, turned back to its edit */
+        g_focus_edit_dialog = 0;
+    }
+    uint16_t was = hal_focus_set(target);
     { static int log = -1;                   /* RECOMP_LOG_MSG: the engine moving the focus */
       if (log < 0) log = getenv("RECOMP_LOG_MSG") != NULL;
       if (log) fprintf(stderr, "[focus] engine SetFocus(hwnd=%u): had %u\n", a16(cpu, 0), was); }

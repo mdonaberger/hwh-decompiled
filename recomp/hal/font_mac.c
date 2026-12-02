@@ -48,8 +48,18 @@
 
 #include "font_mac.h"
 
+/* a bitmap face — the original's own screen bitmaps (tools/geneva_bdat.py
+ * reads them out of Apple's Geneva.ttf; tools/geneva_bold_extract.py cuts the
+ * bold face, which that font lacks, from the owner's goldens). A GVB1 file:
+ * u32 magic, ascent, descent, count, then per glyph u8 char, u8 advance,
+ * i8 bearingX, u8 bearingY, u8 height, u8 width and height rows of
+ * (width + 7) / 8 bytes, the top row first, the ink in the high bits. */
+struct bm_glyph { uint8_t adv, bx, by, h, w; const uint8_t *rows; };
+struct bm_face { int ascent, descent; struct bm_glyph g[256]; uint8_t *data; };
+
 struct hwh_font {
     CTFontRef ct;
+    const struct bm_face *bm;  /* set: the face is a bitmap one and ct is NULL */
     int height, ascent, descent, leading, max_w, ave_w;
     int underline;
     int pen_num;             /* the pen factor, in hundredths (100 = natural) */
@@ -210,6 +220,76 @@ static void measure(hwh_font_t *f)
     f->max_w = mx ? (int)ceil(mx / 16.0) : f->height / 2;
 }
 
+/* A GVB1 face from fonts/, as a font of this module: cached per file and
+ * underline flag; NULL when the file is not there or is not a face. Every
+ * byte of the game's text has an entry (those past ASCII take the question
+ * mark's). */
+static hwh_font_t *open_bitmap(const char *file, int underline)
+{
+    static struct { char key[64]; hwh_font_t *f; } cache[8];
+    char key[64];
+    snprintf(key, sizeof key, "%s|%d", file, !!underline);
+    for (unsigned i = 0; i < sizeof cache / sizeof cache[0]; i++)
+        if (cache[i].f && !strcmp(cache[i].key, key)) return cache[i].f;
+    char path[512];
+    if (!find_font_file(file, path, sizeof path)) return NULL;
+    FILE *fp = fopen(path, "rb");
+    if (!fp) return NULL;
+    uint8_t hdr[16];
+    if (fread(hdr, 1, 16, fp) != 16 || memcmp(hdr, "GVB1", 4) != 0) { fclose(fp); return NULL; }
+    uint32_t asc, desc, count;
+    memcpy(&asc, hdr + 4, 4); memcpy(&desc, hdr + 8, 4); memcpy(&count, hdr + 12, 4);
+    asc = __builtin_bswap32(asc); desc = __builtin_bswap32(desc); count = __builtin_bswap32(count);
+    if (count > 256) { fclose(fp); return NULL; }
+    long data_start = ftell(fp);
+    fseek(fp, 0, SEEK_END);
+    long data_len = ftell(fp) - data_start;
+    fseek(fp, data_start, SEEK_SET);
+    struct bm_face *face = calloc(1, sizeof *face);
+    hwh_font_t *f = calloc(1, sizeof *f);
+    face->data = malloc((size_t)data_len);
+    if (!face || !f || !face->data || !data_len ||
+        fread(face->data, 1, (size_t)data_len, fp) != (size_t)data_len) {
+        free(face->data); free(face); free(f); fclose(fp);
+        return NULL;
+    }
+    fclose(fp);
+    face->ascent = (int)asc; face->descent = (int)desc;
+    const uint8_t *p = face->data, *end = face->data + data_len;
+    for (uint32_t i = 0; i < count && p + 6 <= end; i++) {
+        struct bm_glyph g;
+        unsigned code = p[0];
+        g.adv = p[1]; g.bx = (int8_t)p[2]; g.by = p[3]; g.h = p[4]; g.w = p[5];
+        p += 6;
+        size_t bytes = (size_t)g.h * ((g.w + 7) / 8);
+        if (p + bytes > end) break;
+        g.rows = p;
+        p += bytes;
+        if (code < 256) face->g[code] = g;
+    }
+    f->bm = face;
+    f->underline = !!underline;
+    f->ascent = face->ascent; f->descent = face->descent; f->height = face->ascent + face->descent;
+    f->leading = 0;
+    long sum = 0, mx = 0; int cnt = 0;
+    for (int b = 0; b < 256; b++) {
+        const struct bm_glyph *g = &face->g[b];
+        if (!g->adv && !(b >= 32 && b < 127)) g = &face->g['?'];
+        if (!g->adv && b != 32) g = &face->g[32];
+        f->adv16[b] = (int16_t)(g->adv * 16);
+        if (b >= 32 && b < 127) {
+            if (f->adv16[b] > mx) mx = f->adv16[b];
+            if (b >= 'a' && b <= 'z') { sum += f->adv16[b]; cnt++; }
+        }
+    }
+    f->ave_w = cnt ? (int)floor((double)sum / cnt / 16.0 + 0.5) : f->height / 2;
+    f->max_w = mx ? (int)ceil(mx / 16.0) : f->height / 2;
+    for (unsigned i = 0; i < sizeof cache / sizeof cache[0]; i++)
+        if (!cache[i].f) { cache[i].f = f; snprintf(cache[i].key, sizeof cache[i].key, "%s", key); break; }
+    fprintf(stderr, "[font] bitmap face %s: %u glyphs, ascent %d, descent %d\n", file, count, face->ascent, face->descent);
+    return f;
+}
+
 hwh_font_t *hwh_font_open(const char *face, int lf_height, int weight,
                           int italic, int underline)
 {
@@ -232,6 +312,19 @@ hwh_font_t *hwh_font_open(const char *face, int lf_height, int weight,
     snprintf(key, sizeof key, "%s|%d|%d|%d", what, lf_height, italic && src.slant, !!underline);
     for (unsigned i = 0; i < sizeof cache / sizeof cache[0]; i++)
         if (cache[i].f && !strcmp(cache[i].key, key)) return cache[i].f;
+
+    /* The UI face is the original's own screen bitmaps. The Mac build drew
+     * its editor in Geneva 12 bold (labels, fields, buttons, menu items) and
+     * its small captions in Geneva 10 plain (the Character bar's role and
+     * hobby, golden/editor-portion): the engine's 10 px "MS Sans Serif" is
+     * the one, its 9 px the other. Without the files, CoreText's Geneva. */
+    if (strstr(low, "sansserif") || strstr(low, "geneva") || strstr(low, "monaco") ||
+        strstr(low, "chicago") || strstr(low, "system") || strstr(low, "arial") ||
+        strstr(low, "helvetica")) {                        /* Arial 12 bold is the engine's dialog label font; the Mac drew them in the bold face */
+        const char *bm_file = (lf_height == -9 || lf_height == 9) ? "geneva10.bin" : "geneva12-bold.bin";
+        hwh_font_t *bf = open_bitmap(bm_file, underline);
+        if (bf) return bf;
+    }
 
     /* a face without an italic takes a slanting matrix for one */
     CGAffineTransform mtx = CGAffineTransformIdentity;
@@ -328,6 +421,28 @@ int hwh_font_draw(const hwh_font_t *f, const uint8_t *text, int len,
     if (!mask || stride < adv) return adv;
     for (int y = 0; y < f->height; y++)
         memset(mask + (size_t)y * stride, 0, (size_t)adv);
+    if (f->bm) {                      /* the bitmap face: each glyph on the rounded cumulative pen, its top ascent − bearingY rows down */
+        long cum = 0;
+        for (int i = 0; i < len; i++) {
+            const struct bm_glyph *g = &f->bm->g[text[i]];
+            if (!g->adv && text[i] != 32) g = text[i] >= 32 && text[i] < 127 ? &f->bm->g[text[i]] : &f->bm->g['?'];
+            int x = (int)((cum + 8) >> 4) + g->bx, y = f->ascent - g->by;
+            cum += f->adv16[text[i]];
+            for (int r = 0; r < g->h; r++) {
+                int my = y + r;
+                if (my < 0 || my >= f->height) continue;
+                const uint8_t *row = g->rows + (size_t)r * ((g->w + 7) / 8);
+                for (int c = 0; c < g->w; c++) {
+                    int mx = x + c;
+                    if (mx < 0 || mx >= adv) continue;
+                    if ((row[c >> 3] >> (7 - (c & 7))) & 1) mask[(size_t)my * stride + mx] = 1;
+                }
+            }
+        }
+        if (f->underline && f->ascent + 1 < f->height)
+            memset(mask + (size_t)(f->ascent + 1) * stride, 1, (size_t)adv);
+        return adv;
+    }
     int W = adv + 2 * PAD, H = f->height + 2;
     uint8_t *buf = calloc((size_t)W * H, 1);
     CGContextRef ctx = CGBitmapContextCreate(buf, W, H, 8, W, NULL, kCGImageAlphaOnly);
