@@ -653,6 +653,14 @@ int main(int argc, char *argv[]) {
 #endif
         argi = 2;
     }
+    if (argc >= 5 && !strcmp(argv[1], "--analyze")) {
+        extern int hwh_play_analyze_export(const char *, const char *, const char *);
+        _exit(hwh_play_analyze_export(argv[2], argv[3], argv[4]));
+    }
+    if (argc >= 2 && !strcmp(argv[1], "--asset-self-test")) {
+        extern int hwh_asset_self_test(void);
+        _exit(hwh_asset_self_test());
+    }
     const char *img_path = (argc > argi) ? argv[argi] : "work/recomp/mem_image.bin";
 
     /* 0) The Stage-4 surface: the AppKit window first, then Metal on it */

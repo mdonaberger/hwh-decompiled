@@ -23,6 +23,8 @@
 #include <ctype.h>
 
 #include "app_shell.h"
+#include "play_analyzer.h"
+#include "asset_explorer.h"
 extern "C" {
 #include "../hal/input_mac.h"
 extern int hwh_keygen_derive(const char *challenge, char *out, size_t outsz);
@@ -823,10 +825,14 @@ static NSWindow *g_about_win;
 - (void)openLogsFolder:(id)sender;
 - (void)closeAbout:(id)sender;
 - (void)showAboutFromMenu:(id)sender;
+- (void)openPlayAnalyzer:(id)sender;
+- (void)openAssetExplorer:(id)sender;
 @end
 
 @implementation HWHAboutActions
 - (void)showAboutFromMenu:(id)sender { (void)sender; hwh_app_show_about(); }
+- (void)openPlayAnalyzer:(id)sender  { (void)sender; hwh_app_show_play_analyzer(NULL); }
+- (void)openAssetExplorer:(id)sender { (void)sender; hwh_app_show_asset_explorer(); }
 - (void)openRepo:(id)sender {
     (void)sender;
     hwh_app_open_url("https://forge.mitch.science/mitcheffendi/hwh-decompiled");
@@ -1029,6 +1035,21 @@ void hwh_app_set_menu(const hwh_menu_item *items, int n) {
         appItem.submenu = appMenu;
         [bar addItem:appItem];
         if (items && n > 0) build_menu(bar, items, n);   /* the tree's top lines are the bar's menus */
+        /* Native Tools menu (R-05 Analyze This Play, R-06 Asset Explorer) */
+        NSMenuItem *toolsItem = [[NSMenuItem alloc] initWithTitle:@"Tools" action:nil keyEquivalent:@""];
+        NSMenu *toolsMenu = [[NSMenu alloc] initWithTitle:@"Tools"];
+        toolsMenu.autoenablesItems = NO;
+        NSMenuItem *anMi = [[NSMenuItem alloc] initWithTitle:@"Analyze This Play…"
+                                                      action:@selector(openPlayAnalyzer:) keyEquivalent:@"i"];
+        anMi.target = g_about_actions;
+        [toolsMenu addItem:anMi];
+        NSMenuItem *aeMi = [[NSMenuItem alloc] initWithTitle:@"Asset Explorer…"
+                                                      action:@selector(openAssetExplorer:) keyEquivalent:@"A"];
+        aeMi.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift;
+        aeMi.target = g_about_actions;
+        [toolsMenu addItem:aeMi];
+        toolsItem.submenu = toolsMenu;
+        [bar addItem:toolsItem];
         [NSApp setMainMenu:bar];
     }
 }

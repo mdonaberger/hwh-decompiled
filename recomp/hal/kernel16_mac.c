@@ -888,10 +888,20 @@ static void file_release(uint16_t h) {
     if (h >= 1 && h <= NFILES) g_files[h - 1] = NULL;
 }
 
+static char g_current_hhi_path[512];
+const char *hwh_current_play_path(void) { return g_current_hhi_path; }
+static void note_play_path(const char *p) {
+    if (!p || !*p) return;
+    size_t n = strlen(p);
+    if (n > 4 && strcasecmp(p + n - 4, ".hhi") == 0)
+        snprintf(g_current_hhi_path, sizeof g_current_hhi_path, "%s", p);
+}
+
 static int16_t file_open(const char *path, const char *mode) {
     char mapped[512];
     int ok = map_guest_path(path, mapped, sizeof mapped);
     const char *final = ok ? mapped : path;
+    if (ok) note_play_path(mapped);
     fprintf(stderr, "[file] open guest=\"%s\" -> \"%s\" (%s)\n",
             path, final, ok ? "mapped" : "direct");
     FILE *f = fopen(final, mode);
