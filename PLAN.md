@@ -15094,6 +15094,12 @@ whole, and the face is as it was. The extraction threshold (110 against
 90, 75, 60) cuts the same glyphs: the cuts read the deconvolved plane,
 which is binary within its noise.
 
+**The owner's acceptance (2026-12-01).** Shown the three ways — accept
+the measured state, re-baseline the text's figure, or bake the goldens'
+text — the owner took the first: the popups' style, function and
+proportions are the Mac build's, and their letter places stand at the
+goldens' own ambiguity. The dialogs' gate is the table above, not 0.2.
+
 Changes: `recomp/hal/{controls_mac.c, user16_mac.c, font_mac.c, gdi16_mac.c,
 input_mac.h}`, `recomp/app/main_arm64.c`, `recomp/present/metal_present.{h,mm}`,
 `fonts/{geneva10.bin, geneva10.json, geneva12-bold.bin}`, `recomp/hal/dialog_bands.h`,
