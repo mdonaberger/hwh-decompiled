@@ -162,7 +162,7 @@ unset CARGO_TARGET_DIR CARGO_BUILD_TARGET CARGO_ENCODED_RUSTFLAGS RUSTFLAGS RUST
 for v in $(env | grep -o '^CARGO_TARGET_[A-Z0-9_]*_LINKER'); do unset "$v"; done
 echo "== sidecar: hwh-tts's bins (cargo, release, into port/target)"
 ( cd port && "$CARGO" build --release -p hwh-tts --bins 2>&1 | grep -E "^(error|Finished)" || true )
-for b in sv-session sv-utterance sv-render-personalities svtts-proto; do
+for b in sv-session sv-utterance sv-render-personalities svtts-proto tts-router; do
     [ -x "port/target/release/$b" ] || die "the sidecar did not build (port/target/release/$b)"
     cp "port/target/release/$b" "$APP_STAGE/Contents/MacOS/$b"
 done

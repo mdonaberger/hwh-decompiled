@@ -50,6 +50,9 @@
 #include <poll.h>
 #include <sys/wait.h>
 #endif
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 #include <pthread.h>
 #include <signal.h>
 #include <stdint.h>
@@ -628,22 +631,73 @@ static int sv_logging(void) {
     return e && *e && atoi(e);
 }
 
+
+/* R-09: the current line's mood for the TTS router's `mood=` line (0 = none).
+ * Settable by host/mod tooling through hwh_tts_set_mood(); the engine's own
+ * mood opcode (MAIN16 seg052) has no HAL seam yet, so a fixed value may also
+ * be given as HWH_TTS_MOOD. */
+static int g_tts_mood;
+void hwh_tts_set_mood(int mood) { g_tts_mood = mood; }
+static int tts_mood(void) {
+    if (g_tts_mood > 0) return g_tts_mood;
+    const char *e = getenv("HWH_TTS_MOOD");
+    return (e && *e) ? atoi(e) : 0;
+}
+static int g_sv_router;                 /* the session found is tts-router */
+
 static int sv_find_session(char *out, size_t cap) {
     static const char *roots[] = { "", "../", "../../", "../../../", "../../../../" };
-    const char *leaf = "port/target/release/sv-session";
+    g_sv_router = 0;
+    /* HWH_TTS_ROUTER=1 (or a path): route through tts-router — the pluggable
+     * engine (SoftVoice by default; local/cloud engines per personality).
+     * Without it the authentic sv-session answers, as before. */
+    const char *router = getenv("HWH_TTS_ROUTER");
+    int want_router = router && *router && strcmp(router, "0") != 0;
+    const char *leaf = want_router ? "port/target/release/tts-router" : "port/target/release/sv-session";
     const char *env = getenv("HWH_TTS_SESSION");
+    if (!env || !*env) env = (want_router && strchr(router, '/')) ? router : NULL;
     if (env && *env) {
         if (access(env, X_OK) != 0) {
-            fprintf(stderr, "[svtts] HWH_TTS_SESSION=%s is not executable\n", env);
+            fprintf(stderr, "[svtts] speech engine %s is not executable\n", env);
             return 0;
         }
         snprintf(out, cap, "%s", env);
+        g_sv_router = strstr(env, "tts-router") != NULL;
         return 1;
     }
     char path[1024];
+    /* the bundle keeps its sidecars beside the executable */
+#ifdef __APPLE__
+    {
+        uint32_t size = sizeof path;
+        if (_NSGetExecutablePath(path, &size) == 0) {
+            char *slash = strrchr(path, '/');
+            if (slash) {
+                snprintf(slash + 1, sizeof path - (size_t)(slash + 1 - path), "%s",
+                         want_router ? "tts-router" : "sv-session");
+                if (access(path, X_OK) == 0) {
+                    snprintf(out, cap, "%s", path);
+                    g_sv_router = want_router;
+                    return 1;
+                }
+            }
+        }
+    }
+#endif
     for (unsigned i = 0; i < sizeof roots / sizeof roots[0]; i++) {
         snprintf(path, sizeof path, "%s%s", roots[i], leaf);
-        if (access(path, X_OK) == 0) { snprintf(out, cap, "%s", path); return 1; }
+        if (access(path, X_OK) == 0) {
+            snprintf(out, cap, "%s", path);
+            g_sv_router = want_router;
+            return 1;
+        }
+    }
+    if (want_router) {                    /* the router is optional: fall back to the authentic engine */
+        leaf = "port/target/release/sv-session";
+        for (unsigned i = 0; i < sizeof roots / sizeof roots[0]; i++) {
+            snprintf(path, sizeof path, "%s%s", roots[i], leaf);
+            if (access(path, X_OK) == 0) { snprintf(out, cap, "%s", path); return 1; }
+        }
     }
     const char *root = getenv("HWH_ROOT");
     if (root && *root) {
@@ -867,7 +921,14 @@ static uint16_t sv_synthesize(void) {
     size_t cap = strlen(g_sv_text) + 320;
     char *req = malloc(cap);            /* the request is as long as the buffer */
     if (!req) return SV_ERR_ALLOC;
-    int n = snprintf(req, cap, "voice=\nvt=0\n");
+    /* The authentic session takes `voice=`/`vt=0` (its voice comes from the
+     * sv_personality line). The router keys each character by vt = the
+     * SoftVoice personality as a 1-based slot (1..20, also named p<n>) and
+     * takes the mood= extension; sv-session would reject that line. */
+    int n = g_sv_router
+        ? snprintf(req, cap, "voice=p%d\nvt=%d\nmood=%d\n",
+                   (int)g_pval[P_PERSONALITY] + 1, (int)g_pval[P_PERSONALITY] + 1, tts_mood())
+        : snprintf(req, cap, "voice=\nvt=0\n");
     for (int i = 0; i < P_COUNT && (size_t)n < cap; i++)
         if (g_pset[i])
             n += snprintf(req + n, cap - (size_t)n, "sv_%s=%d\n", P_LINE[i], (int)paced(i));
