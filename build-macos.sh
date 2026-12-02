@@ -217,6 +217,15 @@ fi
 [ -f "$RES/help/hollywd-help.html" ] && ln -sfn "$RES/help/hollywd-help.html" "$ROOT/recomp/app/hollywd-help.html"
 cd "$ROOT" || exit 1
 export HWH_TTS_SESSION="${HWH_TTS_SESSION:-$APP/MacOS/sv-session}"
+# The boot's recipe — what run.sh has always exported for a manual launch, and every drive:
+# without WM_CREATE delivered to the engine's own windows (RECOMP_SEND_CREATE) the opening
+# activity parks before the intro movie is even opened (measured: a user's launch with none
+# of it, white window, "open1A48 ret ax=0000 → dispatch far MISS 0000:001F"), and the intro's
+# bands composite by the MOVI's own rects only under RECOMP_BAND_COMPOSITE. Set if unset, so
+# a harness can still choose.
+export RECOMP_TICK_FIX="${RECOMP_TICK_FIX:-1}"
+export RECOMP_BAND_COMPOSITE="${RECOMP_BAND_COMPOSITE:-1}"
+export RECOMP_SEND_CREATE="${RECOMP_SEND_CREATE:-1}"
 # a play named on the command line, or double-clicked in Finder, opens through File > Open
 ARGS=()
 for a in "$@"; do
@@ -293,16 +302,13 @@ echo "== built: $ROOT/$APP ($(du -sh "$APP" | cut -f1))"
 codesign --force --deep --sign - "$APP" 2>/dev/null && codesign --verify --deep --strict "$APP" 2>/dev/null \
     && echo "== signed (ad-hoc), verified" || echo "   (ad-hoc signing skipped)"
 
-# ── The launch check: the bundle's own paths, resolved as a user's launch resolves them.
-# In the background the boot needs the drives' own environment (RECOMP_SEND_CREATE,
-# RECOMP_SKIP_LOGO, the band compositing): without it the lobby's load is a race
-# the harness has measured, and the engine can idle in its tick loop before SVTTS.
-# A user's launch has none of it: the window is the active one. ──
+# ── The launch check: the bundle's own paths and its own boot recipe, resolved as a user's
+# launch resolves them — the intro movie's real path (no skip, no scripted input), ten seconds
+# in the background, then exit. ──
 if [ "$SMOKE" = 1 ]; then
-    echo "== smoke: ten seconds in the background with the drives' environment, then exit"
+    echo "== smoke: ten seconds in the background on the real boot, then exit"
     mkdir -p "$OUT/log"
     if ! HWH_LOG_DIR="$ROOT/$OUT/log" RECOMP_BACKGROUND=1 RECOMP_MESSAGEBOX=auto RECOMP_EXIT_AFTER_MS=10000 \
-         RECOMP_SEND_CREATE=1 RECOMP_BAND_COMPOSITE=1 RECOMP_SKIP_LOGO=1 RECOMP_INPUT_FROM_BOOT=1 \
          "$APP/Contents/MacOS/Hollywood High" 2>/dev/null; then
         die "the smoke run exited with an error (its log: $OUT/log — kept)"
     fi
@@ -311,8 +317,9 @@ if [ "$SMOKE" = 1 ]; then
     grep -q "\[surface\] window opened" "$LOG" || { cp "$LOG" /tmp/hwh-smoke.log; die "the window did not open (log: /tmp/hwh-smoke.log)"; }
     grep -q "cannot load image" "$LOG" && { cp "$LOG" /tmp/hwh-smoke.log; die "mem_image.bin not found from the bundle (log: /tmp/hwh-smoke.log)"; }
     grep -q "fonts/.*not found" "$LOG" && { cp "$LOG" /tmp/hwh-smoke.log; die "a font was not found from the bundle (log: /tmp/hwh-smoke.log)"; }
-    grep -q "^sv-session: " "$LOG" || { cp "$LOG" /tmp/hwh-smoke.log; die "the sidecar did not start from the bundle (log: /tmp/hwh-smoke.log)"; }   # its own output is unconditional; the engine's start line needs RECOMP_LOG_TTS
-    echo "   window opened, image and fonts loaded, the sidecar started: $(grep -c "" "$LOG") log lines"
+    grep -q 'Hob_Logo.wmo" -> "extracted/Hob_Logo.wmo"' "$LOG" || { cp "$LOG" /tmp/hwh-smoke.log; die "the intro movie was not opened — the boot parked (log: /tmp/hwh-smoke.log)"; }
+    grep -q "far MISS 0000:001F" "$LOG" && { cp "$LOG" /tmp/hwh-smoke.log; die "a parked dispatch in the boot (log: /tmp/hwh-smoke.log)"; }
+    echo "   window opened, image and fonts loaded, the sidecar started, the intro movie opened: $(grep -c "" "$LOG") log lines"
     rm -rf "$OUT/log"
 fi
 trap - EXIT

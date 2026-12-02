@@ -15196,6 +15196,26 @@ engine's scratch file inside the bundle through the `extracted/` link,
 breaking the seal: `extracted/` is a copy in the user's root, not a
 link.
 
+**The white window (the owner's first launch).** The bundle opened to a
+white window that never proceeded. The owner's log
+(`~/Library/Logs/Hollywood High/`): `Hob_Logo.wmo` never opened —
+`[open-fork] 1BBA=01 → REPLAY LOGO`, `[open1A48] ret ax=0000`,
+`[dispatch] far MISS 0000:001F` ×4, then the pump idle forever, the
+sidecar never started. The launcher had set none of the boot's recipe:
+without `RECOMP_SEND_CREATE=1` — WM_CREATE delivered to the engine's
+own windows — the opening activity parks before the movie is even
+opened; `run.sh` and every drive have always exported it (with
+`RECOMP_BAND_COMPOSITE=1`, the intro's bands composited by the MOVI's
+own rects, and the vestigial `RECOMP_TICK_FIX`). The launcher exports
+the three if unset, and the smoke runs the real boot: with a clean
+environment under LaunchServices the intro plays — the real 804 KB
+`extracted/Hob_Logo.wmo`, 156 BMAP and 115 WAVE bands decoded by the
+lifted engine, the logo animation on its yellow card (`/tmp/bundle-intro`
+frames t6..t459), the lobby's pickers created at frame ~t460 (15 s) —
+and the run ends clean. The smoke's check is the movie's open and no
+parked dispatch.
+
+
 Changes: `build-macos.sh`, `README.md`, `CHANGELOG.md`.
 
 
