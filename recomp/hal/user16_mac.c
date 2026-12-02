@@ -474,6 +474,10 @@ static void mac_layout(int i) {
                 P->x == W->x && P->y == W->y && P->w == W->w && P->h == W->h;
     if (bottom) W->x -= 1; else { W->x += 5; W->y += 5; }
     if (panel) { P->x = W->x; P->y = W->y; P->w -= 10; }  /* the panel follows, and ends at the dialog's right margin */
+    /* the dialog's own white, which the engine paints at the rectangle it made
+     * before the Mac layout moved it, would stand as a white band left of and
+     * above the frame: the panel's white is clipped to the dialog's frame */
+    if (panel) { P->y += 2; P->h -= 2; }
 }
 
 static void create_window(CPU *cpu, int cls_off, int purge) {

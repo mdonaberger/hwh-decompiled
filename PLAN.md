@@ -15036,10 +15036,23 @@ golden, and the window frame: the engine's own border, with the Script
 page's white at the border's columns where the page stands — the theater
 and the lobby keep the engine's border whole.
 
+**The dialogs' windows.** Each is the Mac's own window around its card: the
+top band of four rows (90, 52, 52, 20) above the black line, the left band
+of five columns beside it, the white margin, the (156, 82) line and the
+black one at the bottom — and, for a dialog the engine opens so low that it
+would end under the Character bar (the Idea Machine, at 9..264), the Mac
+window's own place, ending over the bar (golden 07: its card and shadow to
+253, the black line 256..257 over the bar's top; the engine's white under
+its window is the bar's stripes, taken from the bar's own rows). The white
+panel under a dialog is clipped to its frame, so the engine's own white at
+the rectangle it laid before the Mac moved it never shows beside it.
+
 **Measured** (`work/modal/score.sh`; capture / sharp, the popup's own
-rectangle): sound **8.01 / 9.32**, titles **11.27 / 12.45**, dictionary
-**13.84 / 15.52**, Idea Machine **15.86 / 17.63**, Character Profile
-**8.69 / 10.27**, the Script screen's lower half **7.94 / 8.80**. The sharp
+rectangle): sound **4.26 / 5.42**, titles **5.13 / 6.18**, dictionary
+**7.30 / 8.79**, Idea Machine **11.11 / 12.82** (its story text carries the
+drive's own cast — "friend Lilly" where the golden's session has "friend
+Artie" — so its lines differ by more than the chrome), Character Profile
+**8.38 / 9.96**, the Script screen's lower half **7.94 / 8.81**. The sharp
 figure is the goldens' own blur (a 29%-edge art at q85 with the capture's
 halving — the plays' masters score 4.5 raw on the same account); the
 capture figure is what the port would have scored had it been photographed
@@ -15064,9 +15077,25 @@ chrome's only mark on a play's frame is the smoothing of the stage's own
 dither at its bottom edge (golden 03's smooth backgrounds, the pass's
 stated law); measured, it moves no play's median.
 
+**What the dialogs' remainder is.** The Sound dialog's 4.26 splits at its
+pixels: the text's 31.6% carry 3.72 of it (11.35 on their own), the flat
+chrome the other 0.54 (0.79 — the stripes and the frame, with nothing
+above 4.1). The text is the bold face's letter places: no integer
+advance-and-bearing per letter reproduces the goldens' words — a least
+squares over sixteen words (105 letter places) leaves 34 of them a column
+off, and the goldens' ink edges after the halving's deconvolution carry
+that column of ambiguity themselves. Two fitted faces were rendered and
+measured on the five dialogs (4.26 / 5.12 / 7.26 / 11.08 / 8.38 as they
+stand): the per-letter advance medians 5.27 / 5.54 / 7.04 / 11.25 / 8.62,
+the joint solve 4.71 / 5.62 / 6.94 / 11.08 / 8.34 — neither better on the
+whole, and the face is as it was. The extraction threshold (110 against
+90, 75, 60) cuts the same glyphs: the cuts read the deconvolved plane,
+which is binary within its noise.
+
 Changes: `recomp/hal/{controls_mac.c, user16_mac.c, font_mac.c, gdi16_mac.c,
 input_mac.h}`, `recomp/app/main_arm64.c`, `recomp/present/metal_present.{h,mm}`,
 `fonts/{geneva10.bin, geneva10.json, geneva12-bold.bin}`, `recomp/hal/dialog_bands.h`,
 `tools/{golden1x.py, golden_origin.py, golden_rects.py, modal_diff.py,
 modal_measure.py, geneva_bdat.py, geneva_bold_extract.py, dialog_bands.py}`,
 `work/modal/*`, `work/gate_plays.sh`.
+

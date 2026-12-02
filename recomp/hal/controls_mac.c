@@ -2206,7 +2206,7 @@ static int edit_proc(struct ctl *c, const struct hal_win *w, uint16_t msg, uint1
  * window's, and the bar's fields are its popups. */
 void hwh_control_text_adjust(uint16_t owner, int *x, int *y) {
     struct hal_win w;
-    if (owner && hal_win_get(owner, &w) && w.parent && class_is(&w, "blt db window class")) { *x -= 2; *y -= 2; return; }
+    if (owner && hal_win_get(owner, &w) && w.parent && class_is(&w, "blt db window class")) { *x -= 2; *y -= 2; return; }   /* the Mac dialog's labels sit two columns left and two rows up ("Category:"'s ink at 79..89 for the engine's 81..91, golden 04) */
     if (owner && owner != g_main_hwnd) return;
     int n = hal_win_count();
     for (int k = 0; k < n; k++) {
@@ -2448,28 +2448,66 @@ static void hwh_chrome_pass(uint8_t *dst, int W, int H) {
             }
         }
         if (b > 452) b = 452;
-        chrome_line(dst, W, H, x - 2, y - 2, r - 7 - (x - 2), 1, C_BLACK);
-        chrome_line(dst, W, H, x - 2, y - 2, 1, b - (y - 2), C_BLACK);
-        chrome_line(dst, W, H, r - 8, y - 2, 2, b - (y - 2), C_BLACK);
-        chrome_line(dst, W, H, x - 1, y - 1, r - 8 - (x - 1), 1, C_EDGE3);
-        chrome_line(dst, W, H, x - 1, y - 1, 1, b - (y - 1), C_EDGE3);
-        chrome_line(dst, W, H, x, y, r - 13 - x, 4, C_WHITE);
-        chrome_line(dst, W, H, x, y, 4, b - y, C_WHITE);
-        chrome_line(dst, W, H, r - 13, y, 3, b - y, C_WHITE);
-        chrome_line(dst, W, H, r - 10, y - 1, 1, b - (y - 1), gray(156));
-        chrome_line(dst, W, H, r - 9, y - 1, 1, b - (y - 1), gray(82));
-        /* a dark band four columns wide follows the outline where the dialog
-         * reaches past the window's panel, and the desktop's edge beyond it
-         * (golden 06: columns 633..639; golden 10: 629..638) */
+
+        /* The dialog's window, as the Mac build's own: the black line two
+         * pixels out at its top and left, the light line and the white margin
+         * inside, the white margin and the (156, 82) line at its right and the
+         * black one two columns in from the engine's right edge (golden 04:
+         * columns 503..509 for the dialog ending at 510). A dialog the layout
+         * raised to the plane's top edge (golden 07: the Idea Machine at -2)
+         * has its window's top off the plane: rows at the top's own place are
+         * not the window's and are left to the dialog's face. */
+        int ty = y - 2, ry = r - 8;
+        if (ty - 4 >= 0) {                                  /* the window's top band, four rows above the line (golden 07: 90, 52, 52, 20 at rows 3..6; golden 04 the same) */
+            static const int top4[] = { 90, 52, 52, 20 };
+            for (int k = 0; k < 4; k++) chrome_line(dst, W, H, x - 2, ty - 4 + k, r - 7 - (x - 2), 1, gray(top4[k]));
+        }
+        /* and its left band, five columns beside the line (golden 04: 90, 52,
+         * 33, 10, 8 at columns 4..8 for the dialog at 11) — over the engine's
+         * own white at the rectangle it laid before the Mac moved it */
+        if (x - 7 >= 0) {
+            static const int left5[] = { 90, 52, 33, 10, 8 };
+            for (int k = 0; k < 5; k++) chrome_line(dst, W, H, x - 7 + k, ty < 0 ? 0 : ty, 1, b - (ty < 0 ? 0 : ty), gray(left5[k]));
+        }
+        if (ty >= 0) chrome_line(dst, W, H, x - 2, ty, r - 7 - (x - 2), 1, C_BLACK);
+        if (x > 2) chrome_line(dst, W, H, x - 2, ty, 1, b - ty, C_BLACK);
+        if (ty >= 0) chrome_line(dst, W, H, ry, ty, 2, b - ty, C_BLACK);
+        if (ty + 1 >= 0) chrome_line(dst, W, H, x - 1, ty + 1, r - 8 - (x - 1), 1, C_EDGE3);
+        if (x > 1) chrome_line(dst, W, H, x - 1, ty + 1, 1, b - (ty + 1), C_EDGE3);
+        if (ty + 2 >= 0) chrome_line(dst, W, H, x, ty + 2, r - 13 - x, 4, C_WHITE);
+        if (x > 3) chrome_line(dst, W, H, x, ty + 2, 4, b - (ty + 2), C_WHITE);
+        if (ty + 2 >= 0) chrome_line(dst, W, H, r - 13, ty + 2, 3, b - (ty + 2), C_WHITE);
+        if (ty + 1 >= 0) {
+            chrome_line(dst, W, H, r - 10, ty + 1, 1, b - (ty + 1), gray(156));
+            chrome_line(dst, W, H, r - 9, ty + 1, 1, b - (ty + 1), gray(82));
+        }
         if (r >= 636) {
             static const int band[] = { 90, 52, 52, 20 };
-            for (int k = 0; k < 4; k++) chrome_line(dst, W, H, r - 7 + k, y - 2, 1, b - (y - 2), gray(band[k]));
+            for (int k = 0; k < 4; k++) chrome_line(dst, W, H, r - 7 + k, ty, 1, b - ty, gray(band[k]));
             if (r >= 639) {
-                chrome_line(dst, W, H, r - 2, y - 2, 3, b - (y - 2), gray(14));
+                chrome_line(dst, W, H, r - 2, ty, 3, b - ty, gray(14));
             } else {
-                chrome_line(dst, W, H, r - 3, y - 2, 1, b - (y - 2), gray(82));
-                chrome_line(dst, W, H, r - 2, y - 2, 4, b - (y - 2), gray(222));
-                chrome_line(dst, W, H, r + 2, y - 2, 1, b - (y - 2), gray(82));
+                chrome_line(dst, W, H, r - 3, ty, 1, b - ty, gray(82));
+                chrome_line(dst, W, H, r - 2, ty, 4, b - ty, gray(222));
+                chrome_line(dst, W, H, r + 2, ty, 1, b - ty, gray(82));
+            }
+        }
+        /* The Mac dialog's window ends three rows below its last card row: the
+         * (156, 82) line and the black one (golden 04: white to 251, 156 at
+         * 253, 82 at 254, black 255..256 over the bar). The dialog's face at
+         * those rows is the chrome's to draw (the engine's white has no end). */
+        if (y < 100 && b - y > 8 && b + 2 < H) {          /* the window's bottom: the (156, 82) line and the black one (golden 04: white to 252, 156 at 253, 82 at 254, black 255..256 for the dialog the engine ends at row 263), then the Character bar's own stripes under it */
+            int e0 = b - 12;
+            if (e0 < y) e0 = y;
+            chrome_line(dst, W, H, x, e0, r - 7 - x, (b - 10 > e0 ? (b - 10) - e0 : 0), C_WHITE);
+            chrome_line(dst, W, H, x, b - 10, r - 7 - x, 1, gray(156));
+            chrome_line(dst, W, H, x, b - 9, r - 7 - x, 1, gray(82));
+            chrome_line(dst, W, H, x, b - 8, r - 7 - x, 2, C_BLACK);
+            chrome_line(dst, W, H, r - 9, b - 10, 1, 3, gray(82));
+            for (int k = 0; k < 5; k++) {                 /* the bar's stripes, from its own rows below the engine's white (the Mac window ends here; the engine's does not) */
+                int sy = b - 6 + k;
+                if (sy < y + 1 || b + 1 + k >= H) continue;
+                for (int c = x; c < r - 7 && c < W; c++) dst[(size_t)sy * W + c] = dst[(size_t)(b + 1 + k) * W + c];
             }
         }
         if (y > 100 && w.h > 0) {                          /* a dialog opened at the window's bottom shows its bottom edge (golden 10: white to 445, the line at 446..447, black 448..449) */
