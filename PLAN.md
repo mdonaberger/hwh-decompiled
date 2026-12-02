@@ -15081,10 +15081,12 @@ stated law); measured, it moves no play's median.
 pixels: the text's 31.6% carry 3.72 of it (11.35 on their own), the flat
 chrome the other 0.54 (0.79 — the stripes and the frame, with nothing
 above 4.1). The text is the bold face's letter places: no integer
-advance-and-bearing per letter reproduces the goldens' words — a least
-squares over sixteen words (105 letter places) leaves 34 of them a column
-off, and the goldens' ink edges after the halving's deconvolution carry
-that column of ambiguity themselves. Two fitted faces were rendered and
+advance-and-bearing per letter reproduces the goldens' words — over the
+thirty-eight words whose letters stand apart in them (the dialogs', the
+cast's and the moods': 241 letter places) the face is a column off on
+146 and a least squares in integers on 113 (in 1/16 px the same 113),
+and the goldens' ink edges after the halving's deconvolution carry that
+column of ambiguity themselves. Two fitted faces were rendered and
 measured on the five dialogs (4.26 / 5.12 / 7.26 / 11.08 / 8.38 as they
 stand): the per-letter advance medians 5.27 / 5.54 / 7.04 / 11.25 / 8.62,
 the joint solve 4.71 / 5.62 / 6.94 / 11.08 / 8.34 — neither better on the
