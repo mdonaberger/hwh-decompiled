@@ -121,6 +121,12 @@ the editor chrome against the owner's 2x goldens (`work/modal/score.sh`,
 - `.ultrawork/` and the old session logs out of the repo (222 files,
   162k lines).
 
+### The macOS app bundle — `build-macos.sh` → `dist/Hollywood High.app`
+- One double-clickable bundle: the program (`hwh16`, the gates' flags), the sidecar's four bins, `fonts/`, the help, the icon (the program's own 32×32 from the dumper's output), and all the content — `extracted/` (275 MB), `iso_extract/` (154 MB), the staged game directory with the registration and the test plays (153 MB) — as APFS clones; 650 MB on no disk space. Ad-hoc signed and verified.
+- The engine reads every path from its working directory (the repo's layout), so the launcher — `Contents/MacOS/Hollywood High`, a shell script — makes the working directory `~/Library/Application Support/Hollywood High/`: the game directory and `extracted/` (the engine's data root — it writes prefs.ini, theatrix.ini, saved plays and its scratch file into them) are copied there once and never overwritten; `iso_extract/` (the stock's read-only CD), `fonts/` and the image are linked from the bundle; the sidecar is the bundle's `sv-session`. A `.hhi` on the command line, or double-clicked, opens through File > Open's scripted answer; `--unlock` passes through. The log goes to `~/Library/Logs/Hollywood High/` (the last ten kept).
+- The build scrubs the shell's cargo environment (`CARGO_TARGET_DIR`, `RUSTC`, `RUSTUP_HOME`…) before building the sidecar — the first bundle took whatever sat in `port/target` — and ends with a launch check in the background under the drives' own boot environment: the window, the image, the fonts, the sidecar's own first line (the engine's start line is gated on `RECOMP_LOG_TTS`).
+- Measured: the Sound Effects drive through the bundle reproduces the dev binary's frame pixel for pixel (0 of 294,400 pixels); a LaunchServices launch (`open`) opens the window, initializes Metal, loads the image and starts the bundle's sidecar. A run had written the engine's scratch file into the bundle through the `extracted/` link and broken the seal — hence `extracted/` as a copy.
+
 ## Nov 30 — the editor's defects found by measurement; the dialogs drive true; both save formats
 
 ### The editor's own defects

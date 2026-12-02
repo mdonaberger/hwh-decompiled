@@ -15143,4 +15143,60 @@ devices, the CoreText path of `font_mac.c`, `dlfcn`/`poll`/`mkdir`
 x86_64 targets. Everything else — 85% of the HAL — is libc C that
 already compiles for both.
 
+## 2026-12-01, late: the macOS app bundle — `build-macos.sh` → `dist/Hollywood High.app`
+
+**The ask.** A test build of the whole recomp as a user launches it: one
+`Hollywood High.app`, all audio on, all content embedded, the sidecar
+beside it. Windows and Linux wait for their host surface
+(`docs/port-planning.md`).
+
+**What the engine reads at run time**, from the drives' logs and the
+sources — every path relative to the working directory: `extracted/`
+(the data root: `prefs.ini` read by the mapping first, `Hob_Logo.wmo`,
+the scratch file `thx????.TMP` created there), `iso_extract/` (the CD's
+files, fifteen opens in a drive), `work/hostbuild/game/` (`prefs.ini`,
+`theatrix.ini` read and written, the plays), `fonts/`, the sidecar at
+`port/target/release/sv-session` or `HWH_TTS_SESSION`,
+`work/recomp/mem_image.bin` (`main_arm64.c`'s image), and
+`recomp/app/hollywd-help.html` from `getcwd()`. The sidecar reads no
+file (its voices are compiled in; `HWH_CAPTION_LUT` optional); the
+translator is linked beside the game.
+
+**The bundle.** `Contents/MacOS/{Hollywood High (the launcher), hwh16,
+sv-session, sv-utterance, sv-render-personalities, svtts-proto}`;
+`Contents/Resources/{fonts, help, extracted, iso_extract, game,
+work/recomp/mem_image.bin, HollywoodHigh.icns}` — 647 MB, every content
+tree an APFS clone. The launcher is a shell script because the engine's
+paths are the working directory's: it makes the working directory
+`~/Library/Application Support/Hollywood High/`, copies `game/` and
+`extracted/` there once (the engine writes into both; later launches add
+what is missing and never replace the user's files), links `iso_extract/`
+(the stock's read-only CD), `fonts/`, the image and the help from the
+bundle, sets `HWH_TTS_SESSION` to the bundle's sidecar, passes a `.hhi`
+argument through `RECOMP_OPEN_FILE`, and writes the engine's output to
+`~/Library/Logs/Hollywood High/` (the last ten kept). Ad-hoc signed in
+place and verified.
+
+**Measured.** The Sound Effects drive through the bundle — the launcher,
+the Application Support root, the links — reproduces the dev binary's
+frame pixel for pixel (0 of 294,400). A LaunchServices launch (`open`)
+opens the window, initializes Metal, loads the image and starts the
+bundle's sidecar. The build ends with ten seconds in the background
+under the drives' boot environment and reads the sidecar's own first
+line (the engine's `[svtts]` start line needs `RECOMP_LOG_TTS=1` — a
+first smoke failed on exactly that, after the session's environment had
+been scrubbed).
+
+**Two defects the bundling found.** The build had trusted the shell's
+cargo environment: with a `CARGO_TARGET_DIR` and `RUSTC` left by the
+cross-build probe, the sidecar was built elsewhere and the bundle took
+whatever sat in `port/target` (the Nov 29 binary — the same code, by
+luck); the build scrubs those variables now. And a run had created the
+engine's scratch file inside the bundle through the `extracted/` link,
+breaking the seal: `extracted/` is a copy in the user's root, not a
+link.
+
+Changes: `build-macos.sh`, `README.md`, `CHANGELOG.md`.
+
+
 

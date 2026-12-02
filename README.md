@@ -147,7 +147,7 @@ Once it got the blits and formats correct, it was able to paint the existing app
 
 I worked alongside it in the C++ codebase to make edits and tweaks where I could, largely along simple copy-and-omit errors on behalf of the LLM agent. They are fastidious, but boy howdy are they dumb.
 
-Build with `work/build_arm64_sp.sh` (→ `work/arm64build/hwh16`); `hwh16 --unlock` boots the Unlock Hollywood activity. The three days to Dec 1 — the non-local jump, the tail calls, the unlocked state, the same-clock gate, the chrome — are recorded in `CHANGELOG.md`, every measurement in `PLAN.md`.
+`./build-macos.sh` builds **`dist/Hollywood High.app`** — the program, the SoftVoice sidecar, the fonts, the help and all the game content (650 MB, APFS clones) in one double-clickable bundle; it ends with a ten-second launch check. Double-click the app, or drop a `.hhi` on it; its log is `~/Library/Logs/Hollywood High/`, its game directory (prefs, registration, saved plays) `~/Library/Application Support/Hollywood High/`. `hwh16 --unlock` boots the Unlock Hollywood activity; `work/build_arm64_sp.sh` (→ `work/arm64build/hwh16`) stays the bare engine build the harness drives. The three days to Dec 1 — the non-local jump, the tail calls, the unlocked state, the same-clock gate, the chrome, the bundle — are recorded in `CHANGELOG.md`, every measurement in `PLAN.md`.
 
 ### What's Working:
 
@@ -270,6 +270,8 @@ hwh-decompiled/
 │                            and the Script page's Times
 ├── work/                    build_arm64_sp.sh (tracked); the drive, gate and scoring
 │                            scripts (untracked, regenerable)
+├── build-macos.sh           Builds dist/Hollywood High.app (the bundle, the sidecar, the
+│                            content, the launch check); Windows and Linux: docs/port-planning.md
 ├── hollywood-asset-dumper/  Rust asset extractor
 ├── keygen/                  Web keygen (KEYGEN.html), CLI (keygen.py), writeup (KEYGEN.md)
 ├── scripts/                 ~80 one-off RE scratch scripts (disassemblers, dumpers)
