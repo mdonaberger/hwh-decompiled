@@ -15107,3 +15107,40 @@ input_mac.h}`, `recomp/app/main_arm64.c`, `recomp/present/metal_present.{h,mm}`,
 modal_measure.py, geneva_bdat.py, geneva_bold_extract.py, dialog_bands.py}`,
 `work/modal/*`, `work/gate_plays.sh`.
 
+## 2026-12-01, night: cross-building from macOS — what the toolchains do in /tmp, and what is Mac-only
+
+**The question.** Can the Windows and Linux builds be made on this Mac,
+with every build-time tool under `/tmp` and nothing installed?
+
+**The probe** (every artifact under `/tmp/xbuild`, the tree untouched).
+The program's translation units — the 102 lifted sources, `game.c`, the
+HAL, `main.c`, `splash.c` (120 files) — compiled, not linked, for each
+target:
+
+| target | toolchain | compiled | what fails |
+|---|---|---|---|
+| x86_64 Windows | Apple clang `-target x86_64-w64-mingw32` on the installed mingw-w64 headers (`/opt/homebrew/opt/mingw-w64`) | 112 of 120 | `dlfcn.h` (cpu_platform, missing_stubs, nonlocal_jump), `poll.h` (svtts), AudioQueue (mmsystem, svtts), CoreText (font), zlib (splash), `mkdir(path, mode)` (kernel16); nonlocal_jump's arm64 assembly |
+| x86_64 Linux (glibc) | zig 0.17.1, a tarball in `/tmp/xbuild/zig`, caches in `/tmp/xbuild/zig-cache` | 113 of 120; 115 with `-D_GNU_SOURCE` | AudioQueue (2), CoreText (1), zlib (1), nonlocal_jump's arm64 assembly |
+| aarch64 Linux (glibc) | the same zig | 113 of 120; 116 with `-D_GNU_SOURCE` | AudioQueue (2), CoreText (1), zlib (1) — the arm64 assembly compiles as it is |
+
+The sidecar (`hwh-tts`, std only): `x86_64-pc-windows-gnu` builds with
+the rustup toolchain's installed target and the mingw linker (`RUSTC`
+pointed at rustup's rustc — Homebrew's is first on the path and has no
+such target); aarch64 and x86_64 Linux build with a rustup home in
+`/tmp/xbuild/rustup` (782 MB, `--profile minimal`) and zig cc as the
+linker (the wrapper drops `-Wl,--fix-cortex-a53-843419`, which zig's
+driver refuses). Four PE32+ and four ELF executables, in seconds.
+
+**What this says.** The toolchains are not the obstacle: Windows needs
+nothing installed, Linux one tarball and one `/tmp` toolchain home. The
+obstacle is the host surface, and it is small and named: the shell
+(`app_shell.mm`, 1,138 lines — the 26 functions of `app_shell.h`: the
+window and pump, the view, input, cursors, the message box, the dialog
+panel and menu API, the file dialog, the URL, the print dialog and
+pages), the presenter (`metal_present.mm`, 210), the two AudioQueue
+devices, the CoreText path of `font_mac.c`, `dlfcn`/`poll`/`mkdir`
+(three shims), zlib, and an x86_64 twin of the jump assembly for the
+x86_64 targets. Everything else — 85% of the HAL — is libc C that
+already compiles for both.
+
+
