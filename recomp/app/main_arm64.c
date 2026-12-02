@@ -193,7 +193,23 @@ void hwh_host_frame_pump(void) {
           int h = hz ? atoi(hz) : 0;
           period_ms = (h > 0 && h <= 1000) ? (uint32_t)(1000 / h) : 33;
       }
-      if (now - g_last_present_ms < period_ms) return;
+      if (now - g_last_present_ms < period_ms) {
+          /* R-08: High-refresh sub-frame interpolation between 30 Hz guest ticks */
+          hwh_present_config_t pcfg;
+          hwh_metal_get_config(&pcfg);
+          if (pcfg.interp_mode != HWH_INTERP_OFF && pcfg.target_fps > 30) {
+              static uint32_t last_sub_ms;
+              uint32_t sub_period = (uint32_t)(1000 / pcfg.target_fps);
+              if (sub_period < 6) sub_period = 6;
+              if (now - last_sub_ms >= sub_period) {
+                  last_sub_ms = now;
+                  float alpha = (float)(now - g_last_present_ms) / (float)period_ms;
+                  if (alpha > 1.0f) alpha = 1.0f;
+                  hwh_metal_present_subframe(alpha);
+              }
+          }
+          return;
+      }
     }
     g_last_present_ms = now;
     { /* RESEARCH DEVIATION (RECOMP_DC4_COMPOSITE): DC4 = the play
@@ -367,6 +383,8 @@ void hwh_host_frame_pump(void) {
     }
     { extern void recomp_exit_after_poll(void); recomp_exit_after_poll(); }
     hwh_metal_present(g_shown);
+    { extern void hwh_video_recorder_on_frame(uint32_t guest_ms);
+      hwh_video_recorder_on_frame(now); }
     /* paint monitor: count non-zero indices every present, report when
        the count changes (the game writes pixels via its GDI shim) */
     { extern uint32_t g_first_present_ms;   /* the UI-input gate reads this */
@@ -660,6 +678,17 @@ int main(int argc, char *argv[]) {
     if (argc >= 2 && !strcmp(argv[1], "--asset-self-test")) {
         extern int hwh_asset_self_test(void);
         _exit(hwh_asset_self_test());
+    }
+    if (argc >= 2 && !strcmp(argv[1], "--av-self-test")) {
+        extern int hwh_audio_dsp_self_test(void);
+        extern int hwh_metal_self_test(void);
+        int r1 = hwh_audio_dsp_self_test();
+        int r2 = hwh_metal_self_test();
+        _exit((r1 == 0 && r2 == 0) ? 0 : (r1 ? r1 : r2));
+    }
+    if (argc >= 2 && !strcmp(argv[1], "--video-self-test")) {
+        extern int hwh_video_export_self_test(void);
+        _exit(hwh_video_export_self_test());
     }
     const char *img_path = (argc > argi) ? argv[argi] : "work/recomp/mem_image.bin";
 

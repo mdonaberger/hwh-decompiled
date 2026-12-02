@@ -40,6 +40,7 @@
 
 #include "cpu.h"
 #include "runtime_api.h"
+#include "audio_dsp.h"
 #ifdef __APPLE__
 #include <AudioToolbox/AudioQueue.h>
 #elif defined(_WIN32)
@@ -121,6 +122,8 @@ static uint32_t g_au_bps, g_au_rate;
 static uint16_t g_au_ch, g_au_bits;
 static uint8_t g_au_silence;
 static int g_au_off;                      /* no device: silent, nominal timing */
+static hwh_audio_dsp_state_t *g_au_dsp;
+static int g_au_dsp_rate;                   /* > 0 when AudioQueue runs at upscaled stereo rate */
 
 /* RECOMP_VOLUME=<0..1, or a percentage>: the output volume of the two wave
  * devices (the engine's music and sounds, the voice). Unity by default:
@@ -219,7 +222,7 @@ static void au_stop(void) {
  * for the rest. The chunks whose last byte just left the ring finish
  * inside this buffer, at a known point of the playback timeline. */
 static void au_output_locked(AudioQueueBufferRef b) {
-    UInt32 cap = b->mAudioDataBytesCapacity;
+    uint32_t cap = AQ_BUF_BYTES;
     uint32_t n = 0;
     int64_t start_us = g_anchor_us + (int64_t)(g_enq_bytes * 1000000ull / g_au_bps);
     int64_t now = (int64_t)now_us();
@@ -228,16 +231,27 @@ static void au_output_locked(AudioQueueBufferRef b) {
         start_us = now;
     }
     uint64_t rd_before = g_ring_rd_total;
+    uint8_t raw[AQ_BUF_BYTES];
     if (g_ring && au_used()) {
         n = au_used() < cap ? au_used() : cap;
         uint32_t first = (g_ring_rd + n <= AU_RING_CAP) ? n : AU_RING_CAP - g_ring_rd;
-        memcpy(b->mAudioData, g_ring + g_ring_rd, first);
-        if (n > first) memcpy((uint8_t *)b->mAudioData + first, g_ring, n - first);
+        memcpy(raw, g_ring + g_ring_rd, first);
+        if (n > first) memcpy(raw + first, g_ring, n - first);
         g_ring_rd = (g_ring_rd + n) % AU_RING_CAP;
         g_ring_rd_total += n;
     }
-    if (n < cap) memset((uint8_t *)b->mAudioData + n, g_au_silence, cap - n);
-    b->mAudioDataByteSize = cap;
+    if (n < cap) memset(raw + n, g_au_silence, cap - n);
+    if (n > 0)
+        hwh_audio_tap_push(HWH_AUDIO_STREAM_SFX, raw, n, (int)g_au_rate, (int)g_au_ch, (int)g_au_bits, hal_timegettime_ms());
+    if (g_au_dsp_rate > 0 && g_au_dsp) {
+        size_t max_frames = b->mAudioDataBytesCapacity / 4;
+        size_t frames = hwh_audio_dsp_process(g_au_dsp, raw, cap, (int)g_au_rate, (int)g_au_ch, (int)g_au_bits,
+                                              (int16_t *)b->mAudioData, max_frames, g_au_dsp_rate);
+        b->mAudioDataByteSize = (uint32_t)(frames * 4);
+    } else {
+        memcpy(b->mAudioData, raw, cap);
+        b->mAudioDataByteSize = cap;
+    }
     for (int i = 0; i < g_nchunk; i++) {
         struct chunk *c = &g_chunk[i];
         if (g_sched && c->due_ms == AU_PENDING && c->end_wr <= g_ring_rd_total)
@@ -311,20 +325,38 @@ static int au_open(uint32_t rate, uint16_t ch, uint16_t bits) {
         au_dispose();
         free(g_ring); g_ring = NULL;
 #ifdef __APPLE__
+        hwh_audio_dsp_config_t dcfg;
+        hwh_audio_dsp_get_config(&dcfg);
+        g_au_dsp_rate = dcfg.enabled ? dcfg.target_rate : 0;
+        if (g_au_dsp_rate > 0) {
+            if (!g_au_dsp) g_au_dsp = hwh_audio_dsp_create(0);
+            else hwh_audio_dsp_reset(g_au_dsp);
+        }
         AudioStreamBasicDescription f;
         memset(&f, 0, sizeof f);
-        f.mSampleRate = rate;
-        f.mFormatID = kAudioFormatLinearPCM;
-        f.mFormatFlags = kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked;
-        f.mBytesPerPacket = f.mBytesPerFrame = (bits / 8) * ch;
-        f.mFramesPerPacket = 1;
-        f.mChannelsPerFrame = ch;
-        f.mBitsPerChannel = bits;
+        if (g_au_dsp_rate > 0) {
+            f.mSampleRate = g_au_dsp_rate;
+            f.mFormatID = kAudioFormatLinearPCM;
+            f.mFormatFlags = kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked;
+            f.mBytesPerPacket = f.mBytesPerFrame = 4; /* stereo 16-bit */
+            f.mFramesPerPacket = 1;
+            f.mChannelsPerFrame = 2;
+            f.mBitsPerChannel = 16;
+        } else {
+            f.mSampleRate = rate;
+            f.mFormatID = kAudioFormatLinearPCM;
+            f.mFormatFlags = kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked;
+            f.mBytesPerPacket = f.mBytesPerFrame = (bits / 8) * ch;
+            f.mFramesPerPacket = 1;
+            f.mChannelsPerFrame = ch;
+            f.mBitsPerChannel = bits;
+        }
+        uint32_t alloc_bytes = g_au_dsp_rate > 0 ? (uint32_t)(AQ_BUF_BYTES * 16) : (uint32_t)AQ_BUF_BYTES;
         OSStatus st = AudioQueueNewOutput(&f, au_cb, NULL, NULL, kCFRunLoopCommonModes, 0, &g_aq);
         if (st == noErr) g_ring = malloc(AU_RING_CAP);
         if (st == noErr && !g_ring) st = (OSStatus)-108;     /* memFullErr */
         for (int i = 0; st == noErr && i < AQ_NBUF; i++)
-            st = AudioQueueAllocateBuffer(g_aq, AQ_BUF_BYTES, &g_aq_buf[i]);
+            st = AudioQueueAllocateBuffer(g_aq, alloc_bytes, &g_aq_buf[i]);
         if (st != noErr) {
             fprintf(stderr, "[audio] no output device (status %d) — staying silent\n", (int)st);
             g_au_off = 1;
@@ -639,6 +671,8 @@ void MMSYSTEM_WAVEOUTWRITE(CPU *cpu) {
     if (!pcm) nbytes = 0;
     uint32_t ms = g_au_bps ? (uint32_t)((uint64_t)nbytes * 1000 / g_au_bps) : 0;
     if (ms < 10) ms = 10;
+    if (g_au_off && pcm && nbytes > 0)
+        hwh_audio_tap_push(HWH_AUDIO_STREAM_SFX, pcm, nbytes, (int)g_au_rate, (int)g_au_ch, (int)g_au_bits, hal_timegettime_ms());
     au_write(pcm, nbytes, seg, off, ms);
     mem_write32(cpu, seg, (uint16_t)(off + 0x10), fl | WHDR_INQUEUE);
     { static unsigned n;

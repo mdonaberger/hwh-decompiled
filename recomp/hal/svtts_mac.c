@@ -244,6 +244,9 @@ static pthread_mutex_t g_vmu = PTHREAD_MUTEX_INITIALIZER;
 static unsigned g_vqueued;              /* buffers in the device */
 static uint32_t g_voffset;              /* PCM bytes handed to the device */
 static int g_vdone;                     /* the last sample has been heard */
+#include "audio_dsp.h"
+static hwh_audio_dsp_state_t *g_v_dsp;
+static int g_v_dsp_rate;
 static int g_voff;                      /* RECOMP_AUDIO=0 */
 
 /* One buffer: the next chunk of the utterance; 0 once it is exhausted. */
@@ -252,8 +255,16 @@ static int v_fill_locked(AudioQueueBufferRef b) {
     uint32_t n = g_pcm_bytes - g_voffset;
     if (n > VBUF_BYTES) n = VBUF_BYTES;
     { extern void voice_capture(const unsigned char *p, uint32_t n, uint32_t rate); voice_capture(g_pcm + g_voffset, n, g_rate); }
-    memcpy(b->mAudioData, g_pcm + g_voffset, n);
-    b->mAudioDataByteSize = n;
+    hwh_audio_tap_push(HWH_AUDIO_STREAM_SPEECH, g_pcm + g_voffset, n, (int)g_rate, 1, 16, hal_timegettime_ms());
+    if (g_v_dsp_rate > 0 && g_v_dsp) {
+        size_t max_frames = b->mAudioDataBytesCapacity / 4;
+        size_t frames = hwh_audio_dsp_process(g_v_dsp, g_pcm + g_voffset, n, (int)g_rate, 1, 16,
+                                              (int16_t *)b->mAudioData, max_frames, g_v_dsp_rate);
+        b->mAudioDataByteSize = (uint32_t)(frames * 4);
+    } else {
+        memcpy(b->mAudioData, g_pcm + g_voffset, n);
+        b->mAudioDataByteSize = n;
+    }
     g_voffset += n;
     AudioQueueEnqueueBuffer(g_vq, b, 0, NULL);
     g_vqueued++;
@@ -289,22 +300,45 @@ static void v_stop(void) {
 static int v_start(void) {
     static int off = -1;
     if (off < 0) { const char *e = getenv("RECOMP_AUDIO"); off = (e && !atoi(e)) ? 1 : 0; }
-    if (off) { g_voff = 1; return 0; }
+    if (off) {
+        g_voff = 1;
+        if (g_pcm && g_pcm_bytes > 0)
+            hwh_audio_tap_push(HWH_AUDIO_STREAM_SPEECH, g_pcm, g_pcm_bytes, (int)g_rate, 1, 16, hal_timegettime_ms());
+        return 0;
+    }
     g_voff = 0;
+    hwh_audio_dsp_config_t dcfg;
+    hwh_audio_dsp_get_config(&dcfg);
+    g_v_dsp_rate = dcfg.enabled ? dcfg.target_rate : 0;
+    if (g_v_dsp_rate > 0) {
+        if (!g_v_dsp) g_v_dsp = hwh_audio_dsp_create(1);
+        else hwh_audio_dsp_reset(g_v_dsp);
+    }
     AudioStreamBasicDescription f;
     memset(&f, 0, sizeof f);
-    f.mSampleRate = g_rate;
-    f.mFormatID = kAudioFormatLinearPCM;
-    f.mFormatFlags = kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked;
-    f.mBytesPerPacket = f.mBytesPerFrame = 2;
-    f.mFramesPerPacket = 1;
-    f.mChannelsPerFrame = 1;
-    f.mBitsPerChannel = 16;
+    if (g_v_dsp_rate > 0) {
+        f.mSampleRate = g_v_dsp_rate;
+        f.mFormatID = kAudioFormatLinearPCM;
+        f.mFormatFlags = kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked;
+        f.mBytesPerPacket = f.mBytesPerFrame = 4;
+        f.mFramesPerPacket = 1;
+        f.mChannelsPerFrame = 2;
+        f.mBitsPerChannel = 16;
+    } else {
+        f.mSampleRate = g_rate;
+        f.mFormatID = kAudioFormatLinearPCM;
+        f.mFormatFlags = kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked;
+        f.mBytesPerPacket = f.mBytesPerFrame = 2;
+        f.mFramesPerPacket = 1;
+        f.mChannelsPerFrame = 1;
+        f.mBitsPerChannel = 16;
+    }
+    uint32_t alloc_bytes = g_v_dsp_rate > 0 ? (uint32_t)(VBUF_BYTES * 16) : (uint32_t)VBUF_BYTES;
     /* no run loop: the callbacks get a thread of their own, so playback
      * does not depend on when the guest next pumps its messages */
     OSStatus st = AudioQueueNewOutput(&f, v_cb, NULL, NULL, kCFRunLoopCommonModes, 0, &g_vq);
     for (int i = 0; st == noErr && i < VBUF_N; i++)
-        st = AudioQueueAllocateBuffer(g_vq, VBUF_BYTES, &g_vbuf[i]);
+        st = AudioQueueAllocateBuffer(g_vq, alloc_bytes, &g_vbuf[i]);
     if (st != noErr) {
         fprintf(stderr, "[svtts] no output device (status %d)\n", (int)st);
         v_stop();

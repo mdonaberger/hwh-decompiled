@@ -147,7 +147,7 @@ if ! clang -o "$APP_STAGE/Contents/MacOS/hwh16" "$LIFT_CACHE"/*.o "$OUT"/*.o \
      -framework Metal -framework AppKit -framework Foundation -framework QuartzCore \
      -framework CoreGraphics -framework CoreText -framework AudioToolbox -framework CoreAudio \
      -framework UniformTypeIdentifiers -framework AVFoundation -framework CoreMedia \
-     -framework CoreVideo -framework Security \
+     -framework CoreVideo -framework Security -weak_framework MetalFX \
      -lc++ -lz -Wl,-stack_size,0x20000000 > "$OUT/link.log" 2>&1; then
     grep -v alignment "$OUT/link.log" || true
     die "link errors (above)"

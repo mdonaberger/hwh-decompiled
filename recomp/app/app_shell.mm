@@ -25,6 +25,8 @@
 #include "app_shell.h"
 #include "play_analyzer.h"
 #include "asset_explorer.h"
+#include "video_export.h"
+#include "../present/metal_present.h"
 extern "C" {
 #include "../hal/input_mac.h"
 extern int hwh_keygen_derive(const char *challenge, char *out, size_t outsz);
@@ -290,15 +292,24 @@ static void ensure_app(void) {
     hal_msg_post(hal_main_hwnd(), 0x0010 /* WM_CLOSE */, 0, 0);
     return NO;
 }
+- (void)windowDidResize:(NSNotification *)notification {
+    (void)notification;
+    if (!g_win || !g_view) return;
+    CGFloat sc = g_win.backingScaleFactor > 0 ? g_win.backingScaleFactor : 2.0;
+    NSSize sz = g_view.bounds.size;
+    hwh_metal_resize((int)(sz.width * sc), (int)(sz.height * sc));
+}
 @end
 int hwh_app_open_window(int w, int h, const char *title) {
     ensure_app();
     NSRect r = NSMakeRect(0, 0, w, h);
     g_win = [[NSWindow alloc]
         initWithContentRect:r
-        styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable
+        styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable
         backing:NSBackingStoreBuffered
         defer:NO];
+    g_win.minSize = NSMakeSize(w, h);
+    g_win.collectionBehavior = NSWindowCollectionBehaviorFullScreenPrimary;
     [g_win setTitle:[NSString stringWithUTF8String:title]];
     HWHGameView *v = [[HWHGameView alloc] initWithFrame:r];
     g_win.contentView = v;
@@ -827,12 +838,18 @@ static NSWindow *g_about_win;
 - (void)showAboutFromMenu:(id)sender;
 - (void)openPlayAnalyzer:(id)sender;
 - (void)openAssetExplorer:(id)sender;
+- (void)openVideoExport:(id)sender;
+- (void)toggleLiveRec:(id)sender;
+- (void)openAVSettings:(id)sender;
 @end
 
 @implementation HWHAboutActions
 - (void)showAboutFromMenu:(id)sender { (void)sender; hwh_app_show_about(); }
 - (void)openPlayAnalyzer:(id)sender  { (void)sender; hwh_app_show_play_analyzer(NULL); }
 - (void)openAssetExplorer:(id)sender { (void)sender; hwh_app_show_asset_explorer(); }
+- (void)openVideoExport:(id)sender   { (void)sender; hwh_app_show_video_export(); }
+- (void)toggleLiveRec:(id)sender     { (void)sender; hwh_app_toggle_live_recording(); }
+- (void)openAVSettings:(id)sender    { (void)sender; hwh_app_show_av_settings(); }
 - (void)openRepo:(id)sender {
     (void)sender;
     hwh_app_open_url("https://forge.mitch.science/mitcheffendi/hwh-decompiled");
@@ -1048,6 +1065,21 @@ void hwh_app_set_menu(const hwh_menu_item *items, int n) {
         aeMi.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift;
         aeMi.target = g_about_actions;
         [toolsMenu addItem:aeMi];
+        [toolsMenu addItem:[NSMenuItem separatorItem]];
+        NSMenuItem *veMi = [[NSMenuItem alloc] initWithTitle:@"Export Video (MP4 / WebM)…"
+                                                      action:@selector(openVideoExport:) keyEquivalent:@"E"];
+        veMi.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift;
+        veMi.target = g_about_actions;
+        [toolsMenu addItem:veMi];
+        NSMenuItem *lrMi = [[NSMenuItem alloc] initWithTitle:@"Record Live Theater…"
+                                                      action:@selector(toggleLiveRec:) keyEquivalent:@"r"];
+        lrMi.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagOption;
+        lrMi.target = g_about_actions;
+        [toolsMenu addItem:lrMi];
+        NSMenuItem *avMi = [[NSMenuItem alloc] initWithTitle:@"A/V Enhancements (Upscaling & DSP)…"
+                                                      action:@selector(openAVSettings:) keyEquivalent:@","];
+        avMi.target = g_about_actions;
+        [toolsMenu addItem:avMi];
         toolsItem.submenu = toolsMenu;
         [bar addItem:toolsItem];
         [NSApp setMainMenu:bar];
