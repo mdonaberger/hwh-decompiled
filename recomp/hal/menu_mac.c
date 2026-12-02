@@ -180,6 +180,10 @@ void hwh_menu_pick(int id) {
         hwh_app_open_url("http://www.theatrix.com/hhigh.html");
         return;
     }
+    if (id == 0x3201) {
+        hwh_app_show_about();
+        return;
+    }
     hal_msg_push(hal_main_hwnd(), 0x0111 /* WM_COMMAND */, (uint16_t)id, 0);
 }
 static uint16_t submenu_at(uint16_t hmenu, int pos);

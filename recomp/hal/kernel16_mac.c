@@ -741,6 +741,85 @@ static int probe_file(char *cand, size_t candsz) {
     return 1;
 }
 
+/* ── Layered VFS / Mod & Hollywood-1995 Asset Pack Mounts (R-04 / R-10) ──
+ * Resolution order:
+ *   1. User-registered high-priority mounts (active play mods / user mods / asset edits)
+ *   2. Original Hollywood (1995) asset pack root (RECOMP_HW95_DIR or hollywood95/)
+ *   3. Base game roots (extracted/, iso_extract/, work/hostbuild/game/, guest cwd)
+ */
+#define HWH_MAX_MOUNTS 64
+static struct {
+    char dir[512];
+    int priority;
+    int active;
+} g_vfs_mounts[HWH_MAX_MOUNTS];
+static int g_vfs_nmounts;
+
+int hwh_vfs_add_mount(const char *dir, int priority) {
+    if (!dir || !*dir || g_vfs_nmounts >= HWH_MAX_MOUNTS) return -1;
+    for (int i = 0; i < g_vfs_nmounts; i++) {
+        if (g_vfs_mounts[i].active && strcmp(g_vfs_mounts[i].dir, dir) == 0) {
+            g_vfs_mounts[i].priority = priority;
+            return i;
+        }
+    }
+    int idx = g_vfs_nmounts++;
+    snprintf(g_vfs_mounts[idx].dir, sizeof g_vfs_mounts[idx].dir, "%s", dir);
+    g_vfs_mounts[idx].priority = priority;
+    g_vfs_mounts[idx].active = 1;
+    /* Keep sorted descending by priority (highest priority checked first) */
+    for (int i = idx; i > 0 && g_vfs_mounts[i].priority > g_vfs_mounts[i - 1].priority; i--) {
+        typeof(g_vfs_mounts[0]) tmp = g_vfs_mounts[i];
+        g_vfs_mounts[i] = g_vfs_mounts[i - 1];
+        g_vfs_mounts[i - 1] = tmp;
+    }
+    return idx;
+}
+
+void hwh_vfs_clear_mounts(void) { g_vfs_nmounts = 0; }
+
+int hwh_vfs_mount_count(void) { return g_vfs_nmounts; }
+
+const char *hwh_vfs_mount_dir(int idx) {
+    return (idx >= 0 && idx < g_vfs_nmounts && g_vfs_mounts[idx].active) ? g_vfs_mounts[idx].dir : NULL;
+}
+
+static int vfs_try_mounts(const char **seg, int nseg, char *host, int hostsz) {
+    for (int m = 0; m < g_vfs_nmounts; m++) {
+        if (!g_vfs_mounts[m].active) continue;
+        for (int k = 0; k < nseg; k++) {
+            char cand[512], *w = cand;
+            w += snprintf(cand, sizeof cand, "%s/", g_vfs_mounts[m].dir);
+            for (const char *r = seg[k]; *r && w < cand + sizeof cand - 1; r++)
+                *w++ = (*r == '\\') ? '/' : *r;
+            *w = 0;
+            if (probe_file(cand, sizeof cand)) {
+                fprintf(stderr, "[vfs] mount[%d] \"%s\" -> \"%s\"\n", m, seg[0], cand);
+                snprintf(host, hostsz, "%s", cand);
+                return 1;
+            }
+        }
+    }
+    /* Original Hollywood (1995) asset pack root (R-04) */
+    const char *hw95_roots[2] = { getenv("RECOMP_HW95_DIR"), "hollywood95" };
+    for (int h = 0; h < 2; h++) {
+        if (!hw95_roots[h] || !*hw95_roots[h]) continue;
+        for (int k = 0; k < nseg; k++) {
+            char cand[512], *w = cand;
+            w += snprintf(cand, sizeof cand, "%s/", hw95_roots[h]);
+            for (const char *r = seg[k]; *r && w < cand + sizeof cand - 1; r++)
+                *w++ = (*r == '\\') ? '/' : *r;
+            *w = 0;
+            if (probe_file(cand, sizeof cand)) {
+                fprintf(stderr, "[vfs] hw95 \"%s\" -> \"%s\"\n", seg[0], cand);
+                snprintf(host, hostsz, "%s", cand);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 int map_guest_path(const char *g, char *host, int hostsz) {
     /* strip control bytes (the cmdline play name carries a trailing CR
      * that must not reach the host filename) */
@@ -774,6 +853,7 @@ int map_guest_path(const char *g, char *host, int hostsz) {
     seg[nseg++] = g;
     for (const char *q = g; *q && nseg < 16; q++)
         if ((*q == '\\' || *q == '/') && q[1]) seg[nseg++] = q + 1;
+    if (vfs_try_mounts(seg, nseg, host, hostsz)) return 1;
     static const char *roots[4] = { HWH_DATA_DIR, HWH_CD_DIR, HWH_GAME_DIR, "" };
     char cwd_prefix[520] = "";
     if (hwh_guest_cwd[0]) snprintf(cwd_prefix, sizeof cwd_prefix, "%s/", hwh_guest_cwd);
@@ -1147,6 +1227,42 @@ static void kg_encode(uint16_t v, char *out) {
     uint32_t n = v;
     do { *out++ = KG_ALPHABET[n % 26]; *out++ = ' '; n /= 26; } while (n);
     *out = 0;
+}
+
+static const char *ini_line_next(const char *p);
+static const char *ini_line_value(const char *line, const char *key, char *val, size_t valsz);
+
+/* R-03: Public keygen derivation + ID950 reader for the Unlock modal Auto-Fill button.
+ * Mirrors keygen/keygen.py & seg054_0F4F/10C2/1126/114D/1215 exactly. */
+int hwh_keygen_derive(const char *challenge, char *out, size_t outsz) {
+    if (!challenge || !out || outsz < 8) return 0;
+    uint32_t dec = kg_decode(challenge);
+    uint16_t resp = kg_response(dec);
+    char tmp[32];
+    kg_encode(resp, tmp);
+    size_t len = strlen(tmp);
+    while (len > 0 && tmp[len - 1] == ' ') tmp[--len] = 0;
+    snprintf(out, outsz, "%s", tmp);
+    return len > 0 ? 1 : 0;
+}
+
+int hwh_read_id950(char *out, size_t outsz) {
+    if (!out || outsz < 4) return 0;
+    out[0] = 0;
+    char path[320];
+    snprintf(path, sizeof path, "%s/theatrix.ini", HWH_GAME_DIR);
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    char buf[4096];
+    size_t n = fread(buf, 1, sizeof buf - 1, f);
+    fclose(f);
+    buf[n] = 0;
+    int in_cvpp = 0;
+    for (const char *p = buf; *p; p = ini_line_next(p)) {
+        if (*p == '[') in_cvpp = strncasecmp(p, "[CVPP]", 6) == 0;
+        else if (in_cvpp && ini_line_value(p, "ID950", out, outsz)) return 1;
+    }
+    return 0;
 }
 
 static const char *ini_line_next(const char *p) {

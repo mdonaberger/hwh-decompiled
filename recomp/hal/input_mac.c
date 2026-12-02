@@ -158,6 +158,8 @@ void hwh_input_mouse(int kind, int x, int y, int buttons, int modifiers) {
     if (kind == HWH_MOUSE_DOWN || kind == HWH_MOUSE_UP) g_left = kind == HWH_MOUSE_DOWN;
     else if (kind == HWH_MOUSE_MOVE) g_left = buttons != 0;
     if (kind == HWH_MOUSE_RDOWN || kind == HWH_MOUSE_RUP) g_right = kind == HWH_MOUSE_RDOWN;
+    { extern int hwh_unlock_button_mouse(int kind, int x, int y);
+      if (hwh_unlock_button_mouse(kind, x, y)) return; }
 
     uint16_t hwnd = g_main_hwnd;
     int lx = x, ly = y;

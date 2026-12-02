@@ -19,10 +19,14 @@
 #import <ImageIO/ImageIO.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#include <unistd.h>
+#include <ctype.h>
 
 #include "app_shell.h"
 extern "C" {
 #include "../hal/input_mac.h"
+extern int hwh_keygen_derive(const char *challenge, char *out, size_t outsz);
+extern int hwh_read_id950(char *out, size_t outsz);
 }
 
 static NSWindow *g_win;
@@ -373,6 +377,31 @@ static int (*g_dlg_on_button)(int id);
     int r = g_dlg_on_button ? g_dlg_on_button(self.command) : self.command;
     if (r >= 0) { g_dlg_result = r; [NSApp stopModal]; }
 }
+- (void)autoFillUnlock:(id)sender {
+    (void)sender;
+    char chal[64] = "";
+    for (NSUInteger k = 0; k < g_dlg_fields.count; k++) {
+        NSString *v = [g_dlg_fields[k].stringValue stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (v.length >= 3 && v.length <= 12) {
+            const char *s = v.UTF8String;
+            int letters = 0, ok = 1;
+            for (const char *p = s; p && *p; p++) {
+                if (*p == ' ') continue;
+                if (strchr("2BCD3FGH4JKLMN5PQRST67W8YZ", toupper((unsigned char)*p))) letters++;
+                else { ok = 0; break; }
+            }
+            if (ok && letters >= 3 && letters <= 5) { snprintf(chal, sizeof chal, "%s", s); break; }
+        }
+    }
+    if (!chal[0]) hwh_read_id950(chal, sizeof chal);
+    char key[32] = "";
+    if (hwh_keygen_derive(chal, key, sizeof key)) {
+        if (g_dlg_edits.count > 0)
+            g_dlg_edits[0].stringValue = [NSString stringWithUTF8String:key];
+        int r = g_dlg_on_button ? g_dlg_on_button(1 /* IDOK */) : 1;
+        if (r >= 0) { g_dlg_result = r; [NSApp stopModal]; }
+    }
+}
 @end
 
 void hwh_app_dialog_begin(const char *title, const struct hwh_dlg_item *items, int n) {
@@ -427,6 +456,18 @@ void hwh_app_dialog_begin(const char *title, const struct hwh_dlg_item *items, i
                 [cv addSubview:b];
                 [g_dlg_targets addObject:t];
             }
+        }
+        /* R-03: If this native RT_DIALOG is an Unlock dialog, add one-click Auto-Fill Key & Unlock */
+        if (title && (strcasestr(title, "unlock") != NULL) && g_dlg_edits.count > 0) {
+            NSButton *af = [[NSButton alloc] initWithFrame:NSMakeRect(12, 10, 165, 24)];
+            af.title = @"Auto-Fill Key & Unlock";
+            af.bezelStyle = NSBezelStyleRounded;
+            HWHDialogButton *t = [HWHDialogButton new];
+            t.command = 1;
+            af.target = t;
+            af.action = @selector(autoFillUnlock:);
+            [cv addSubview:af];
+            [g_dlg_targets addObject:t];
         }
         [p center];
         [NSApp activateIgnoringOtherApps:YES];
@@ -771,6 +812,202 @@ static void build_menu(NSMenu *m, const hwh_menu_item *items, int n) {
     }
 }
 
+/* ── R-02: Native 'About Hollywood High Recompilation' Window ── */
+static NSWindow *g_about_win;
+
+@interface HWHAboutActions : NSObject
+- (void)openRepo:(id)sender;
+- (void)openHelp:(id)sender;
+- (void)openLicense:(id)sender;
+- (void)openDataFolder:(id)sender;
+- (void)openLogsFolder:(id)sender;
+- (void)closeAbout:(id)sender;
+- (void)showAboutFromMenu:(id)sender;
+@end
+
+@implementation HWHAboutActions
+- (void)showAboutFromMenu:(id)sender { (void)sender; hwh_app_show_about(); }
+- (void)openRepo:(id)sender {
+    (void)sender;
+    hwh_app_open_url("https://forge.mitch.science/mitcheffendi/hwh-decompiled");
+}
+- (void)openHelp:(id)sender {
+    (void)sender;
+    char cwd[512] = "";
+    if (!getcwd(cwd, sizeof cwd)) strcpy(cwd, ".");
+    char url[768];
+    snprintf(url, sizeof url, "file://%s/recomp/app/hollywd-help.html", cwd);
+    hwh_app_open_url(url);
+}
+- (void)openLicense:(id)sender {
+    (void)sender;
+    NSAlert *a = [NSAlert new];
+    a.messageText = @"Preservation Notice & License Disclaimer";
+    a.informativeText =
+        @"Hollywood High (1996) was originally created and published by Theatrix Interactive, Inc., "
+        @"which ceased operations decades ago. By every practical measure, the original software is "
+        @"abandonware: out of print for nearly 30 years and unplayable on modern operating systems "
+        @"without legacy emulation.\n\n"
+        @"The Hollywood High Recompilation Project is a strictly non-commercial fan preservation "
+        @"effort (\"share and share alike\"). All clean-room host HAL code, SoftVoice TTS sidecar, "
+        @"and creator tools are provided for historical preservation and creative play.\n\n"
+        @"Repository: https://forge.mitch.science/mitcheffendi/hwh-decompiled";
+    a.alertStyle = NSAlertStyleInformational;
+    [a addButtonWithTitle:@"OK"];
+    if (g_about_win) [a beginSheetModalForWindow:g_about_win completionHandler:nil];
+    else [a runModal];
+}
+- (void)openDataFolder:(id)sender {
+    (void)sender;
+    NSString *appSup = [@"~/Library/Application Support/Hollywood High" stringByExpandingTildeInPath];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *target = [fm fileExistsAtPath:appSup] ? appSup : [fm currentDirectoryPath];
+    [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:target isDirectory:YES]];
+}
+- (void)openLogsFolder:(id)sender {
+    (void)sender;
+    NSString *logs = [@"~/Library/Logs/Hollywood High" stringByExpandingTildeInPath];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    if (![fm fileExistsAtPath:logs])
+        [fm createDirectoryAtPath:logs withIntermediateDirectories:YES attributes:nil error:nil];
+    [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:logs isDirectory:YES]];
+}
+- (void)closeAbout:(id)sender {
+    (void)sender;
+    if (g_about_win) [g_about_win close];
+}
+@end
+static HWHAboutActions *g_about_actions;
+
+static NSImage *load_about_icon(void) {
+    NSImage *img = [NSApp applicationIconImage];
+    if (img && img.size.width >= 32) return img;
+    static const char *paths[] = {
+        "extracted/ICONS/progicon_32x32_4bpp.bmp",
+        "../extracted/ICONS/progicon_32x32_4bpp.bmp",
+        NULL
+    };
+    for (int i = 0; paths[i]; i++) {
+        NSString *p = [NSString stringWithUTF8String:paths[i]];
+        if ([[NSFileManager defaultManager] fileExistsAtPath:p]) {
+            NSImage *loaded = [[NSImage alloc] initWithContentsOfFile:p];
+            if (loaded) return loaded;
+        }
+    }
+    return [NSImage imageNamed:NSImageNameApplicationIcon];
+}
+
+void hwh_app_show_about(void) {
+    @autoreleasepool {
+        ensure_app();
+        if (!g_about_actions) g_about_actions = [HWHAboutActions new];
+        if (g_about_win) {
+            [g_about_win makeKeyAndOrderFront:nil];
+            if (!g_background()) [NSApp activateIgnoringOtherApps:YES];
+            return;
+        }
+        const CGFloat W = 540, H = 430;
+        NSWindow *w = [[NSWindow alloc]
+            initWithContentRect:NSMakeRect(0, 0, W, H)
+            styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable
+            backing:NSBackingStoreBuffered defer:NO];
+        w.title = @"About Hollywood High Recompilation";
+        w.releasedWhenClosed = NO;
+        NSView *cv = w.contentView;
+
+        /* Header icon + title + version metadata */
+        NSImageView *iv = [[NSImageView alloc] initWithFrame:NSMakeRect(22, H - 92, 64, 64)];
+        iv.image = load_about_icon();
+        iv.imageScaling = NSImageScaleProportionallyUpOrDown;
+        [cv addSubview:iv];
+
+        NSTextField *title = [NSTextField labelWithString:@"Hollywood High Recompilation"];
+        title.frame = NSMakeRect(100, H - 52, W - 120, 28);
+        title.font = [NSFont boldSystemFontOfSize:19];
+        [cv addSubview:title];
+
+#if defined(__aarch64__) || defined(__arm64__)
+        NSString *arch = @"macOS arm64 (Apple Silicon) · Metal + AppKit HAL";
+#else
+        NSString *arch = @"macOS x86_64 · Metal + AppKit HAL";
+#endif
+        NSTextField *ver = [NSTextField labelWithString:
+            [NSString stringWithFormat:@"Version 0.9.1 (recomp-enhanced) · %@\nSoftVoice Clean-Room TTS Sidecar v2.0 (sv-session)", arch]];
+        ver.frame = NSMakeRect(100, H - 92, W - 120, 36);
+        ver.font = [NSFont systemFontOfSize:11.5];
+        ver.textColor = [NSColor secondaryLabelColor];
+        [cv addSubview:ver];
+
+        /* Summary box */
+        NSTextField *summary = [NSTextField wrappingLabelWithString:
+            @"Static binary lifting of the original 1996 16-bit Windows executables "
+            @"(HH16.EXE, MAIN16.DLL, UNMAIN16.DLL) paired with a native macOS / Linux / Windows HAL, "
+            @"a clean-room SoftVoice text-to-speech synthesizer, and modern creator & preservation tooling."];
+        summary.frame = NSMakeRect(22, H - 166, W - 44, 58);
+        summary.font = [NSFont systemFontOfSize:12.5];
+        [cv addSubview:summary];
+
+        /* Clickable Repository Link */
+        NSButton *repoBtn = [[NSButton alloc] initWithFrame:NSMakeRect(22, H - 196, W - 44, 24)];
+        repoBtn.bordered = NO;
+        repoBtn.alignment = NSTextAlignmentLeft;
+        NSMutableAttributedString *link = [[NSMutableAttributedString alloc]
+            initWithString:@"Repository: https://forge.mitch.science/mitcheffendi/hwh-decompiled"];
+        NSRange urlRange = [link.string rangeOfString:@"https://forge.mitch.science/mitcheffendi/hwh-decompiled"];
+        [link addAttributes:@{ NSFontAttributeName: [NSFont systemFontOfSize:12],
+                               NSForegroundColorAttributeName: [NSColor labelColor] }
+                      range:NSMakeRange(0, link.length)];
+        [link addAttributes:@{ NSForegroundColorAttributeName: [NSColor linkColor],
+                               NSUnderlineStyleAttributeName: @(NSUnderlineStyleSingle) }
+                      range:urlRange];
+        repoBtn.attributedTitle = link;
+        repoBtn.target = g_about_actions;
+        repoBtn.action = @selector(openRepo:);
+        [cv addSubview:repoBtn];
+
+        /* Preservation & Abandonware Note box */
+        NSBox *presBox = [[NSBox alloc] initWithFrame:NSMakeRect(22, 72, W - 44, 152)];
+        presBox.title = @"Preservation & Abandonware Note";
+        presBox.boxType = NSBoxPrimary;
+        NSTextField *pres = [NSTextField wrappingLabelWithString:
+            @"Hollywood High (1996, Theatrix Interactive) is abandonware by every practical measure — "
+            @"out of print for decades, original publisher long defunct, and inaccessible on modern "
+            @"operating systems without legacy emulation.\n\n"
+            @"This fan preservation project is strictly non-commercial (\"share and share alike\"), "
+            @"created to keep a beloved 1990s storytelling studio alive and playable for future generations."];
+        pres.frame = NSMakeRect(10, 8, W - 76, 114);
+        pres.font = [NSFont systemFontOfSize:11.5];
+        pres.textColor = [NSColor secondaryLabelColor];
+        [presBox.contentView addSubview:pres];
+        [cv addSubview:presBox];
+
+        /* Quick-link action buttons */
+        struct { const char *label; SEL sel; CGFloat x; CGFloat bw; } btns[] = {
+            { "Help Viewer",   @selector(openHelp:),       22,  100 },
+            { "License…",      @selector(openLicense:),   128,   88 },
+            { "User Data",     @selector(openDataFolder:),222,   96 },
+            { "Logs Folder",   @selector(openLogsFolder:),324,  100 },
+            { "Close",         @selector(closeAbout:),    W - 94, 72 },
+        };
+        for (unsigned i = 0; i < sizeof btns / sizeof btns[0]; i++) {
+            NSButton *b = [[NSButton alloc] initWithFrame:NSMakeRect(btns[i].x, 22, btns[i].bw, 28)];
+            b.title = [NSString stringWithUTF8String:btns[i].label];
+            b.bezelStyle = NSBezelStyleRounded;
+            b.target = g_about_actions;
+            b.action = btns[i].sel;
+            if (i == 4) b.keyEquivalent = @"\r";
+            [cv addSubview:b];
+        }
+
+        g_about_win = w;
+        [w center];
+        if (!g_background()) {
+            [w makeKeyAndOrderFront:nil];
+            [NSApp activateIgnoringOtherApps:YES];
+        }
+    }
+}
+
 void hwh_app_set_menu(const hwh_menu_item *items, int n) {
     @autoreleasepool {
         ensure_app();
@@ -780,6 +1017,13 @@ void hwh_app_set_menu(const hwh_menu_item *items, int n) {
         NSMenuItem *appItem = [NSMenuItem new];
         NSMenu *appMenu = [NSMenu new];
         appMenu.title = @"Hollywood High";
+        if (!g_about_actions) g_about_actions = [HWHAboutActions new];
+        NSMenuItem *aboutMi = [[NSMenuItem alloc] initWithTitle:@"About Hollywood High"
+                                                         action:@selector(showAboutFromMenu:)
+                                                  keyEquivalent:@""];
+        aboutMi.target = g_about_actions;
+        [appMenu addItem:aboutMi];
+        [appMenu addItem:[NSMenuItem separatorItem]];
         [appMenu addItem:[[NSMenuItem alloc] initWithTitle:@"Quit Hollywood High"
                                                   action:@selector(terminate:) keyEquivalent:@"q"]];
         appItem.submenu = appMenu;

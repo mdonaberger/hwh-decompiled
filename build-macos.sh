@@ -105,7 +105,27 @@ compile_every() {             # compile_every PATTERN... — in parallel; any fa
     for p in "${pids[@]}"; do wait "$p" || fail=1; done
     [ "$fail" = 0 ] || die "compile errors (above)"
 }
-compile_every work/recomp/src/*.c
+LIFT_CACHE="work/macos-build/lift-cache"
+if [ "$DO_LIFT" = 1 ]; then rm -rf "$LIFT_CACHE"; fi
+mkdir -p "$LIFT_CACHE"
+LIFT_NEED=()
+for f in work/recomp/src/*.c; do
+    obj="$LIFT_CACHE/$(basename "${f%.c}").o"
+    if [ ! -f "$obj" ] || [ "$f" -nt "$obj" ]; then LIFT_NEED+=("$f"); fi
+done
+if [ ${#LIFT_NEED[@]} -gt 0 ]; then
+    echo "   compiling ${#LIFT_NEED[@]} lifted sources (cached in $LIFT_CACHE)"
+    pids=()
+    for f in "${LIFT_NEED[@]}"; do
+        clang -c $FLAGS $INC "$f" -o "$LIFT_CACHE/$(basename "${f%.c}").o" &
+        pids+=($!)
+    done
+    fail=0
+    for p in "${pids[@]}"; do wait "$p" || fail=1; done
+    [ "$fail" = 0 ] || die "lifted compile errors (above)"
+else
+    echo "   reusing $NLIFT cached lifted objects from $LIFT_CACHE"
+fi
 HAL_SRC=""
 for f in recomp/hal/*.c; do case "$f" in */svtran_lift.c) ;; *) HAL_SRC="$HAL_SRC $f" ;; esac; done
 compile_every $HAL_SRC recomp/game.c recomp/app/main_arm64.c recomp/app/splash.c
@@ -116,15 +136,18 @@ echo "== compile: the SoftVoice translator, lifted beside the game"
 svtran_compile "$OUT"
 svtran_wait "$OUT"
 
-echo "== compile: the AppKit shell, the Metal presenter"
-clang -c -O0 -w -DRECOMP_IRQ -DRECOMP_WATCH_SP -fobjc-arc $INC recomp/app/app_shell.mm -o "$OUT/app_shell.o"
-clang -c -O0 -w -DRECOMP_IRQ -DRECOMP_WATCH_SP -fobjc-arc $INC -Irecomp/present recomp/present/metal_present.mm -o "$OUT/metal_present.o"
-
+echo "== compile: the AppKit shell, tools, and Metal presenter"
+for mm in recomp/app/*.mm; do
+    clang -c -O0 -w -DRECOMP_IRQ -DRECOMP_WATCH_SP -fobjc-arc $INC -Irecomp/present "$mm" -o "$OUT/$(basename "${mm%.mm}").o" &
+done
+clang -c -O0 -w -DRECOMP_IRQ -DRECOMP_WATCH_SP -fobjc-arc $INC -Irecomp/present recomp/present/metal_present.mm -o "$OUT/metal_present.o" &
+wait || die "ObjC++ compile errors (above)"
 echo "== link"
-if ! clang -o "$APP_STAGE/Contents/MacOS/hwh16" "$OUT"/*.o \
+if ! clang -o "$APP_STAGE/Contents/MacOS/hwh16" "$LIFT_CACHE"/*.o "$OUT"/*.o \
      -framework Metal -framework AppKit -framework Foundation -framework QuartzCore \
      -framework CoreGraphics -framework CoreText -framework AudioToolbox -framework CoreAudio \
-     -framework UniformTypeIdentifiers \
+     -framework UniformTypeIdentifiers -framework AVFoundation -framework CoreMedia \
+     -framework CoreVideo -framework Security \
      -lc++ -lz -Wl,-stack_size,0x20000000 > "$OUT/link.log" 2>&1; then
     grep -v alignment "$OUT/link.log" || true
     die "link errors (above)"

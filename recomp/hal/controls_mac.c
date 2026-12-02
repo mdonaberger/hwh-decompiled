@@ -2298,6 +2298,156 @@ static int is_panel(struct ctl *c) {
     return hal_win_get(c->hwnd, &w) && class_is(&w, "static");
 }
 
+/* ── R-03: One-Click "Auto-Fill & Unlock" button on the Unlock modal ──
+ * Detects when UNMAIN16's "Your Secret Code / Your Key" challenge screen is
+ * visible, renders a crisp native-styled Mac button beside the key field,
+ * reads the displayed 4-char challenge (or theatrix.ini ID950), computes the
+ * exact 3-char completion key via hwh_keygen_derive(), populates the edit box,
+ * and presses OK so the lifted engine walks through verification & celebration. */
+extern int hwh_keygen_derive(const char *challenge, char *out, size_t outsz);
+extern int hwh_read_id950(char *out, size_t outsz);
+static int dlg_press(uint16_t hdlg, uint16_t want_h, const char *caption, uint16_t id);
+
+static struct {
+    int active;
+    int pressed;
+    int rx, ry, rw, rh;         /* button rect in 640x460 client space */
+    uint16_t dlg_hwnd;
+    uint16_t edit_hwnd;
+    uint16_t ok_hwnd;
+    uint16_t chal_hwnd;
+    char challenge[32];
+} g_unlock_btn;
+
+static int is_base26_challenge(const char *s) {
+    if (!s || !*s) return 0;
+    static const char *alpha = "2BCD3FGH4JKLMN5PQRST67W8YZ";
+    int chars = 0;
+    for (const char *p = s; *p; p++) {
+        if (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') continue;
+        if (!strchr(alpha, toupper((unsigned char)*p))) return 0;
+        chars++;
+    }
+    return chars >= 3 && chars <= 5;
+}
+
+static void unlock_btn_probe(void) {
+    g_unlock_btn.active = 0;
+    int n = hal_win_count();
+    for (int i = 0; i < n; i++) {
+        struct hal_win d;
+        uint16_t dh = hal_win_hwnd((uint16_t)i);
+        if (!hal_win_get(dh, &d) || !d.visible) continue;
+        uint16_t ok_h = 0, later_h = 0, edit_h = 0, chal_h = 0;
+        struct hal_win edit_w;
+        memset(&edit_w, 0, sizeof edit_w);
+        char chal_txt[32] = "";
+        for (int j = 0; j < n; j++) {
+            struct hal_win c;
+            uint16_t ch = hal_win_hwnd((uint16_t)j);
+            if (!hal_win_get(ch, &c) || !c.visible || c.parent != dh) continue;
+            if (class_is(&c, "button")) {
+                if (!strcasecmp(c.title, "OK") || !strcasecmp(c.title, "&OK")) ok_h = ch;
+                else if (strstr(c.title, "later") || strstr(c.title, "Later")) later_h = ch;
+            } else if (class_is(&c, "edit")) {
+                edit_h = ch;
+                edit_w = c;
+            } else if (class_is(&c, "static")) {
+                if (is_base26_challenge(c.title)) {
+                    chal_h = ch;
+                    snprintf(chal_txt, sizeof chal_txt, "%s", c.title);
+                }
+            }
+        }
+        if (ok_h && later_h && edit_h) {
+            int ax = d.x + edit_w.x, ay = d.y + edit_w.y;
+            if (dh == g_main_hwnd) { ax = edit_w.x; ay = edit_w.y; }
+            int bw = 132, bh = 22;
+            int bx = ax + edit_w.w + 10;
+            int by = ay + (edit_w.h - bh) / 2;
+            if (bx + bw > 630) bx = 630 - bw;
+            if (by < 10) by = 10;
+            g_unlock_btn.active = 1;
+            g_unlock_btn.rx = bx; g_unlock_btn.ry = by;
+            g_unlock_btn.rw = bw; g_unlock_btn.rh = bh;
+            g_unlock_btn.dlg_hwnd = dh;
+            g_unlock_btn.edit_hwnd = edit_h;
+            g_unlock_btn.ok_hwnd = ok_h;
+            g_unlock_btn.chal_hwnd = chal_h;
+            snprintf(g_unlock_btn.challenge, sizeof g_unlock_btn.challenge, "%s", chal_txt);
+            return;
+        }
+    }
+}
+
+static void unlock_btn_draw(uint8_t *dst, int W, int H) {
+    unlock_btn_probe();
+    if (!g_unlock_btn.active) return;
+    int bw = g_unlock_btn.rw, bh = g_unlock_btn.rh;
+    uint8_t pix[160 * 32], own[160 * 32];
+    memset(pix, C_WHITE, sizeof pix);
+    memset(own, 0, sizeof own);
+    struct pic p = { pix, bw, bh, own };
+    mac_button(p, 0, 0, bw, bh, g_unlock_btn.pressed);
+    hwh_font_t *f = hwh_font_open("Geneva", -12, 700, 0, 0);
+    const char *label = "Auto-Fill & Unlock";
+    if (f) {
+        int adv = hwh_font_extent(f, (const uint8_t *)label, (int)strlen(label));
+        pic_text(p, (bw - adv) / 2, 3, label, f, C_BLACK, bw - 4);
+    }
+    for (int r = 0; r < bh; r++) {
+        int py = g_unlock_btn.ry + r;
+        if (py < 0 || py >= H || py >= 460) continue;
+        for (int c = 0; c < bw; c++) {
+            int px = g_unlock_btn.rx + c;
+            if (px < 0 || px >= W || px >= 640) continue;
+            if (!own[r * bw + c]) continue;
+            size_t di = (size_t)py * W + px;
+            dst[di] = pix[r * bw + c];
+            g_bank[di] = 1;
+        }
+    }
+}
+
+int hwh_unlock_button_mouse(int kind, int x, int y) {
+    unlock_btn_probe();
+    if (!g_unlock_btn.active) { g_unlock_btn.pressed = 0; return 0; }
+    int in = x >= g_unlock_btn.rx && x < g_unlock_btn.rx + g_unlock_btn.rw &&
+             y >= g_unlock_btn.ry && y < g_unlock_btn.ry + g_unlock_btn.rh;
+    if (kind == 1 /* HWH_MOUSE_DOWN */ && in) {
+        g_unlock_btn.pressed = 1;
+        return 1;
+    }
+    if (kind == 0 /* HWH_MOUSE_MOVE */ && g_unlock_btn.pressed) {
+        return 1;
+    }
+    if (kind == 2 /* HWH_MOUSE_UP */ && g_unlock_btn.pressed) {
+        g_unlock_btn.pressed = 0;
+        if (in) {
+            char chal[64] = "";
+            if (g_unlock_btn.challenge[0])
+                snprintf(chal, sizeof chal, "%s", g_unlock_btn.challenge);
+            else
+                hwh_read_id950(chal, sizeof chal);
+            char key[32] = "";
+            if (hwh_keygen_derive(chal, key, sizeof key)) {
+                struct ctl *ec = ctl_of(g_unlock_btn.edit_hwnd);
+                if (ec) {
+                    free(ec->etext);
+                    ec->etext = strdup(key);
+                    ec->caret = ec->anchor = (int)strlen(key);
+                    ec->top = 0;
+                    ec->dirty = 1;
+                }
+                fprintf(stderr, "[unlock] auto-fill challenge=\"%s\" -> key=\"%s\", pressing OK\n", chal, key);
+                dlg_press(g_unlock_btn.dlg_hwnd, g_unlock_btn.ok_hwnd, NULL, 0);
+            }
+        }
+        return 1;
+    }
+    return 0;
+}
+
 static void hwh_chrome_pass(uint8_t *dst, int W, int H);
 
 int hwh_controls_composite(uint8_t *dst, int W, int H) {
@@ -2349,6 +2499,7 @@ int hwh_controls_composite(uint8_t *dst, int W, int H) {
         struct ctl *c = &g_ctl[order[k]];
         if (place(c, dst, W, H, 1)) placed++;
     }
+    unlock_btn_draw(dst, W, H);
     return placed;
 }
 

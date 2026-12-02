@@ -13,7 +13,7 @@
 
 #include "../hal/font_mac.h"
 
-struct bm_glyph { uint8_t adv; int8_t bx; uint8_t by, h, w; const uint8_t *rows; };
+struct bm_glyph { uint8_t adv; int8_t bx, by; uint8_t h, w; const uint8_t *rows; };
 struct bm_face  { int ascent, descent; struct bm_glyph g[256]; uint8_t *data; };
 
 struct hwh_font {
@@ -84,7 +84,7 @@ static HDC scratch_dc(void) {
 }
 
 static hwh_font_t *open_bitmap(const char *file, int underline) {
-    static struct { char key[64]; hwh_font_t *f; } cache[8];
+    static struct { char key[64]; hwh_font_t *f; } cache[32];
     char key[64];
     snprintf(key, sizeof key, "%s|%d", file, !!underline);
     for (unsigned i = 0; i < sizeof cache / sizeof cache[0]; i++)
@@ -117,7 +117,7 @@ static hwh_font_t *open_bitmap(const char *file, int underline) {
     for (uint32_t i = 0; i < count && p + 6 <= end; i++) {
         struct bm_glyph g;
         unsigned code = p[0];
-        g.adv = p[1]; g.bx = (int8_t)p[2]; g.by = p[3]; g.h = p[4]; g.w = p[5];
+        g.adv = p[1]; g.bx = (int8_t)p[2]; g.by = (int8_t)p[3]; g.h = p[4]; g.w = p[5];
         p += 6;
         size_t bytes = (size_t)g.h * ((g.w + 7) / 8);
         if (p + bytes > end) break;
@@ -201,6 +201,21 @@ hwh_font_t *hwh_font_open(const char *face, int lf_height, int weight,
         const char *bm_file = (lf_height == -9 || lf_height == 9) ? "geneva10.bin" : "geneva12-bold.bin";
         hwh_font_t *bf = open_bitmap(bm_file, underline);
         if (bf) return bf;
+    }
+
+    /* R-01: Script editor & caption serif bitmap strikes (shared GVB1 with macOS/Linux). */
+    if ((strstr(low, "serif") && !strstr(low, "sans")) ||
+        strstr(low, "times") || strstr(low, "newyork")) {
+        int apx = lf_height < 0 ? -lf_height : lf_height;
+        if (apx == 11 || apx == 12 || apx == 14) {
+            int is_bold = weight >= 600;
+            const char *sty = is_bold ? (italic ? "-bolditalic" : "-bold")
+                                      : (italic ? "-italic" : "");
+            char bm_file[48];
+            snprintf(bm_file, sizeof bm_file, "times%d%s.bin", apx, sty);
+            hwh_font_t *bf = open_bitmap(bm_file, underline);
+            if (bf) return bf;
+        }
     }
 
     const WCHAR *win_face = L"Comic Sans 10px";

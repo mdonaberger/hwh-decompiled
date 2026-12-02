@@ -52,21 +52,30 @@ Parsed with the format string `"Header: %hd %ld %ld %hd %hd %hd %hd %hd %hd"`
 
 | Position | Field | Example (demo) | Meaning |
 |----------|-------|----------------|---------|
-| 0 | version | `110` | File format version (always 110 in known files) |
-| 1 | totalLength | `3047` | Total byte length of the chunk text section(s) |
-| 2 | chunkLength | `237` | Length of the first chunk's text |
+| 0 | version | `110` (or `100`) | File format version: **`100`** = original *Hollywood* (1995), **`110`** = *Hollywood High* (1996) |
+| 1 | mapOffset | `3047` | Byte offset from file start to the active `Map:` record (in-place saves like `philned.hhi` / `bioclass.hhi` may point to an earlier offset while updated `Char:`/`Chunk:` blocks are appended after it) |
+| 2 | mapLength | `237` | Byte length of the active `Map:` record (including trailing CRLF) |
 | 3 | sceneId | `5` | Scene/background resource index |
 | 4 | reserved | `0` | Always 0 |
-| 5 | numChars | `13` | Number of character definitions that follow |
-| 6 | flag | `1` | Unknown flag (always 1) |
+| 5 | numChars | `13` (v110) / `11` (v100) | Number of active character slots (`0` = Narrator + 10 animal cast in v100 or 12 human cast in v110) |
+| 6 | flag | `1` | Format flag (always 1) |
 | 7 | reserved | `0` | Always 0 |
 | 8 | reserved | `0` | Always 0 |
 
-After the 9th field, the line contains a **reserved padding block** filled with
-`0xF1` bytes (93 bytes in observed files), terminated by CRLF. This is a
-fixed-size metadata buffer the engine reads into but does not populate in
-user-authored plays.
+The entire `Header:` record is fixed-width (**128 bytes** including CRLF, so the first `Char:` record always begins at byte offset `128`). After the 9th field and a NUL terminator (`0x00`), the remaining padding bytes to byte 126 hold uninitialized buffer residue from the serializer (`0xF1` on Mac debug builds, `0x51` on Win16, or stale fragments of prior `Map:`/`Chunk:` writes). Readers must stop parsing header fields after the 9th integer and jump to byte offset `mapOffset` (or line 2) rather than assuming a uniform padding byte.
 
+### Version 100 (*Hollywood*, 1995) vs Version 110 (*Hollywood High*, 1996)
+
+Audited byte-for-byte across all 4 corpus v100 plays (`jjfood.hhi`, `Brndead.hhi`, `hippie.hhi`, `philned.hhi`) and 3 v110 plays (`demo.hhi`, `bioclass.hhi`, `005.hhi`):
+
+| Dimension | Version `100` (*Hollywood*, 1995) | Version `110` (*Hollywood High*, 1996) |
+|-----------|------------------------------------|----------------------------------------|
+| Cast size (`numChars`) | **11** (slot 0 Narrator + 10 animal cast: Larry, Sid, Tiffanie, Artie, Charlotte, Chuck, Billie, JJ, Bev, Lucille) | **13** (slot 0 Narrator + 12 human cast: Gus, Lilly, Matt, Jenny, Susan, Gary, Ruth, Glenn, Baby, Stella, Anna, Mr. Sternwell) |
+| `Char:` field 7 | Non-zero character/voice flags (`0`, `1`, `2`; e.g., Sid=`2`, Bev=`1`, Lucille=`2`) | Always `0` |
+| Opening shot + title | Opcode `8`: `<< 8 sceneId style title\0 count (slot x y)×count >>` | Opcode `18` (`<< 18 sceneId count (slot x y z pose mood)×count >>`) + opcode `9` (`<< 9 style \rTitle\0 align >>`) |
+| Talk-state / action-band opcodes | Emits opcode `12` (`<< 12 slot 1\|2 >>`) on speech boundaries and opcode `14` (`<< 14 1 flag >>`) | Uses opcode `19` (`<< 19 slot state >>`) |
+| Registration gate (`MAIN16.DLL`) | Refused by stock unregistered `HH16` (`seg023_038B` checks version word `100`; throws Borland C++ exceptions in file factory `seg010_0DD3` unless `[CVPP] ID950/ID951` is valid in `theatrix.ini`) | Opens unconditionally |
+| Asset mounting & remapping | Recomp mounts original *Hollywood* (1995) `.RF` packs when present (`hollywood95/` or `RECOMP_HW95_DIR`), and gracefully maps cast/scenes/voices onto *Hollywood High* assets via the unlocked engine when absent | Native *Hollywood High* `.RF` packs (`iso_extract/`) |
 ---
 
 ## 2. Character definitions
@@ -218,22 +227,15 @@ Each slot is parsed with `"%02d%02d%04d%2d%02d%02d%02d"` (symbol
 | 2 | charId | `0` | Which character this text belongs to |
 | 3 | slotType | `1` | Content type (see below) |
 
-### Slot types
+### Slot types & Random-Access Allocator Semantics
 
 | Type | Meaning |
 |------|---------|
-| `1` | Character speech (text spoken by the named actor) |
-| `2` | Narration / scene description (charId 0) |
-| `4` | Sentinel / end marker (startOffset = `-1`) |
+| `1` | `Char:` character record at byte offset `startOffset` (length `length`, slot `charId`) |
+| `2` | `Chunk:` screenplay body at byte offset `startOffset` (length `length`, chunk `charId`) |
+| `4` | Sentinel / end-of-map marker (`startOffset = -1`, `length` = file/map marker) |
 
-The final slot is always `<< -1 length 0 4 >>` — a sentinel marking the end of
-the index. The `length` here is the remaining unparsed bytes.
-
-The first character-definition slots (type 1) typically map one per actor,
-establishing their initial text block. The large type-2 slot covers the main
-narration/script body. The Map enables the engine to quickly locate which
-character "owns" any given position in the text for cursor highlighting and
-playback.
+The engine uses the active `Map:` (at byte offset `Header.mapOffset`) as a random-access record table inside the `.hhi` file. On incremental saves (as seen in `philned.hhi` and `bioclass.hhi`), modified `Char:` or `Chunk:` blocks may be appended after `Map:` and the corresponding `Map:` entry updated to point to the new offset, leaving obsolete older `Char:` / `Map:` records dead in the file. Readers resolving records via the active `Map:` at `Header.mapOffset` always recover the exact live cast and script without duplicate slots.
 
 ---
 

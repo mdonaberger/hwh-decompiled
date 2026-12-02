@@ -127,6 +127,9 @@ int hwh_app_file_dialog(int save, const char *title, const char *name, const cha
  * A background run (RECOMP_BACKGROUND=1) only logs it. 0 = handed over. */
 int hwh_app_open_url(const char *url);
 
+/* R-02: Native 'About Hollywood High Recompilation' window (AppKit/GTK/Win32). */
+void hwh_app_show_about(void);
+
 /* ── Printing ──
  * The Win16 Print dialog as macOS's own: the print panel (printer, copies,
  * page range) or, for `setup`, the page setup sheet. The printer chosen

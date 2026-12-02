@@ -481,6 +481,7 @@ Adobe Premiere Pro Audio Previews/
 *.hex
 *.elf
 *.bin
+!fonts/*.bin
 *.eep
 
 # KiCad / Gerber temp files

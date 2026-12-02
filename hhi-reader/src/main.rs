@@ -52,19 +52,21 @@ struct Character {
     body_type: u32, // actor sprite index
     voice: u32,
     pose: u32,
-    costume: u32,
+    flags: u32,     // v100 character/voice flag (0/1/2), 0 in v110
+    role: u32,      // ROLE id (1..=27 over MAIN.RF ROLE table)
 }
 
 struct Header {
     version: u32,
-    total_length: u32,
-    chunk_length: u32,
+    map_offset: u32,
+    map_length: u32,
     scene_id: u32,
     num_chars: u32,
 }
 
 enum Command {
-    Shot { fields: Vec<i32> },          // opcode 18
+    OpeningShot { scene_id: i32, style: i32, title: String, actors: Vec<(usize, i32, i32)> }, // opcode 8 (v100)
+    Shot { fields: Vec<i32> },          // opcode 18 (v110)
     Title { style: i32, text: String }, // opcode 9
     Sound { resource_id: i32 },         // opcode 5
     Speak { char_id: usize },           // opcode 7
@@ -73,14 +75,15 @@ enum Command {
     Mood { char_id: usize, mood: i32 }, // opcode 2
     MoveTo { char_id: usize, x: i32, y: i32 }, // opcode 3
     Facing { char_id: usize, facing: i32 },    // opcode 4
+    TalkState { char_id: usize, state: i32 },  // opcode 12 (v100)
     Beat { beat: i32 },                        // opcode 13
-    Animate { char_id: usize, dx: i32, dy: i32, mode: i32 }, // opcode 15
+    ActionBandFlag { arg: i32, flag: i32 },    // opcode 14 (v100)
+    WalkStart { char_id: usize, x: i32, y: i32, pose: i32 }, // opcode 15
     Visibility { char_id: usize, state: i32 }, // opcode 16
-    Action { char_id: usize, count: i32 },     // opcode 19
+    ActorState { char_id: usize, state: i32 }, // opcode 19
     Unknown { opcode: i32, args: Vec<i32> },
     MapEntry { offset: i32, length: i32, char_id: i32, slot_type: i32 },
 }
-
 struct MapSlot {
     offset: i32,
     length: i32,
@@ -94,12 +97,69 @@ fn unescape(s: &str) -> String {
     s.replace("\\s", " ").replace("\\0", "")
 }
 
-fn parse_hhi(raw: &[u8]) -> (Header, Vec<Character>, Vec<(Command, Option<String>)>, Vec<MapSlot>) {
-    let text = String::from_utf8_lossy(raw);
-    let text = text.replace("\r\n", "\n").replace("\r", "\n");
+fn parse_char_line(line: &str) -> Option<Character> {
+    let rest = line.strip_prefix("Char:")?.trim_start();
+    let mut parts = rest.splitn(3, ' ');
+    let slot: usize = parts.next().unwrap_or("0").trim().parse().unwrap_or(0);
+    let _id = parts.next().unwrap_or("");
+    let remainder = parts.next().unwrap_or("");
+    let (name_raw, after_name) = match remainder.find("\\0") {
+        Some(pos) => (&remainder[..pos], &remainder[pos + 2..]),
+        None => (remainder, ""),
+    };
+    let nums: Vec<u32> = after_name
+        .split_whitespace()
+        .filter_map(|s| s.parse().ok())
+        .collect();
+    let gn = |i: usize| -> u32 { nums.get(i).copied().unwrap_or(0) };
+    Some(Character {
+        slot,
+        name: unescape(name_raw),
+        gender: gn(0) as u8,
+        body_type: gn(1),
+        voice: gn(2),
+        pose: gn(3),
+        flags: gn(4),
+        role: gn(5),
+    })
+}
 
-    // ── Header ──
-    let header_line = text.lines().next().unwrap_or("");
+fn parse_map_line(line: &str) -> Vec<MapSlot> {
+    let mut slots = Vec::new();
+    let mut search = line.strip_prefix("Map:").unwrap_or(line);
+    while let Some(start) = search.find("<<") {
+        if let Some(end) = search[start..].find(">>") {
+            let inner = &search[start + 2..start + end];
+            let nums: Vec<i32> = inner
+                .split_whitespace()
+                .filter_map(|s| s.parse().ok())
+                .collect();
+            if nums.len() >= 4 {
+                slots.push(MapSlot {
+                    offset: nums[0],
+                    length: nums[1],
+                    char_id: nums[2],
+                    slot_type: nums[3],
+                });
+            }
+            search = &search[start + end + 2..];
+        } else {
+            break;
+        }
+    }
+    slots
+}
+
+fn slice_latin1(raw: &[u8], off: usize, len: usize) -> String {
+    let end = (off + len).min(raw.len());
+    if off >= raw.len() { return String::new(); }
+    raw[off..end].iter().map(|&b| b as char).collect()
+}
+
+fn parse_hhi(raw: &[u8]) -> (Header, Vec<Character>, Vec<(Command, Option<String>)>, Vec<MapSlot>) {
+    // ── Header (fixed 128-byte record; stop at first NUL or CR/LF) ──
+    let hdr_end = raw.iter().position(|&b| b == 0 || b == b'\r' || b == b'\n').unwrap_or(raw.len().min(128));
+    let header_line = slice_latin1(raw, 0, hdr_end);
     let nums: Vec<&str> = header_line
         .strip_prefix("Header:")
         .unwrap_or("")
@@ -108,64 +168,83 @@ fn parse_hhi(raw: &[u8]) -> (Header, Vec<Character>, Vec<(Command, Option<String
     let parse = |i: usize| -> u32 { nums.get(i).and_then(|s| s.parse().ok()).unwrap_or(0) };
     let header = Header {
         version: parse(0),
-        total_length: parse(1),
-        chunk_length: parse(2),
+        map_offset: parse(1),
+        map_length: parse(2),
         scene_id: parse(3),
         num_chars: parse(5),
     };
 
-    // ── Characters ──
-    let mut characters = Vec::new();
-    for line in text.lines() {
-        if let Some(rest) = line.strip_prefix("Char:") {
-            // Char: slot id Name\0 gender bodyType voice pose res costume
-            let rest = rest.trim_start();
-            // Split into first 2 nums, then name (up to \0), then remaining nums
-            let mut parts = rest.splitn(3, ' ');
-            let slot: usize = parts.next().unwrap_or("0").trim().parse().unwrap_or(0);
-            let _id = parts.next().unwrap_or("");
-            let remainder = parts.next().unwrap_or("");
-            // Name is everything up to \0
-            let (name_raw, after_name) = match remainder.find("\\0") {
-                Some(pos) => (&remainder[..pos], &remainder[pos + 2..]),
-                None => (remainder, ""),
-            };
-            let nums: Vec<u32> = after_name
-                .split_whitespace()
-                .filter_map(|s| s.parse().ok())
-                .collect();
-            let gn = |i: usize| -> u32 { nums.get(i).copied().unwrap_or(0) };
-            characters.push(Character {
-                slot,
-                name: unescape(name_raw),
-                gender: gn(0) as u8,
-                body_type: gn(1),
-                voice: gn(2),
-                pose: gn(3),
-                costume: gn(5),
-            });
+    // ── Active Map (at Header.map_offset) ──
+    let mut map_slots = Vec::new();
+    let mo = header.map_offset as usize;
+    let ml = header.map_length as usize;
+    if mo > 0 && mo < raw.len() && ml > 4 {
+        let map_str = slice_latin1(raw, mo, ml + 4);
+        let trimmed = map_str.trim_start_matches(|c| c == '\r' || c == '\n');
+        if trimmed.starts_with("Map:") {
+            map_slots = parse_map_line(trimmed);
         }
     }
 
-    // ── Chunk text + commands ──
-    // Find "Chunk: 0" and read until "Map:"
-    let chunk_start = text.find("Chunk: 0").unwrap_or(0);
-    let chunk_section = &text[chunk_start..];
-    let chunk_text = match chunk_section.find("\nMap:") {
-        Some(pos) => &chunk_section[..pos],
-        None => chunk_section,
+    let text_all: String = raw.iter().map(|&b| b as char).collect();
+    let text_norm = text_all.replace("\r\n", "\n").replace("\r", "\n");
+    if map_slots.is_empty() {
+        map_slots = parse_map(&text_norm);
+    }
+
+    // ── Characters & Chunk via active Map (handles incremental saves like philned/bioclass) ──
+    let mut characters = Vec::new();
+    let mut chunk_bodies = Vec::new();
+    for slot in &map_slots {
+        if slot.offset < 0 || slot.length <= 0 { continue; }
+        let off = slot.offset as usize;
+        let len = slot.length as usize;
+        let rec_raw = slice_latin1(raw, off, len + 2).replace("\r\n", "\n").replace("\r", "\n");
+        let rec = rec_raw.trim_start_matches('\n');
+        let first_line = rec.lines().next().unwrap_or("");
+        match slot.slot_type {
+            1 => {
+                if let Some(c) = parse_char_line(first_line) {
+                    characters.push(c);
+                }
+            }
+            2 => {
+                let body = rec.strip_prefix("Chunk:")
+                    .map(|s| s.trim_start())
+                    .and_then(|s| s.find(|c: char| c.is_whitespace()).map(|p| &s[p + 1..]))
+                    .unwrap_or(&rec);
+                chunk_bodies.push(body.to_string());
+            }
+            _ => {}
+        }
+    }
+
+    // Fallback linear scan if Map lacked records
+    if characters.is_empty() {
+        for line in text_norm.lines() {
+            if let Some(c) = parse_char_line(line) {
+                if !characters.iter().any(|x| x.slot == c.slot) {
+                    characters.push(c);
+                }
+            }
+        }
+    }
+    characters.sort_by_key(|c| c.slot);
+
+    let chunk_body = if !chunk_bodies.is_empty() {
+        chunk_bodies.join("\n")
+    } else if let Some(chunk_start) = text_norm.find("Chunk: 0") {
+        let chunk_section = &text_norm[chunk_start + "Chunk: 0".len()..];
+        let trimmed = chunk_section.trim_start_matches(' ');
+        match trimmed.find("\nMap:") {
+            Some(pos) => trimmed[..pos].to_string(),
+            None => trimmed.to_string(),
+        }
+    } else {
+        String::new()
     };
-    // Strip the "Chunk: 0\n" prefix
-    let chunk_body = match chunk_text.find('\n') {
-        Some(pos) => &chunk_text[pos + 1..],
-        None => chunk_text,
-    };
 
-    let commands = parse_chunk(chunk_body);
-
-    // ── Map slots ──
-    let map_slots = parse_map(&text);
-
+    let commands = parse_chunk(&chunk_body);
     (header, characters, commands, map_slots)
 }
 
@@ -236,12 +315,60 @@ fn parse_command(inner: &str) -> Command {
         return Command::WordReplace { surface, replacement };
     }
 
-    if inner.starts_with("9 ") {
+    if inner.starts_with("8 ") || inner.starts_with("8\t") {
+        // v100 Opening shot + title card:
+        // << 8 sceneId style Title\0 count (slot x y)*count >>
+        let rest = inner[1..].trim_start();
+        let mut toks = rest.split_whitespace();
+        let scene_id: i32 = toks.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+        let style: i32 = toks.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+        let after_style = rest
+            .splitn(3, |c: char| c.is_whitespace())
+            .nth(2)
+            .unwrap_or("")
+            .trim_start();
+        // Handle multiple spaces between sceneId and style
+        let mut p = rest;
+        for _ in 0..2 {
+            p = p.trim_start();
+            if let Some(sp) = p.find(|c: char| c.is_whitespace()) {
+                p = &p[sp..];
+            }
+        }
+        let after = p.trim_start();
+        let _ = after_style;
+        let (title_raw, tail) = match after.find("\\0") {
+            Some(pos) => (&after[..pos], &after[pos + 2..]),
+            None => (after, ""),
+        };
+        let tail_nums: Vec<i32> = tail
+            .split_whitespace()
+            .filter_map(|s| s.parse().ok())
+            .collect();
+        let mut actors = Vec::new();
+        if !tail_nums.is_empty() {
+            let count = tail_nums[0].max(0) as usize;
+            for i in 0..count {
+                let base = 1 + i * 3;
+                if base + 2 < tail_nums.len() {
+                    actors.push((tail_nums[base] as usize, tail_nums[base + 1], tail_nums[base + 2]));
+                }
+            }
+        }
+        return Command::OpeningShot {
+            scene_id,
+            style,
+            title: unescape(title_raw.trim_start_matches("\\r")),
+            actors,
+        };
+    }
+
+    if inner.starts_with("9 ") || inner.starts_with("9\t") {
         // << 9 style \rTitle\0 alignment >>
-        let rest = &inner[2..];
-        let parts: Vec<&str> = rest.splitn(2, ' ').collect();
-        let style: i32 = parts[0].trim().parse().unwrap_or(0);
-        let title_raw = parts.get(1).unwrap_or(&"");
+        let rest = inner[1..].trim_start();
+        let mut parts = rest.splitn(2, |c: char| c.is_whitespace());
+        let style: i32 = parts.next().unwrap_or("0").trim().parse().unwrap_or(0);
+        let title_raw = parts.next().unwrap_or("").trim_start();
         let title_text = title_raw
             .trim_start_matches("\\r")
             .split("\\0")
@@ -271,10 +398,12 @@ fn parse_command(inner: &str) -> Command {
         2 => Command::Mood { char_id: arg_u(args, 0), mood: arg_i(args, 1) },
         3 => Command::MoveTo { char_id: arg_u(args, 0), x: arg_i(args, 1), y: arg_i(args, 2) },
         4 => Command::Facing { char_id: arg_u(args, 0), facing: arg_i(args, 1) },
+        12 => Command::TalkState { char_id: arg_u(args, 0), state: arg_i(args, 1) },
         13 => Command::Beat { beat: arg_i(args, 0) },
-        15 => Command::Animate { char_id: arg_u(args, 0), dx: arg_i(args, 1), dy: arg_i(args, 2), mode: arg_i(args, 3) },
+        14 => Command::ActionBandFlag { arg: arg_i(args, 0), flag: arg_i(args, 1) },
+        15 => Command::WalkStart { char_id: arg_u(args, 0), x: arg_i(args, 1), y: arg_i(args, 2), pose: arg_i(args, 3) },
         16 => Command::Visibility { char_id: arg_u(args, 0), state: arg_i(args, 1) },
-        19 => Command::Action { char_id: arg_u(args, 0), count: arg_i(args, 1) },
+        19 => Command::ActorState { char_id: arg_u(args, 0), state: arg_i(args, 1) },
         _ => Command::Unknown { opcode, args: args.to_vec() },
     }
 }
@@ -347,11 +476,11 @@ fn render(header: &Header, chars: &[Character], commands: &[(Command, Option<Str
 
     // ── Metadata ──
     section_header("📋", "PLAY METADATA", 117);
-    println!("  {}Format version{}   {}{}{}", fg(117), RESET, fg(255), header.version, RESET);
+    let ver_label = if header.version == 100 { "100 (Hollywood 1995)" } else if header.version == 110 { "110 (Hollywood High 1996)" } else { "other" };
+    println!("  {}Format version{}   {}{}{} ({})", fg(117), RESET, fg(255), header.version, RESET, ver_label);
     println!("  {}Scene ID{}          {}{}{}", fg(117), RESET, fg(255), header.scene_id, RESET);
     println!("  {}Cast size{}         {}{}{}  characters", fg(117), RESET, fg(255), header.num_chars, RESET);
-    println!("  {}Chunk length{}      {}{}{}  bytes", fg(117), RESET, fg(255), header.chunk_length, RESET);
-
+    println!("  {}Active Map{}        offset {} ({} bytes)", fg(117), RESET, header.map_offset, header.map_length);
     // ── Cast ──
     section_header("🎭", "THE CAST", 215);
     for c in chars {
@@ -363,7 +492,9 @@ fn render(header: &Header, chars: &[Character], commands: &[(Command, Option<Str
         print!("{}{}{} ", gender_color, gender_icon, RESET);
         print!("{}body {}{} ", fg(245), c.body_type, RESET);
         print!("{}voice {}{} ", fg(245), c.voice, RESET);
-        print!("{}pose {}{}", fg(245), c.pose, RESET);
+        print!("{}pose {}{} ", fg(245), c.pose, RESET);
+        print!("{}role {}{}", fg(245), c.role, RESET);
+        if c.flags != 0 { print!(" {}flags {}{}", fg(245), c.flags, RESET); }
         println!();
     }
 
@@ -401,9 +532,16 @@ fn render(header: &Header, chars: &[Character], commands: &[(Command, Option<Str
     let mut shot_num = 0;
     for (cmd, text) in commands {
         match cmd {
+            Command::OpeningShot { scene_id, style, title, actors } => {
+                shot_num += 1;
+                println!();
+                println!("{}{}╔═════════════════════════════════════════════════════════════╗{}", fg(227), BOLD, RESET);
+                println!("{}{}║{:^61}║{}", fg(227), BOLD, title.to_uppercase(), RESET);
+                println!("{}{}╚═════════════════════════════════════════════════════════════╝{}", fg(227), BOLD, RESET);
+                println!("  {}{}🎥 OPENING SHOT (v100) scene #{} style {} — {} staged actors{}", DIM, fg(51), scene_id, style, actors.len(), RESET);
+            }
             Command::Shot { fields } => {
                 shot_num += 1;
-                // The shot header has many fields; the 2nd field is typically the
                 // character count or scene-change flag, not a simple charId.
                 let label = if fields.len() >= 2 {
                     let char_id = fields[1] as usize;
@@ -467,23 +605,31 @@ fn render(header: &Header, chars: &[Character], commands: &[(Command, Option<Str
                 let dir = match *facing { 0 => "front", 1 => "left", 2 => "right", _ => "back" };
                 println!("  {}{}↪ {} faces {}{}", DIM, fg(153), name, dir, RESET);
             }
+            Command::TalkState { char_id, state } => {
+                let name = char_name(chars, *char_id);
+                let st = if *state == 1 { "talking" } else { "idle" };
+                println!("  {}{}💬 {} talk-state → {}{}", DIM, fg(245), name, st, RESET);
+            }
             Command::Beat { beat } => {
                 println!("  {}{}⏱  beat/pause ({}){}", DIM, fg(245), beat, RESET);
             }
-            Command::Animate { char_id, dx, dy, mode } => {
+            Command::ActionBandFlag { arg, flag } => {
+                println!("  {}{}⚑  action-band flag ({}, {}){}", DIM, fg(245), arg, flag, RESET);
+            }
+            Command::WalkStart { char_id, x, y, pose } => {
                 let name = char_name(chars, *char_id);
-                println!("  {}{}🏃 {} animates (Δ{}, Δ{}, mode {}){}", DIM, fg(153), name, dx, dy, mode, RESET);
+                println!("  {}{}🏃 {} walk-start ({}, {}) pose {}{}", DIM, fg(153), name, x, y, pose, RESET);
             }
             Command::Visibility { char_id, state } => {
                 let name = char_name(chars, *char_id);
                 let vis = if *state == 0 { "invisible 👻" } else { "visible 👀" };
                 println!("  {}{}✨ {} becomes {}{}", DIM, fg(141), name, vis, RESET);
             }
-            Command::Action { char_id, count } => {
+            Command::ActorState { char_id, state } => {
                 let name = char_name(chars, *char_id);
-                println!("  {}{}🎬 {} performs action ({} frames){}", DIM, fg(210), name, count, RESET);
+                println!("  {}{}🎬 {} actor-state ({}){}", DIM, fg(210), name, state, RESET);
             }
-            Command::MapEntry { .. } => {} // skip map entries in screenplay view
+            Command::MapEntry { .. } => {}
             Command::Unknown { opcode, args } => {
                 println!("  {}{}❓ unknown opcode {} args {:?}{}", DIM, fg(245), opcode, args, RESET);
             }
