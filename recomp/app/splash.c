@@ -10,6 +10,7 @@
  * The indices go straight into g_idx and the PLTE into g_pal: lossless,
  * no resampling, no invented pixels. A marked deviation: it bypasses
  * the guest's GDI; unset RECOMP_SPLASH to restore the guest path. */
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
