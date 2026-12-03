@@ -844,13 +844,15 @@ int hwh_flac_write(const char *path, const hwh_snd_t *s) {
             if (s->bits_per_sample == 8) x[c * total + i] = (int32_t)((int)p[0] - 128) << 8;
             else x[c * total + i] = (int32_t)(int16_t)(p[0] | (p[1] << 8));
         }
-    /* the frames: 4096 samples each; a last one under 16 samples joins the one before it */
+    /* the frames: B samples each, the last one the remainder (a final frame under 16 samples is
+     * fine — libFLAC emits 4096+1 for 4097 samples). The declared minimum and maximum block size
+     * are the nominal 4096, never the actual last frame: CoreAudio rejects a stream whose two
+     * declarations differ, and libFLAC writes 4096/4096 even for a 100-sample file, where the
+     * single frame is the last block and the spec allows it to be shorter. */
     const uint64_t B = 4096;
     uint64_t nframes = (total + B - 1) / B;
-    if (nframes >= 2 && total - (nframes - 1) * B < 16) nframes--;
     uint64_t last = total - (nframes - 1) * B;
-    uint32_t minbs = (uint32_t)(nframes > 1 ? last : B), maxbs = (uint32_t)B;
-    if (minbs > maxbs) { uint32_t t = minbs; minbs = maxbs; maxbs = t; }
+    uint32_t minbs = 4096, maxbs = 4096;
     flac_bw_t b = {0};
     int rc = -1;
     const uint8_t head[8] = { 'f', 'L', 'a', 'C', 0x80, 0x00, 0x00, 0x22 };   /* the last block, STREAMINFO, 34 bytes */

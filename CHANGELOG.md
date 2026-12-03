@@ -8,6 +8,65 @@ plays' same-clock gate (`work/gate_plays.sh`, `tools/time_warp_score.py`),
 the editor chrome against the owner's 2x goldens (`work/modal/score.sh`,
 `tools/modal_diff.py`), `cargo test -p hwh-tts`.
 
+## Dec 2 — the Launcher, the TTS router's own window, the Mod Manager, and a FLAC writer CoreAudio accepts
+
+### The Launcher (`7544d6d0`)
+- A dashboard window of the app's own, opened from the menu or at boot
+  (`HWH_SHOW_WINDOWS=launcher`): the play library (recent, sample and
+  game-folder plays, and the plays a play pack ships), the quick actions
+  (Unlock Hollywood, Asset Explorer, Analyze, Mod Manager, TTS Voices,
+  A/V, Export Video, About), six graphics presets, the audio preset, the
+  mod profiles, the window scale and fullscreen, and each play's own
+  pacing table and capture folder in `settings.json` — the environment
+  variables are no longer the only way in.
+### The router behind the protocol's v2 (`091452cd`, `7544d6d0`)
+- `tts-router` speaks the `sv-session` protocol and routes a line, by its
+  one-based cast slot, to the authentic SoftVoice engine, a local neural
+  server (Pocket-TTS, Kokoro, Piper, Chatterbox), or a cloud API
+  (ElevenLabs, OpenAI, OpenRouter, Gemini); a line's `mood=` reaches the
+  provider as a style prompt, and the nine `sv_*` parameters still ride
+  along. Synthesis is cached by
+  `sha256(provider, voice, text, mood, rate, pitch)`, so a replay never
+  re-bills; the keys sit in the Keychain; an offline or rate-limited
+  provider falls back to the engine's own voice for that slot.
+- A request may carry a `lut=` line, so a play's durations table reaches
+  the sidecars per request instead of through the environment; the
+  caption clock accepts a caption the recording cut off (`end: null` with
+  a duration, and both null → skipped).
+### The Mod Manager (`7544d6d0`)
+- Enable/disable, drag to reorder (the order is the VFS's), conflicts
+  highlighted in red, dependency checks, and a hot-reload watcher that
+  recomposes when a mod's files change; a play plus its mods export as one
+  shareable `.hwhmod`.
+- Mods gained audio: an `snd ` override is imported (WAV, or the host
+  decoder's output) and mounted; a mod shipping `*.hhi` leads the order
+  while its play is open (the play pack, the "Active Play Embedded Mods"
+  layer); the status report is structured (MISSING / DEPENDENCY /
+  CONFLICT / LOSES); a stale compose dir is wiped; a bundle installs the
+  mods it names.
+### The FLAC writer (`rf_assets.c`, `7544d6d0`)
+- The Asset Explorer's lossless export writes FLAC itself (std-only): fixed
+  predictors, Rice residuals, CRC-8/CRC-16, a zero MD5. Two container
+  details cost the day: the unary quotient is zeros-then-one, and the
+  declared minimum and maximum block size must both be the nominal 4096 —
+  CoreAudio refuses a stream that declares the last frame's own size, where
+  libFLAC writes 4096/4096 even for a 100-sample file. With that, every
+  length from 1 to 96,000 samples decodes bit-exactly through both libFLAC
+  and CoreAudio's ExtAudioFile (AVAssetReader pads FLAC to whole 4096-sample
+  blocks and cannot be used to compare).
+### Gates
+- `--mods-self-test` 44/44, `--asset-self-test` ALL PASS (16,034 assets;
+  the FLAC round trip included), `--av-self-test` (DSP + Metal) PASS,
+  `--video-self-test` PASS (MP4 + WebM, 1280x920 @ 60 fps + 48 kHz),
+  `tts-router --self-test` 15/15, `svtts-proto --self-check` OK,
+  `cargo test -p hwh-tts --lib` 198 passed.
+- The Launcher window captured from the final binary (background mode, no
+  focus steal).
+- Still open: OGG export (no encoder in the system frameworks and the
+  zero-dependency policy forbids vendoring one; the header says WAV +
+  FLAC), and the pre-existing `hwh_exit_dump` NULL dereference at exit
+  (`main_arm64.c:573`) that turns any early `return 1` into SIGSEGV.
+
 ## Dec 1 — the Mac build's own chrome, measured; the same-clock gate; Unlock Hollywood native
 
 ### The editor's chrome in the Mac build's own look (`1541a5dd`, `35910b57`)

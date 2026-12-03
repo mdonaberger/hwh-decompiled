@@ -15,6 +15,7 @@
 #import <AppKit/AppKit.h>
 #import <AVFoundation/AVFoundation.h>
 #import <ImageIO/ImageIO.h>
+#import <AudioToolbox/AudioToolbox.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #include "asset_explorer.h"
@@ -1130,35 +1131,34 @@ int hwh_asset_self_test(void) {
             free(im_blob); free(snd_blob); hwh_snd_free(&out_s); return 4;
         }
         /* 2b. the lossless export: the snd as FLAC, decoded again by CoreAudio at the file's own
-         * rate and channel count, the same samples bit for bit */
+         * rate and channel count, the same samples bit for bit. ExtAudioFile is the CoreAudio file
+         * API; AVAssetReader pads FLAC to whole 4096-sample blocks (even for libFLAC's own files),
+         * so it cannot be used to compare sample counts. */
         int flac_fail = 1;
         {
             NSString *fp = [NSTemporaryDirectory() stringByAppendingPathComponent:@"hwh_flac_roundtrip.flac"];
             if (hwh_flac_write(fp.UTF8String, &out_s) == 0) {
-                AVURLAsset *asset = [AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:fp] options:nil];
-                NSArray<AVAssetTrack *> *tracks = [asset tracksWithMediaType:AVMediaTypeAudio];
-                AVAssetReader *reader = tracks.count ? [[AVAssetReader alloc] initWithAsset:asset error:nil] : nil;
-                AVAssetReaderTrackOutput *out = nil;
-                if (reader) {
-                    NSDictionary *settings = @{ AVFormatIDKey: @(kAudioFormatLinearPCM), AVLinearPCMBitDepthKey: @16,
-                                                AVLinearPCMIsBigEndianKey: @NO, AVLinearPCMIsFloatKey: @NO, AVLinearPCMIsNonInterleaved: @NO };
-                    out = [[AVAssetReaderTrackOutput alloc] initWithTrack:tracks.firstObject outputSettings:settings];
-                    [reader addOutput:out];
-                    flac_fail = [reader startReading] ? 2 : 3;
-                }
+                ExtAudioFileRef af = NULL;
+                AudioStreamBasicDescription src = {0};
+                UInt32 ssz = sizeof src;
+                OSStatus ost = ExtAudioFileOpenURL((__bridge CFURLRef)[NSURL fileURLWithPath:fp], &af);
+                if (!ost) ost = ExtAudioFileGetProperty(af, kExtAudioFileProperty_FileDataFormat, &ssz, &src);
+                AudioStreamBasicDescription want = { src.mSampleRate, kAudioFormatLinearPCM,
+                    kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked, 2 * src.mChannelsPerFrame, 1,
+                    2 * src.mChannelsPerFrame, src.mChannelsPerFrame, 16, 0 };
+                if (!ost) ost = ExtAudioFileSetProperty(af, kExtAudioFileProperty_ClientDataFormat, sizeof want, &want);
                 NSMutableData *pcm = [NSMutableData data];
-                CMSampleBufferRef sb = NULL;
-                while (out && (sb = [out copyNextSampleBuffer]) != NULL) {
-                    CMBlockBufferRef bb = CMSampleBufferGetDataBuffer(sb);
-                    if (bb) {
-                        size_t len = CMBlockBufferGetDataLength(bb), at = pcm.length;
-                        [pcm increaseLengthBy:len];
-                        CMBlockBufferCopyDataBytes(bb, 0, len, (uint8_t *)pcm.mutableBytes + at);
-                    }
-                    CFRelease(sb);
+                uint8_t buf[16384];
+                while (!ost) {
+                    AudioBufferList bl = { 1, { { 1, sizeof buf, buf } } };
+                    UInt32 frames = (UInt32)(sizeof buf / (2 * src.mChannelsPerFrame));
+                    ost = ExtAudioFileRead(af, &frames, &bl);
+                    if (ost || !frames) break;
+                    [pcm appendBytes:buf length:frames * 2 * src.mChannelsPerFrame];
                 }
+                if (af) ExtAudioFileDispose(af);
                 if (pcm.length != out_s.pcm_len)
-                    fprintf(stderr, "[asset-test] FLAC came back as %lu bytes for %zu (reader status %ld)\n", (unsigned long)pcm.length, out_s.pcm_len, (long)(reader ? reader.status : -1));
+                    fprintf(stderr, "[asset-test] FLAC came back as %lu bytes for %zu (CoreAudio status %d)\n", (unsigned long)pcm.length, out_s.pcm_len, (int)ost);
                 flac_fail = (pcm.length == out_s.pcm_len && !memcmp(out_s.pcm, pcm.bytes, out_s.pcm_len)) ? 0 : 4;
                 [[NSFileManager defaultManager] removeItemAtPath:fp error:nil];
             }
