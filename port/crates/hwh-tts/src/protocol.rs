@@ -129,10 +129,14 @@ pub struct Request {
     /// `SVNarrate`'s flags — which notification classes the engine asks
     /// for. Hollywood High always passes [`NARRATE_FLAGS_HH16`].
     pub narrate: u32,
+    /// The optional `lut=` line: the caption schedule of the play this
+    /// request belongs to (a per-play pacing table) — empty for the engine's
+    /// own pace, absent for the session's own `HWH_CAPTION_LUT`.
+    pub lut: Option<String>,
 }
 
-/// Encode a request: `voice=`, `vt=`, the present parameter lines,
-/// `narrate=`, then the `text=` line that ends it.
+/// Encode a request: `voice=`, `vt=`, the present parameter lines, the
+/// optional `lut=`, `narrate=`, then the `text=` line that ends it.
 ///
 /// # Errors
 /// A newline in the text or the voice name.
@@ -146,6 +150,12 @@ pub fn encode_request(r: &Request) -> Result<Vec<u8>, String> {
     let mut out = format!("voice={}\nvt={}\n", r.voice, r.vt).into_bytes();
     for (name, value) in r.sv.lines() {
         out.extend_from_slice(format!("sv_{name}={value}\n").as_bytes());
+    }
+    if let Some(l) = r.lut.as_deref() {
+        if l.contains('\n') {
+            return Err("protocol: lut must be single-line (found \\n)".into());
+        }
+        out.extend_from_slice(format!("lut={l}\n").as_bytes());
     }
     out.extend_from_slice(format!("narrate={}\n", r.narrate).as_bytes());
     out.extend_from_slice(format!("text={}\n", r.text).as_bytes());
@@ -171,6 +181,7 @@ pub fn decode_request(bytes: &[u8]) -> Result<Request, String> {
         .map_err(|_| "protocol: bad vt=".to_string())?;
     let mut sv = SvParams::default();
     let mut narrate = NARRATE_FLAGS_HH16;
+    let mut lut = None;
     let text = loop {
         let line = lines.next().ok_or("protocol: request has no text= line")?;
         if let Some(t) = line.strip_prefix("text=") {
@@ -178,6 +189,10 @@ pub fn decode_request(bytes: &[u8]) -> Result<Request, String> {
         }
         if let Some(f) = line.strip_prefix("narrate=") {
             narrate = f.parse().map_err(|_| "protocol: bad narrate=".to_string())?;
+            continue;
+        }
+        if let Some(l) = line.strip_prefix("lut=") {
+            lut = Some(l.to_owned());
             continue;
         }
         let param = line
@@ -191,7 +206,7 @@ pub fn decode_request(bytes: &[u8]) -> Result<Request, String> {
             return Err(format!("protocol: unknown parameter sv_{name}"));
         }
     };
-    Ok(Request { voice, vt, text, sv, narrate })
+    Ok(Request { voice, vt, text, sv, narrate, lut })
 }
 
 /// One sync line: an `SVSyncMessages` post with the sample it becomes due at.
@@ -532,9 +547,23 @@ mod tests {
     use super::*;
 
     fn req(voice: &str, vt: u8, text: &str) -> Request {
-        Request { voice: voice.into(), vt, text: text.into(), sv: SvParams::default(), narrate: NARRATE_FLAGS_HH16 }
+        Request { voice: voice.into(), vt, text: text.into(), sv: SvParams::default(), narrate: NARRATE_FLAGS_HH16, lut: None }
     }
 
+    #[test]
+    fn lut_line_round_trips_and_requests_without_it_still_decode() {
+        let mut r = req("", 0, "Hello.");
+        r.lut = Some("recomp/pacing/bioclass.caption_schedule.tsv".into());
+        let back = decode_request(&encode_request(&r).unwrap()).unwrap();
+        assert_eq!(back, r);
+        r.lut = Some(String::new());
+        let bytes = encode_request(&r).unwrap();
+        assert!(bytes.starts_with(b"voice=\nvt=0\nlut=\n"));
+        assert_eq!(decode_request(&bytes).unwrap().lut.as_deref(), Some(""));
+        assert_eq!(decode_request(b"voice=\nvt=0\nnarrate=8\ntext=Hi\n").unwrap().lut, None);
+        r.lut = Some("a\nb".into());
+        assert!(encode_request(&r).is_err());
+    }
     #[test]
     fn request_roundtrip_shape() {
         let bytes = encode_request(&req("Gary", 2, "Hello world")).unwrap();

@@ -330,6 +330,24 @@ int hwh_app_open_window(int w, int h, const char *title) {
     return 0;
 }
 
+void hwh_app_set_window_scale(int scale) {
+    @autoreleasepool {
+        if (!g_win || scale < 1 || scale > 6) return;
+        [g_win setContentSize:NSMakeSize(kClientW * scale, kClientH * scale)];
+        [g_win center];
+    }
+}
+
+void hwh_app_toggle_fullscreen(void) {
+    @autoreleasepool {
+        if (g_win) [g_win toggleFullScreen:nil];
+    }
+}
+
+int hwh_app_fullscreen(void) {
+    return (g_win && (g_win.styleMask & NSWindowStyleMaskFullScreen)) ? 1 : 0;
+}
+
 /* MessageBox: one alert, its buttons and look taken from the type word,
  * run modally — the engine asks and waits, as it did on Windows. */
 int hwh_app_message_box(const char *caption, const char *text, unsigned type) {
@@ -649,13 +667,28 @@ static NSCursor *mono_cursor(const struct hwh_cursor_mono *m) {
     return [[NSCursor alloc] initWithImage:img hotSpot:NSMakePoint(m->hot_x + 0.5, 32 - m->hot_y - 0.5)];
 }
 
+/* R-10: a mod's cursor pack (category 10). Each kind the engine asks for by
+ * name — arrow, ibeam, cross, wait — may be a 32x32 PNG (a 64x64 one is its
+ * 2x form), its hot spot counted from the top left in the 32-point space. */
+static NSCursor *g_mod_cursors[4];
+static int mod_cursor_slot(int kind) {
+    switch (kind) {
+        case HWH_CURSOR_ARROW: return 0;
+        case HWH_CURSOR_IBEAM: return 1;
+        case HWH_CURSOR_CROSS: return 2;
+        case HWH_CURSOR_WAIT: return 3;
+        default: return -1;
+    }
+}
+
 void hwh_app_set_cursor(int kind, const struct hwh_cursor_mono *mono, int visible) {
     @autoreleasepool {
         static NSCursor *wait;                  /* the hourglass, made once */
         static struct hwh_cursor_mono last;     /* the engine's cursor last made, and its NSCursor */
         static NSCursor *lastc;
         NSCursor *c = nil;
-        switch (kind) {
+        { int slot = mod_cursor_slot(kind); if (slot >= 0) c = g_mod_cursors[slot]; }   /* the pack's, else the stock cursor */
+        if (!c) switch (kind) {
             case HWH_CURSOR_ARROW: c = NSCursor.arrowCursor; break;
             case HWH_CURSOR_IBEAM: c = NSCursor.IBeamCursor; break;
             case HWH_CURSOR_CROSS: c = NSCursor.crosshairCursor; break;
@@ -690,6 +723,38 @@ void hwh_app_set_cursor(int kind, const struct hwh_cursor_mono *mono, int visibl
           if (log < 0) log = getenv("RECOMP_LOG_MSG") != NULL;
           if (log) fprintf(stderr, "[cursor] shown kind=%d %s\n", kind,
                            [[(c ?: NSCursor.arrowCursor) description] UTF8String]); }
+    }
+}
+
+void hwh_app_set_cursor_image(int kind, const char *png_path, int hot_x, int hot_y) {
+    @autoreleasepool {
+        int slot = mod_cursor_slot(kind);
+        NSImage *src = slot >= 0 && png_path ? [[NSImage alloc] initWithContentsOfFile:[NSString stringWithUTF8String:png_path]] : nil;
+        NSImageRep *rep = src.representations.firstObject;
+        if (!rep || rep.pixelsWide <= 0 || rep.pixelsHigh <= 0) return;
+        CGFloat scale = (rep.pixelsWide > 32 || rep.pixelsHigh > 32) ? 2.0 : 1.0;
+        NSImage *img = [[NSImage alloc] initWithSize:NSMakeSize(rep.pixelsWide / scale, rep.pixelsHigh / scale)];
+        rep.size = NSMakeSize(rep.pixelsWide / scale, rep.pixelsHigh / scale);
+        [img addRepresentation:rep];
+        g_mod_cursors[slot] = [[NSCursor alloc] initWithImage:img hotSpot:NSMakePoint(hot_x + 0.5, hot_y + 0.5)];
+        g_cursor = nil;                      /* the next request shows it */
+        if (g_win && g_view) [g_win invalidateCursorRectsForView:g_view];
+    }
+}
+
+/* The stock cursors again */
+void hwh_app_clear_cursor_images(void) {
+    @autoreleasepool {
+        for (int i = 0; i < 4; i++) g_mod_cursors[i] = nil;
+        g_cursor = nil;
+        if (g_win && g_view) [g_win invalidateCursorRectsForView:g_view];
+    }
+}
+
+/* R-10: a mod's app icon (category 10); NULL puts the bundle's own back */
+void hwh_app_set_icon_png(const char *png_path) {
+    @autoreleasepool {
+        [NSApp setApplicationIconImage:png_path ? [[NSImage alloc] initWithContentsOfFile:[NSString stringWithUTF8String:png_path]] : nil];
     }
 }
 
@@ -841,6 +906,9 @@ static NSWindow *g_about_win;
 - (void)openVideoExport:(id)sender;
 - (void)toggleLiveRec:(id)sender;
 - (void)openAVSettings:(id)sender;
+- (void)openLauncher:(id)sender;
+- (void)openTTSVoices:(id)sender;
+- (void)openModManager:(id)sender;
 @end
 
 @implementation HWHAboutActions
@@ -850,6 +918,9 @@ static NSWindow *g_about_win;
 - (void)openVideoExport:(id)sender   { (void)sender; hwh_app_show_video_export(); }
 - (void)toggleLiveRec:(id)sender     { (void)sender; hwh_app_toggle_live_recording(); }
 - (void)openAVSettings:(id)sender    { (void)sender; hwh_app_show_av_settings(); }
+- (void)openLauncher:(id)sender    { (void)sender; hwh_app_show_launcher(); }
+- (void)openTTSVoices:(id)sender   { (void)sender; hwh_app_show_tts_settings(); }
+- (void)openModManager:(id)sender  { (void)sender; hwh_app_show_mod_manager(); }
 - (void)openRepo:(id)sender {
     (void)sender;
     hwh_app_open_url("https://forge.mitch.science/mitcheffendi/hwh-decompiled");
@@ -1047,6 +1118,11 @@ void hwh_app_set_menu(const hwh_menu_item *items, int n) {
         aboutMi.target = g_about_actions;
         [appMenu addItem:aboutMi];
         [appMenu addItem:[NSMenuItem separatorItem]];
+        NSMenuItem *launcherMi = [[NSMenuItem alloc] initWithTitle:@"Launcher…"
+                                                           action:@selector(openLauncher:) keyEquivalent:@"l"];
+        launcherMi.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift;
+        launcherMi.target = g_about_actions;
+        [appMenu addItem:launcherMi];
         [appMenu addItem:[[NSMenuItem alloc] initWithTitle:@"Quit Hollywood High"
                                                   action:@selector(terminate:) keyEquivalent:@"q"]];
         appItem.submenu = appMenu;
@@ -1080,6 +1156,17 @@ void hwh_app_set_menu(const hwh_menu_item *items, int n) {
                                                       action:@selector(openAVSettings:) keyEquivalent:@","];
         avMi.target = g_about_actions;
         [toolsMenu addItem:avMi];
+        [toolsMenu addItem:[NSMenuItem separatorItem]];
+        NSMenuItem *ttsMi = [[NSMenuItem alloc] initWithTitle:@"TTS Voices & Router…"
+                                                       action:@selector(openTTSVoices:) keyEquivalent:@"t"];
+        ttsMi.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift;
+        ttsMi.target = g_about_actions;
+        [toolsMenu addItem:ttsMi];
+        NSMenuItem *mmMi = [[NSMenuItem alloc] initWithTitle:@"Mod Manager…"
+                                                      action:@selector(openModManager:) keyEquivalent:@"m"];
+        mmMi.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift;
+        mmMi.target = g_about_actions;
+        [toolsMenu addItem:mmMi];
         toolsItem.submenu = toolsMenu;
         [bar addItem:toolsItem];
         [NSApp setMainMenu:bar];

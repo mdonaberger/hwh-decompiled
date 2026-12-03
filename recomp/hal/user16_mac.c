@@ -598,6 +598,10 @@ void USER_CREATEWINDOWEX(CPU *cpu) { create_window(cpu, 26, 34); }
 /* ── SHOWWINDOW(hwnd@2, cmd@0) ── */
 void dc_trace(const char *what, uint16_t h, int aux);
 
+/* R-09: a play is open — from the frame's "*.HHI" title (USER_SETWINDOWTEXT)
+ * until the editor's controls come back (USER_SHOWWINDOW below). */
+static int g_play_open, g_play_children_hidden;
+
 void USER_SHOWWINDOW(CPU *cpu) {
     uint16_t hwnd = a16(cpu, 2);
     uint16_t cmd = a16(cpu, 0);
@@ -624,6 +628,19 @@ void USER_SHOWWINDOW(CPU *cpu) {
         /* A window shown takes its place over the panels beneath it (its
          * parent's, with its own among them) at once. */
         if (cmd != 0) hwh_controls_underlay(g_wins[hwnd - 1].parent, g_idx, 640, 460);
+        /* R-09: the play is over when the editor's controls come back. The engine
+         * hides them for the performance (the Play click) and shows them again at
+         * EXIT; the frame's title stays the play's. */
+        if (g_play_open && was != g_wins[hwnd - 1].visible && g_wins[hwnd - 1].parent == g_main_hwnd) {
+            extern uint32_t hal_timegettime_ms(void);
+            extern void hwh_play_settings_end(void);
+            if (cmd == 0) {
+                g_play_children_hidden = 1;
+            } else if (g_play_children_hidden && hal_timegettime_ms() - g_title_hhi_ms >= 1500) {
+                g_play_children_hidden = g_play_open = 0;
+                hwh_play_settings_end();
+            }
+        }
         /* A dialog the engine opens takes the keyboard focus into its first
          * edit field, as the original's Mac build did (golden 10: the Name
          * field of the Character Profile holds the focus, its text selected).
@@ -1138,6 +1155,7 @@ void hal_pump_timers(void) {
           }
       }
     }
+
     /* [VERIFY] pump-schedule kick at the idle gate (the qwave event the
      * host doesn't model would arm this): seg072_0287 sets 0x1312 = the
      * pump runs seg077_00F6 (the task chain) on the next engine pass.
@@ -1831,6 +1849,19 @@ void USER_SETWINDOWTEXT(CPU *cpu) {
     if (n > 4 && !strcmp(buf + n - 4, ".HHI")) {
         extern uint32_t hal_timegettime_ms(void);
         g_title_hhi_ms = hal_timegettime_ms();
+        if (g_play_open) hwh_play_settings_end();     /* another play, straight from this one's lobby */
+        {
+            extern void hwh_play_settings_begin(const char *play_name);
+            const char *leaf = buf;
+            for (const char *p = buf; *p; p++)
+                if (*p == '/' || *p == '\\' || (*p == ' ' && p[1] == '-' && p[2] == ' ')) leaf = p + (p[1] == '-' ? 3 : 1);
+            hwh_play_settings_begin(leaf);
+            g_play_children_hidden = 0;
+            g_play_open = 1;
+        }
+    } else if (g_play_open && hwnd == g_main_hwnd) {
+        hwh_play_settings_end();
+        g_play_open = 0;
     }
     ret16(cpu, 1, 6);
 }
@@ -2396,4 +2427,21 @@ void USER_SETWINDOWPOS(CPU *cpu) {
       if (log) fprintf(stderr, "[win] SetWindowPos(hwnd=%u at (%d,%d) %dx%d flags=%04X)\n", hwnd,
                        (int16_t)a16(cpu, 8), (int16_t)a16(cpu, 6), (int16_t)a16(cpu, 4), (int16_t)a16(cpu, 2), flags); }
     ret16(cpu, 1, 14);
+}
+/* R-09: the Launcher's Launch — the editor's own Play request for a play by
+ * name (RECOMP_PLAY_REQUEST's mechanism, on demand): the name goes into the
+ * shell's ds:[0x8B4E] buffer and the request flag ds:[0x3420] is set; the
+ * shell loop's consumer opens it on its next pass, in guest code. Answers 1
+ * when set, 0 to retry (not at HH16's DGROUP right now), -1 for a bad name. */
+int hwh_request_play(const char *name) {
+    CPU *c = g_cpup;
+    if (!c || !name || !*name || strlen(name) >= 60) return -1;
+    if (c->ds != 103) return 0;
+    uint32_t base = c->sel_base[103];
+    uint32_t off;
+    for (off = 0; name[off]; off++) c->mem[base + 0x8B4E + off] = (uint8_t)name[off];
+    c->mem[base + 0x8B4E + off] = 0;
+    c->mem[base + 0x3420] = 1;
+    fprintf(stderr, "[playreq] launcher: name=\"%s\" flag set\n", name);
+    return 1;
 }

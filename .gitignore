@@ -532,7 +532,6 @@ golden/
 !**/src/bin/
 !**/src/bin/**
 .vm/
-HANDOFF.md
 .stash/
 
 archives/

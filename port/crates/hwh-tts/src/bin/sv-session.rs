@@ -73,18 +73,28 @@ fn apply_params(engine: &mut SvEngine, sv: &SvParams) {
 
 /// The engine half of the protocol: one request → one response, or the
 /// SoftVoice error code `SVNarrate` would return.
-/// The Mac master's caption clock for this play, from `HWH_CAPTION_LUT`
-/// (the path of the master's `durations.json`); none without it: the
-/// engine's own pace.
-fn caption_lut(engine: &SvEngine) -> Option<&'static [Caption]> {
-    static LUT: std::sync::OnceLock<Option<Vec<Caption>>> = std::sync::OnceLock::new();
-    LUT.get_or_init(|| {
-        let path = std::env::var("HWH_CAPTION_LUT").ok()?;
-        let mut captions = caption_clock::load(&path).map_err(|e| eprintln!("sv-session: HWH_CAPTION_LUT: {e} — the engine's own pace")).ok()?;
-        let captions = caption_clock::build(engine, captions);
-        eprintln!("sv-session: the Mac's caption clock: {} sentences from {path}", captions.len());
-        Some(captions)
-    }).as_deref()
+/// The Mac master's caption clock for the play a request belongs to: the
+/// request's `lut=` line (a per-play pacing table; empty for the engine's own
+/// pace), else `HWH_CAPTION_LUT` (the path of the master's durations.json);
+/// none without either. A table is built once per path.
+fn caption_lut(engine: &SvEngine, r: &Request) -> Option<std::sync::Arc<Vec<Caption>>> {
+    static LUTS: std::sync::Mutex<Option<std::collections::HashMap<String, std::sync::Arc<Vec<Caption>>>>> =
+        std::sync::Mutex::new(None);
+    let path = match r.lut.as_deref() {
+        Some("") => return None,
+        Some(p) => p.to_owned(),
+        None => std::env::var("HWH_CAPTION_LUT").ok()?,
+    };
+    let mut luts = LUTS.lock().unwrap_or_else(|e| e.into_inner());
+    let map = luts.get_or_insert_with(std::collections::HashMap::new);
+    if let Some(c) = map.get(&path) {
+        return Some(c.clone());
+    }
+    let captions = caption_clock::load(&path).map_err(|e| eprintln!("sv-session: caption table {path}: {e} — the engine's own pace")).ok()?;
+    let captions = std::sync::Arc::new(caption_clock::build(engine, captions));
+    eprintln!("sv-session: the Mac's caption clock: {} sentences from {path}", captions.len());
+    map.insert(path, captions.clone());
+    Some(captions)
 }
 
 /// `HWH_CAPTION_LUT` names the master's caption table: with it, every
@@ -102,12 +112,12 @@ fn speak(engine: &mut SvEngine, r: &Request) -> Result<Response, u16> {
     // the play's place in the caption table: both run in play order, so
     // each utterance looks for its caption from the last match on
     static CAPTION_AT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let target = caption_lut(engine).and_then(|captions| {
-        caption_clock::best(captions, &caption_clock::request_codes(&r.text), CAPTION_AT.load(std::sync::atomic::Ordering::Relaxed))
+    let target = caption_lut(engine, r).and_then(|captions| {
+        caption_clock::best(&captions, &caption_clock::request_codes(&r.text), CAPTION_AT.load(std::sync::atomic::Ordering::Relaxed))
             .map(|m| {
                 // strictly forward: the next utterance looks past this run
                 CAPTION_AT.store(m.last + 1, std::sync::atomic::Ordering::Relaxed);
-                (m.first, m.last, m.similarity, m.dur_ms(captions))
+                (m.first, m.last, m.similarity, m.dur_ms(&captions))
             })
     });
     let utterance = match engine.speak_translated(&r.text, &voice) {
@@ -325,7 +335,7 @@ fn oneshot(args: &[String], want_out: bool) -> Result<(), String> {
     let o = parse_options(args, want_out)?;
     let mut engine = SvEngine::new();
     engine.set_output_repair(std::env::var_os("HWH_TTS_REPAIR").is_some());
-    let r = Request { voice: String::new(), vt: 0, text: o.text, sv: o.sv, narrate: o.narrate };
+    let r = Request { voice: String::new(), vt: 0, text: o.text, sv: o.sv, narrate: o.narrate, lut: None };
     let resp = speak(&mut engine, &r)
         .map_err(|code| format!("{} ({code:#06x})", error_text(u32::from(code)).0))?;
     if let Some(out) = o.out.as_deref() {

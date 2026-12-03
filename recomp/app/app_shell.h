@@ -56,6 +56,16 @@ struct hwh_cursor_mono {
 /* Show `kind` (HWH_CURSOR_MONO reads `mono`); `visible` 0 hides the pointer
  * (ShowCursor's counter below zero, or SetCursor(NULL)). */
 void hwh_app_set_cursor(int kind, const struct hwh_cursor_mono *mono, int visible);
+/* R-10: a mod's cursor for one named kind (arrow, ibeam, cross, wait) from a
+ * 32x32 PNG (64x64 = its 2x form), its hot spot from the top left; the stock
+ * cursors again. */
+void hwh_app_set_cursor_image(int kind, const char *png_path, int hot_x, int hot_y);
+void hwh_app_clear_cursor_images(void);
+/* R-10: a mod's app icon; NULL puts the bundle's own back. */
+void hwh_app_set_icon_png(const char *png_path);
+/* R-09: the play's own frame-capture directory, ahead of RECOMP_CAPTURE
+ * (main_arm64.c's capture seam): NULL = the environment's, "" = none. */
+void hwh_capture_set_dir(const char *dir);
 /* The system beep (MessageBeep). */
 void hwh_app_beep(void);
 /* A click at a point of the frame's client space, for the harnesses: the
@@ -129,6 +139,25 @@ int hwh_app_open_url(const char *url);
 
 /* R-02: Native 'About Hollywood High Recompilation' window (AppKit/GTK/Win32). */
 void hwh_app_show_about(void);
+/* R-08/R-09: the window's size and state — content scaled by `s` (1, 2, 3…)
+ * over the 640×460 client, and macOS fullscreen. */
+void hwh_app_set_window_scale(int scale);
+void hwh_app_toggle_fullscreen(void);
+int  hwh_app_fullscreen(void);
+
+/* R-09: the Launcher's Launch — the editor's Play request for a play by
+ * name. 1 = set, 0 = retry, -1 = bad name. Implemented in user16_mac.c. */
+int  hwh_request_play(const char *name);
+
+/* R-09/R-10: the Launcher, the TTS voice router settings, and the Mod Manager. */
+void hwh_app_show_launcher(void);
+void hwh_app_show_tts_settings(void);
+void hwh_app_show_mod_manager(void);
+/* Settings (settings.json) → environment, presenter and audio config, at boot. */
+void hwh_settings_apply_at_boot(void);
+void hwh_settings_apply_av(void);
+/* The user's Hollywood High folder (~/Library/Application Support/Hollywood High). */
+const char *hwh_user_support_dir(void);
 
 /* ── Printing ──
  * The Win16 Print dialog as macOS's own: the print panel (printer, copies,

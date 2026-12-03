@@ -5,7 +5,8 @@
  *   1. Video (.wmo): band inspector, frame scrubber + live playback, PNG/MP4/WebM export, .wmo import
  *   2. Graphics (Im08, PICT, clut, ICONS): 10,972+ sprites/bgs, realized clut 999, anchor/pixel
  *      live editor, batch PNG/GIF/spritesheet export, PNG -> Im08 importer
- *   3. Music & SFX (snd ): 915+ sounds, waveform view, play/stop/loop audition, WAV/OGG/FLAC export,
+ *   3. Music & SFX (snd ): 915+ sounds, waveform view, play/stop/loop audition, WAV and lossless FLAC export
+ *      (OGG has no encoder in the system frameworks; the FLAC writer is rf_assets.c's, std-only),
  *      audio -> snd importer (22,254 Hz mono PCM)
  *   4. Text (TEXT, STR#, STR , ROLE, IDEA): 2,910+ Mac Roman <-> UTF-8 resources, inline editor,
  *      JSON/CSV/TXT export & import
@@ -871,12 +872,15 @@ static bool g_has_snd = false;
     else if (cat == 2) sp.nameFieldStringValue = [NSString stringWithFormat:@"snd_%d.wav", a.id];
     else if (cat == 3) sp.nameFieldStringValue = [NSString stringWithFormat:@"%s_%d.txt", a.type_code.c_str(), a.id];
     else sp.nameFieldStringValue = [NSString stringWithFormat:@"%s_frames", a.container.c_str()];
+    if (cat == 2) sp.allowedContentTypes = @[[UTType typeWithFilenameExtension:@"wav"], [UTType typeWithFilenameExtension:@"flac"]];   /* WAV, or lossless FLAC */
     if ([sp runModal] != NSModalResponseOK || !sp.URL.path) return;
     const char *outp = sp.URL.path.UTF8String;
     if (cat == 1 && self.pixelView.currentRGBA) {
         write_rgba_png(outp, self.pixelView.currentRGBA, self.pixelView.imgW, self.pixelView.imgH);
     } else if (cat == 2 && g_has_snd) {
-        hwh_wav_write(outp, &g_loaded_snd);
+        /* WAV, or lossless FLAC by the extension (OGG has no encoder in the system frameworks) */
+        if ([sp.URL.path.pathExtension.lowercaseString isEqualToString:@"flac"]) hwh_flac_write(outp, &g_loaded_snd);
+        else hwh_wav_write(outp, &g_loaded_snd);
     } else if (cat == 3) {
         [self.textEditor.string writeToFile:sp.URL.path atomically:YES encoding:NSUTF8StringEncoding error:nil];
     } else if (cat == 0 && g_has_wmo) {
@@ -1062,6 +1066,9 @@ static bool g_has_snd = false;
 
 extern "C" {
 
+/* R-10: the same decoder behind a mod's audio files (a .flac/.mp3/.m4a/.aiff override or allocation becomes a snd) */
+int hwh_decode_any_audio(const char *path, hwh_snd_t *out) { return decode_any_audio_to_snd(path, out) ? 1 : 0; }
+
 void hwh_app_show_asset_explorer(void) {
     @autoreleasepool {
         if (!g_ae_ctrl) {
@@ -1121,6 +1128,43 @@ int hwh_asset_self_test(void) {
         hwh_snd_t out_s;
         if (!snd_blob || hwh_snd_decode(snd_blob, slen, &out_s) != 0 || out_s.sample_rate != 22254 || out_s.channels != 1) {
             free(im_blob); free(snd_blob); hwh_snd_free(&out_s); return 4;
+        }
+        /* 2b. the lossless export: the snd as FLAC, decoded again by CoreAudio at the file's own
+         * rate and channel count, the same samples bit for bit */
+        int flac_fail = 1;
+        {
+            NSString *fp = [NSTemporaryDirectory() stringByAppendingPathComponent:@"hwh_flac_roundtrip.flac"];
+            if (hwh_flac_write(fp.UTF8String, &out_s) == 0) {
+                AVURLAsset *asset = [AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:fp] options:nil];
+                NSArray<AVAssetTrack *> *tracks = [asset tracksWithMediaType:AVMediaTypeAudio];
+                AVAssetReader *reader = tracks.count ? [[AVAssetReader alloc] initWithAsset:asset error:nil] : nil;
+                AVAssetReaderTrackOutput *out = nil;
+                if (reader) {
+                    NSDictionary *settings = @{ AVFormatIDKey: @(kAudioFormatLinearPCM), AVLinearPCMBitDepthKey: @16,
+                                                AVLinearPCMIsBigEndianKey: @NO, AVLinearPCMIsFloatKey: @NO, AVLinearPCMIsNonInterleaved: @NO };
+                    out = [[AVAssetReaderTrackOutput alloc] initWithTrack:tracks.firstObject outputSettings:settings];
+                    [reader addOutput:out];
+                    flac_fail = [reader startReading] ? 2 : 3;
+                }
+                NSMutableData *pcm = [NSMutableData data];
+                CMSampleBufferRef sb = NULL;
+                while (out && (sb = [out copyNextSampleBuffer]) != NULL) {
+                    CMBlockBufferRef bb = CMSampleBufferGetDataBuffer(sb);
+                    if (bb) {
+                        size_t len = CMBlockBufferGetDataLength(bb), at = pcm.length;
+                        [pcm increaseLengthBy:len];
+                        CMBlockBufferCopyDataBytes(bb, 0, len, (uint8_t *)pcm.mutableBytes + at);
+                    }
+                    CFRelease(sb);
+                }
+                if (pcm.length != out_s.pcm_len)
+                    fprintf(stderr, "[asset-test] FLAC came back as %lu bytes for %zu (reader status %ld)\n", (unsigned long)pcm.length, out_s.pcm_len, (long)(reader ? reader.status : -1));
+                flac_fail = (pcm.length == out_s.pcm_len && !memcmp(out_s.pcm, pcm.bytes, out_s.pcm_len)) ? 0 : 4;
+                [[NSFileManager defaultManager] removeItemAtPath:fp error:nil];
+            }
+            if (flac_fail) fprintf(stderr, "[asset-test] FAIL FLAC export round-trip (%d)\n", flac_fail);
+            else fprintf(stderr, "[asset-test] PASS FLAC export: CoreAudio decodes the file back to the same %zu samples\n", out_s.pcm_len / 2);
+            if (flac_fail) { free(im_blob); free(snd_blob); hwh_snd_free(&out_s); return 40; }
         }
         hwh_snd_free(&out_s);
 

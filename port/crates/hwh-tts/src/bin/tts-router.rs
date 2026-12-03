@@ -41,9 +41,17 @@
 //!     "1": { "provider": "openai", "voice": "alloy", "mood_prompts": {"2": "sad"} },
 //!     "3": { "provider": "elevenlabs", "voice": "<voice_id>" },
 //!     "5": { "provider": "local", "endpoint": "http://127.0.0.1:8000/v1/audio/speech", "voice": "af_heart" }
+//!     "8": { "provider": "softvoice", "sv": { "pitch": 112, "rate": 150 } }
 //!   }
 //! }
 //! ```
+//!
+//! A route's `"sv"` object sets SoftVoice parameters on every line that
+//! reaches the authentic engine for that slot (a fallback, or `softvoice`
+//! itself) — a custom personality; its names are the nine `sv_*` parameters.
+//! A request may carry a `lut=<path>` line, the play's own caption schedule
+//! (per-play pacing): it replaces `HWH_CAPTION_LUT` for that request, and an
+//! empty one asks for the engine's own pace.
 //!
 //! `HWH_TTS_DRY_RUN=1` disables every network call (always falls back).
 
@@ -136,8 +144,10 @@ pub struct Route {
     pub mood_prompts: HashMap<String, String>,
     pub rate: Option<String>,
     pub pitch: Option<String>,
+    /// SoftVoice parameters the route sets on a line the authentic engine
+    /// speaks for this slot: the nine `sv_*` names → values.
+    pub sv: HashMap<String, i32>,
 }
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
     pub default: String,
@@ -155,6 +165,8 @@ impl Default for Config {
 pub enum Json {
     Str(String),
     Obj(Vec<(String, Json)>),
+    /// A bare scalar's text (a number, true, false, null).
+    Raw(String),
     Other,
 }
 
@@ -242,7 +254,8 @@ pub fn parse_json(text: &str) -> Result<Json, String> {
                     Ok(Json::Str(out))
                 }
                 _ => {
-                    // numbers / literals / arrays / null: skipped as one opaque unit
+                    // numbers / literals / arrays / null: one opaque unit; a bare
+                    // scalar (a number, true, false, null) keeps its text
                     let start = self.i;
                     let mut depth = 0usize;
                     while self.i < self.s.len() {
@@ -260,7 +273,8 @@ pub fn parse_json(text: &str) -> Result<Json, String> {
                     if self.i == start {
                         return Err("empty value".into());
                     }
-                    Ok(Json::Other)
+                    let raw = std::str::from_utf8(&self.s[start..self.i]).unwrap_or("").trim();
+                    if raw.is_empty() || raw.contains('[') || raw.contains('{') { Ok(Json::Other) } else { Ok(Json::Raw(raw.to_owned())) }
                 }
             }
         }
@@ -297,6 +311,7 @@ pub fn parse_config(text: &str) -> Result<Config, String> {
                             mood_prompts: HashMap::new(),
                             rate: None,
                             pitch: None,
+                            sv: HashMap::new(),
                         };
                         for (fk, fv) in fields {
                             match (fk.as_str(), fv) {
@@ -309,6 +324,18 @@ pub fn parse_config(text: &str) -> Result<Config, String> {
                                     for (mk, mv) in mps {
                                         if let Json::Str(ms) = mv {
                                             route.mood_prompts.insert(mk.clone(), ms.clone());
+                                        }
+                                    }
+                                }
+                                ("sv", Json::Obj(ps)) => {
+                                    for (pk, pv) in ps {
+                                        let v = match pv {
+                                            Json::Str(s) => s.trim().parse::<i32>().ok(),
+                                            Json::Raw(s) => s.trim().parse::<i32>().ok(),
+                                            _ => None,
+                                        };
+                                        if let Some(v) = v {
+                                            route.sv.insert(pk.clone(), v);
                                         }
                                     }
                                 }
@@ -856,18 +883,29 @@ fn param_id(name: &str) -> ParamId {
     }
 }
 
-/// The Mac master's caption clock for this play, from `HWH_CAPTION_LUT`
-/// (the path of the master's `caption_schedule.tsv`); none without it — the
-/// engine's own pace. Mirrors sv-session, so a fallback line is identical.
-fn caption_lut(engine: &SvEngine) -> Option<&'static [Caption]> {
-    static LUT: std::sync::OnceLock<Option<Vec<Caption>>> = std::sync::OnceLock::new();
-    LUT.get_or_init(|| {
-        let path = std::env::var("HWH_CAPTION_LUT").ok()?;
-        let captions = caption_clock::load(&path).map_err(|e| eprintln!("tts-router: HWH_CAPTION_LUT: {e} — the engine's own pace")).ok()?;
-        let captions = caption_clock::build(engine, captions);
-        eprintln!("tts-router: the Mac's caption clock: {} sentences from {path}", captions.len());
-        Some(captions)
-    }).as_deref()
+/// The Mac master's caption clock for the play a request belongs to: the
+/// request's `lut=` line (a per-play pacing table; empty for the engine's own
+/// pace), else `HWH_CAPTION_LUT` (the path of the master's
+/// `caption_schedule.tsv`); none without either — the engine's own pace. A
+/// table is built once per path.
+fn caption_lut(engine: &SvEngine, r: &Request) -> Option<std::sync::Arc<Vec<Caption>>> {
+    static LUTS: std::sync::Mutex<Option<std::collections::HashMap<String, std::sync::Arc<Vec<Caption>>>>> =
+        std::sync::Mutex::new(None);
+    let path = match r.lut.as_deref() {
+        Some("") => return None,
+        Some(p) => p.to_owned(),
+        None => std::env::var("HWH_CAPTION_LUT").ok()?,
+    };
+    let mut luts = LUTS.lock().unwrap_or_else(|e| e.into_inner());
+    let map = luts.get_or_insert_with(std::collections::HashMap::new);
+    if let Some(c) = map.get(&path) {
+        return Some(c.clone());
+    }
+    let captions = caption_clock::load(&path).map_err(|e| eprintln!("tts-router: caption table {path}: {e} — the engine's own pace")).ok()?;
+    let captions = std::sync::Arc::new(caption_clock::build(engine, captions));
+    eprintln!("tts-router: the Mac's caption clock: {} sentences from {path}", captions.len());
+    map.insert(path, captions.clone());
+    Some(captions)
 }
 
 /// An utterance's length in ms from its samples: what the host will play.
@@ -878,21 +916,36 @@ fn utterance_ms(u: &hwh_tts::sv::engine::Utterance) -> u32 {
 /// The authentic engine behind a fallback line — sv-session's own `speak`,
 /// step for step (parameters, caption-clock pacing, output), so a line the
 /// router hands back is byte-identical to what sv-session would have said.
-fn softvoice_speak(engine: &mut SvEngine, r: &Request) -> Result<Response, u16> {
+fn softvoice_speak(engine: &mut SvEngine, r: &Request, sv: &HashMap<String, i32>) -> Result<Response, u16> {
     for (name, value) in r.sv.lines() {
         if let Err(e) = engine.set_param(param_id(name), value) {
             eprintln!("tts-router: SVSet{name}({value}) rejected: {} (value kept)", e.message);
+        }
+    }
+    for (name, value) in sv {
+        // the route's personality over the request's parameters
+        if let Err(e) = engine.set_param(param_id(name), *value) {
+            eprintln!("tts-router: route SVSet{name}({value}) rejected: {} (value kept)", e.message);
         }
     }
     let voice = VoiceSpec { voice: r.vt, ..VoiceSpec::default() };
     // the play's place in the caption table: both run in play order, so
     // each utterance looks for its caption from the last match on
     static CAPTION_AT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let target = caption_lut(engine).and_then(|captions| {
-        caption_clock::best(captions, &caption_clock::request_codes(&r.text), CAPTION_AT.load(std::sync::atomic::Ordering::Relaxed)
+    static CAPTION_KEY: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+    {   // another play's table starts the table's order over
+        let key = r.lut.clone().unwrap_or_else(|| std::env::var("HWH_CAPTION_LUT").unwrap_or_default());
+        let mut cur = CAPTION_KEY.lock().unwrap_or_else(|e| e.into_inner());
+        if cur.as_deref() != Some(key.as_str()) {
+            *cur = Some(key);
+            CAPTION_AT.store(0, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+    let target = caption_lut(engine, r).and_then(|captions| {
+        caption_clock::best(&captions, &caption_clock::request_codes(&r.text), CAPTION_AT.load(std::sync::atomic::Ordering::Relaxed)
         ).map(|m| {
             CAPTION_AT.store(m.last + 1, std::sync::atomic::Ordering::Relaxed);
-            (m.first, m.last, m.similarity, m.dur_ms(captions))
+            (m.first, m.last, m.similarity, m.dur_ms(&captions))
         })
     });
     let utterance = match engine.speak_translated(&r.text, &voice) {
@@ -974,6 +1027,7 @@ pub struct OwnedRoute {
     endpoint: Option<String>,
     mood_prompt: Option<String>,
     speed: Option<String>,
+    sv: HashMap<String, i32>,
 }
 
 pub struct Router {
@@ -997,17 +1051,18 @@ impl Router {
     /// Resolve the route for a request: by `vt`, else by voice name, else the default.
     pub fn route_for(&self, r: &Request, mood: u32) -> OwnedRoute {
         let hit = self.cfg.voices.get(&r.vt.to_string()).or_else(|| self.cfg.voices.get(&r.voice));
-        let (provider, voice, endpoint, mood_prompt, speed) = match hit {
+        let (provider, voice, endpoint, mood_prompt, speed, sv) = match hit {
             Some(route) => (
                 Provider::from_str(&route.provider),
                 route.voice.clone(),
                 route.endpoint.clone(),
                 route.mood_prompts.get(&mood.to_string()).cloned(),
                 route.rate.clone(),
+                route.sv.clone(),
             ),
-            None => (Provider::from_str(&self.cfg.default), r.voice.clone(), None, None, None),
+            None => (Provider::from_str(&self.cfg.default), r.voice.clone(), None, None, None, HashMap::new()),
         };
-        OwnedRoute { provider, voice, endpoint, mood_prompt, speed }
+        OwnedRoute { provider, voice, endpoint, mood_prompt, speed, sv }
     }
 
     pub fn answer(&mut self, request: &[u8]) -> Vec<u8> {
@@ -1060,7 +1115,7 @@ impl Router {
             }
             self.fallbacks += 1;
         }
-        match softvoice_speak(&mut self.engine, &r) {
+        match softvoice_speak(&mut self.engine, &r, &route.sv) {
             Ok(resp) => encode_response(&resp),
             Err(code) => encode_error(code),
         }
@@ -1159,6 +1214,15 @@ pub fn self_test() -> i32 {
     };
     fails += check(cfg.voices.len() == 3 && cfg.default == "softvoice", "config parse: 3 routes + default");
     fails += check(cfg.voices["1"].mood_prompts["2"] == "sad", "mood prompt map");
+    let sv_cfg = match parse_config(r#"{"voices":{"8":{"provider":"softvoice","sv":{"pitch":"112","rate":150,"voicing_mode": 2}}}}"#) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("[tts-router-test] FAIL sv config parse: {e}");
+            return 1;
+        }
+    };
+    fails += check(sv_cfg.voices["8"].sv.len() == 3 && sv_cfg.voices["8"].sv["pitch"] == 112 && sv_cfg.voices["8"].sv["rate"] == 150,
+                   "route sv: a SoftVoice parameter set, string or number values");
     fails += check(
         Provider::from_str("Pocket-TTS") == Provider::Local && Provider::from_str("11labs") == Provider::ElevenLabs,
         "provider aliases",
@@ -1190,6 +1254,9 @@ pub fn self_test() -> i32 {
     let req_none = b"voice=p8\nvt=8\nnarrate=8\ntext= {usync 1} /HEH5LOW /WERLD\n";
     let a3 = router.answer(req_none);
     fails += check(!a3.is_empty() && router.fallbacks == 2, "unrouted vt uses default SoftVoice");
+    let req_lut = b"voice=p8\nvt=8\nlut=\nnarrate=8\ntext= {usync 1} /HEH5LOW /WERLD\n";
+    let a4 = router.answer(req_lut);
+    fails += check(a4.starts_with(b"duration_") && router.fallbacks == 2, "a request's lut= line (per-play pacing) is accepted");
     let _ = std::fs::remove_dir_all(&tmp);
     if fails == 0 {
         eprintln!("[tts-router-test] ALL PASS");

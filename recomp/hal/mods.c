@@ -13,6 +13,7 @@
 #include <unistd.h>
 
 extern int hwh_vfs_add_mount(const char *dir, int priority);
+extern void hwh_vfs_clear_mounts(void);
 
 /* ── small helpers ── */
 static char *trim(char *s) {
@@ -375,6 +376,32 @@ static void fill_mod(const kvlist_t *L, hwh_mod_t *m) {
         snprintf(p, sizeof p, "%s[%d].expand", sc, i); snprintf(r->expand, sizeof r->expand, "%s", kv_get(L, p) ? kv_get(L, p) : "");
         if (r->op > 0 && r->expand[0]) m->nrules++;
     }
+    /* category 13: a presentation preset in effect while the mod is enabled */
+    if (kv_get(L, "present.scaler") || kv_get(L, "present.interp") || kv_get(L, "present.shader") || kv_get(L, "present.fps")) {
+        m->has_present = 1;
+        if ((v = kv_get(L, "present.scaler"))) snprintf(m->present_scaler, sizeof m->present_scaler, "%s", v);
+        if ((v = kv_get(L, "present.interp"))) snprintf(m->present_interp, sizeof m->present_interp, "%s", v);
+        if ((v = kv_get(L, "present.shader"))) snprintf(m->present_shader, sizeof m->present_shader, "%s", v);
+        m->present_fps = kv_int(L, "present.fps", 0);
+    }
+    /* category 10: cursor packs and the app icon */
+    if ((v = kv_get(L, "app_icon"))) snprintf(m->app_icon, sizeof m->app_icon, "%s", v);
+    for (int i = 0; i < kv_len(L, "cursor") && m->ncursors < HWH_MOD_MAX_CURSORS; i++) {
+        char p[128];
+        hwh_mod_cursor_t *c = &m->cursors[m->ncursors];
+        snprintf(p, sizeof p, "cursor[%d].kind", i); snprintf(c->kind, sizeof c->kind, "%s", kv_get(L, p) ? kv_get(L, p) : "");
+        snprintf(p, sizeof p, "cursor[%d].file", i); snprintf(c->file, sizeof c->file, "%s", kv_get(L, p) ? kv_get(L, p) : "");
+        snprintf(p, sizeof p, "cursor[%d].hotspot[0]", i);
+        if (kv_get(L, p)) {
+            c->hot_x = kv_int(L, p, 0);
+            snprintf(p, sizeof p, "cursor[%d].hotspot[1]", i);
+            c->hot_y = kv_int(L, p, 0);
+        } else {
+            snprintf(p, sizeof p, "cursor[%d].hot_x", i); c->hot_x = kv_int(L, p, 0);
+            snprintf(p, sizeof p, "cursor[%d].hot_y", i); c->hot_y = kv_int(L, p, 0);
+        }
+        if (c->kind[0] && c->file[0]) m->ncursors++;
+    }
 }
 
 int hwh_mod_parse_manifest(const char *dir, hwh_mod_t *m) {
@@ -395,6 +422,22 @@ int hwh_mod_parse_manifest(const char *dir, hwh_mod_t *m) {
         free(L.v);
         if (!m->id[0]) return -2;
         if (!m->name[0]) snprintf(m->name, sizeof m->name, "%s", m->id);
+        /* the plays it ships: its root and plays/ */
+        static const char *subdirs[] = { "", "/plays", NULL };
+        for (int s = 0; subdirs[s]; s++) {
+            char pd[1100];
+            snprintf(pd, sizeof pd, "%s%s", dir, subdirs[s]);
+            DIR *dp = opendir(pd);
+            if (!dp) continue;
+            struct dirent *de;
+            while ((de = readdir(dp)) != NULL) {
+                size_t len = strlen(de->d_name);
+                char fp[1200];
+                snprintf(fp, sizeof fp, "%s/%s", pd, de->d_name);
+                if (len > 4 && !strcasecmp(de->d_name + len - 4, ".hhi") && is_file(fp)) m->nplays++;
+            }
+            closedir(dp);
+        }
         return 0;
     }
     return -1;
@@ -456,6 +499,25 @@ int hwh_mod_install_archive(const char *archive, const char *mods_dir, char *out
         }
     }
     snprintf(out_dir, cap, "%s", dest);
+    /* a bundle carries its mods under mods/: each becomes an ordinary mod
+     * beside it (a folder already there is the user's and stays) */
+    char nested[1200];
+    snprintf(nested, sizeof nested, "%s/mods", dest);
+    DIR *nd = opendir(nested);
+    if (nd) {
+        struct dirent *ne;
+        while ((ne = readdir(nd)) != NULL) {
+            if (!strcmp(ne->d_name, ".") || !strcmp(ne->d_name, "..")) continue;
+            char src[1500], dst[1500], man[1700];
+            snprintf(src, sizeof src, "%s/%s", nested, ne->d_name);
+            if (!is_dir(src)) continue;
+            snprintf(man, sizeof man, "%s/mod.toml", src);
+            if (!is_file(man)) { snprintf(man, sizeof man, "%s/mod.json", src); if (!is_file(man)) continue; }
+            snprintf(dst, sizeof dst, "%s/%s", mods_dir, ne->d_name);
+            if (!is_dir(dst)) rename(src, dst);
+        }
+        closedir(nd);
+    }
     return 0;
 }
 
@@ -502,32 +564,40 @@ static int find_mod(const hwh_mod_t *mods, int n, const char *id) {
     return -1;
 }
 
-int hwh_mods_check(const hwh_mod_t *mods, int n, const char *const *enabled, int n_enabled,
-                   char *report, size_t cap) {
+/* the report and the per-mod flags come from one pass */
+#define SAY(...) do { if (report && cap && w + 1 < cap) w += (size_t)snprintf(report + w, cap - w, __VA_ARGS__); } while (0)
+static int check_all(const hwh_mod_t *mods, int n, const char *const *enabled, int n_enabled,
+                     char *report, size_t cap, hwh_mod_status_t *st, int stcap) {
     int problems = 0;
     size_t w = 0;
     if (report && cap) report[0] = 0;
-    if (w + 1 < cap) w += (size_t)snprintf(report + w, cap - w, "MODS (%d enabled):\n", n_enabled);
+    for (int e = 0; st && e < n_enabled && e < stcap; e++) {
+        snprintf(st[e].id, sizeof st[e].id, "%s", enabled[e]);
+        st[e].problems = 0;
+    }
+    SAY("MODS (%d enabled):\n", n_enabled);
     for (int e = 0; e < n_enabled; e++) {
         int i = find_mod(mods, n, enabled[e]);
         if (i < 0) {
-            if (w + 1 < cap) w += (size_t)snprintf(report + w, cap - w, "  [MISSING] '%s' is enabled but not installed\n", enabled[e]);
+            SAY("  [MISSING] '%s' is enabled but not installed\n", enabled[e]);
+            if (st && e < stcap) st[e].problems |= HWH_MOD_PROB_MISSING;
             problems++;
             continue;
         }
         const hwh_mod_t *m = &mods[i];
-        if (w + 1 < cap) w += (size_t)snprintf(report + w, cap - w, "  %d. %s %s (%s) — %d override(s), %d allocation(s), %d rule(s)\n",
-                                              e + 1, m->id, m->version, m->name, m->novr, m->nalloc, m->nrules);
+        SAY("  %d. %s %s (%s) — %d override(s), %d allocation(s), %d rule(s)\n",
+            e + 1, m->id, m->version, m->name, m->novr, m->nalloc, m->nrules);
         for (int k = 0; k < m->ndeps; k++) {
             int ok = 0;
             for (int f = 0; f < n_enabled; f++) if (!strcmp(enabled[f], m->deps[k])) ok = 1;
             if (!ok) {
-                if (w + 1 < cap) w += (size_t)snprintf(report + w, cap - w, "     [DEPENDENCY] '%s' needs '%s' (not enabled)\n", m->id, m->deps[k]);
+                SAY("     [DEPENDENCY] '%s' needs '%s' (not enabled)\n", m->id, m->deps[k]);
+                if (st && e < stcap) st[e].problems |= HWH_MOD_PROB_DEPENDENCY;
                 problems++;
             }
         }
     }
-    /* conflicts: the same (container,type,id) overridden by two enabled mods */
+    /* conflicts: the same (container,type,id) overridden by two enabled mods; the earlier one wins */
     for (int a = 0; a < n_enabled; a++) {
         int ia = find_mod(mods, n, enabled[a]);
         if (ia < 0) continue;
@@ -539,20 +609,36 @@ int hwh_mods_check(const hwh_mod_t *mods, int n, const char *const *enabled, int
                     if (mods[ia].ovr[x].id == mods[ib].ovr[y].id &&
                         !strcmp(mods[ia].ovr[x].container, mods[ib].ovr[y].container) &&
                         !memcmp(mods[ia].ovr[x].type, mods[ib].ovr[y].type, 4)) {
-                        if (w + 1 < cap) w += (size_t)snprintf(report + w, cap - w,
-                            "  [CONFLICT] %s %s #%d: '%s' overrides '%s' (higher priority wins)\n",
+                        SAY("  [CONFLICT] %s %s #%d: '%s' overrides '%s' (higher priority wins)\n",
                             mods[ia].ovr[x].container, mods[ia].ovr[x].type, mods[ia].ovr[x].id,
                             mods[ia].id, mods[ib].id);
+                        if (st) {
+                            if (a < stcap) st[a].problems |= HWH_MOD_PROB_CONFLICT;
+                            if (b < stcap) st[b].problems |= HWH_MOD_PROB_CONFLICT | HWH_MOD_PROB_LOSES;
+                        }
                         problems++;
                     }
         }
     }
     return problems;
 }
+#undef SAY
+
+int hwh_mods_check(const hwh_mod_t *mods, int n, const char *const *enabled, int n_enabled,
+                   char *report, size_t cap) {
+    return check_all(mods, n, enabled, n_enabled, report, cap, NULL, 0);
+}
+
+int hwh_mods_status(const hwh_mod_t *mods, int n, const char *const *enabled, int n_enabled,
+                    hwh_mod_status_t *out, int cap) {
+    return check_all(mods, n, enabled, n_enabled, NULL, 0, out, cap);
+}
 
 /* ── composition ── */
 static hwh_mod_image_decoder_fn g_decoder;
 void hwh_mods_set_image_decoder(hwh_mod_image_decoder_fn fn) { g_decoder = fn; }
+static hwh_mod_audio_decoder_fn g_adecoder;
+void hwh_mods_set_audio_decoder(hwh_mod_audio_decoder_fn fn) { g_adecoder = fn; }
 
 static int find_base(const char *container, const hwh_mod_t *ordered, int n, char *out, size_t cap) {
     for (int i = 0; i < n; i++) {
@@ -593,6 +679,30 @@ static uint8_t *load_override_bytes(const char *path, const char *type, size_t *
         if (!blob) { snprintf(why, whycap, "cannot quantize %s", path); return NULL; }
         return blob;
     }
+    if (!memcmp(type, "snd ", 4)) {
+        /* categories 5 and 6: an audio file becomes a 22,254 Hz snd — WAV natively, the other
+         * formats through the host's decoder; anything else stays a raw resource blob */
+        const char *leaf = strrchr(path, '/');
+        const char *dot = strrchr(leaf ? leaf + 1 : path, '.');
+        const char *ext = dot ? dot + 1 : "";
+        int wav = !strcasecmp(ext, "wav");
+        int known = wav || !strcasecmp(ext, "aif") || !strcasecmp(ext, "aiff") || !strcasecmp(ext, "flac") ||
+                    !strcasecmp(ext, "mp3") || !strcasecmp(ext, "m4a") || !strcasecmp(ext, "caf");
+        if (known) {
+            hwh_snd_t s;
+            memset(&s, 0, sizeof s);
+            int have = wav ? hwh_wav_read(path, &s) == 0 : g_adecoder && g_adecoder(path, &s) == 0;
+            uint8_t *blob = have ? hwh_snd_encode_pcm(&s, 16, len) : NULL;
+            hwh_snd_free(&s);
+            free(data);
+            if (!have) {
+                snprintf(why, whycap, "cannot read the audio in %s (WAV, AIFF, FLAC, MP3, M4A, CAF; OGG is not supported)", path);
+                return NULL;
+            }
+            if (!blob) { snprintf(why, whycap, "cannot resample %s", path); return NULL; }
+            return blob;
+        }
+    }
     *len = n;
     return data;
 }
@@ -608,6 +718,15 @@ int hwh_mods_compose(const hwh_mod_t *ordered, int n, const char *out_dir, char 
     size_t w = 0;
     if (report && cap) report[0] = 0;
     mkdir_p(out_dir);
+    /* the compose dir is only ever this function's output: what an earlier
+     * composition left (a container or a play of a mod disabled since) must
+     * not stay mounted above the base game */
+    { char marker[1100], cmd[1300];
+      snprintf(marker, sizeof marker, "%s/.hwh-compose", out_dir);
+      if (is_file(marker)) { snprintf(cmd, sizeof cmd, "rm -rf '%s'", out_dir); run_cmd("%s", cmd); }
+      mkdir_p(out_dir);
+      FILE *mk = fopen(marker, "w");
+      if (mk) { fputs("composed by hwh_mods_compose — safe to delete\n", mk); fclose(mk); } }
     /* collect containers */
     char containers[32][64];
     int nc = 0;
@@ -735,9 +854,9 @@ int hwh_mods_compose(const hwh_mod_t *ordered, int n, const char *out_dir, char 
         if (w + 1 < cap) w += (size_t)snprintf(report + w, cap - w, "  [COMPOSED] %s: %d patch(es)%s\n", containers[c], np, has_base ? "" : " (new container)");
     }
     if (alloc_json) fclose(alloc_json);
-    /* plays with guarded extended opcodes: expanded copies land in the compose dir */
-    for (int i = 0; i < n; i++) {
-        if (!ordered[i].nrules) continue;
+    /* the mods' plays (a play pack's) land in the compose dir, where the engine resolves
+     * them by bare name; lowest priority first, so a higher mod's play of the same name wins */
+    for (int i = n - 1; i >= 0; i--) {
         static const char *subdirs[] = { "", "/plays", NULL };
         for (int s = 0; subdirs[s]; s++) {
             char pd[1024];
@@ -748,18 +867,26 @@ int hwh_mods_compose(const hwh_mod_t *ordered, int n, const char *out_dir, char 
             while ((de = readdir(dp)) != NULL) {
                 size_t len = strlen(de->d_name);
                 if (len < 4 || strcasecmp(de->d_name + len - 4, ".hhi")) continue;
-                char in[1024], out[1024];
+                char in[1024], pout[1024];
                 snprintf(in, sizeof in, "%s/%s", pd, de->d_name);
                 uint8_t *text = NULL;
                 size_t tl = 0;
                 if (read_file(in, &text, &tl) != 0) continue;
-                size_t cap2 = tl * 16 + 64;
-                char *buf = (char *)calloc(cap2, 1);
-                memcpy(buf, text, tl);
-                int ne = hwh_mod_script_expand(buf, cap2, ordered[i].rules, ordered[i].nrules);
-                snprintf(out, sizeof out, "%s/%s", out_dir, de->d_name);
-                write_file(out, buf, strlen(buf));
-                if (w + 1 < cap) w += (size_t)snprintf(report + w, cap - w, "  [SCRIPT] %s: %d guarded opcode(s) expanded in %s\n", ordered[i].id, ne, de->d_name);
+                char *buf = NULL;
+                int ne = 0;
+                if (ordered[i].nrules) {
+                    size_t cap2 = tl * 16 + 64;
+                    buf = (char *)calloc(cap2, 1);
+                    memcpy(buf, text, tl);
+                    ne = hwh_mod_script_expand(buf, cap2, ordered[i].rules, ordered[i].nrules);
+                }
+                snprintf(pout, sizeof pout, "%s/%s", out_dir, de->d_name);
+                if (buf) write_file(pout, buf, strlen(buf));
+                else write_file(pout, text, tl);     /* byte for byte */
+                if (w + 1 < cap) {
+                    if (ne) w += (size_t)snprintf(report + w, cap - w, "  [SCRIPT] %s: %d guarded opcode(s) expanded in %s\n", ordered[i].id, ne, de->d_name);
+                    else w += (size_t)snprintf(report + w, cap - w, "  [PLAY] %s ships %s\n", ordered[i].id, de->d_name);
+                }
                 free(buf);
                 free(text);
             }
@@ -858,6 +985,7 @@ int hwh_mods_apply(const char *mods_dir, const char *const *enabled, int n_enabl
         if (i >= 0) ordered[no++] = mods[i];
     }
     size_t w = report ? strlen(report) : 0;
+    hwh_vfs_clear_mounts();                   /* what an earlier apply mounted is gone */
     if (no > 0) {
         char sub[2048];
         sub[0] = 0;
@@ -878,7 +1006,7 @@ int hwh_mods_apply(const char *mods_dir, const char *const *enabled, int n_enabl
  * the layers; the report goes to stderr. Returns # problems. */
 int hwh_mods_boot(void) {
     const char *list = getenv("HWH_MODS_ENABLED");
-    if (!list || !*list) return 0;
+    if (!list || !*list) { hwh_vfs_clear_mounts(); return 0; }
     const char *dir = getenv("HWH_MODS_DIR");
     if (!dir || !*dir) dir = "mods";
     const char *ids[64];
@@ -897,6 +1025,42 @@ int hwh_mods_boot(void) {
     int problems = hwh_mods_apply(dir, ids, n, compose, report, sizeof report);
     fprintf(stderr, "[mods] %d enabled, %d problem(s)\n%s", n, problems, report);
     return problems;
+}
+
+/* ── play packs: the installed mod that ships a play (category 12) ── */
+static int dir_ships_play(const char *dir, const char *leaf) {
+    static const char *subdirs[] = { "", "/plays", NULL };
+    for (int s = 0; subdirs[s]; s++) {
+        char pd[1100];
+        snprintf(pd, sizeof pd, "%s%s", dir, subdirs[s]);
+        DIR *dp = opendir(pd);
+        if (!dp) continue;
+        struct dirent *de;
+        int found = 0;
+        while (!found && (de = readdir(dp)) != NULL) {
+            size_t len = strlen(de->d_name);
+            if (len > 4 && !strcasecmp(de->d_name + len - 4, ".hhi") && !strcasecmp(de->d_name, leaf)) found = 1;
+        }
+        closedir(dp);
+        if (found) return 1;
+    }
+    return 0;
+}
+
+int hwh_mod_find_play(const char *mods_dir, const char *play_leaf, hwh_mod_t *m) {
+    if (!mods_dir || !play_leaf || !*play_leaf) return 0;
+    DIR *dp = opendir(mods_dir);
+    if (!dp) return 0;
+    struct dirent *de;
+    int found = 0;
+    while (!found && (de = readdir(dp)) != NULL) {
+        char p[1200];
+        snprintf(p, sizeof p, "%s/%s", mods_dir, de->d_name);
+        if (de->d_name[0] == '.' || !is_dir(p)) continue;
+        if (dir_ships_play(p, play_leaf) && hwh_mod_parse_manifest(p, m) == 0) found = 1;
+    }
+    closedir(dp);
+    return found;
 }
 
 /* ── export: a play + its mods as one shareable .hwhmod ── */
@@ -957,6 +1121,31 @@ static void st_write(const char *dir, const char *rel, const char *text) {
     if (slash) { *slash = 0; mkdir_p(p); *slash = '/'; }
     write_file(p, text, strlen(text));
 }
+/* a little 8-bit mono WAV, for the audio importer */
+static void st_write_wav(const char *path, int rate, int nsamples) {
+    uint8_t *w = (uint8_t *)calloc(44 + (size_t)nsamples, 1);
+    memcpy(w, "RIFF", 4);
+    uint32_t sz = (uint32_t)(36 + nsamples);
+    memcpy(w + 4, &sz, 4);
+    memcpy(w + 8, "WAVEfmt ", 8);
+    uint32_t sixteen = 16;
+    memcpy(w + 16, &sixteen, 4);
+    uint16_t one = 1;
+    memcpy(w + 20, &one, 2);
+    memcpy(w + 22, &one, 2);
+    uint32_t r = (uint32_t)rate;
+    memcpy(w + 24, &r, 4);
+    memcpy(w + 28, &r, 4);
+    memcpy(w + 32, &one, 2);
+    uint16_t eight = 8;
+    memcpy(w + 34, &eight, 2);
+    memcpy(w + 36, "data", 4);
+    uint32_t ns = (uint32_t)nsamples;
+    memcpy(w + 40, &ns, 4);
+    for (int i = 0; i < nsamples; i++) w[44 + i] = (uint8_t)(128 + (i % 50));
+    write_file(path, w, 44 + (size_t)nsamples);
+    free(w);
+}
 
 int hwh_mods_self_test(void) {
     int fails = 0;
@@ -980,6 +1169,16 @@ int hwh_mods_self_test(void) {
         "priority = 50\n"
         "dependencies = [\"b\"]\n"
         "categories = [\"characters\", \"sfx#1\"]\n"
+        "app_icon = \"icon.png\"\n"
+        "[present]\n"
+        "scaler = \"xbrz\"\n"
+        "interp = \"optical_flow\"\n"
+        "shader = \"crt_shadow\"\n"
+        "fps = 60\n"
+        "[[cursor]]\n"
+        "kind = \"arrow\"\n"
+        "file = \"cursors/arrow.png\"\n"
+        "hotspot = [2, 3]\n"
         "[[override]]\n"
         "container = \"MAIN.RF\"\n"
         "type = \"TEXT\"\n"
@@ -1001,8 +1200,11 @@ int hwh_mods_self_test(void) {
     st_write(A, "plays/PAN.HHI", "Header: 110 100 100 5 0 11 1 0 0\r\nChunk: 0 << 7 1 >>Look! << 21 4 10 20 30 40 >> The end.\r\nMap: <<-1 1 0 4>>\r\n");
     /* mod B: JSON, overrides TEXT 9002 */
     st_write(B, "mod.json",
-        "{\"id\":\"b\",\"name\":\"Mod B\",\"version\":\"0.9\",\"overrides\":[{\"container\":\"MAIN.RF\",\"type\":\"TEXT\",\"id\":9002,\"file\":\"b.bin\"}]}\n");
+        "{\"id\":\"b\",\"name\":\"Mod B\",\"version\":\"0.9\",\"overrides\":[{\"container\":\"MAIN.RF\",\"type\":\"TEXT\",\"id\":9002,\"file\":\"b.bin\"},"
+        "{\"container\":\"MAIN.RF\",\"type\":\"snd \",\"id\":9500,\"file\":\"beep.wav\"}]}\n");
     st_write(B, "b.bin", "MOD-B TEXT 9002");
+    st_write(B, "plays/PACKED.HHI", "Header: 110 100 100 5 0 11 1 0 0\r\nChunk: 1 << 1 0 0 >>\r\n");
+    { char wav[1200]; snprintf(wav, sizeof wav, "%s/beep.wav", B); st_write_wav(wav, 8000, 400); }
     /* mod C: TOML, conflicts with A on TEXT 9001, needs a missing mod */
     st_write(C, "mod.toml",
         "id = \"c\"\nname = \"Mod C\"\ndependencies = [\"ghost\"]\n[[override]]\ncontainer = \"MAIN.RF\"\ntype = \"TEXT\"\nid = 9001\nfile = \"c.bin\"\n");
@@ -1024,9 +1226,15 @@ int hwh_mods_self_test(void) {
         st_check(a->novr == 1 && a->ovr[0].id == 9001 && !strcmp(a->ovr[0].container, "MAIN.RF") && !strcmp(a->ovr[0].type, "TEXT"), "[[override]] table", &fails);
         st_check(a->nalloc == 1 && a->alloc[0].count == 3 && !strcmp(a->alloc[0].type, "Im08"), "[[allocate]] table", &fails);
         st_check(a->nrules == 1 && a->rules[0].op == 21 && a->rules[0].steps == 3 && !strcmp(a->rules[0].expand, "<< 3 {0} {x} {y} >>"), "[[script]] rule", &fails);
+        st_check(a->has_present && !strcmp(a->present_scaler, "xbrz") && !strcmp(a->present_interp, "optical_flow") &&
+                 !strcmp(a->present_shader, "crt_shadow") && a->present_fps == 60, "[present] preset table (category 13)", &fails);
+        st_check(a->ncursors == 1 && !strcmp(a->cursors[0].kind, "arrow") && !strcmp(a->cursors[0].file, "cursors/arrow.png") &&
+                 a->cursors[0].hot_x == 2 && a->cursors[0].hot_y == 3 && !strcmp(a->app_icon, "icon.png"), "[[cursor]] pack + app_icon (category 10)", &fails);
+        st_check(a->nplays == 1, "a mod's shipped plays are counted (plays/PAN.HHI)", &fails);
     }
     if (ib >= 0)
-        st_check(mods[ib].novr == 1 && mods[ib].ovr[0].id == 9002 && !strcmp(mods[ib].ovr[0].file, "b.bin"), "JSON manifest overrides[]", &fails);
+        st_check(mods[ib].novr == 2 && mods[ib].ovr[0].id == 9002 && !strcmp(mods[ib].ovr[0].file, "b.bin") &&
+                 mods[ib].ovr[1].id == 9500 && !strcmp(mods[ib].ovr[1].type, "snd "), "JSON manifest overrides[] (a TEXT and a WAV → snd)", &fails);
 
     /* 2. checks */
     char rep[4096];
@@ -1085,6 +1293,39 @@ int hwh_mods_self_test(void) {
              "guarded opcode: << 21 slot x0 y0 x1 y1 >> expands to 3 interpolated << 3 >> moves", &fails);
     st_check(have_pan && strstr((char *)pt, "<< 7 1 >>Look!") && strstr((char *)pt, " The end."), "guarded opcode: surrounding text and standard opcodes untouched", &fails);
     free(pt);
+    /* 4b. the play pack: a mod without rules ships its play byte for byte; the compose dir is wiped first */
+    char packed[1200]; snprintf(packed, sizeof packed, "%s/PACKED.HHI", comp);
+    uint8_t *kt = NULL; size_t kl = 0;
+    st_check(read_file(packed, &kt, &kl) == 0 && kl == strlen("Header: 110 100 100 5 0 11 1 0 0\r\nChunk: 1 << 1 0 0 >>\r\n") &&
+             !memcmp(kt, "Header: 110 100 100 5 0 11 1 0 0\r\nChunk: 1 << 1 0 0 >>\r\n", kl), "play pack: plays/PACKED.HHI lands in the compose dir untouched", &fails);
+    free(kt);
+    st_write(comp, "STALE.RF", "stale");
+    hwh_mods_compose(ordered, 2, comp, crep, sizeof crep);
+    st_check(is_file(mrf) && is_file(packed), "re-compose rebuilds the compose dir", &fails);
+    { char stale[1200]; snprintf(stale, sizeof stale, "%s/STALE.RF", comp);
+      st_check(!is_file(stale), "a container an earlier compose left is gone (no stale layer above the base)", &fails); }
+    /* 4c. WAV → snd: 8 kHz 8-bit becomes a 22,254 Hz mono snd */
+    if (hwh_rf_open(mrf, &rf) == 0) {
+        const hwh_rf_entry_t *es = hwh_rf_find(&rf, "snd ", 9500);
+        hwh_snd_t s;
+        int dec = es ? hwh_snd_decode(rf.buf + es->data_offset, es->data_len, &s) : -1;
+        st_check(dec == 0 && s.sample_rate == 22254 && s.channels == 1, "audio import: a WAV override composes as a 22,254 Hz mono snd", &fails);
+        if (dec == 0) hwh_snd_free(&s);
+        hwh_rf_close(&rf);
+    } else st_check(0, "composed MAIN.RF reopens", &fails);
+    /* 4d. the checks as flags, and the pack of a play */
+    hwh_mod_status_t st[8];
+    const char *en2b[3] = { "a", "c", "zz" };
+    int pst = hwh_mods_status(mods, n, en2b, 3, st, 8);
+    st_check(pst == 4 && !strcmp(st[0].id, "a") && !strcmp(st[1].id, "c") && !strcmp(st[2].id, "zz"), "status: 4 problems (a+c's 3 and zz absent), in the enabled order", &fails);
+    st_check((st[0].problems & (HWH_MOD_PROB_DEPENDENCY | HWH_MOD_PROB_CONFLICT)) == (HWH_MOD_PROB_DEPENDENCY | HWH_MOD_PROB_CONFLICT) &&
+             !(st[0].problems & HWH_MOD_PROB_LOSES) && !(st[0].problems & HWH_MOD_PROB_MISSING), "status: 'a' needs 'b' and conflicts with 'c', and wins", &fails);
+    st_check((st[1].problems & (HWH_MOD_PROB_DEPENDENCY | HWH_MOD_PROB_CONFLICT | HWH_MOD_PROB_LOSES)) == (HWH_MOD_PROB_DEPENDENCY | HWH_MOD_PROB_CONFLICT | HWH_MOD_PROB_LOSES),
+             "status: 'c' needs 'ghost', conflicts with 'a', and loses to it", &fails);
+    st_check(st[2].problems == HWH_MOD_PROB_MISSING, "status: 'zz' is enabled but not installed", &fails);
+    hwh_mod_t pm;
+    st_check(hwh_mod_find_play(root, "packed.hhi", &pm) == 1 && !strcmp(pm.id, "b") && pm.nplays == 1, "find_play: the mod shipping PACKED.HHI is 'b' (by any case)", &fails);
+    st_check(hwh_mod_find_play(root, "nowhere.hhi", &pm) == 0, "find_play: an unshipped play has no pack", &fails);
 
     /* 5. archive install round-trip + export bundle */
     char arch[1200];
@@ -1106,6 +1347,21 @@ int hwh_mods_self_test(void) {
     uint8_t *bt = NULL; size_t bl = 0;
     st_check(read_file(bj, &bt, &bl) == 0 && strstr((char *)bt, "\"id\": \"a\"") && strstr((char *)bt, "bioclass.hhi"), "bundle.json lists the play and load order", &fails);
     free(bt);
+    /* 5b. a bundle's nested mods install beside it */
+    char broot[1100], binst[1200];
+    snprintf(broot, sizeof broot, "%s/binst", root);
+    mkdir_p(broot);
+    st_check(hwh_mod_install_archive(bundle, broot, binst, sizeof binst) == 0 && is_dir(binst), "bundle installs into a fresh mods folder", &fails);
+    { char ba[1300], bb[1300], left[1300];
+      snprintf(ba, sizeof ba, "%s/a/mod.toml", broot);
+      snprintf(bb, sizeof bb, "%s/b/mod.json", broot);
+      snprintf(left, sizeof left, "%s/mods/a", binst);
+      st_check(is_file(ba) && is_file(bb) && !is_dir(left), "the mods a bundle carries become ordinary mods beside it", &fails); }
+    /* 5c. an apply with nothing enabled clears the mounts */
+    { extern int hwh_vfs_mount_count(void);
+      const char *none[1] = { "" };
+      hwh_mods_apply(root, none, 0, comp, rep, sizeof rep);
+      st_check(hwh_vfs_mount_count() == 0, "apply with nothing enabled leaves no mount (the authentic game)", &fails); }
 
     /* 6. the whole chain mounts the composed layer above the base */
     const char *en3[2] = { "a", "b" };

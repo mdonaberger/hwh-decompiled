@@ -31,4 +31,14 @@ void svtts_pump(void);
  * holds it against the translator's own answer. */
 const char *svtts_translated_text(void);
 
+/* R-09 per-play pacing. Each argument: NULL = the environment's table stands;
+ * "" = the engine's own pace; a path = that table (a caption schedule .tsv
+ * for the engine in this process, a durations .json for a session). The
+ * engine's schedule is read again at the next job. */
+void hwh_svtts_set_pacing(const char *schedule_tsv, const char *durations_json);
+/* Forget the schedule read so far: the next job looks for its table again. */
+void hwh_svtts_pacing_reload(void);
+/* The schedule in effect for the engine in this process (NULL: own pace). */
+const char *hwh_svtts_pacing_tsv(void);
+
 #endif /* HWH_SVTTS_MAC_H */

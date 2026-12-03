@@ -254,8 +254,17 @@ pub fn load(path: &str) -> Result<Vec<Caption>, String> {
     for s in segs {
         let text = mini_json::field(s, "text").and_then(mini_json::as_str).ok_or("segment: no text")?;
         let start = mini_json::field(s, "start").and_then(mini_json::as_f64).ok_or("segment: no start")?;
-        let end = mini_json::field(s, "end").and_then(mini_json::as_f64).ok_or("segment: no end")?;
-        let dur = mini_json::field(s, "dur").and_then(mini_json::as_f64).unwrap_or(end - start);
+        let dur = mini_json::field(s, "dur").and_then(mini_json::as_f64);
+        // a caption the recording cut off has no end: its duration places it, and
+        // without one it cannot be paced — it is left out, not the whole table
+        let end = match mini_json::field(s, "end").and_then(mini_json::as_f64) {
+            Some(e) => e,
+            None => match dur {
+                Some(d) => start + d,
+                None => continue,
+            },
+        };
+        let dur = dur.unwrap_or(end - start);
         out.push(Caption {
             text: text.to_owned(),
             start_s: start,
@@ -538,6 +547,23 @@ mod tests {
             let mute = c.iter().filter(|c| c.codes.is_empty()).count();
             assert!(mute * 10 < c.len(), "{name}: {mute} of {} sentences without phonemes", c.len());
         }
+    }
+
+    #[test]
+    fn a_caption_cut_off_by_the_recording_does_not_cost_the_table() {
+        let path = format!("{}/../../../golden/macos9/sessions/original-bioclass/durations.json", env!("CARGO_MANIFEST_DIR"));
+        let raw = load(&path).expect("the table reads");
+        assert_eq!(raw.len(), 14, "15 captions, the last cut off at the recording's end: the other 14 can be paced");
+        assert!(raw.windows(2).all(|w| w[0].start_s <= w[1].start_s) && raw.iter().all(|c| c.end_s > c.start_s));
+        // one cut off, with a duration, is placed by it
+        let dir = std::env::temp_dir().join(format!("hwh-caption-cut-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("durations.json");
+        std::fs::write(&p, r#"{"segments":[{"text":"a","start":1.0,"end":null,"dur":2.5},{"text":"b","start":5.0,"end":null,"dur":null}]}"#).unwrap();
+        let c = load(p.to_str().unwrap()).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(c.len(), 1);
+        assert!((c[0].end_s - 3.5).abs() < 1e-9 && c[0].dur_ms == 2500);
     }
 
     #[test]

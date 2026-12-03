@@ -86,6 +86,8 @@ int  hwh_snd_decode(const uint8_t *data, size_t len, hwh_snd_t *out);
 void hwh_snd_free(hwh_snd_t *s);
 int  hwh_wav_write(const char *path, const hwh_snd_t *s);
 int  hwh_wav_read(const char *path, hwh_snd_t *out);
+/* Write a FLAC file (subset: fixed predictors, 16-bit) — a lossless export. */
+int  hwh_flac_write(const char *path, const hwh_snd_t *s);
 /* Resample arbitrary PCM to 22,254 Hz mono and encode as Mac snd format 1 */
 uint8_t *hwh_snd_encode_pcm(const hwh_snd_t *in_pcm, int target_bits, size_t *out_len);
 

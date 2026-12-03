@@ -696,6 +696,196 @@ int hwh_wav_write(const char *path, const hwh_snd_t *s) {
     return 0;
 }
 
+/* ── FLAC writer (R-06): fixed predictors with 4-bit Rice-coded residuals, the
+ * frames 4096 samples long — a subset stream every decoder takes. 8-bit input
+ * is written as 16-bit; the MD5 is left zero (not computed). ── */
+typedef struct { uint8_t *buf; size_t cap, len; uint32_t acc; int nbits; } flac_bw_t;
+
+static int fb_byte(flac_bw_t *b, uint8_t v) {
+    if (b->len >= b->cap) {
+        size_t nc = b->cap ? b->cap * 2 : 4096;
+        uint8_t *nb = (uint8_t *)realloc(b->buf, nc);
+        if (!nb) return -1;
+        b->buf = nb;
+        b->cap = nc;
+    }
+    b->buf[b->len++] = v;
+    return 0;
+}
+static int fb_bit(flac_bw_t *b, int bit) {       /* whole bytes leave as soon as they are complete */
+    b->acc = (b->acc << 1) | (uint32_t)(bit & 1);
+    if (++b->nbits == 8) { b->nbits = 0; return fb_byte(b, (uint8_t)b->acc); }
+    return 0;
+}
+static int fb_bits(flac_bw_t *b, uint32_t v, int n) {
+    for (int i = n - 1; i >= 0; i--)
+        if (fb_bit(b, (int)((v >> i) & 1))) return -1;
+    return 0;
+}
+static int fb_align(flac_bw_t *b) {
+    while (b->nbits)
+        if (fb_bit(b, 0)) return -1;
+    return 0;
+}
+static uint8_t fb_crc8(const uint8_t *p, size_t n) {       /* x^8 + x^2 + x + 1 */
+    uint8_t c = 0;
+    for (size_t i = 0; i < n; i++) {
+        c ^= p[i];
+        for (int k = 0; k < 8; k++) c = (uint8_t)((c & 0x80) ? ((c << 1) ^ 0x07) : (c << 1));
+    }
+    return c;
+}
+static uint16_t fb_crc16(const uint8_t *p, size_t n) {     /* x^16 + x^15 + x^2 + 1 */
+    uint16_t c = 0;
+    for (size_t i = 0; i < n; i++) {
+        c ^= (uint16_t)(p[i] << 8);
+        for (int k = 0; k < 8; k++) c = (uint16_t)((c & 0x8000) ? ((c << 1) ^ 0x8005) : (c << 1));
+    }
+    return c;
+}
+static int fb_utf8(flac_bw_t *b, uint64_t v) {            /* the frame number, in FLAC's UTF-8 form */
+    int n = v < 0x80 ? 1 : v < 0x800 ? 2 : v < 0x10000 ? 3 : v < 0x200000 ? 4 : v < 0x4000000 ? 5 : v < 0x80000000 ? 6 : 7;
+    if (n == 1) return fb_bits(b, (uint32_t)v, 8);
+    if (fb_bits(b, (uint32_t)(0xFFu << (8 - n)) | (uint32_t)(v >> (6 * (n - 1))), 8)) return -1;
+    for (int i = n - 2; i >= 0; i--)
+        if (fb_bits(b, 0x80u | (uint32_t)((v >> (6 * i)) & 0x3F), 8)) return -1;
+    return 0;
+}
+static const int32_t kFlacFixed[5][4] = { {0, 0, 0, 0}, {1, 0, 0, 0}, {2, -1, 0, 0}, {3, -3, 1, 0}, {4, -6, 4, -1} };
+
+/* one frame of `n` samples for `channels` channels (x[c] is channel c's run) */
+static int fb_frame(flac_bw_t *b, const int32_t *const *x, int channels, int n, uint32_t rate, uint64_t frame_no) {
+    size_t start = b->len;
+    if (fb_bits(b, 0x3FFE, 14)) return -1;                /* the sync code */
+    if (fb_bit(b, 0) || fb_bit(b, 0)) return -1;         /* a reserved zero, then fixed blocks */
+    if (fb_bits(b, 0x7, 4)) return -1;                    /* the block size follows, as size - 1 */
+    if (fb_bits(b, 0xD, 4)) return -1;                    /* the sample rate follows, in Hz */
+    if (fb_bits(b, (uint32_t)(channels - 1), 4)) return -1;     /* independent channels: their number - 1 */
+    if (fb_bits(b, 0x4, 3)) return -1;                    /* 16-bit samples */
+    if (fb_bit(b, 0)) return -1;
+    if (fb_utf8(b, frame_no)) return -1;
+    if (fb_bits(b, (uint32_t)(n - 1), 16)) return -1;
+    if (fb_bits(b, rate, 16)) return -1;
+    if (fb_byte(b, fb_crc8(b->buf + start, b->len - start))) return -1;
+    for (int c = 0; c < channels; c++) {
+        const int32_t *s = x[c];
+        int constant = 1;
+        for (int i = 1; i < n; i++) if (s[i] != s[0]) { constant = 0; break; }
+        if (fb_bit(b, 0)) return -1;                      /* the subframe's zero bit */
+        if (constant) {
+            if (fb_bits(b, 0, 6)) return -1;
+            if (fb_bit(b, 0)) return -1;                  /* no wasted bits */
+            if (fb_bits(b, (uint32_t)s[0] & 0xFFFF, 16)) return -1;
+            continue;
+        }
+        /* the fixed order whose residuals are smallest */
+        int best = 0;
+        uint64_t best_sum = 0;
+        int maxo = n > 4 ? 4 : n - 1;
+        for (int o = 0; o <= maxo; o++) {
+            uint64_t sum = 0;
+            for (int i = o; i < n; i++) {
+                int32_t p = 0;
+                for (int k = 0; k < o; k++) p += kFlacFixed[o][k] * s[i - 1 - k];
+                int32_t r = s[i] - p;
+                sum += (uint64_t)(r < 0 ? -(int64_t)r : (int64_t)r);
+            }
+            if (o == 0 || sum < best_sum) { best = o; best_sum = sum; }
+        }
+        int32_t *res = (int32_t *)malloc((size_t)n * sizeof *res);
+        if (!res) return -1;
+        int allzero = 1;
+        for (int i = best; i < n; i++) {
+            int32_t p = 0;
+            for (int k = 0; k < best; k++) p += kFlacFixed[best][k] * s[i - 1 - k];
+            res[i] = s[i] - p;
+            if (res[i]) allzero = 0;
+        }
+        int rc = -1;
+        if (!fb_bits(b, 1, 3) && !fb_bits(b, (uint32_t)best, 3) && !fb_bit(b, 0)) {
+            rc = 0;
+            for (int i = 0; i < best && !rc; i++) rc = fb_bits(b, (uint32_t)s[i] & 0xFFFF, 16);
+            if (!rc) rc = fb_bits(b, 0, 2) | fb_bits(b, 0, 4);     /* 4-bit Rice, one partition */
+            if (!rc && allzero) rc = fb_bits(b, 0xF, 4) | fb_bits(b, 0, 5);   /* the escape: unencoded, 0 bits a sample — every residual zero */
+            if (!rc && !allzero) {
+                uint64_t mean = best_sum / (uint64_t)(n - best);
+                int prm = 0;
+                while (prm < 14 && (mean >> (prm + 2)) != 0) prm++;
+                rc = fb_bits(b, (uint32_t)prm, 4);
+                for (int i = best; i < n && !rc; i++) {
+                    uint32_t u = ((uint32_t)res[i] << 1) ^ (uint32_t)(res[i] >> 31);   /* zigzag */
+                    uint32_t q = u >> prm;
+                    for (uint32_t k = 0; k < q && !rc; k++) rc = fb_bit(b, 0);   /* the quotient, unary: zeros, then a one */
+                    if (!rc) rc = fb_bit(b, 1);
+                    if (!rc && prm) rc = fb_bits(b, u & ((1u << prm) - 1), prm);
+                }
+            }
+        }
+        free(res);
+        if (rc) return -1;
+    }
+    if (fb_align(b)) return -1;
+    uint16_t crc = fb_crc16(b->buf + start, b->len - start);
+    return fb_byte(b, (uint8_t)(crc >> 8)) || fb_byte(b, (uint8_t)crc) ? -1 : 0;
+}
+
+int hwh_flac_write(const char *path, const hwh_snd_t *s) {
+    if (!path || !s || !s->pcm || !s->sample_rate || s->sample_rate > 0xFFFFF) return -1;
+    if ((s->channels != 1 && s->channels != 2) || (s->bits_per_sample != 8 && s->bits_per_sample != 16)) return -1;
+    size_t bytes = (size_t)s->channels * (s->bits_per_sample / 8);
+    uint64_t total = s->pcm_len / bytes;
+    if (!total || total > 0xFFFFFFFFu) return -1;
+    int ch = s->channels;
+    int32_t *x = (int32_t *)malloc((size_t)total * (size_t)ch * sizeof *x);
+    if (!x) return -1;
+    for (uint64_t i = 0; i < total; i++)
+        for (int c = 0; c < ch; c++) {
+            const uint8_t *p = s->pcm + i * bytes + (size_t)c * (s->bits_per_sample / 8);
+            if (s->bits_per_sample == 8) x[c * total + i] = (int32_t)((int)p[0] - 128) << 8;
+            else x[c * total + i] = (int32_t)(int16_t)(p[0] | (p[1] << 8));
+        }
+    /* the frames: 4096 samples each; a last one under 16 samples joins the one before it */
+    const uint64_t B = 4096;
+    uint64_t nframes = (total + B - 1) / B;
+    if (nframes >= 2 && total - (nframes - 1) * B < 16) nframes--;
+    uint64_t last = total - (nframes - 1) * B;
+    uint32_t minbs = (uint32_t)(nframes > 1 ? last : B), maxbs = (uint32_t)B;
+    if (minbs > maxbs) { uint32_t t = minbs; minbs = maxbs; maxbs = t; }
+    flac_bw_t b = {0};
+    int rc = -1;
+    const uint8_t head[8] = { 'f', 'L', 'a', 'C', 0x80, 0x00, 0x00, 0x22 };   /* the last block, STREAMINFO, 34 bytes */
+    uint8_t info[34] = {0};
+    for (int i = 0; i < 8; i++) if (fb_byte(&b, head[i])) goto done;
+    for (int i = 0; i < 34; i++) if (fb_byte(&b, info[i])) goto done;
+    uint32_t minfs = 0, maxfs = 0;
+    for (uint64_t f = 0; f < nframes; f++) {
+        const int32_t *xp[2];
+        for (int c = 0; c < ch; c++) xp[c] = x + c * total + f * B;
+        size_t before = b.len;
+        if (fb_frame(&b, xp, ch, (int)(f == nframes - 1 ? last : B), s->sample_rate, f)) goto done;
+        uint32_t fsz = (uint32_t)(b.len - before);
+        if (!minfs || fsz < minfs) minfs = fsz;
+        if (fsz > maxfs) maxfs = fsz;
+    }
+    /* STREAMINFO, now that the frames are measured */
+    info[0] = (uint8_t)(minbs >> 8); info[1] = (uint8_t)minbs;
+    info[2] = (uint8_t)(maxbs >> 8); info[3] = (uint8_t)maxbs;
+    info[4] = (uint8_t)(minfs >> 16); info[5] = (uint8_t)(minfs >> 8); info[6] = (uint8_t)minfs;
+    info[7] = (uint8_t)(maxfs >> 16); info[8] = (uint8_t)(maxfs >> 8); info[9] = (uint8_t)maxfs;
+    info[10] = (uint8_t)(s->sample_rate >> 12); info[11] = (uint8_t)(s->sample_rate >> 4);
+    info[12] = (uint8_t)(((s->sample_rate & 0xF) << 4) | ((ch - 1) << 1));  /* the rate's low nibble, then channels - 1 */
+    info[13] = (uint8_t)((((16 - 1) & 0xF) << 4) | (uint8_t)((total >> 32) & 0xF));   /* bits per sample - 1, then the count's top nibble */
+    info[14] = (uint8_t)(total >> 24); info[15] = (uint8_t)(total >> 16); info[16] = (uint8_t)(total >> 8); info[17] = (uint8_t)total;
+    memcpy(b.buf + 8, info, 34);
+    FILE *out = fopen(path, "wb");
+    rc = out ? (fwrite(b.buf, 1, b.len, out) == b.len ? 0 : -3) : -2;
+    if (out) fclose(out);
+done:
+    free(b.buf);
+    free(x);
+    return rc;
+}
+
 int hwh_wav_read(const char *path, hwh_snd_t *out) {
     memset(out, 0, sizeof *out);
     FILE *f = fopen(path, "rb");

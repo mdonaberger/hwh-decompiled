@@ -77,18 +77,29 @@ static unsigned g_cap_qn, g_cap_qrd;
 static pthread_mutex_t g_cap_mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_cap_cv;
 static const char *g_cap_dir;
+
+/* R-09: the play's own capture directory, ahead of RECOMP_CAPTURE — NULL
+ * leaves the environment's, "" is none. The seam restarts into a new one. */
+static char g_cap_req[1024];
+static int g_cap_forced;
+void hwh_capture_set_dir(const char *dir) {
+    g_cap_forced = dir != NULL;
+    snprintf(g_cap_req, sizeof g_cap_req, "%s", dir ? dir : "");
+}
+static int g_cap_th_started;
 static void *cap_writer(void *arg) {
     (void)arg;
     for (;;) {
         pthread_mutex_lock(&g_cap_mu);
         while (g_cap_qn == g_cap_qrd) pthread_cond_wait(&g_cap_cv, &g_cap_mu);
         uint8_t *f = g_cap_q[g_cap_qrd++ % CAP_Q];
+        const char *dir = g_cap_dir;           /* the directory this frame was queued for */
         pthread_mutex_unlock(&g_cap_mu);
         if (!f) break;                         /* the stop token */
         uint32_t tick;
         memcpy(&tick, f, 4);
         char path[1024];
-        snprintf(path, sizeof path, "%s/frames/t%05u.png", g_cap_dir, tick);
+        snprintf(path, sizeof path, "%s/frames/t%05u.png", dir, tick);
         if (hwh_write_png(path, f + 4, W, H) != 0)
             fprintf(stderr, "[capture] could not write %s\n", path);
         free(f);
@@ -96,9 +107,20 @@ static void *cap_writer(void *arg) {
     return NULL;
 }
 static void cap_start(void) {
+    if (g_cap_th_started) return;
+    g_cap_th_started = 1;
     pthread_cond_init(&g_cap_cv, NULL);
     pthread_t th;
     pthread_create(&th, NULL, cap_writer, NULL);
+}
+static void cap_drain(void) {                  /* every queued frame has gone to the writer */
+    for (int i = 0; i < 2000; i++) {
+        pthread_mutex_lock(&g_cap_mu);
+        unsigned qn = g_cap_qn, qrd = g_cap_qrd;
+        pthread_mutex_unlock(&g_cap_mu);
+        if (qn == qrd) return;
+        usleep(1000);
+    }
 }
 static void cap_push(uint8_t *f) {
     pthread_mutex_lock(&g_cap_mu);
@@ -441,22 +463,31 @@ void hwh_host_frame_pump(void) {
        * shifts tick 0, RECOMP_CAPTURE_FROM_BOOT numbers from the first
        * present). Encoding runs off the engine thread; a frame identical to
        * the previous one is not written (goldendiff's --slide spans such holds). */
-      const char *cap = getenv("RECOMP_CAPTURE");
+      const char *cap = g_cap_forced ? (g_cap_req[0] ? g_cap_req : NULL) : getenv("RECOMP_CAPTURE");
       if (cap && *cap && g_surface_ready) {
-          static const char *dir;
-          static int started, t0_set;
+          static char dir[1024];
+          static int started, t0_set, saw_lobby;
           static uint32_t t0, last_tick = 0xFFFFFFFFu;
           static uint8_t *last_idx;
           static uint32_t last_pal[256];
           static uint8_t last_bank[W * H];
-          if (!started) {
+          if (!started || strcmp(dir, cap) != 0) {
+              /* the first capture, or the next play's own directory (R-09): the
+               * clock, the hold test and the writer's directory start over */
+              if (started) cap_drain();
               started = 1;
-              g_cap_dir = dir = cap;
+              snprintf(dir, sizeof dir, "%s", cap);
+              t0_set = 0;
+              saw_lobby = 0;
+              last_tick = 0xFFFFFFFFu;
+              pthread_mutex_lock(&g_cap_mu);
+              g_cap_dir = dir;
+              pthread_mutex_unlock(&g_cap_mu);
               char sub[1024];
               HWH_MKDIR(dir);
               snprintf(sub, sizeof sub, "%s/frames", dir);
               HWH_MKDIR(sub);
-              last_idx = malloc(sizeof g_idx);
+              if (!last_idx) last_idx = malloc(sizeof g_idx);
               cap_start();
               fprintf(stderr, "[capture] frames -> %s/frames/tNNNNN.png\n", dir);
           }
@@ -511,7 +542,6 @@ void hwh_host_frame_pump(void) {
                    * lit fraction crosses 45% (the scene, measured ~0.763). The
                    * boot splash fills the band, so a bare threshold fires at
                    * t0=221 ms. Integer math, no floats in the render path. */
-                  static int saw_lobby;
                   if (!g_title_hhi_ms) { /* not open yet */ }
                   else {
                       unsigned hit = 0, n = 0;
@@ -645,6 +675,10 @@ static void hwh_exit_dump(void) {
 
 int main(int argc, char *argv[]) {
     signal(SIGTERM, on_terminate); signal(SIGINT, on_terminate);
+
+    /* R-09: the Launcher's settings (settings.json) stand in for the environment
+     * knobs — before anything reads one */
+    { extern void hwh_settings_apply_at_boot(void); hwh_settings_apply_at_boot(); }
 #ifdef __linux__
     {
         /* Mirror macOS's -Wl,-stack_size,0x20000000 (512 MB) main thread stack
@@ -702,8 +736,30 @@ int main(int argc, char *argv[]) {
         fprintf(stderr, "[surface] window %s (ret=%d)\n", wok == 0 ? "opened" : "FAILED", wok);
         int mok = (wok == 0) ? hwh_metal_init(hwh_app_view()) : -1;
         fprintf(stderr, "[surface] metal %s (ret=%d)\n", mok == 0 ? "initialized" : "FAILED", mok);
-        if (wok == 0 && mok == 0)
+        if (wok == 0 && mok == 0) {
             g_surface_ready = 1;
+            /* R-08/R-09: the saved presenter, audio and window settings */
+            { extern void hwh_settings_apply_av(void); hwh_settings_apply_av(); }
+        }
+    }
+    /* --launcher (or HWH_SHOW_LAUNCHER=1): the Launcher dashboard comes up with the app;
+     * HWH_SHOW_WINDOWS=launcher,tts,mods names any of the new windows to show at boot */
+    {
+        int want = getenv("HWH_SHOW_LAUNCHER") != NULL;
+        for (int a = 1; a < argc && !want; a++) if (!strcmp(argv[a], "--launcher")) want = 1;
+        char list[128] = "";
+        const char *wins = getenv("HWH_SHOW_WINDOWS");
+        snprintf(list, sizeof list, "%s%s%s", want ? "launcher" : "", (want && wins && *wins) ? "," : "", wins ? wins : "");
+        for (char *tok = strtok(list, ","); tok; tok = strtok(NULL, ",")) {
+            if (!strcmp(tok, "launcher")) { extern void hwh_app_show_launcher(void); hwh_app_show_launcher(); }
+            else if (!strcmp(tok, "tts")) { extern void hwh_app_show_tts_settings(void); hwh_app_show_tts_settings(); }
+            else if (!strcmp(tok, "mods")) { extern void hwh_app_show_mod_manager(void); hwh_app_show_mod_manager(); }
+            else if (!strcmp(tok, "about")) { extern void hwh_app_show_about(void); hwh_app_show_about(); }
+            else if (!strcmp(tok, "av")) { extern void hwh_app_show_av_settings(void); hwh_app_show_av_settings(); }
+            else if (!strcmp(tok, "analyze")) { extern void hwh_app_show_play_analyzer(const char *); hwh_app_show_play_analyzer("bioclass.hhi"); }
+            else if (!strcmp(tok, "assets")) { extern void hwh_app_show_asset_explorer(void); hwh_app_show_asset_explorer(); }
+            else if (!strcmp(tok, "video")) { extern void hwh_app_show_video_export(void); hwh_app_show_video_export(); }
+        }
     }
 
     /* 0b) RECOMP_SPLASH: the research-mode first frame — the game's own
@@ -728,6 +784,7 @@ int main(int argc, char *argv[]) {
 
     /* R-10: the mod layers mount before the engine opens its first file */
     { extern int hwh_mods_boot(void); hwh_mods_boot(); }
+    { extern void hwh_mods_apply_declarations(void); hwh_mods_apply_declarations(); }   /* their presets, cursors, icon, voices */
 
 
     printf("Hollywood High arm64 native — Stage 3\n");

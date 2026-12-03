@@ -914,11 +914,15 @@ static uint16_t sv_engine_lost(const char *where) {
     return SV_ERR_ALLOC;
 }
 
+/* R-09 (see the pacing section below): the play's caption table for a session */
+static char g_pac_json[1024];
+static int g_pac_json_forced;
+
 /* Ask the sidecar for one utterance. Fills the job's PCM, notes and their
  * guest entries; 0, or the SoftVoice code SVNarrate returns. */
 static uint16_t sv_synthesize(void) {
     if (!SV_RUNNING() && sv_spawn() != 0) return SV_ERR_ALLOC;
-    size_t cap = strlen(g_sv_text) + 320;
+    size_t cap = strlen(g_sv_text) + 320 + sizeof g_pac_json + 16;   /* room for the play's lut= line */
     char *req = malloc(cap);            /* the request is as long as the buffer */
     if (!req) return SV_ERR_ALLOC;
     /* The authentic session takes `voice=`/`vt=0` (its voice comes from the
@@ -932,6 +936,10 @@ static uint16_t sv_synthesize(void) {
     for (int i = 0; i < P_COUNT && (size_t)n < cap; i++)
         if (g_pset[i])
             n += snprintf(req + n, cap - (size_t)n, "sv_%s=%d\n", P_LINE[i], (int)paced(i));
+    { /* R-09: the play's own caption table for the session (the protocol's `lut=` line) —
+       * only while the play overrides pacing; an empty one asks for the engine's own pace */
+      if (g_pac_json_forced && (size_t)n < cap)
+          n += snprintf(req + n, cap - (size_t)n, "lut=%s\n", g_pac_json); }
     if (n > 0 && (size_t)n < cap)
         n += snprintf(req + n, cap - (size_t)n, "narrate=%u\ntext=%s\n",
                       (unsigned)(g_sv_flags & 0xFFFFu), g_sv_text);
@@ -1246,10 +1254,42 @@ static uint32_t g_pac_anchor_ms;          /* the hal clock at the schedule's tic
 /* The job's posting times, ms after its start, one per note. NULL = the job
  * runs at natural speed. */
 static uint32_t *g_pac_due;
-static uint32_t g_pac_end_rel_ms;
+static uint32_t g_pac_end_rel_ms;        /* a paced job's end, ms after its start */
+/* R-09: the play's own pacing, ahead of the environment. NULL leaves the
+ * environment's table (HWH_PACING_LUT for the engine in this process,
+ * HWH_CAPTION_LUT in a session); "" is the engine's own pace; a path is that
+ * table (a caption_schedule.tsv for the engine here, a durations.json for a
+ * session). Either way the engine's schedule is read again, in the new
+ * play's order. */
+static char g_pac_tsv[1024];
+static int g_pac_tsv_forced;
+void hwh_svtts_pacing_reload(void) {
+    free(g_pac);
+    g_pac = NULL;
+    free(g_pac_due);
+    g_pac_due = NULL;
+    g_pac_n = g_pac_next = g_pac_tried = g_pac_job = 0;
+    g_pac_anchor_ms = g_pac_end_rel_ms = 0;
+}
+void hwh_svtts_set_pacing(const char *schedule_tsv, const char *durations_json) {
+    g_pac_tsv_forced = schedule_tsv != NULL;
+    snprintf(g_pac_tsv, sizeof g_pac_tsv, "%s", schedule_tsv ? schedule_tsv : "");
+    g_pac_json_forced = durations_json != NULL;
+    snprintf(g_pac_json, sizeof g_pac_json, "%s", durations_json ? durations_json : "");
+    hwh_svtts_pacing_reload();
+    fprintf(stderr, "[svtts] pacing: %s%s%s\n",
+            g_pac_tsv_forced ? (g_pac_tsv[0] ? g_pac_tsv : "the engine's own pace (engine)") : "the environment's table (engine)",
+            g_pac_json_forced ? ", " : "",
+            g_pac_json_forced ? (g_pac_json[0] ? g_pac_json : "the engine's own pace (session)") : "the environment's table (session)");
+}
+/* The schedule in effect for the engine here */
+const char *hwh_svtts_pacing_tsv(void) {
+    if (g_pac_tsv_forced) return g_pac_tsv[0] ? g_pac_tsv : NULL;
+    return getenv("HWH_PACING_LUT");
+}
 
 static void pac_load(void) {
-    const char *path = getenv("HWH_PACING_LUT");
+    const char *path = hwh_svtts_pacing_tsv();
     if (!path || !*path) return;
     FILE *f = fopen(path, "rb");
     if (!f) { fprintf(stderr, "[svtts] pacing: cannot read %s — nominal timing\n", path); return; }

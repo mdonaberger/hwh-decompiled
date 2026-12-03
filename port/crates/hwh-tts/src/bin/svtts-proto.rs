@@ -54,6 +54,7 @@ fn self_check() -> Result<(), String> {
         text: "Hi, I'm Gary.".into(),
         sv: SvParams::default(),
         narrate: NARRATE_FLAGS_HH16,
+        lut: None,
     };
     let bytes = encode_request(&r)?;
     assert_eq!(bytes, b"voice=Male\nvt=2\nnarrate=8\ntext=Hi, I'm Gary.\n");
