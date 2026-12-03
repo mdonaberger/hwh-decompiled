@@ -690,6 +690,10 @@ int main(int argc, char *argv[]) {
         extern int hwh_video_export_self_test(void);
         _exit(hwh_video_export_self_test());
     }
+    if (argc >= 2 && !strcmp(argv[1], "--mods-self-test")) {
+        extern int hwh_mods_self_test(void);
+        _exit(hwh_mods_self_test());
+    }
     const char *img_path = (argc > argi) ? argv[argi] : "work/recomp/mem_image.bin";
 
     /* 0) The Stage-4 surface: the AppKit window first, then Metal on it */
@@ -721,6 +725,9 @@ int main(int argc, char *argv[]) {
      * opens and plays. The key is staged before the guest's first read of
      * theatrix.ini (recomp/hal/kernel16_mac.c). */
     { extern void hwh_stage_registration(void); hwh_stage_registration(); }
+
+    /* R-10: the mod layers mount before the engine opens its first file */
+    { extern int hwh_mods_boot(void); hwh_mods_boot(); }
 
 
     printf("Hollywood High arm64 native — Stage 3\n");
