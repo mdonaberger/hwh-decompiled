@@ -304,7 +304,7 @@ void recomp_jump_handoff(void) {
     uintptr_t mine = win_caller_rsp(fn_ip, fp0, fp0);
     for (int t = g_n - 1; t >= 0 && t >= g_n - 256; t--) {
         if (g_pts[t].frame > mine) break;
-        if (g_pts[t].frame == mine && pthread_equal(g_pts[t].tid, pthread_self()) && *g_pts[t].tok == g_pts[t].gen) {
+        if (g_pts[t].frame == mine && pthread_equal(g_pts[t].tid, self_tid()) && *g_pts[t].tok == g_pts[t].gen) {
             g_handoff_frame = mine;
             g_handoff_sp = g_pts[t].sp;
             g_handoff_pending = 1;
@@ -313,6 +313,15 @@ void recomp_jump_handoff(void) {
     }
 }
 #else
+/* The calling thread's id, read once per thread. Every lifted function's
+ * jump point asks which thread it is, and pthread_self() is not free on this
+ * system: at the clock's x8 it was a sixteenth of the engine's thread. */
+static _Thread_local pthread_t g_self_tid;
+static _Thread_local int g_self_set;
+static pthread_t self_tid(void) {
+    if (!g_self_set) { g_self_tid = pthread_self(); g_self_set = 1; }
+    return g_self_tid;
+}
 /* The live frame addresses at a moment: the chain outward from the frame
  * of the function running, which is the deepest live one. The chain runs
  * strictly outward, so the snapshot is sorted and a point's frame is
@@ -347,7 +356,7 @@ static int on_chain(uintptr_t frame) {
 static int live(int i, uintptr_t here) {
     uintptr_t frame = g_pts[i].frame;
     return frame > here && on_chain(frame) &&
-           pthread_equal(g_pts[i].tid, pthread_self()) && *g_pts[i].tok == g_pts[i].gen;
+           pthread_equal(g_pts[i].tid, self_tid()) && *g_pts[i].tok == g_pts[i].gen;
 }
 
 /* Keeps the live points, in order, and returns how many there are. */
@@ -372,7 +381,7 @@ void recomp_jump_handoff(void) {
     g_handoff_pending = 0;
     for (int t = g_n - 1; t >= 0 && t >= g_n - 256; t--) {
         if (g_pts[t].frame > mine) break;
-        if (g_pts[t].frame == mine && pthread_equal(g_pts[t].tid, pthread_self()) && *g_pts[t].tok == g_pts[t].gen) {
+        if (g_pts[t].frame == mine && pthread_equal(g_pts[t].tid, self_tid()) && *g_pts[t].tok == g_pts[t].gen) {
             g_handoff_frame = mine;
             g_handoff_sp = g_pts[t].sp;
             g_handoff_pending = 1;
@@ -485,7 +494,7 @@ uint64_t recomp_jump_push(CPU *cpu, uint64_t *tok) {
     uintptr_t here = win_caller_rsp(fn_ip, fp0, (uintptr_t)tok);
     while (g_n > 0) {
         int t = g_n - 1;
-        if (g_pts[t].frame <= here || !pthread_equal(g_pts[t].tid, pthread_self()) || *g_pts[t].tok != g_pts[t].gen) {
+        if (g_pts[t].frame <= here || !pthread_equal(g_pts[t].tid, self_tid()) || *g_pts[t].tok != g_pts[t].gen) {
             g_n--;
             continue;
         }
@@ -502,7 +511,7 @@ uint64_t recomp_jump_push(CPU *cpu, uint64_t *tok) {
      * caller is the live caller. Only the rest needs the chain. */
     while (g_n > 0) {
         int t = g_n - 1;
-        if (g_pts[t].frame < here || !pthread_equal(g_pts[t].tid, pthread_self()) || *g_pts[t].tok != g_pts[t].gen) { g_n--; continue; }
+        if (g_pts[t].frame < here || !pthread_equal(g_pts[t].tid, self_tid()) || *g_pts[t].tok != g_pts[t].gen) { g_n--; continue; }
         if (g_pts[t].frame == *(uintptr_t *)here) break;
         chain_from(here);
         if (!live(t, here)) { g_n--; continue; }

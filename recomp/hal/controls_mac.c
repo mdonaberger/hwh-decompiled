@@ -2528,12 +2528,28 @@ static int dither_gray(const uint8_t *c) {                   /* c: BGRA, as g_pa
     return 0;
 }
 static void chrome_smooth(uint8_t *dst, int W, int H) {
+    /* The dither's grays and their channel sums by color index, read off the
+     * palette again when the palette has changed. The pass runs over the
+     * whole frame at every present, and the composite it opens was a third
+     * of the engine's thread at the clock's x8. */
+    static uint8_t pal_seen[256 * 4], dith[256];
+    static uint16_t lum[256];
+    static int pal_ready;
+    if (!pal_ready || memcmp(pal_seen, g_pal, sizeof pal_seen)) {
+        memcpy(pal_seen, g_pal, sizeof pal_seen);
+        for (int c = 0; c < 256; c++) {
+            const uint8_t *p = g_pal + (size_t)c * 4;
+            dith[c] = (uint8_t)dither_gray(p);
+            lum[c] = (uint16_t)(p[0] + p[1] + p[2]);
+        }
+        pal_ready = 1;
+    }
     for (int y = 1; y + 1 < H && y + 1 < 460; y++) for (int x = 1; x + 1 < W && x + 1 < 640; x++) {
         int sum = 0, n = 0;
         for (int r = -1; r <= 1 && n == ((r + 1) * 3); r++) for (int c = -1; c <= 1; c++) {
-            const uint8_t *p = g_pal + (size_t)dst[(size_t)(y + r) * W + x + c] * 4;
-            if (!dither_gray(p)) break;
-            sum += p[0] + p[1] + p[2];
+            uint8_t ci = dst[(size_t)(y + r) * W + x + c];
+            if (!dith[ci]) break;
+            sum += lum[ci];
             n++;
         }
         if (n != 9) continue;

@@ -1291,10 +1291,16 @@ void GDI_BITBLT(CPU *cpu) {
       }
       if (dst_dc == 4) {
           { /* the mid-run inventory: the live cels exist only until the
-             * DeleteObject cleanup; dump once at the 4th play-surface
-             * blit when the cels are alive */
-            extern void hwh_bitmap_inventory_dump(void);
-            hwh_bitmap_inventory_dump();   /* the cels are transient (create->blit->delete per draw): dump at every blit, the files end up holding the last state */
+             * DeleteObject cleanup; dump at every play-surface blit, the
+             * files end up holding the last state. On request only
+             * (RECOMP_BMP_DUMP=1): it rewrites every live cel under /tmp, and
+             * took 6% of the engine's thread at the clock's x8 */
+            static int want = -1;
+            if (want < 0) want = getenv("RECOMP_BMP_DUMP") != NULL;
+            if (want) {
+                extern void hwh_bitmap_inventory_dump(void);
+                hwh_bitmap_inventory_dump();
+            }
           }
           static int d4, d4n;
           struct gsurf D4 = dc_surface(4);

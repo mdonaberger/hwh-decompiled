@@ -619,10 +619,18 @@ void USER_CREATEWINDOWEX(CPU *cpu) { create_window(cpu, 26, 34); }
 void dc_trace(const char *what, uint16_t h, int aux);
 
 /* R-09: a play is open — from the frame's "*.HHI" title (USER_SETWINDOWTEXT)
- * until the editor's controls come back (USER_SHOWWINDOW below). */
+ * until its own view comes back (USER_SHOWWINDOW below). The view is the
+ * editor's controls that appear with the play, right after its title: the
+ * Theater hides all of them together, and the way back out of the theater
+ * shows them again. */
 static int g_play_open, g_play_children_hidden;
-static unsigned g_main_child_hides;        /* every hide of a main-child control: the Theater's opening, to the drive */
-unsigned hwh_main_child_hides(void) { return g_main_child_hides; }
+#define HWH_VIEW_MAX 24
+static uint16_t g_view[HWH_VIEW_MAX];
+static unsigned char g_view_hidden[HWH_VIEW_MAX];
+static int g_view_n;
+static uint32_t g_view_until;              /* the view is recorded until this guest-ms */
+static unsigned g_theater_opens;           /* how many times a theater opened: the drive's "the theater is open" */
+unsigned hwh_theater_opens(void) { return g_theater_opens; }
 
 void USER_SHOWWINDOW(CPU *cpu) {
     uint16_t hwnd = a16(cpu, 2);
@@ -650,22 +658,44 @@ void USER_SHOWWINDOW(CPU *cpu) {
         /* A window shown takes its place over the panels beneath it (its
          * parent's, with its own among them) at once. */
         if (cmd != 0) hwh_controls_underlay(g_wins[hwnd - 1].parent, g_idx, 640, 460);
-        /* R-09: the play is over when the editor's controls come back. The engine
-         * hides them when the Theater opens (the Theater button's own click) and
-         * shows them again when the play is closed out of the theater; the frame's
-         * title stays the play's. A show that simply runs out stays in the theater
-         * on its last scene — the unattended drive reads that ending off the
-         * projector's button. */
-        if (g_play_open && was != g_wins[hwnd - 1].visible && g_wins[hwnd - 1].parent == g_main_hwnd) {
+        /* R-09: the play is over when its own view comes back. The Theater's
+         * opening is the whole view going away, inside the Theater button's
+         * own dispatch; the way back out of the theater shows the view again;
+         * the frame's title stays the play's. A show that simply runs out
+         * stays in the theater on its last scene — the unattended drive reads
+         * that ending off the projector's button. The watch once took any
+         * child's hide for the theater: a save prompt's close (a dialog of
+         * the frame's, one window) armed it, and the next control the reload
+         * showed read as the end. */
+        if (g_play_open && was != g_wins[hwnd - 1].visible && g_wins[hwnd - 1].parent == g_main_hwnd
+            && !is_dialog_class(g_wins[hwnd - 1].cls)) {
             extern uint32_t hal_timegettime_ms(void);
             extern void hwh_play_settings_end(void);
-            if (cmd == 0) {
-                g_play_children_hidden = 1;
-                g_main_child_hides++;
-            } else if (g_play_children_hidden && hal_timegettime_ms() - g_title_hhi_ms >= 1500) {
-                g_play_children_hidden = g_play_open = 0;
-                hwh_play_settings_end();
-                { extern void hwh_offline_render_play_end(void); hwh_offline_render_play_end(); }
+            uint32_t now_ms = hal_timegettime_ms();
+            int k = 0, gone = 1;
+            while (k < g_view_n && g_view[k] != hwnd) k++;
+            if (k == g_view_n) {
+                if (cmd != 0 && (int32_t)(now_ms - g_view_until) < 0 && g_view_n < HWH_VIEW_MAX) {
+                    g_view[g_view_n++] = hwnd;                /* a control that came with the play */
+                    g_view_hidden[g_view_n - 1] = 0;
+                    { static int log = -1;
+                      if (log < 0) log = getenv("RECOMP_LOG_MSG") != NULL;
+                      if (log) fprintf(stderr, "[view] hwnd %u came with the play, %d ms after its title\n", hwnd, (int)(now_ms - g_title_hhi_ms)); }
+                }
+            } else if (cmd == 0) {
+                g_view_hidden[k] = 1;
+                for (k = 0; k < g_view_n; k++) gone &= g_view_hidden[k];
+                if (gone && !g_play_children_hidden) {       /* the theater is open */
+                    g_play_children_hidden = 1;
+                    g_theater_opens++;
+                }
+            } else {
+                g_view_hidden[k] = 0;
+                if (g_play_children_hidden && now_ms - g_title_hhi_ms >= 1500) {
+                    g_play_children_hidden = g_play_open = 0;
+                    hwh_play_settings_end();
+                    { extern void hwh_offline_render_play_end(void); hwh_offline_render_play_end(); }
+                }
             }
         }
         /* A dialog the engine opens takes the keyboard focus into its first
@@ -1170,7 +1200,7 @@ static void drive_step(uint32_t now) {
     static unsigned sample, snap;      /* the button's color checksum: watched, then taken */
     static int sampled, snapped;
     static unsigned ups_before;
-    static unsigned hides_before;       /* main-child hides when the Theater button was pressed: the theater's opening adds its own */
+    static unsigned opens_before;       /* theaters opened when the Theater button was pressed: the button's own opening adds one */
     static int theater_tries, click_back;
     static uint64_t back_wall, theater_wall;
     uint64_t wall = drive_wall_ms();
@@ -1193,7 +1223,7 @@ static void drive_step(uint32_t now) {
     case DRV_THEATER:
         if (now - g_drive_t0 < 1000) return;
         ups_before = g_up_dispatch_count;
-        hides_before = hwh_main_child_hides();
+        opens_before = hwh_theater_opens();
         theater_tries = 1;
         click_back = 0;
         theater_wall = wall;
@@ -1217,7 +1247,7 @@ static void drive_step(uint32_t now) {
               return;
           }
           if (!theater_acked) {
-              /* The theater's opening is the editor's own controls going away,
+              /* The theater's opening is the play's whole view going away,
                * inside the click's dispatch. A press that comes back without
                * them fell on a frame a prompt had disabled — which discards a
                * press outright, so its return is not waited on past a wall
@@ -1225,7 +1255,7 @@ static void drive_step(uint32_t now) {
                * is pressed again. */
               int back = g_up_dispatch_count != ups_before;
               int overdue = wall - theater_wall > 2500;
-              if (hwh_main_child_hides() != hides_before) {
+              if (hwh_theater_opens() != opens_before) {
                   theater_acked = 1;
                   ack_wall = wall;
                   fprintf(stderr, "[drive] the theater is open\n");
@@ -1327,7 +1357,17 @@ int hwh_drive_show_over(void) { return g_drive_state == DRV_OVER; }
 int hwh_drive_show_running(void) { return g_drive_state == DRV_SHOW; }
 
 void hwh_drive_poll(uint32_t now) {
-    if (hwh_drive_active()) drive_step(now);
+    /* The drive's waits are all on the wall clock, and its one dear reading —
+     * the projector button's colors — is a pass over the button. Taken at
+     * every engine iteration it was a sixth of the engine's thread at the
+     * clock's x8; twice a frame is pace enough for a 300 ms stillness. */
+    static uint64_t last; static int ready;
+    if (!hwh_drive_active()) return;
+    uint64_t wall = drive_wall_ms();
+    if (ready && wall - last < 8) return;
+    last = wall;
+    ready = 1;
+    drive_step(now);
 }
 
 void hal_pump_timers(void) {
@@ -1344,7 +1384,9 @@ void hal_pump_timers(void) {
     /* Fire only in the IDLE engine: after the qwave burst drained
      * (>=7 D950 pops) and a few seconds past it. A mid-boot click is
      * consumed by the boot-time flush peeks and changes nothing. */
-    if (getenv("RECOMP_SYNTH_CLICK") && !g_synth_click_done
+    static const char *synth_click;             /* read once: this runs at every pump */
+    if (!synth_click) synth_click = getenv("RECOMP_SYNTH_CLICK");
+    if (synth_click && !g_synth_click_done
         && g_d950_pops >= 7 && now - g_last_d950_ms > 3000 && g_main_hwnd) {
         g_synth_click_done = 1;
         uint16_t cx = 120, cy = 105;   /* the setup screen's first setting box */
@@ -1398,7 +1440,9 @@ void hal_pump_timers(void) {
       extern uint32_t g_title_hhi_ms;
       uint32_t arm_ms = g_title_hhi_ms ? g_title_hhi_ms
                         : g_first_present_guest_ms + 6000;
-      if (getenv("RECOMP_CLICK_SWEEP") && g_main_hwnd
+      static const char *swp_env;               /* read once: this runs at every pump */
+      if (!swp_env) swp_env = getenv("RECOMP_CLICK_SWEEP");
+      if (swp_env && g_main_hwnd
           && arm_ms && now - arm_ms > 2000
           && (int32_t)(now - sweep_next) >= 0 && sweep_i < 16) {
           sweep_next = now + 8000;
@@ -1453,7 +1497,9 @@ void hal_pump_timers(void) {
      * and 1 of 5 paced ones, each moments after the kick; without it, 0 of
      * 2, the plays whole. The click route arms the pump itself: drivers for
      * it leave RECOMP_KICK_PUMP unset. */
-    if (getenv("RECOMP_KICK_PUMP") && !g_kick_done
+    static const char *kick;                    /* read once: this runs at every pump */
+    if (!kick) kick = getenv("RECOMP_KICK_PUMP");
+    if (kick && !g_kick_done
         && g_d950_pops >= 7 && now - g_last_d950_ms > 3000 && g_main_hwnd) {
         static uint16_t held_sp;
         uint16_t sp = g_cpup ? g_cpup->sp : 0;
@@ -1486,7 +1532,9 @@ void hal_pump_timers(void) {
        * coordinate. Post WM_LBUTTONDOWN/UP to each child's hwnd. */
       static uint32_t next_child;
       static int child_i;
-      if (getenv("RECOMP_CLICK_CHILDREN") && g_main_hwnd
+      static const char *kids;                  /* read once: this runs at every pump */
+      if (!kids) kids = getenv("RECOMP_CLICK_CHILDREN");
+      if (kids && g_main_hwnd
           && g_d950_pops >= 2 && g_title_hhi_ms
           && now - g_title_hhi_ms > 2000
           && (int32_t)(now - next_child) >= 0 && child_i < 7) {
@@ -2144,6 +2192,13 @@ void USER_SETWINDOWTEXT(CPU *cpu) {
                 if (*p == '/' || *p == '\\' || (*p == ' ' && p[1] == '-' && p[2] == ' ')) leaf = p + (p[1] == '-' ? 3 : 1);
             hwh_play_settings_begin(leaf);
             g_play_children_hidden = 0;
+            g_view_n = 0;                 /* the play's own view: the frame's controls showing now, and those that appear next */
+            for (int k = 0; k < g_nwin && g_view_n < HWH_VIEW_MAX; k++)
+                if (g_wins[k].created && g_wins[k].visible && g_wins[k].parent == g_main_hwnd && !is_dialog_class(g_wins[k].cls)) {
+                    g_view[g_view_n] = (uint16_t)(k + 1);
+                    g_view_hidden[g_view_n++] = 0;
+                }
+            g_view_until = g_title_hhi_ms + 3000;
             g_play_open = 1;
         }
     } else if (g_play_open && hwnd == g_main_hwnd) {
@@ -2227,6 +2282,14 @@ void USER_DESTROYWINDOW(CPU *cpu) {
     if (i >= 0) {
         uint16_t parent = g_wins[i].parent;
         win_destroy(hwnd);
+        /* A control of the play's view that is destroyed leaves the view
+         * (USER_SHOWWINDOW's watch); a view with nothing left is not armed. */
+        { int k = 0;
+          while (k < g_view_n && g_view[k] != hwnd) k++;
+          if (k < g_view_n) {
+              for (; k < g_view_n - 1; k++) { g_view[k] = g_view[k + 1]; g_view_hidden[k] = g_view_hidden[k + 1]; }
+              if (!--g_view_n) g_play_children_hidden = 0;
+          } }
         /* the focus that was inside the tree goes to its parent; the
          * parent repaints the hole it left */
         if (win_index(hal_focus_get()) < 0)
@@ -2730,11 +2793,5 @@ int hwh_request_play(const char *name) {
     c->mem[base + 0x8B4E + off] = 0;
     c->mem[base + 0x3420] = 1;
     fprintf(stderr, "[playreq] launcher: name=\"%s\" flag set\n", name);
-    { /* R-07: the theater route never gets the "*.HHI" frame title the
-       * editor's File>Open route does — stamp the play-open here so the
-       * play-end watch (the editor's controls coming back) can fire. */
-      extern uint32_t g_title_hhi_ms;
-      if (!g_title_hhi_ms) g_title_hhi_ms = hal_timegettime_ms();
-      g_play_open = 1; }
     return 1;
 }

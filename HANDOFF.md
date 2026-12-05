@@ -1,7 +1,8 @@
 # HANDOFF — `recomp-enhanced` (Hollywood High recompilation)
 
 Written 2026-12-02 at the end of the session that closed R-10; extended 2026-12-04
-(the offline render) and 2026-12-05 (§11: it drives itself end to end). Read this first.
+(the offline render), 2026-12-05 (§11: it drives itself end to end) and again 2026-12-05
+(§12: the play's own view, and the render's speed to x8). Read this first.
 Everything below was verified on this machine on the date its section names.
 
 ---
@@ -32,7 +33,9 @@ bullet, with a running tally. macOS binaries only. Commit + push at every confir
 ## 3. Branch state
 
 ```
-HEAD       docs: HANDOFF.md — resume plan (this file)
+HEAD       (the play's own view and the render's speed — the commit after 1eb19cdd)
+1eb19cdd   R-07: the offline render drives itself end to end; the show runs at 2x
+3b0fbe68   R-07: the offline render — RECOMP_VIDEO_RENDER records a play unattended
 7544d6d0  R-09 (part 2) + R-10 (part 2): launcher, TTS voices, mod manager, play packs, FLAC export
 4da118bf  R-10 (part 1): mod framework core
 091452cd  R-09 (part 1): tts-router behind protocol v2
@@ -55,7 +58,7 @@ change; the commit namespace only captures lines written this session).
 | R-04 v100 saves | **done** | `HHI_FORMAT.md` audit section; `RECOMP_HW95_DIR`/`hollywood95` mounts (`kernel16_mac.c:803`); `mods.c` `find_base`; round-trip open→edit→play→save |
 | R-05 Analyze This Play | **done** | `play_analyzer.mm`: 5 tabs (Overview & Metadata / Cast & Speaking, 13 sortable metrics / Scene-Shot-Pacing Timeline / Assets & Diagnostics incl. `<<17>>` + `Map:` / color-coded Screenplay) + JSON/Markdown/TXT export |
 | R-06 Asset Explorer | **done** (WAV+FLAC, not OGG) | `asset_explorer.mm`: 16,034 assets (10,972 Im08 / 915 snd / 2,958 text / 1 wmo); PNG→Im08, audio→snd, GIF/spritesheet/batch PNG, overlay + Revert + Package as Mod |
-| R-07 video export | **done** | `video_export.mm`: H.264+AAC MP4, VP9/Opus WebM, resolution/fps/bitrate presets, self-test PASS 1280x920@60 + 48 kHz; plus the offline render (§11): `RECOMP_OPEN_FILE=<play> RECOMP_VIDEO_RENDER=<out>` renders a whole play unattended — File > Open on MAIN16's own readiness, the stock's bare-name route, Theater, a save prompt answered at its button, one Play press verified by the projector button's color — and closes on the show's ending; bioclass 85 s of wall time for a 164.8 s movie, the show at 2x |
+| R-07 video export | **done** | `video_export.mm`: H.264+AAC MP4, VP9/Opus WebM, resolution/fps/bitrate presets, self-test PASS 1280x920@60 + 48 kHz; plus the offline render (§11): `RECOMP_OPEN_FILE=<play> RECOMP_VIDEO_RENDER=<out>` renders a whole play unattended — File > Open on MAIN16's own readiness, the stock's bare-name route, Theater, a save prompt answered at its button, one Play press verified by the projector button's color — and closes on the show's ending; bioclass 84 s of wall time for a 164.0 s movie, the show at 2x (§12: the ladder to x8) |
 | R-08 upscaling/interp/DSP | **done** | 9 scalers, 4 display shaders, optical-flow interp, MetalFX (`metal-test` PASS); polyphase 22,254→48 kHz + DC/declick/EQ/ambience (`audio-dsp` PASS) |
 | R-09 launcher + TTS router | **done** | `launcher.mm` (library, quick actions, 6 graphics presets, profiles, per-play pacing/capture); `tts-router.rs` providers softvoice/local(pocket/piper/kokoro)/openai/elevenlabs/openrouter/gemini, sha256 cache, Keychain, SoftVoice fallback, per-route `sv_*` + `mood=`; `tts-router --self-test` 15/15 |
 | R-10 mod framework | **done** | `mods.c/.h`: folder + `.hwhmod` (zip/zstd), `mod.toml`/`mod.json`, priority + dependencies + conflicts, VFS over `.RF` and file opens, dynamic ID/namespace mapping, Mod Manager (toggles, drag order, red conflicts, hot reload, export bundle), play packs, `snd ` audio overrides, 14-category taxonomy surfaces, self-test 44/44 |
@@ -78,7 +81,7 @@ APP="dist/Hollywood High.app/Contents/MacOS/hwh16"
 cd port && cargo test -p hwh-tts --lib                          # 198 passed
 ```
 
-The offline render, end to end (about 85 s; §11):
+The offline render, end to end (about 84 s; §11, §12):
 
 ```bash
 RECOMP_BACKGROUND=1 RECOMP_OPEN_FILE="$PWD/bioclass.hhi" \
@@ -86,6 +89,8 @@ RECOMP_BACKGROUND=1 RECOMP_OPEN_FILE="$PWD/bioclass.hhi" \
 # [drive] File > Open posted (MAIN16's activity ready) … the performance began (1 play click)
 # [render] the show runs at x2 … [drive] the performance is over
 # [render] the performance ended — closing /tmp/bioclass.mp4      → exit 0
+#   … "[render] guest … ; 4626 presents, 583 new pictures, 583 in the movie"
+#   on its progress lines (bioclass at 2x)
 python3 tools/test_v100_hhi.py "$APP"   # R-04: format 7/7 + live open+save round-trips
 python3 tools/font_verify.py            # R-01: All 12 Times GVB1 strikes validated
 ```
@@ -121,16 +126,19 @@ can never verify sample counts.
 
 ## 7. Remaining work
 
-1. Nothing is open on the roadmap's tickets (§4). Next candidates: the R-06 OGG
-   limitation (a vendored encoder is a policy decision) and the two notes at the end of §11.
+1. Nothing is open on the roadmap's tickets (§4), and §11's two notes are closed (§12).
+   Next candidates: the R-06 OGG limitation (a vendored encoder is a policy decision);
+   and the default render speed — 2; 4 halves the wall time for a show 2.5–2.8% long (§12) —
+   is a preference to confirm with the owner.
 2. A full `./build-macos.sh` (content + smoke) before any release; the development
    builds are `--no-content --no-smoke`.
 3. Commit + push after each confirmed step: `git push origin recomp-enhanced`.
 
 ## 8. Committed
 
-Dec 4: `3b0fbe68` (the offline render). Dec 5: the end-to-end drive, with the CHANGELOG
-entry and this file, in the commit that follows that one.
+Dec 4: `3b0fbe68` (the offline render). Dec 5: `1eb19cdd` (the end-to-end drive). Dec 5,
+later: the play's own view and the render's speed, with the CHANGELOG entry and this
+file, in the commit that follows `1eb19cdd`.
 
 ## 9. Pre-existing bug — do NOT fix (policy), but report it
 
@@ -151,9 +159,12 @@ NULL check. Any early `return 1` from `main` (e.g. an unknown argument, or a mis
   `HWH_CAPTION_LUT` (default durations table; a request's `lut=` line overrides it).
 * Per-play pacing: the engine reads `HWH_PACING_LUT` (TSV `recomp/pacing/<play>.caption_schedule.tsv`);
   sidecars take the JSON table via the optional `lut=` protocol line.
-* Play-close detection: the frame window is never retitled; the signal is the editor's child
-  controls being hidden (`USER_SHOWWINDOW`, cmd=0 — that is the Theater opening) and later
-  re-shown (cmd≠0, 1.5 s guard). A show that runs out stays in the theater on its last scene:
+* Play-close detection: the frame window is never retitled away from the play; the signal is
+  the play's own view — the frame's non-dialog controls showing at the `*.HHI` title and in
+  the 3 s after it (`[view]` under `RECOMP_LOG_MSG`). The Theater hides the whole view
+  (`hwh_theater_opens()` counts the openings; the drive reads it); any of it shown again
+  (cmd≠0, 1.5 s guard) ends the play. Dialogs (class `blt db`) never count, and a control
+  destroyed leaves the view. A show that runs out stays in the theater on its last scene:
   nothing is re-shown, and the unattended drive reads that ending off the projector's button.
 * Play packs: a mod shipping `*.hhi` (root or `plays/`) leads the enabled order while its play is
   open; compose copies plays into the compose dir so the engine resolves them by bare name.
@@ -170,9 +181,9 @@ background (`RECOMP_BACKGROUND=1`) renders one whole performance and exits 0. Th
    is the play's bare upper-case name, staged into `work/hostbuild/game/` — the stock's route,
    so the frame's `Hollywood High - NAME.HHI` title arms the play's settings;
 2. "loaded" = that command's dispatch returned (`USER_DISPATCHMESSAGE`);
-3. presses the Theater button (576,126); "the theater is open" = the editor's main-child
-   controls were hidden. A press that falls on a frame a modal prompt disabled is discarded,
-   so it is pressed again after a wall timeout;
+3. presses the Theater button (576,126); "the theater is open" = the play's whole view went
+   away (`hwh_theater_opens()`, §10). A press that falls on a frame a modal prompt disabled
+   is discarded, so it is pressed again after a wall timeout;
 4. answers "Save changes to this document before closing?" by finding the BUTTON whose title
    begins `Don` and pressing it at its own center (`hwh_input_find_button`);
 5. presses the play triangle (131,445) ONCE: the verdict compares the projector button's
@@ -182,22 +193,58 @@ background (`RECOMP_BACKGROUND=1`) renders one whole performance and exits 0. Th
 6. reads the ending the same way: the icon back to the triangle. The render then closes on
    "the performance ended".
 
-Measured on bioclass, three default runs: 85, 86, 85 s of wall time, movies 164.3–164.8 s,
-one play press each, −16.5 dB mean. The clock: the boot, the load and the theater's opening
+Measured on bioclass (this build): 84 s of wall time for a 164.0 s movie (586 frames,
+−16.5 dB mean), one play press. The clock: the boot, the load and the theater's opening
 run at the stock's pace; the guest clock switches (`hal_clock_scale`) to
-`RECOMP_VIDEO_RENDER_SCALE` (default **2**) only once the performance has begun. Movie length
-is the keep-up tell (1x = 162.7 s): x2 164.6 s with the same 93 sound onsets, x4 170.7 s,
-x8 713 s (starved).
+`RECOMP_VIDEO_RENDER_SCALE` (default **2**) only once the performance has begun. §12 has
+the ladder to x8 and what stretches a scaled show.
 
 Two things a scaled clock from boot breaks, both found this session: `seg084_0990` divides by
 the intro's remaining time (`[DIV0] idiv32`), and `RECOMP_SKIP_LOGO`'s stand-in never took
 effect because the path mapper preferred `extracted/` — both fixed; the lobby is up in 2.5 s.
 
-Still open, neither on a ticket:
-* In a caller-scripted session (no drive) the older "controls came back" watch ends the render
-  when a forced reload re-shows the editor's controls — R-09's own trigger, unchanged.
-* Above x2 the speech sidecar's wall-bound synthesis starts to lag the guest clock.
+The two notes that stood here — a caller-scripted reload ending the render, and the speeds
+above x2 — are closed in §12.
 
 Harness additions: `t:push,<title>` in `RECOMP_INPUT_SCRIPT` (waits for the button, presses
 its center); `RECOMP_MENU_OPEN=0` is off; `RECOMP_TRACE_CMD=1` traces the Open command's
 path (which loop's peek took it, every lifted entry its dispatch ran).
+
+## 12. The play's own view, and the offline render's speed (2026-12-05, later)
+
+**The play-end watch** (the CHANGELOG's "Dec 5, later" entry has the trace): a play's own
+view is its frame's non-dialog controls, shown at the `*.HHI` title or in the 3 s after it.
+The Theater hides all of it; any of it back ends the play (R-09's settings, and without the
+drive the render). The drive's "the theater is open" reads the same count. A save prompt
+no longer arms it, so a reload — and any dialog — cannot end a play. Verified both ways:
+a caller's script through reload → Theater → Play → EXIT, and the drive through a forced
+save prompt.
+
+**Where x8's time went** (`sample`, 8 s during bioclass): the display path (`nextDrawable`
+33.7%, the wait after the upscale 15.4%), a blocking native event fetch (17.1%), the
+controls composite (23.5%), a bitmap dump rewritten under `/tmp` at every play-surface blit
+(6%), `getenv` per pump (2%). All cut (`main_arm64.c`, `metal_present.mm`,
+`video_export.mm`, `controls_mac.c`, `gdi16_mac.c`, `user16_mac.c`, `nonlocal_jump.c`).
+The encoder is fed as real time (`expectsMediaDataInRealTime = YES`); without it it
+declined half the new pictures at x8.
+
+| speed | wall | new pictures / in the movie | narration onsets vs its own 1x (mean, last) |
+|---|---|---|---|
+| 1x | 162 s | 579 / 579 | — |
+| 2x (default) | 84 s | 583 / 583 | +0.78 s, +1.46 s |
+| 4x | 45 s | 597 / 597 | +2.25 s, +4.26 s |
+| 8x | 26 s | 601 / 601 | +5.59 s, +10.88 s (8.0–12.1 over seven runs) |
+
+A/V is locked in every movie (the sound sits on its own picture changes, median 0.03–0.05 s).
+
+**What stretches a scaled show:** the engine's own work between one narration line and the
+next — about 60 ms of wall time a line, N times that in guest time. It is not host blocking
+(a clock debt was tried: 5–7 s lifted off the clock at x8, nothing moved) and not the
+presents (a gate that caught up its missed slots was tried: nothing moved); both are out of
+the tree. [INFERENCE] The next lever is the lifted-code runtime's per-call bookkeeping
+(`recomp_jump_push` 5%, `mem_write32` 4% of the thread at x8), which is engine time too.
+
+**Harness:** `RECOMP_BMP_DUMP=1` turns the per-blit `/tmp/hwh_bmp_manifest.txt` + cel dump
+back on (it was unconditional). The render's progress line ends
+`; N presents, N new pictures, N in the movie`. To measure a speed, compare the
+`[svtts] narrate @<guest ms>` lines of its log with a 1x run's.

@@ -738,6 +738,21 @@ int hwh_metal_present(const uint8_t *idx_640x460) {
     return 0;
 }
 
+/* The offline render presents to no one (R-07): the frame is palette-expanded
+ * for the recorder's own pass (hwh_metal_render_scaled, queued behind this on
+ * the serial queue), and nothing is shown. Measured at x8: the display path's
+ * nextDrawable took a third of the engine's thread and the wait after the
+ * display's upscale another sixth — for a window nobody watches. */
+void hwh_metal_present_offscreen(const uint8_t *idx_640x460) {
+    if (!g_dev) return;
+    [g_idx replaceRegion:MTLRegionMake2D(0, 0, 640, 460) mipmapLevel:0 withBytes:idx_640x460 bytesPerRow:640];
+    g_cur_slot = 1 - g_cur_slot;
+    id<MTLCommandBuffer> cb = [g_q commandBuffer];
+    encode_expand(cb, g_rgba[g_cur_slot]);
+    [cb commit];
+    g_has_prev = 1;
+}
+
 void hwh_metal_present_subframe(float interp_alpha) {
     if (g_headless || !g_layer || !g_has_prev || g_pcfg.interp_mode == HWH_INTERP_OFF) return;
     id<CAMetalDrawable> d = [g_layer nextDrawable];
@@ -751,7 +766,13 @@ void hwh_metal_present_subframe(float interp_alpha) {
 
 int hwh_metal_render_scaled(uint8_t *out_bgra, int out_w, int out_h, float interp_alpha) {
     if (!g_dev || !out_bgra || out_w <= 0 || out_h <= 0) return -1;
-    id<MTLTexture> rt = make_rgba_tex(out_w, out_h, MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead);
+    static id<MTLTexture> rt;                /* kept between calls: each frame used to make one */
+    static int rt_w, rt_h;
+    if (!rt || rt_w != out_w || rt_h != out_h) {
+        rt = make_rgba_tex(out_w, out_h, MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead);
+        rt_w = out_w;
+        rt_h = out_h;
+    }
     if (!rt) return -2;
     id<MTLCommandBuffer> cb = [g_q commandBuffer];
     id<MTLTexture> frame = encode_interp(cb, interp_alpha);

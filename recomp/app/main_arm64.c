@@ -208,8 +208,7 @@ static void hwh_offline_render_atexit(void) {
 
 void hwh_offline_render_play_end(void) {
     /* with the drive at work the show's ending is its own to read (the
-     * projector's button): the editor's controls also come back when a
-     * prompt's answer reloads the play, before any show */
+     * projector's button) */
     extern int hwh_drive_active(void);
     if (g_offline && g_offline_on && !hwh_drive_active()) g_offline_done = 1;
 }
@@ -225,6 +224,10 @@ static void hwh_offline_render_finish(const char *why) {
 static int g_offline_end_ms;       /* RECOMP_VIDEO_RENDER_END: close at this guest ms */
 static int g_offline_scale = 1;      /* RECOMP_VIDEO_RENDER_SCALE: the show's speed once it runs (the boot is at the stock's pace) */
 
+/* The offline render's presents: how many offered a picture the movie did
+ * not hold, and how many of those the movie took (the encoder was busy for
+ * the rest; the next present offers the newer picture). */
+static unsigned g_render_presents, g_render_new_pictures, g_render_taken;
 static void hwh_offline_render_poll(uint32_t now) {
     if (g_offline_done) { hwh_offline_render_finish("the play ended"); return; }
     if (g_offline_end_ms && now >= (uint32_t)g_offline_end_ms) {
@@ -285,8 +288,9 @@ static void hwh_offline_render_poll(uint32_t now) {
     double el = (double)wall / 1000.0;
     if (el - last_log >= 2.0) {
         last_log = el;
-        fprintf(stderr, "[render] guest %u ms in %.1f s wall (%.1fx real-time)\n",
-                now, el, el > 0.01 ? (double)now / 1000.0 / el : 0.0);
+        fprintf(stderr, "[render] guest %u ms in %.1f s wall (%.1fx real-time); %u presents, %u new pictures, %u in the movie\n",
+                now, el, el > 0.01 ? (double)now / 1000.0 / el : 0.0,
+                g_render_presents, g_render_new_pictures, g_render_taken);
     }
 }
 
@@ -570,12 +574,39 @@ void hwh_host_frame_pump(void) {
       }
     }
     { extern void recomp_exit_after_poll(void); recomp_exit_after_poll(); }
-    hwh_metal_present(g_shown);
+    if (g_offline) {
+        /* The offline render records a picture once. A present whose frame,
+         * bank and palettes are those of the picture the recorder last took
+         * is already in the movie (the VFR track holds each frame to the next
+         * stamp): nothing is expanded, read back or encoded for it, and the
+         * audio alone moves on to this moment. At the clock's x8 a present
+         * cost the engine's thread a GPU wait and a readback whether or not
+         * anything had moved. */
+        static uint8_t shown_prev[sizeof g_shown], bank_prev[sizeof g_shown];
+        static uint8_t pal_prev[256 * 4], ctl_pal_prev[256 * 4];
+        static int taken;                         /* the last picture is in the movie */
+        int same = taken && !memcmp(g_shown, shown_prev, sizeof g_shown)
+                            && !memcmp(g_bank, bank_prev, sizeof bank_prev)
+                            && !memcmp(g_pal, pal_prev, sizeof pal_prev)
+                            && !memcmp(hwh_controls_palette(), ctl_pal_prev, sizeof ctl_pal_prev);
+        g_render_presents++;
+        if (!same) {
+            g_render_new_pictures++;
+            hwh_metal_present_offscreen(g_shown);   /* nothing is shown: the recorder's pass reads the expanded frame */
+            memcpy(shown_prev, g_shown, sizeof g_shown);
+            memcpy(bank_prev, g_bank, sizeof bank_prev);
+            memcpy(pal_prev, g_pal, sizeof pal_prev);
+            memcpy(ctl_pal_prev, hwh_controls_palette(), sizeof ctl_pal_prev);
+            taken = hwh_video_recorder_on_guest_frame(now, 1);   /* 0: the recorder was busy — the next present offers the picture again */
+            g_render_taken += (unsigned)taken;
+        } else {
+            hwh_video_recorder_on_guest_frame(now, 0);
+        }
+    } else {
+        hwh_metal_present(g_shown);
+        hwh_video_recorder_on_frame(now);
+    }
     g_present_count++;
-    { extern void hwh_video_recorder_on_frame(uint32_t guest_ms);
-      if (g_offline) { extern void hwh_video_recorder_on_guest_frame(uint32_t guest_ms);
-                       hwh_video_recorder_on_guest_frame(now); }
-      else hwh_video_recorder_on_frame(now); }
     if (g_offline) hwh_offline_render_poll(now);   /* progress, cancel, the play's end */
     /* paint monitor: count non-zero indices every present, report when
        the count changes (the game writes pixels via its GDI shim) */
@@ -766,7 +797,14 @@ void hwh_host_frame_pump(void) {
           }
       }
     }
-    hwh_app_pump(0.0008);   /* keep the NSWindow responsive */
+    /* The NSWindow's events and timers. The stock loop's wait of 0.8 ms a
+     * call is wall time, and at a scaled clock it took a sixth of the
+     * engine's thread (measured at x8): the offline render waits only one
+     * call in sixteen — a run loop that never waits fires no timer — and
+     * drains the queue without waiting the rest of the time. */
+    { static unsigned app_pumps;
+      app_pumps++;
+      hwh_app_pump(g_offline && (app_pumps & 15) ? 0 : 0.0008); }
 }
 
 /* [VERIFY] exit-time dump: the scene cels stream into 4014 during the
@@ -915,9 +953,13 @@ int main(int argc, char *argv[]) {
           g_offline = 1;
           setenv("RECOMP_AUDIO", "0", 1);
           { const char *sc = getenv("RECOMP_VIDEO_RENDER_SCALE");   /* the SHOW's speed: the boot runs at the stock's own pace.
-              * 2 (the default) keeps the engine up with its clock — the same presents, the same sound onsets as 1x;
-              * 4 already lets it fall behind, and 8 starves it (measured on bioclass: 162.7 s of show at 1x and 2x,
-              * 170.7 s at 4x, 713 s at 8x). */
+              * Measured on bioclass against its own 1x run (154 s, 24 lines): 2 runs the
+              * show 0.9% long, 4 2.5-2.8%, 8 5-8%. The engine's own work between one line
+              * and the next is not accelerated with the clock, and costs N times its wall
+              * time in guest time — some 60 ms a line; nothing of the host's (the speech
+              * sidecar's wait, the presents) enters it (both were tried). Every new picture
+              * is in the movie at each speed. **2 is the default**; 4 halves the wall time
+              * again (84 s to 45 s) for a show 2.5-2.8% long; 8 is the caller's call. */
             g_offline_scale = sc ? atoi(sc) : 2;
             if (g_offline_scale < 1) g_offline_scale = 1;
             if (g_offline_scale > 16) g_offline_scale = 16; }

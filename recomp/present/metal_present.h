@@ -72,6 +72,10 @@ void hwh_metal_set_bank(const uint8_t *bank_640x460);
 /* Upload new 30 Hz guest indexed frame, palette-expand, and present. */
 int  hwh_metal_present(const uint8_t *idx_640x460);
 
+/* The offline render's present (R-07): palette-expand for the recorder's pass
+ * (hwh_metal_render_scaled) and show nothing — no drawable, no upscale, no wait. */
+void hwh_metal_present_offscreen(const uint8_t *idx_640x460);
+
 /* Re-present an interpolated sub-frame (alpha in [0, 1]) between 30 Hz guest ticks. */
 void hwh_metal_present_subframe(float interp_alpha);
 

@@ -205,7 +205,7 @@ int hwh_video_recorder_start(const char *out_path, const hwh_video_export_opts_t
             },
         };
         AVAssetWriterInput *vin = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeVideo outputSettings:vsettings];
-        vin.expectsMediaDataInRealTime = NO;
+        vin.expectsMediaDataInRealTime = YES;
         NSDictionary *pbAttrs = @{
             (NSString *)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_32BGRA),
             (NSString *)kCVPixelBufferWidthKey: @(g_rec_opts.width),
@@ -222,7 +222,7 @@ int hwh_video_recorder_start(const char *out_path, const hwh_video_export_opts_t
             AVEncoderBitRateKey: @192000,
         };
         AVAssetWriterInput *ain = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeAudio outputSettings:asettings];
-        ain.expectsMediaDataInRealTime = NO;
+        ain.expectsMediaDataInRealTime = YES;
 
         if (![writer canAddInput:vin] || ![writer canAddInput:ain]) {
             pthread_mutex_unlock(&g_rec_mu);
@@ -287,28 +287,35 @@ void hwh_video_recorder_on_frame(uint32_t guest_ms) {
     pthread_mutex_unlock(&g_rec_mu);
 }
 
-void hwh_video_recorder_on_guest_frame(uint32_t guest_ms) {
+int hwh_video_recorder_on_guest_frame(uint32_t guest_ms, int new_frame) {
     @autoreleasepool {
     @try {
     pthread_mutex_lock(&g_rec_mu);
-    if (!g_rec_active || !g_writer) { pthread_mutex_unlock(&g_rec_mu); return; }
+    if (!g_rec_active || !g_writer) { pthread_mutex_unlock(&g_rec_mu); return 0; }
     int w = g_rec_opts.width, h = g_rec_opts.height;
     /* one present, stamped at its own guest moment — the engine does not
      * pump every guest tick, so the video track is VFR and the player holds
-     * each frame to the next stamp: the movie runs real-time */
-    if (hwh_metal_render_scaled(g_scaled_buf.data(), w, h, 1.0f) == 0)
-        append_bgra_frame_ms_locked(g_scaled_buf.data(), w, h, guest_ms);
-    /* the audio to the same guest moment: 48 samples per guest-ms at 48 kHz */
+     * each frame to the next stamp: the movie runs real-time. A present
+     * whose picture is the last one appended (new_frame = 0) adds none: the
+     * track already holds that picture. The audio goes on regardless, to
+     * the same guest moment: 48 samples per guest-ms at 48 kHz */
+    int appended = 0;
+    if (new_frame && hwh_metal_render_scaled(g_scaled_buf.data(), w, h, 1.0f) == 0 &&
+        append_bgra_frame_ms_locked(g_scaled_buf.data(), w, h, guest_ms)) {
+        appended = 1;
+        g_rec_frame_idx++;
+    }
     int64_t owed = (int64_t)guest_ms * 48 - g_rec_audio_samples;
     flush_audio_samples_locked(owed > 0 ? (size_t)owed : 0);
     g_rec_last_guest_ms = guest_ms;
-    g_rec_frame_idx++;
     pthread_mutex_unlock(&g_rec_mu);
+    return appended;
     } @catch (NSException *e) {
         fprintf(stderr, "[video] guest-frame append failed: %s (%s)\n",
                 e.name.UTF8String ?: "?", e.reason.UTF8String ?: "?");
         pthread_mutex_unlock(&g_rec_mu);
         hwh_video_recorder_stop();   /* close what was recorded instead of dying */
+        return 0;
     }
     }
 }

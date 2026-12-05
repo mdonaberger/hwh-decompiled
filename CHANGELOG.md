@@ -8,6 +8,102 @@ plays' same-clock gate (`work/gate_plays.sh`, `tools/time_warp_score.py`),
 the editor chrome against the owner's 2x goldens (`work/modal/score.sh`,
 `tools/modal_diff.py`), `cargo test -p hwh-tts`.
 
+## Dec 5, later — the play's own view, and the offline render up to x8
+
+### The play-end watch (`USER_SHOWWINDOW`, `USER_SETWINDOWTEXT`, `USER_DESTROYWINDOW`)
+- The watch that ends a play — R-09's per-play settings and, without the
+  drive, the offline render — took any child of the frame hiding for the
+  theater's opening. A save prompt is a child of the frame too, so its
+  close armed it and the next control the reload showed read as the end:
+  with a scripted File > Open over a loaded play the render closed at the
+  reload, before any show.
+- The signal is now the play's own view: the frame's non-dialog controls
+  showing at the `*.HHI` title and those appearing in the 3 s after it
+  (`[view] hwnd N came with the play, 41 ms after its title`, on both
+  routes — File > Open and the launcher's request). The theater's opening
+  is the whole view going away — a count, `hwh_theater_opens()`, which the
+  drive's "the theater is open" reads instead of any hide — and the play is
+  over when any of the view comes back (the 1.5 s guard stays). A control
+  destroyed leaves the view: the prompt's STATIC backdrop is one. Traced:
+  the Theater hides hwnd 8 and 7 back to back; EXIT shows them.
+- Removed the play-open stamp `hwh_request_play` had been given: that
+  route does take the `.HHI` frame title itself, so the stamp only ended
+  and began the settings twice.
+- Verified. (1) A caller's script, no drive —
+  `1:cmd,0x3266;3:push,Don;7:click,576,126;14:click,131,445;40:click,610,311`:
+  the reload keeps the render and the settings (`guest 50548 ms in 50.3 s
+  wall` after it), and the EXIT press at (610,311) is what ends both.
+  (2) `RECOMP_DRIVE=1` with a File > Open forced at 1 s: the prompt is
+  answered at its button, the play reloads, "the Theater button again
+  (2)", the theater is open on the real opening, one play click, x2.
+
+### The offline render's speed — profiled, then cut
+- At x8 the engine's thread was the host's (`sample`, 8 s during bioclass):
+  33.7% in `[CAMetalLayer nextDrawable]`, 15.4% in `waitUntilCompleted`
+  after the display's upscale, 17.1% in the native event fetch (a blocking
+  0.8 ms a pump call), 23.5% in the controls composite, 6% in a bitmap dump
+  rewritten under `/tmp` at every play-surface blit, 2% in `getenv` a pump.
+  The show starved: 713 s.
+- The cuts, each exact in what reaches the movie:
+  - `hwh_metal_present_offscreen`: the offline render presents to no one;
+    its frame is palette-expanded for the recorder's pass, queued behind on
+    the serial queue — no drawable, no upscale, no wait. 713 s → 175 s at x8
+    from this alone.
+  - The event fetch waits one pump call in sixteen (a run loop that never
+    waits fires no timer, and the launcher's `performSelector:afterDelay:`
+    needs one).
+  - `chrome_smooth` reads the dither's grays and channel sums from a
+    256-entry table rebuilt when the palette changes: the composite went
+    from 33% to 3% of the thread.
+  - A present whose frame, bank and palettes equal the picture the recorder
+    last took is not expanded, read back or encoded — the VFR track already
+    holds it; the audio still advances to the moment. The append reports
+    whether it took the frame, and a declined picture is offered again.
+  - `hwh_metal_render_scaled` keeps its render target between calls.
+  - The per-blit bitmap dump is `RECOMP_BMP_DUMP=1` only; the pump's env
+    reads are read once; the jump runtime reads its thread id once per
+    thread (`pthread_self` was 6%); the drive polls every 8 ms of wall
+    instead of every engine iteration (its button checksum was 17.5%).
+- The encoder: `expectsMediaDataInRealTime = YES` on both `AVAssetWriterInput`s.
+  Without it the session took at most ~25–30 frames per wall-second however
+  little it was loaded, and at x8 declined about half of what it was
+  offered (452 taken of 953 offers, re-offers included). With it: 598
+  offered, 598 in the movie. Raising `AVVideoExpectedSourceFrameRate` to
+  120 did nothing (485 of 855).
+- The progress line now counts:
+  `[render] guest … ; 4043 presents, 601 new pictures, 601 in the movie`.
+
+### The ladder, against the render's own 1x run (bioclass, 24 lines, 154 s)
+
+| speed | wall time | new pictures / in the movie | narration onsets vs 1x (mean, last) |
+|---|---|---|---|
+| 1x | 162 s | 579 / 579 | — |
+| 2x (default) | 84 s | 583 / 583 | +0.78 s, +1.46 s |
+| 4x | 45 s | 597 / 597 | +2.25 s, +4.26 s |
+| 8x | 26 s | 601 / 601 | +5.59 s, +10.88 s |
+
+One play press each. x8 varies run to run (+8.0 … +12.1 s over seven
+runs). In every movie the sound sits on its own picture changes (median
+0.03–0.05 s): A/V is locked. The 2x movie: 586 frames, 164.0 s, −16.5 dB
+mean.
+- What the stretch is: per narration line and proportional to the scale —
+  about 60 ms of wall time a line that the clock cannot accelerate, the
+  engine's own work between one line and the next.
+- What it is not, both tried and taken back out: host blocking (a clock
+  debt that lifted 5–7 s of sidecar waits and recorder passes off the
+  guest clock at x8 moved nothing) and presents (a gate that caught up its
+  missed slots restored the 1x count, 4881, and moved nothing).
+- The old reference was itself stretched. The previous entry's "x2 = 1x
+  within 0.1 s" compared against a 2x run carrying 3 s of the host's
+  stalls; against the 1x run above, the earlier build's 2x ended +3.09 s,
+  and this one's ends +1.46 s.
+- **2 stays the default** (0.9% long). 4 halves the wall time again for
+  2.5–2.8%; 8 is the caller's call.
+- Corrected: "above x2 the speech sidecar's wall-bound synthesis starts to
+  lag the guest clock" (the previous entry) was a guess. No line was ever
+  lost or late for the sidecar's sake — 24 narrations and 0 failures in
+  every log — and the sidecar's wait is not what stretches a scaled show.
+
 ## Dec 5 — the offline render drives itself end to end, and runs the show at 2x
 
 ### The unattended drive (`RECOMP_DRIVE=1`, `user16_mac.c`)
@@ -81,10 +177,10 @@ the editor chrome against the owner's 2x goldens (`work/modal/score.sh`,
   frame's title through the same posting helper. `RECOMP_TRACE_CMD=1`
   traces the Open command: which loop's peek handed it over (the far
   return on the stack) and every lifted entry its dispatch ran.
-- Still open: in a caller-scripted session (no drive) the older watch ends
-  the render when a forced reload brings the editor's controls back —
-  R-09's own trigger, unchanged; and above x2 the speech sidecar's
-  wall-bound synthesis starts to lag the guest clock.
+- Still open at the time, both closed in the entry above: in a
+  caller-scripted session (no drive) the older watch ended the render when
+  a forced reload brought the editor's controls back; and the speeds
+  above x2.
 
 ## Dec 4 — the offline render (R-07's headless mode), and the roads into it
 
