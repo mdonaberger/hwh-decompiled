@@ -31,6 +31,7 @@ static std::string g_rec_path;
 static std::string g_rec_tmp_mp4;
 static int64_t g_rec_frame_idx = 0;
 static int64_t g_rec_audio_samples = 0;
+static uint32_t g_rec_last_guest_ms;   /* the offline render's last present stamp */
 static std::vector<int16_t> g_audio_accum; /* 48 kHz stereo mixed PCM awaiting flush */
 static std::vector<uint8_t> g_scaled_buf;
 
@@ -111,6 +112,41 @@ static bool append_bgra_frame_locked(const uint8_t *bgra, int w, int h, int64_t 
     }
     CVPixelBufferUnlockBaseAddress(pb, 0);
     CMTime pts = CMTimeMake(frame_idx, fps);
+    BOOL ok = [g_adaptor appendPixelBuffer:pb withPresentationTime:pts];
+    CVPixelBufferRelease(pb);
+    return ok == YES;
+}
+
+static bool append_bgra_frame_ms_locked(const uint8_t *bgra, int w, int h, uint32_t guest_ms) {
+    if (!g_vinput || !g_adaptor) return false;
+    /* appending while the encoder is busy RAISES — skip the frame instead:
+     * the VFR stamps hold the previous picture and the next pump call
+     * retries, so sync lives on the guest clock either way */
+    if (![g_vinput isReadyForMoreMediaData]) return false;
+    CVPixelBufferRef pb = NULL;
+    CVPixelBufferPoolRef pool = g_adaptor.pixelBufferPool;
+    CVReturn r = pool ? CVPixelBufferPoolCreatePixelBuffer(NULL, pool, &pb) : kCVReturnError;
+    if (r != kCVReturnSuccess || !pb) {
+        NSDictionary *attrs = @{
+            (NSString *)kCVPixelBufferCGImageCompatibilityKey: @YES,
+            (NSString *)kCVPixelBufferCGBitmapContextCompatibilityKey: @YES,
+        };
+        r = CVPixelBufferCreate(kCFAllocatorDefault, (size_t)w, (size_t)h,
+                                kCVPixelFormatType_32BGRA, (__bridge CFDictionaryRef)attrs, &pb);
+        if (r != kCVReturnSuccess || !pb) return false;
+    }
+    CVPixelBufferLockBaseAddress(pb, 0);
+    uint8_t *dst = (uint8_t *)CVPixelBufferGetBaseAddress(pb);
+    size_t dst_stride = CVPixelBufferGetBytesPerRow(pb);
+    size_t src_stride = (size_t)w * 4;
+    for (int y = 0; y < h; y++) {
+        memcpy(dst + (size_t)y * dst_stride, bgra + (size_t)y * src_stride, src_stride);
+    }
+    CVPixelBufferUnlockBaseAddress(pb, 0);
+    /* the offline render's own clock: millisecond presentation stamps (a VFR
+     * track — the engine does not pump every guest tick, and the player
+     * holds each frame to the next stamp) */
+    CMTime pts = CMTimeMake(guest_ms, 1000);
     BOOL ok = [g_adaptor appendPixelBuffer:pb withPresentationTime:pts];
     CVPixelBufferRelease(pb);
     return ok == YES;
@@ -251,14 +287,47 @@ void hwh_video_recorder_on_frame(uint32_t guest_ms) {
     pthread_mutex_unlock(&g_rec_mu);
 }
 
+void hwh_video_recorder_on_guest_frame(uint32_t guest_ms) {
+    @autoreleasepool {
+    @try {
+    pthread_mutex_lock(&g_rec_mu);
+    if (!g_rec_active || !g_writer) { pthread_mutex_unlock(&g_rec_mu); return; }
+    int w = g_rec_opts.width, h = g_rec_opts.height;
+    /* one present, stamped at its own guest moment — the engine does not
+     * pump every guest tick, so the video track is VFR and the player holds
+     * each frame to the next stamp: the movie runs real-time */
+    if (hwh_metal_render_scaled(g_scaled_buf.data(), w, h, 1.0f) == 0)
+        append_bgra_frame_ms_locked(g_scaled_buf.data(), w, h, guest_ms);
+    /* the audio to the same guest moment: 48 samples per guest-ms at 48 kHz */
+    int64_t owed = (int64_t)guest_ms * 48 - g_rec_audio_samples;
+    flush_audio_samples_locked(owed > 0 ? (size_t)owed : 0);
+    g_rec_last_guest_ms = guest_ms;
+    g_rec_frame_idx++;
+    pthread_mutex_unlock(&g_rec_mu);
+    } @catch (NSException *e) {
+        fprintf(stderr, "[video] guest-frame append failed: %s (%s)\n",
+                e.name.UTF8String ?: "?", e.reason.UTF8String ?: "?");
+        pthread_mutex_unlock(&g_rec_mu);
+        hwh_video_recorder_stop();   /* close what was recorded instead of dying */
+    }
+    }
+}
+
 int hwh_video_recorder_stop(void) {
     @autoreleasepool {
         hwh_audio_tap_set(NULL, NULL);
         pthread_mutex_lock(&g_rec_mu);
         if (!g_rec_active || !g_writer) { pthread_mutex_unlock(&g_rec_mu); return -1; }
         g_rec_active = false;
-        /* Flush any remaining audio */
-        if (!g_audio_accum.empty()) flush_audio_samples_locked(g_audio_accum.size() / 2);
+        /* Flush any remaining audio — bounded by the video track's own audio
+         * budget (1600 samples per recorded frame). The offline render can
+         * drop presents (the engine does not pump every guest tick), and an
+         * unbounded tail would run the audio past the picture. */
+        {
+            int64_t owed = (int64_t)g_rec_last_guest_ms * 48 - g_rec_audio_samples;
+            size_t avail = g_audio_accum.size() / 2;
+            if (owed > 0) flush_audio_samples_locked(avail < (size_t)owed ? avail : (size_t)owed);
+        }
         [g_vinput markAsFinished];
         [g_ainput markAsFinished];
         AVAssetWriter *w = g_writer;

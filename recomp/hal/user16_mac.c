@@ -125,11 +125,15 @@ uint16_t g_main_hwnd;          /* the first frame window (read by mmsystem_mac.c
 /* The moment the play window got its "*.HHI" title (USER_SETWINDOWTEXT
  * stamps it; the sweep and the child-click arms gate on it). */
 uint32_t g_title_hhi_ms;
+/* When the frame got its own title ("Hollywood High") — the lobby's
+ * arrival; the boot's decode stages are wall-bound, so guest-time guesses
+ * land mid-boot at scaled clocks. */
+uint32_t g_main_titled_ms;
 
 /* ── Message queue ──
  * A simple ring buffer for the guest's PeekMessage/GetMessage. The host
  * pushes WM_PAINT when the window is invalidated, and the guest pumps. */
-#define MSGQ 64
+#define MSGQ 256
 struct guest_msg { uint16_t hwnd, msg, wParam; uint32_t lParam; uint16_t px, py; };   /* px, py: the message's point, as MSG.pt and GetMessagePos give it */
 static struct guest_msg g_msgq[MSGQ];
 static int g_msg_head, g_msg_tail;
@@ -147,6 +151,21 @@ static void msg_push_at(uint16_t hwnd, uint16_t msg, uint16_t wparam, uint32_t l
     if (msg == 0xD950)
         for (int i = g_msg_head; i < g_msg_tail; i++)
             if (g_msgq[i % MSGQ].msg == 0xD950) return;
+    /* the ring is finite and the write has always clobbered whatever the
+     * tail landed on: at a scaled clock the guest's timers arrive eight
+     * times as dense and a queued command could be overwritten before the
+     * guest ever saw it. Drop the oldest non-paint message instead (a
+     * paint's update region only clears when its message runs). */
+    if (g_msg_tail - g_msg_head >= MSGQ) {
+        for (int i = g_msg_head; i < g_msg_tail; i++) {
+            if (g_msgq[i % MSGQ].msg != 0x000F) {
+                for (int j = i; j > g_msg_head; j--)
+                    g_msgq[j % MSGQ] = g_msgq[(j - 1) % MSGQ];
+                g_msg_head++;
+                break;
+            }
+        }
+    }
     g_msgq[g_msg_tail % MSGQ].hwnd = hwnd;
     g_msgq[g_msg_tail % MSGQ].msg = msg;
     g_msgq[g_msg_tail % MSGQ].wParam = wparam;
@@ -639,6 +658,7 @@ void USER_SHOWWINDOW(CPU *cpu) {
             } else if (g_play_children_hidden && hal_timegettime_ms() - g_title_hhi_ms >= 1500) {
                 g_play_children_hidden = g_play_open = 0;
                 hwh_play_settings_end();
+                { extern void hwh_offline_render_play_end(void); hwh_offline_render_play_end(); }
             }
         }
         /* A dialog the engine opens takes the keyboard focus into its first
@@ -846,8 +866,21 @@ void USER_PEEKMESSAGE(CPU *cpu) {
     uint16_t fhwnd = a16(cpu, 6);
     uint16_t mseg = a16(cpu, 10), moff = a16(cpu, 8);
     int remove = (fflags & 0x1) != 0;        /* PM_REMOVE */
+    /* the qwave pump pulls the MM_WOM_DONE range in a tight loop; at a
+     * scaled clock the next buffer completion is always already due, so the
+     * loop never sees an empty pull and the engine's own main loop — an
+     * unfiltered peek, the only kind that hands over a posted command —
+     * never runs. Yield: after a long run of filtered pulls, answer empty
+     * once (as a pull between completions does at 1x) without popping. */
+    static int filtered_run;
+    if ((fmin || fmax) && filtered_run >= 48) {
+        filtered_run = 0;
+        ret16(cpu, 0, 12);
+        return;
+    }
     struct guest_msg m;
     if (msg_pop_filtered(&m, fmin, fmax, remove, fhwnd) || timer_due(&m, fhwnd, fmin, fmax, remove)) {
+        filtered_run = (fmin || fmax) ? filtered_run + 1 : 0;
         /* [VERIFY] measurement: every message handed to the guest (the
          * WM_PAINT dispatch chain per PLAN.md:4919). */
         if (getenv("RECOMP_LOG_MSG"))
@@ -857,6 +890,7 @@ void USER_PEEKMESSAGE(CPU *cpu) {
             msg_write_full(cpu, mseg, moff, &m, hal_timegettime_ms());
         ret16(cpu, m.msg, 12);
     } else {
+        filtered_run = 0;
         ret16(cpu, 0, 12);
     }
 }
@@ -1114,10 +1148,10 @@ void hal_pump_timers(void) {
                                       420, 440};
       static const char *swp; static int sweep_i;
       static uint32_t sweep_next;
-      extern uint32_t g_first_present_ms;
+      extern uint32_t g_first_present_guest_ms;
       extern uint32_t g_title_hhi_ms;
       uint32_t arm_ms = g_title_hhi_ms ? g_title_hhi_ms
-                        : g_first_present_ms + 6000;
+                        : g_first_present_guest_ms + 6000;
       if (getenv("RECOMP_CLICK_SWEEP") && g_main_hwnd
           && arm_ms && now - arm_ms > 2000
           && (int32_t)(now - sweep_next) >= 0 && sweep_i < 16) {
@@ -1136,10 +1170,10 @@ void hal_pump_timers(void) {
          * pass, entirely in guest code. */
       static const char *preq; static int preq_done;
       static uint32_t preq_next;
-      extern uint32_t g_first_present_ms;
+      extern uint32_t g_first_present_guest_ms;
       if (!preq) preq = getenv("RECOMP_PLAY_REQUEST");
       if (preq && *preq && !preq_done && g_main_hwnd
-          && g_first_present_ms && now - g_first_present_ms > 6000
+          && g_first_present_guest_ms && now - g_first_present_guest_ms > 6000
           && (int32_t)(now - preq_next) >= 0 && g_cpup) {
           preq_next = now + 2000;
           CPU *c = g_cpup; uint16_t dsg = c->ds;
@@ -1278,14 +1312,25 @@ void hal_pump_timers(void) {
       }
     }
     { /* [VERIFY] throwaway: inject File-Open (WM_COMMAND id 0x3266) at
-       * ~12 s once — the stock UI route into the play loader. */
-      extern uint32_t g_first_present_ms;
+       * ~15 s once — the stock UI route into the play loader. WM_INITMENU
+       * goes first, POSTED not sent: the enabler pass runs in the engine's
+       * own loop context (a synchronous send from the pump shim re-enters
+       * the guest mid-loop and the dispatch dies there at scaled clocks). */
+      extern uint32_t g_main_titled_ms;
+      extern uint16_t hwh_menu_bar_of(uint16_t hwnd);
       static uint32_t next_menu;
+      /* fire once, ~18 guest-s after the frame's title: the intro's own
+       * callbacks ([introcb]) complete by ~guest 5 under the forced batch
+       * flags, and the editor's command table must see the lobby idle when
+       * the Open dispatches. Guest time is engine time — the same moment at
+       * any clock scale. */
       if (getenv("RECOMP_MENU_OPEN") && g_main_hwnd && !next_menu
-          && g_first_present_ms && now - g_first_present_ms > 15000) {
+          && g_main_titled_ms && now - g_main_titled_ms > 18000) {
           next_menu = 0x7FFFFFFF;   /* fire once, ~15 s after first present */
+          uint16_t hmenu = hwh_menu_bar_of(g_main_hwnd);
+          if (hmenu) msg_push(g_main_hwnd, 0x0116 /* WM_INITMENU */, hmenu, 0);
           msg_push(g_main_hwnd, 0x0111 /* WM_COMMAND */, 0x3266, 0);
-          fprintf(stderr, "[menuopen] WM_COMMAND 0x3266 posted to %u\n",
+          fprintf(stderr, "[menuopen] WM_INITMENU + WM_COMMAND 0x3266 posted to %u\n",
                   g_main_hwnd);
       }
     }
@@ -1836,6 +1881,11 @@ void USER_SETWINDOWTEXT(CPU *cpu) {
     for (; k < sizeof buf - 1 && mem_read8(cpu, sg, (uint16_t)(o + k)); k++) buf[k] = (char)mem_read8(cpu, sg, (uint16_t)(o + k));
     buf[k] = 0;
     snprintf(g_wins[i].title, sizeof g_wins[i].title, "%s", buf);
+    if (hwnd == g_main_hwnd) {                /* the frame's own title — the lobby's arrival */
+        extern uint32_t hal_timegettime_ms(void);
+        extern uint32_t g_main_titled_ms;
+        if (!g_main_titled_ms) g_main_titled_ms = hal_timegettime_ms();
+    }
     uint32_t r;
     hwh_control_proc(hwnd, 0x000C /* WM_SETTEXT */, 0, ((uint32_t)sg << 16) | o, &r);
     { struct hal_win w;                       /* a panel's new words go into the frame at once: the panel, then the panels above it */
@@ -2443,5 +2493,11 @@ int hwh_request_play(const char *name) {
     c->mem[base + 0x8B4E + off] = 0;
     c->mem[base + 0x3420] = 1;
     fprintf(stderr, "[playreq] launcher: name=\"%s\" flag set\n", name);
+    { /* R-07: the theater route never gets the "*.HHI" frame title the
+       * editor's File>Open route does — stamp the play-open here so the
+       * play-end watch (the editor's controls coming back) can fire. */
+      extern uint32_t g_title_hhi_ms;
+      if (!g_title_hhi_ms) g_title_hhi_ms = hal_timegettime_ms();
+      g_play_open = 1; }
     return 1;
 }

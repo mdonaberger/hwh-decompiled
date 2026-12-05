@@ -16,6 +16,7 @@ void hwh_gdi_canvas_sync(void);
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <stdint.h>
 #include <signal.h>
 #include <pthread.h>
@@ -34,6 +35,7 @@ void hwh_gdi_canvas_sync(void);
 #include "../hal/win16.h"
 #include "../present/metal_present.h"
 #include "app_shell.h"
+#include "video_export.h"
 
 /* The pcrecomp runtime — portable C, compiled natively for arm64. */
 #include "../hal/cpu_platform.h"
@@ -65,6 +67,7 @@ static const uint8_t *shown_color(unsigned i) { return (g_bank[i] ? hwh_controls
 #include <time.h>
 static uint32_t g_last_present_ms;
 uint32_t g_first_present_ms;   /* for the RECOMP_MENU_OPEN gate */
+uint32_t g_first_present_guest_ms;   /* the same moment on the guest's own clock — the gates that compare against hal_timegettime_ms must not mix clocks (scaled runs) */
 static int g_surface_ready;
 volatile sig_atomic_t g_terminate;   /* SIGTERM/SIGINT seen: leave through the normal exit path */
 void on_terminate(int sig) { (void)sig; g_terminate = 1; }
@@ -157,6 +160,108 @@ void hwh_capture_click(int index) {
     }
 }
 
+/* ── R-07: the offline/headless render ──
+ * RECOMP_VIDEO_RENDER=<out.mp4|out.webm>[,fps] records the play straight off
+ * the engine's deterministic seams, faster than real-time. The guest clock
+ * scales (RECOMP_CLOCK_SCALE, defaulted from RECOMP_VIDEO_RENDER_SCALE); the
+ * present gate below runs on guest time — frame k is stamped k/fps and the
+ * audio taps fill 1600 samples per frame, so guest time is the movie's time
+ * and the wall clock only stretches it. The audio devices stay off (the
+ * audio-off paths push the taps at write time, on the guest clock), so the
+ * room is silent while the render runs. The movie closes when the play ends
+ * (the editor's controls come back) or on exit; SIGINT leaves through the
+ * normal exit path and still writes the file. */
+static char g_offline_path[1024];
+static int g_offline_fmt;          /* HWH_VID_FMT_MP4 / HWH_VID_FMT_WEBM */
+static int g_offline_fps = 30;
+static int g_offline;              /* the mode is on: presents run on guest time */
+static int g_offline_on;           /* the recorder is live */
+static int g_offline_done;         /* the play ended: close the movie on the next present */
+
+static void hwh_offline_render_atexit(void) {
+    if (!g_offline_on) return;
+    g_offline_on = 0;
+    fprintf(stderr, "[render] exit — closing %s\n", g_offline_path);
+    hwh_video_recorder_stop();
+}
+
+void hwh_offline_render_play_end(void) {
+    if (g_offline && g_offline_on) g_offline_done = 1;
+}
+
+static void hwh_offline_render_finish(const char *why) {
+    g_offline = 0;                  /* no re-entry; the atexit guard sees it closed */
+    g_offline_on = 0;
+    fprintf(stderr, "[render] %s — closing %s\n", why, g_offline_path);
+    int rc = hwh_video_recorder_stop();
+    exit(rc == 0 ? 0 : 1);
+}
+
+static int g_offline_end_ms;       /* RECOMP_VIDEO_RENDER_END: close at this guest ms */
+
+static void hwh_offline_render_poll(uint32_t now) {
+    if (g_offline_done) { hwh_offline_render_finish("the play ended"); return; }
+    if (g_offline_end_ms && now >= (uint32_t)g_offline_end_ms) {
+        hwh_offline_render_finish("the requested end was reached");
+        return;
+    }
+    { /* the stillness watch: a theater that keeps presenting an unchanged
+       * picture after the show has moved (an end card, a parked lobby) has
+       * nothing left to record. The first minute is always allowed — the
+       * boot sits still too. The sample window is the middle of the play
+       * canvas: the chrome (menu bar, toolbar edges) can sit still while
+       * the show is alive. */
+      static uint8_t prev[6144]; static uint32_t last_change; static unsigned sample;
+      enum { OFF = 200 * 640 + 160 };   /* rows 200-209, columns 160-543 */
+      /* once a play has opened (its "*.HHI" title) the show owes the screen
+       * motion; before that the boot, the lobby and the scripted File > Open
+       * stretch out, so the patience is longer */
+      extern uint32_t g_title_hhi_ms;
+      uint32_t patience = g_title_hhi_ms ? 30000 : 120000;
+      if ((sample++ & 7) == 0) {
+          if (memcmp(prev, g_shown + OFF, sizeof prev) != 0) {
+              memcpy(prev, g_shown + OFF, sizeof prev);
+              last_change = now;
+          } else if (last_change && now > 60000 && now - last_change > patience) {
+              hwh_offline_render_finish(g_title_hhi_ms
+                                            ? "the picture has been still for 30 s"
+                                            : "no play opened — the picture has been still for 120 s");
+              return;
+          }
+      }
+    }
+    static struct timespec t0; static int t0_set; static double last_log;
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    if (!t0_set) { t0 = ts; t0_set = 1; }
+    double el = (double)(ts.tv_sec - t0.tv_sec) + (double)(ts.tv_nsec - t0.tv_nsec) / 1e9;
+    if (el - last_log >= 2.0) {
+        last_log = el;
+        fprintf(stderr, "[render] guest %u ms in %.1f s wall (%.1fx real-time)\n",
+                now, el, el > 0.01 ? (double)now / 1000.0 / el : 0.0);
+    }
+}
+
+static void hwh_offline_render_begin(void) {
+    hwh_video_export_opts_t opts;
+    memset(&opts, 0, sizeof opts);
+    opts.format = g_offline_fmt;
+    opts.width = W;
+    opts.height = H;
+    opts.fps = g_offline_fps;
+    opts.bitrate_kbps = 10000;
+    opts.aspect_mode = 0;
+    if (hwh_video_recorder_start(g_offline_path, &opts) == 0) {
+        g_offline_on = 1;
+        atexit(hwh_offline_render_atexit);
+        fprintf(stderr, "[render] offline render started: %s (%dx%d @ %d fps)\n",
+                g_offline_path, W, H, g_offline_fps);
+    } else {
+        fprintf(stderr, "[render] the recorder failed to start — continuing without a movie\n");
+        g_offline = 0;
+    }
+}
+
 void hwh_host_frame_pump(void) {
     extern void hal_pump_timers(void);
     hal_pump_timers();   /* WM_TIMER posts (the guest's armed timers) */
@@ -200,9 +305,18 @@ void hwh_host_frame_pump(void) {
       }
     }
     if (!g_surface_ready) return;
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    uint32_t now = (uint32_t)(ts.tv_sec * 1000u + ts.tv_nsec / 1000000u);
+    /* R-07 offline render: the present gate runs on the GUEST clock — the
+     * recorder stamps frame k at k/fps and the taps fill 1600 samples per
+     * frame, so guest time is the movie's time; the wall clock only
+     * stretches it. */
+    uint32_t now;
+    if (g_offline) {
+        now = hal_timegettime_ms();
+    } else {
+        struct timespec ts;
+        clock_gettime(CLOCK_MONOTONIC, &ts);
+        now = (uint32_t)(ts.tv_sec * 1000u + ts.tv_nsec / 1000000u);
+    }
     { /* The present cadence. 30 Hz is the port's tick law; RECOMP_PRESENT_HZ
        * decouples it from the guest's message rate. The scene/strip decoders
        * advance one unit per guest message, so a slower present cadence lets
@@ -216,7 +330,9 @@ void hwh_host_frame_pump(void) {
           period_ms = (h > 0 && h <= 1000) ? (uint32_t)(1000 / h) : 33;
       }
       if (now - g_last_present_ms < period_ms) {
-          /* R-08: High-refresh sub-frame interpolation between 30 Hz guest ticks */
+          /* R-08: High-refresh sub-frame interpolation between 30 Hz guest ticks
+           * (the offline render skips it: the recorder makes its own subframes) */
+          if (!g_offline) {
           hwh_present_config_t pcfg;
           hwh_metal_get_config(&pcfg);
           if (pcfg.interp_mode != HWH_INTERP_OFF && pcfg.target_fps > 30) {
@@ -230,10 +346,12 @@ void hwh_host_frame_pump(void) {
                   hwh_metal_present_subframe(alpha);
               }
           }
+          }
           return;
       }
     }
     g_last_present_ms = now;
+    if (g_offline && !g_offline_on) hwh_offline_render_begin();   /* Metal is live here */
     { /* RESEARCH DEVIATION (RECOMP_DC4_COMPOSITE): DC4 = the play
        * surface (the child window's 640x455 canvas - the engine
        * composites the scene strips and the actor cels into it via
@@ -406,16 +524,21 @@ void hwh_host_frame_pump(void) {
     { extern void recomp_exit_after_poll(void); recomp_exit_after_poll(); }
     hwh_metal_present(g_shown);
     { extern void hwh_video_recorder_on_frame(uint32_t guest_ms);
-      hwh_video_recorder_on_frame(now); }
+      if (g_offline) { extern void hwh_video_recorder_on_guest_frame(uint32_t guest_ms);
+                       hwh_video_recorder_on_guest_frame(now); }
+      else hwh_video_recorder_on_frame(now); }
+    if (g_offline) hwh_offline_render_poll(now);   /* progress, cancel, the play's end */
     /* paint monitor: count non-zero indices every present, report when
        the count changes (the game writes pixels via its GDI shim) */
     { extern uint32_t g_first_present_ms;   /* the UI-input gate reads this */
+      extern uint32_t g_first_present_guest_ms;
       static int first_seen;
       if (!first_seen && g_surface_ready) {
           first_seen = 1;
           struct timespec ps;
           clock_gettime(CLOCK_MONOTONIC, &ps);
           g_first_present_ms = (uint32_t)(ps.tv_sec * 1000u + ps.tv_nsec / 1000000u);
+          g_first_present_guest_ms = hal_timegettime_ms();
           fprintf(stderr, "[present] first present at %u ms\n", g_first_present_ms);
       } }
     {
@@ -679,6 +802,68 @@ int main(int argc, char *argv[]) {
     /* R-09: the Launcher's settings (settings.json) stand in for the environment
      * knobs — before anything reads one */
     { extern void hwh_settings_apply_at_boot(void); hwh_settings_apply_at_boot(); }
+    /* R-07: RECOMP_VIDEO_RENDER=<out.mp4|out.webm>[,fps] — the offline render.
+     * The audio devices go off (the taps are then fed at write time, on the
+     * guest clock — the room stays silent while the movie records) and the
+     * guest clock scales by RECOMP_VIDEO_RENDER_SCALE, both after the
+     * launcher settings so a batch render is deterministic about it. The
+     * default scale is 1: the self-drive (the queued WM_INITMENU + File >
+     * Open, then the editor's Theater button and the play triangle) needs
+     * the engine's cooperative scheduler in its real-time rhythm — at
+     * dense clocks the seg089 audio scheduler parks the loop and eats
+     * foreign messages, so the drive stalls. The recorder itself is
+     * scale-agnostic (VFR stamps on the guest clock); a scaled run is
+     * available for experiments whose drive is arranged to work. */
+    { const char *vr = getenv("RECOMP_VIDEO_RENDER");
+      if (vr && *vr) {
+          const char *comma = strchr(vr, ',');
+          size_t plen = comma ? (size_t)(comma - vr) : strlen(vr);
+          if (plen >= sizeof g_offline_path) plen = sizeof g_offline_path - 1;
+          memcpy(g_offline_path, vr, plen);
+          g_offline_path[plen] = 0;
+          if (comma && comma[1]) g_offline_fps = atoi(comma + 1);
+          if (g_offline_fps < 30) g_offline_fps = 30;
+          if (g_offline_fps > 120) g_offline_fps = 120;
+          size_t len = strlen(g_offline_path);
+          g_offline_fmt = (len >= 5 && !strcasecmp(g_offline_path + len - 5, ".webm"))
+                              ? HWH_VID_FMT_WEBM : HWH_VID_FMT_MP4;
+          g_offline = 1;
+          setenv("RECOMP_AUDIO", "0", 1);
+          setenv("RECOMP_CLOCK_SCALE", getenv("RECOMP_VIDEO_RENDER_SCALE") &&
+                       *getenv("RECOMP_VIDEO_RENDER_SCALE") ? getenv("RECOMP_VIDEO_RENDER_SCALE") : "1", 0);
+          /* the batch render boots like the launcher's own launches (the recipe
+           * the engine parks without) and has no use for the 45-s intro logo */
+          setenv("RECOMP_SEND_CREATE", "1", 0);
+          setenv("RECOMP_TICK_FIX", "1", 0);
+          setenv("RECOMP_BAND_COMPOSITE", "1", 0);
+          setenv("RECOMP_SKIP_LOGO", "1", 0);
+          /* the batch render drives itself: the queued WM_INITMENU +
+           * File > Open (answered by RECOMP_OPEN_FILE) loads the play into
+           * the editor, then the editor's Theater button and the play
+           * triangle — the golden-capture drive, counted from the play's
+           * own title stamp — so
+           * RECOMP_OPEN_FILE=<play> RECOMP_VIDEO_RENDER=<out> just works */
+          setenv("RECOMP_MENU_OPEN", "1", 0);
+          if (!getenv("RECOMP_INPUT_SCRIPT")) {
+              /* the golden-capture drive, at boot-absolute times: the menu's
+               * enabler pass, File > Open (answered by RECOMP_OPEN_FILE),
+               * then the editor's Theater button — which prompts "save your
+               * changes before closing?" and the drive answers Don't Save —
+               * and the play triangle. The clicks cannot count from the
+               * play's title stamp — the title only arrives when the THEATER
+               * opens, which is what the Theater click itself achieves */
+              setenv("RECOMP_INPUT_SCRIPT",
+                     "30:menu;32:cmd,0x3266;110:click,576,126;116:click,195,146;121:click,195,146;130:click,131,445", 1);
+              setenv("RECOMP_INPUT_FROM_BOOT", "1", 1);
+          }
+          { const char *end = getenv("RECOMP_VIDEO_RENDER_END");
+            if (end && *end) g_offline_end_ms = (int)strtoul(end, NULL, 10); }
+          fprintf(stderr, "[render] offline render requested: %s (%s, %d fps, clock x%s)\n",
+                  g_offline_path, g_offline_fmt == HWH_VID_FMT_WEBM ? "WebM VP9+Opus" : "MP4 H.264+AAC",
+                  g_offline_fps, getenv("RECOMP_CLOCK_SCALE"));
+          if (g_offline_end_ms)
+              fprintf(stderr, "[render] end at guest %d ms\n", g_offline_end_ms);
+      } }
 #ifdef __linux__
     {
         /* Mirror macOS's -Wl,-stack_size,0x20000000 (512 MB) main thread stack

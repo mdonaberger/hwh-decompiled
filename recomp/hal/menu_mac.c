@@ -57,6 +57,16 @@ static int g_nnd;
 static struct { int used, root; } g_menu[MAXMENU];
 static struct { uint16_t hwnd; uint16_t hmenu; } g_winmenu[MAXWIN];
 
+/* The frame's menu bar handle, or 0 — for callers outside this file that
+ * must address WM_INITMENU at it (the queued enabler pass: posted, the
+ * engine runs it in its own loop context; a synchronous send from the pump
+ * shim re-enters the guest mid-loop and the dispatch dies there). */
+uint16_t hwh_menu_bar_of(uint16_t hwnd) {
+    for (int w = 0; w < MAXWIN; w++)
+        if (g_winmenu[w].hwnd == hwnd && g_winmenu[w].hmenu) return g_winmenu[w].hmenu;
+    return 0;
+}
+
 /* Menu handles live in the 0x0500 range: below the first bitmap handle,
  * apart from every other typed kind. */
 #define HMENU_H(i) ((uint16_t)(0x0500u + (uint16_t)(i)))

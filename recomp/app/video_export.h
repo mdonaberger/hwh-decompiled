@@ -21,6 +21,11 @@ typedef struct {
 
 /* Called from main_arm64.c after each 30 Hz hwh_metal_present() */
 void hwh_video_recorder_on_frame(uint32_t guest_ms);
+/* R-07 offline render: stamp by GUEST time — the engine does not pump every
+ * guest tick, so a present-k-at-k/fps movie would run fast. Missing frames
+ * are back-filled with the held picture; the movie stays real-time and the
+ * audio track stays sample-locked to it. */
+void hwh_video_recorder_on_guest_frame(uint32_t guest_ms);
 int  hwh_video_recorder_is_active(void);
 int  hwh_video_recorder_start(const char *out_path, const hwh_video_export_opts_t *opts);
 int  hwh_video_recorder_stop(void);

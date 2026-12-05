@@ -8,6 +8,48 @@ plays' same-clock gate (`work/gate_plays.sh`, `tools/time_warp_score.py`),
 the editor chrome against the owner's 2x goldens (`work/modal/score.sh`,
 `tools/modal_diff.py`), `cargo test -p hwh-tts`.
 
+## Dec 4 — the offline render (R-07's headless mode), and the roads into it
+
+### The offline render (`RECOMP_VIDEO_RENDER=<out.mp4|out.webm>[,fps]`)
+- A batch render of a play, straight off the engine's own seams: the audio
+  devices stay off (their write paths push the recorder's taps at write
+  time, on the guest clock — the room is silent while the movie records),
+  the recorder stamps every present at its own guest millisecond (a VFR
+  track — the engine does not pump every tick, and the player holds each
+  frame to the next stamp), and the audio track fills to the same guest
+  moment (48 samples per guest-ms at 48 kHz), so picture and sound stay
+  locked no matter how sparse the pump was.
+- Ends by itself: the play's own close (the editor's controls come back),
+  `RECOMP_VIDEO_RENDER_END=<guest-ms>`, 30 s of a still picture after a
+  play opened (120 s before one does), SIGINT (which leaves through the
+  normal exit path and still closes the file), or any other exit — an
+  atexit hook closes the writer, so a killed render still yields its file.
+- The tail flush is bounded by the video track's own sample budget (the
+  old unbounded tail could run the audio past the picture), and an append
+  against a busy encoder is skipped, not raised (VideoToolbox raises
+  NSInternalInconsistencyException for `readyForMoreMediaData == NO`).
+- The drive: the queued WM_INITMENU + File > Open (answered by
+  `RECOMP_OPEN_FILE`) loads the play into the editor, and the golden
+  capture's Theater-button and play-triangle clicks follow at boot-absolute
+  times — the clicks cannot count from the play's title stamp, because the
+  title only arrives when the THEATER opens, which is what the Theater
+  click itself achieves.
+- Open threads, both documented here so the next session starts honest:
+  the theater's title card waits for a click the drive does not yet know
+  how to give it (the scripted click reaches a child window under the
+  modal "save your changes?" prompt but the prompt does not close), and
+  the seg089 audio scheduler parks the cooperative loop at dense clocks
+  (`RECOMP_VIDEO_RENDER_SCALE` above 1), which is why the default scale is
+  1. The recorder itself is scale-agnostic.
+- Fixed on the way, all pre-existing: the offline taps read the wave
+  stream's format before `au_open`'s audio-off early return (they read a
+  zero rate before, and the resampler emitted nothing — every audio-off
+  recording was silent); the message ring had no capacity discipline (at
+  a scaled clock the timer flood silently overwrote queued commands —
+  oldest-non-paint now drops); the `RECOMP_MENU_OPEN`/`RECOMP_PLAY_REQUEST`
+  gates compared a wall-clock anchor against the guest clock (a guest-time
+  anchor now); the video export's Stop & Save flush now bounds itself.
+
 ## Dec 2 — the Launcher, the TTS router's own window, the Mod Manager, and a FLAC writer CoreAudio accepts
 
 ### The Launcher (`7544d6d0`)

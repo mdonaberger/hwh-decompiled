@@ -320,6 +320,7 @@ static int au_open(uint32_t rate, uint16_t ch, uint16_t bits) {
     g_au_bps = rate * (bits / 8) * ch;
     g_au_silence = (bits == 8) ? 0x80 : 0x00;
     g_silent_due_ms = 0;                  /* a fresh stream: the position starts at zero */
+    g_au_rate = rate; g_au_ch = ch; g_au_bits = bits;   /* the offline taps read the stream's own format */
     if (off) { g_au_off = 1; return -1; }
     if (!(g_aq && rate == g_au_rate && ch == g_au_ch && bits == g_au_bits)) {
         au_dispose();
