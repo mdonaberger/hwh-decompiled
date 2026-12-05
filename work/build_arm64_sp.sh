@@ -38,15 +38,29 @@ compile_every $HAL_SRC recomp/game.c recomp/app/main_arm64.c recomp/app/splash.c
 . tools/svtran_objects.sh
 svtran_compile "$OUT"
 svtran_wait "$OUT"
-clang -c -O0 -w -DRECOMP_IRQ -DRECOMP_WATCH_SP -fobjc-arc $INC recomp/app/app_shell.mm \
-  -o "$OUT/app_shell.o"
+# the AppKit shell, the tools and the Metal presenter: every .mm of the app,
+# as build-macos.sh compiles them — the gate binary is the same program.
+# (Until 2026-12-05 this compiled app_shell.mm alone, so the script stopped
+# linking when the app gained its launcher, explorer, analyzer and video
+# exporter, and the gates ran a binary of Dec 1.)
+pids=()
+for mm in recomp/app/*.mm; do
+    clang -c -O0 -w -DRECOMP_IRQ -DRECOMP_WATCH_SP -fobjc-arc $INC -Irecomp/present "$mm" \
+      -o "$OUT/$(basename "${mm%.mm}").o" &
+    pids+=($!)
+done
 clang -c -O0 -w -DRECOMP_IRQ -DRECOMP_WATCH_SP -fobjc-arc $INC -Irecomp/present \
-  recomp/present/metal_present.mm -o "$OUT/metal_present.o"
+  recomp/present/metal_present.mm -o "$OUT/metal_present.o" &
+pids+=($!)
+for p in "${pids[@]}"; do
+    wait "$p" || { echo "BUILD FAILED: ObjC++ compile errors (see above)" >&2; rm -rf "$OUT"; exit 1; }
+done
 
 if ! clang -o "$OUT/hwh16" "$OUT"/*.o \
      -framework Metal -framework AppKit -framework Foundation -framework QuartzCore \
      -framework CoreGraphics -framework CoreText -framework AudioToolbox -framework CoreAudio \
-     -framework UniformTypeIdentifiers \
+     -framework UniformTypeIdentifiers -framework AVFoundation -framework CoreMedia \
+     -framework CoreVideo -framework Security -framework CoreServices -weak_framework MetalFX \
      -lc++ -lz -Wl,-stack_size,0x20000000 > /tmp/hwh_link.log 2>&1; then
     grep -v alignment /tmp/hwh_link.log || true
     echo "BUILD FAILED: link errors" >&2

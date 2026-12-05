@@ -104,6 +104,53 @@ mean.
   lost or late for the sidecar's sake — 24 narrations and 0 failures in
   every log — and the sidecar's wait is not what stretches a scaled show.
 
+### The two gates, run for the first time since Dec 1
+- `work/build_arm64_sp.sh`, which builds the binary both gates run, had
+  stopped linking: it compiled `app_shell.mm` alone, and the app had gained
+  its launcher, explorer, analyzer and video exporter. `work/arm64build/hwh16`
+  was still Dec 1's, so neither gate had covered any of the roadmap's work.
+  It now compiles every `recomp/app/*.mm` and links what `build-macos.sh`
+  links.
+- The editor's popups against the owner's 2× goldens (`work/modal/score.sh`;
+  capture / sharp over the popup's own rect; the Dec 1 table in
+  parentheses): sound **4.257 / 5.421** (4.26 / 5.42), titles **5.119 /
+  6.179** (5.12 / 6.18), dictionary **7.260 / 8.928** (7.26 / 8.93), Idea
+  Machine **9.278 / 11.041** (11.07 / 12.95), Character Profile **8.377 /
+  9.962** (8.34 / 9.86), the Script page **7.428 / 8.400** (7.94 / 8.81).
+  Six of six at or better than the acceptance table, and the gate is
+  deterministic (a second run: the same to the third decimal). The Dec 1
+  binary (`work/arm64build.prev`) on the same captures gives the Idea
+  Machine's and the Character Profile's scores identically (9.278 / 11.041,
+  8.377 / 9.962) and the Script page at 7.937 / 8.805 — so those two
+  distances from the table are Dec 1's own (the table was written before
+  that day's last build), and the Script page got better since. Sound,
+  titles and dictionary were not run on it; on today's they equal the table
+  to the third decimal. Today's chrome pass is exact.
+- The five plays against their masters (`work/gate_plays.sh`, the owner's
+  acceptance test — same-clock median, the lead at the master's last frame,
+  master frames under 8; Dec 1 in parentheses):
+
+  | play | median | lead | frames |
+  |---|---|---|---|
+  | 005 | 1.49 (1.83) | 0.0 s (0.0) | 353 / 353 |
+  | JJFOOD | 5.47 (5.71) | 0.0 s (0.0) | 435 / 435 |
+  | PHILNED | 4.88 (5.12) | 0.0 s (0.0) | 503 / 506 |
+  | DEMO | 4.58 (4.98) | +0.4 s (0.0) | 187 / 187 |
+  | BIOCLASS | 5.54 (5.88) | +1.1 s (+1.2) | 387 / 392 |
+
+  Every median is under Dec 1's. Of the eight master frames not under 8:
+  four (PHILNED 5570, 5585; BIOCLASS 5431, 5445) fall in a still of the
+  port's, where its capture holds no frame within the scorer's ±3 ticks —
+  the same-clock frame exists and scores 6.62 (BIOCLASS 5431); one is the
+  frame after the click (PHILNED 20, 35.25); three (BIOCLASS 4170–4200,
+  8.37–8.48) are a gesture the master draws at 139 s that the port draws a
+  beat apart. DEMO's lead is within its own band-to-band spread (−0.4 …
+  +0.4 s).
+- The gates' drivers are not in git: `work/gate_plays.sh`,
+  `work/rescore_drive.sh`, `work/modal/drive.sh` and `work/modal/score.sh`
+  are untracked (`.gitignore`'s `work/`); only the two scorers under
+  `tools/` and `work/build_arm64_sp.sh` are.
+
 ## Dec 5 — the offline render drives itself end to end, and runs the show at 2x
 
 ### The unattended drive (`RECOMP_DRIVE=1`, `user16_mac.c`)

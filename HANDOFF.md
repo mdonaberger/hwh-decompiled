@@ -33,7 +33,8 @@ bullet, with a running tally. macOS binaries only. Commit + push at every confir
 ## 3. Branch state
 
 ```
-HEAD       (the play's own view and the render's speed — the commit after 1eb19cdd)
+HEAD       (the gate build's fix and the gates' results — the commit after a763738f)
+a763738f   R-07: the play's own view ends a play, and the offline render keeps up at 4x and 8x
 1eb19cdd   R-07: the offline render drives itself end to end; the show runs at 2x
 3b0fbe68   R-07: the offline render — RECOMP_VIDEO_RENDER records a play unattended
 7544d6d0  R-09 (part 2) + R-10 (part 2): launcher, TTS voices, mod manager, play packs, FLAC export
@@ -93,6 +94,9 @@ RECOMP_BACKGROUND=1 RECOMP_OPEN_FILE="$PWD/bioclass.hhi" \
 #   on its progress lines (bioclass at 2x)
 python3 tools/test_v100_hhi.py "$APP"   # R-04: format 7/7 + live open+save round-trips
 python3 tools/font_verify.py            # R-01: All 12 Times GVB1 strikes validated
+work/build_arm64_sp.sh        # the binary both gates run — rebuild it first (it had not linked since Dec 2 until 2026-12-05)
+for m in sound title pron2 idea cprof script; do work/modal/drive.sh $m /tmp/m-$m; done; work/modal/score.sh   # the popups, ~5 min
+work/gate_plays.sh            # the five plays, ~35 min: the owner's acceptance test — the numbers to expect are in §12
 ```
 
 There is **no** `--analyze-self-test` and no `--launcher` argument: the only self-test flags are
@@ -130,15 +134,23 @@ can never verify sample counts.
    Next candidates: the R-06 OGG limitation (a vendored encoder is a policy decision);
    and the default render speed — 2; 4 halves the wall time for a show 2.5–2.8% long (§12) —
    is a preference to confirm with the owner.
-2. A full `./build-macos.sh` (content + smoke) before any release; the development
+2. The two gates' drivers live only on this machine: `work/gate_plays.sh`,
+   `work/rescore_drive.sh`, `work/modal/drive.sh` and `work/modal/score.sh` are
+   untracked (`.gitignore`'s `work/`); only their scorers (`tools/time_warp_score.py`,
+   `tools/modal_diff.py`) and `work/build_arm64_sp.sh` are in git. Whether the owner's
+   acceptance test belongs in the repo is the owner's call.
+3. Observations from the gates (§12), none a blocker: three master frames of BIOCLASS
+   (139 s) show a gesture the port draws a beat apart (MAE 8.4 against the scorer's 8.0
+   cut); DEMO's lead is +0.4 s at its last master frame.
+4. A full `./build-macos.sh` (content + smoke) before any release; the development
    builds are `--no-content --no-smoke`.
-3. Commit + push after each confirmed step: `git push origin recomp-enhanced`.
+5. Commit + push after each confirmed step: `git push origin recomp-enhanced`.
 
 ## 8. Committed
 
-Dec 4: `3b0fbe68` (the offline render). Dec 5: `1eb19cdd` (the end-to-end drive). Dec 5,
-later: the play's own view and the render's speed, with the CHANGELOG entry and this
-file, in the commit that follows `1eb19cdd`.
+Dec 4: `3b0fbe68` (the offline render). Dec 5: `1eb19cdd` (the end-to-end drive), then
+`a763738f` (the play's own view, the render's speed). The gate build's fix and the gates'
+results, with the CHANGELOG entry and this file, in the commit that follows `a763738f`.
 
 ## 9. Pre-existing bug — do NOT fix (policy), but report it
 
@@ -248,3 +260,21 @@ the tree. [INFERENCE] The next lever is the lifted-code runtime's per-call bookk
 back on (it was unconditional). The render's progress line ends
 `; N presents, N new pictures, N in the movie`. To measure a speed, compare the
 `[svtts] narrate @<guest ms>` lines of its log with a 1x run's.
+
+**The two gates, run 2026-12-05 on the current tree** — the first time since Dec 1: the
+gate build had not linked since the app grew its `.mm` files (`work/build_arm64_sp.sh`
+is fixed; it compiles every `recomp/app/*.mm` and links what `build-macos.sh` links).
+
+| gate | result |
+|---|---|
+| popups vs the owner's 2× goldens (capture / sharp) | sound 4.257 / 5.421, titles 5.119 / 6.179, dictionary 7.260 / 8.928, Idea Machine 9.278 / 11.041, Character Profile 8.377 / 9.962, Script page 7.428 / 8.400 — six of six at or better than the Dec 1 table |
+| five plays, same clock (median; lead at the master's last frame; frames under 8) | 005 1.49; 0.0 s; 353/353 · JJFOOD 5.47; 0.0 s; 435/435 · PHILNED 4.88; 0.0 s; 503/506 · DEMO 4.58; +0.4 s; 187/187 · BIOCLASS 5.54; +1.1 s; 387/392 — every median under Dec 1's |
+
+The eight master frames not under 8: four fall in a still of the port's, where its capture
+holds no frame within the scorer's ±3 ticks (the same-clock frame exists: 6.62); one is the
+frame after the click; three are BIOCLASS's gesture at 139 s. The popup gate is
+deterministic; on the Dec 1 binary (`work/arm64build.prev`) the Idea Machine and the
+Character Profile score identically, and the Script page scores 7.937 / 8.805 — better by
+0.5 since (sound, titles and dictionary were not run on it). To score a popup on another
+binary, copy `work/modal/drive.sh` beside itself with the binary's path changed (it `cd`s
+by its own location) and run `tools/modal_diff.py` as `score.sh` does.
