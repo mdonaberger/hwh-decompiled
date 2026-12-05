@@ -27,7 +27,7 @@ The goal of this project is to keep the logic, assets, and functionality of Holl
 | 🖼️ | **Asset extraction** — a from-scratch Rust tool pulls every sprite, sound, text string, and icon out of the game with correct colors | Done |
 | 📖 | **Ghidra decompilation** — all four original binaries decompiled to C, ~173K lines of raw output | Done |
 | 🏗️ | **Annotated C++ decompilations** — the spaghetti cleaned up into readable, subsystem-organized C++ | Done |
-| 🔁 | **Recompilation** — HH16 and its DLLs lifted to native C with native macOS, Linux, and Windows HALs, clean-room SoftVoice TTS, and self-contained single-file releases ([v0.9.0](https://forge.mitch.science/mitcheffendi/hwh-decompiled/releases/tag/v0.9.0)) | macOS / Linux / Windows running; Android pending |
+| 🔁 | **Recompilation** — HH16 and its DLLs lifted to native C with native macOS, Linux, and Windows HALs, clean-room SoftVoice TTS, self-contained single-file releases ([v0.9.0](https://forge.mitch.science/mitcheffendi/hwh-decompiled/releases/tag/v0.9.0)) — and, on top of it in the tree, the v1.0 feature set: launcher, pluggable TTS router, mod framework, video export, Asset Explorer, play analyzer | v1.0 feature set on macOS; Linux / Windows at v0.9.0; Android pending |
 
 ---
 
@@ -159,63 +159,90 @@ Every build bundles the lifted engine (`hwh16`), the lifted SoftVoice translator
 
 Launch directly (plays the Theatrix intro, then opens the lobby), drop/pass a `.hhi` play on the command line to open it directly, or pass `--unlock` to boot the *Unlock Hollywood* activity. `work/build_arm64_sp.sh` (→ `work/arm64build/hwh16`) stays the bare engine build the macOS harness drives (`run.sh` for a bare manual launch). The three days to Dec 1 — the non-local jump, the tail calls, the unlocked state, the same-clock gate, the chrome, the bundle — are recorded in `CHANGELOG.md`, every measurement in `PLAN.md`.
 
+**v1.0 is in the tree and not yet released.** On branch `recomp-enhanced`, `./build-macos.sh` builds `dist/Hollywood High.app` with the whole feature set below — 654 MB with all the content, the TTS router beside the speech sidecar — but it has not been released: the published tag is v0.9.0, from Dec 1. It is macOS only so far: the Linux and Windows shells do not yet have the v1.0 windows, while the entry point all three builds compile now calls for them (neither was rebuilt on this tree).
+
 ### What's Working:
 
 * The editor interface, drawn in the Mac build's own look: its controls (buttons, fields, popup menus, list boxes, the Script page's bar), its fonts (Geneva 10 from Apple's `bdat` strike, Geneva 12 bold cut from the original's own screen) and every dialog's window frame, measured against 2x screenshots of the original
 * The Theatrix intro — the Windows build's own 804 KB `Hob_Logo.wmo`, its 156 picture and 115 sound bands decoded by the lifted engine, fifteen seconds from the yellow card to the lobby
 * Every popup — the Idea Machine, Titles, the Pronunciation Dictionary, the Character Profile and the Sound Effects bank — driven and scored against its golden (below); the Actions picker and the cast and mood lists driven and verified by script
-* The Theater interface (.hhi playback): all five golden plays match every master frame and keep the masters' clock (the same-clock gate, below)
+* The Theater interface (.hhi playback): all five golden plays keep the masters' clock — 1,865 of 1,873 master frames match within the gate's cutoff, the other eight accounted for in `CHANGELOG.md` (the same-clock gate, below)
 * Character posing and actions
 * SFX
-* TTS (the Windows 3.1 - Windows 95 era SoftVoice TTS has been reverse-engineered and a clean-room implementation based on output data has been built here as a sidecar; it speaks in the game's own voices, each line paced to the original's caption)
-* Unlock Hollywood runs natively (`hwh16 --unlock`), the registration write real; the keygen's challenge packing corrected against the live validator
-* Both save formats, Hollywood's (version 100) and Hollywood High's, open — the port is the registered program
+* TTS (the Windows 3.1 - Windows 95 era SoftVoice TTS has been reverse-engineered and a clean-room implementation based on output data has been built here as a sidecar; it speaks in the game's own voices, each line paced to the original's caption) — and a pluggable router in front of it: the authentic engine by default, or a local neural server or a cloud API per character, with mouths and captions kept in sync, every line cached and the keys in the Keychain
+* Unlock Hollywood runs natively (`hwh16 --unlock`), the registration write real; the keygen's challenge packing corrected against the live validator — and *Auto-Fill & Unlock* on its modal derives and fills the key, so the engine walks the whole celebration
+* Both save formats, Hollywood's (version 100) and Hollywood High's, open, edit and save — the port is the registered program; the v100 format is audited in `HHI_FORMAT.md` and covered by a format and round-trip suite
 * The menus: every command in the help file's contents is driven, File > Print and Print Setup through the native print panels; the close box ends the program; the pointer takes the engine's hourglass and drag hand
 * All 'Hollywood' content implemented and working
-* A handmade reproduction of the 'Times' style font that the application bundled is included as the default editor font
+* The Script page's Times as Classic Mac OS drew it: Apple's Times rasterized to twelve 1-bit strikes (11, 12 and 14 px, four styles), loaded the same way on every platform — MAE 0.000000 against the strikes (`tools/font_verify.py`)
 * Text cards, in the correct font and styling
 * Mouth / Phenomizer pairings are all 1:1 to the original
 * Native self-contained single-file builds for **macOS (Apple Silicon `.dmg`)**, **Linux (`x86_64` `.AppImage`)**, and **Windows 11 (`AMD64` single `.exe`)**, each bundling the runtime, SoftVoice TTS sidecar, fonts, help, and all game assets
+* The v1.0 feature set, each a window of its own: the **Launcher** (the play library, graphics and audio presets, mod profiles, and each play's own pacing and capture settings — the environment variables are no longer the only way in); **TTS Voices & Router**; the **Mod Manager** (folder or `.hwhmod` mods over a layered resource system, play packs, shareable bundles); **Analyze This Play** (five tabs, exported to JSON, Markdown or TXT); the **Asset Explorer** (16,034 assets — video, graphics, sound, text — with PNG → `Im08`, audio → `snd `, an edits overlay and *Package as Mod*); **Export Video** (MP4 and WebM with synchronized audio, a live record toggle) with the **A/V Enhancements** window (nine scalers, four display shaders, frame interpolation, the audio DSP); the native **About** window
+* A headless render: one command opens, plays and records a whole play unattended (below)
 
-### Measured (2026-12-01)
+### Measured (2026-12-05)
+
+Both gates re-run on the current tree — the first time since Dec 1 — and every median lower than Dec 1's.
 
 The five golden plays, 320 s each from the Play click, the port against the Mac masters on the same clock (RGB MAE medians over the masters' frames; the masters are JPEG q85, which alone costs 4.3–5.3):
 
-| play | engine's pacing | masters' clock | master frames matched | lead at the last frame |
-|------|-----------------|----------------|-----------------------|------------------------|
-| 005 | 6.45 | **1.83** | 353 / 353 | 0.0 s |
-| JJFOOD | 10.89 | **5.71** | 435 / 435 | 0.0 s |
-| PHILNED | 8.45 | **5.12** | 506 / 506 | 0.0 s |
-| DEMO | 33.84 | **4.98** | 187 / 187 | 0.0 s |
-| BIOCLASS | 7.16 | **5.88** | 392 / 392 | +1.2 s |
+| play | engine's own pacing | Dec 1 | **2026-12-05** | master frames matched (MAE under 8) | lead at the last frame |
+|------|---------------------|-------|----------------|---------------------------------|------------------------|
+| 005 | 6.45 | 1.83 | **1.49** | 353 / 353 | 0.0 s |
+| JJFOOD | 10.89 | 5.71 | **5.47** | 435 / 435 | 0.0 s |
+| PHILNED | 8.45 | 5.12 | **4.88** | 503 / 506 | 0.0 s |
+| DEMO | 33.84 | 4.98 | **4.58** | 187 / 187 | +0.4 s |
+| BIOCLASS | 7.16 | 5.88 | **5.54** | 387 / 392 | +1.1 s |
+
+Eight master frames in all fall over that cutoff: four where the port's picture was still and its capture holds no frame to compare, one that is the first frame after the click, and three that are a single gesture in bioclass the port draws a beat apart.
 
 The editor's popups against 2x screenshots of the original, brought back to the 1x plane and scored as the capture would have photographed the port (MAE over the popup's rectangle; 72–88% of its pixels within 8):
 
-| popup | morning | evening |
-|-------|---------|---------|
-| Sound Effects bank | 8.01 | **4.26** |
-| Titles | 11.27 | **5.12** |
-| Pronunciation Dictionary | 13.84 | **7.26** |
-| Idea Machine | 15.86 | **11.07** |
-| Character Profile | 8.69 | **8.34** |
+| popup | Dec 1, morning | Dec 1, evening | **2026-12-05** |
+|-------|----------------|----------------|----------------|
+| Sound Effects bank | 8.01 | 4.26 | **4.257** |
+| Titles | 11.27 | 5.12 | **5.119** |
+| Pronunciation Dictionary | 13.84 | 7.26 | **7.260** |
+| Idea Machine | 15.86 | 11.07 | **9.278** |
+| Character Profile | 8.69 | 8.34 | **8.377** |
+| Script page | 7.94 | 7.94 | **7.428** |
 
-What remains in those figures is the bold face's letter places: no per-letter advance set reproduces the screenshots' words to the column, and the screenshots' own ink edges carry that ambiguity. It is measured in `PLAN.md` and accepted as the gate.
+The gate is deterministic (two runs, the same to the third decimal). What remains in those figures is the bold face's letter places: no per-letter advance set reproduces the screenshots' words to the column, and the screenshots' own ink edges carry that ambiguity. It is measured in `PLAN.md` and accepted as the gate.
 
-### Roadmap — What's Next
+### Roadmap — v1.0 is in the tree (macOS); what's next
 
-The full, detailed v1.0 roadmap lives in **[`roadmap/ROADMAP.md`](roadmap/ROADMAP.md)**. Highlights:
+The v1.0 feature roadmap, [`roadmap/ROADMAP.md`](roadmap/ROADMAP.md): all ten tickets are implemented on branch `recomp-enhanced`.
 
-* **Exhaustive mod framework** — layered virtual resource & modpack system covering characters/actors, poses/moods/actions/visemes, backgrounds/foregrounds/depth masks, props, SFX, music/ambience, voices & pronunciation dictionaries, Idea Machine prompts, title styles/fonts, UI themes/cursors/icons, intro `.wmo`/video cutscenes, and shareable play packs
-* **Modern launcher & pluggable TTS router** — unified settings/play/mod launcher plus routing SoftVoice speech calls to local or cloud AI TTS APIs (**Pocket-TTS**, **ElevenLabs**, **OpenAI**, **OpenRouter**, **Google Gemini**, etc.) with mouth/caption sync and caching
-* **Native video recording & export** — save any `.hhi` play directly from Hollywood High as **MP4** or **WebM** with synchronized audio
-* **Lossless editor font cleanup** — compare lossless golden master screenshots against the current editor font and drive error to **`< 0.01 MAE`**
-* **Multi-media Asset Explorer window** — separate OS-native window (from File/Edit/Window menu) to browse, preview, edit, export, and import video (`.wmo`), graphics (`Im08`/PICT/icons/palettes), music, SFX (`snd `), and text assets
-* **Polished 'About' screen** — describing the Hollywood High Recompilation Project, linking to [`forge.mitch.science/mitcheffendi/hwh-decompiled`](https://forge.mitch.science/mitcheffendi/hwh-decompiled), and covering its abandonware preservation status
-* **A/V enhancement pipeline** — frame interpolation (`60 / 90 / 120+ fps`), sound upscaling, and emulator-grade graphic upscaling (Nearest Neighbor, Bilinear, Bicubic, Lanczos, xBRZ/HQx/Scale2x, CRT/scanline shaders, plus optional AI upscaling)
-* **Complete original 'Hollywood' (1995) save file support** — full open/edit/play/save fidelity for version-100 *Hollywood* plays
-* **One-click auto-unlock on the Unlock modal** — derive and fill the valid completion key automatically so the engine walks through the full Unlock celebration flow
-* **'Analyze This Play' native modal** — OS-native play analytics modal modeled on `hhi-reader/hhi-viewer.html` (cast stats, dialogue breakdown, shot/scene pacing, asset inventory, `Map:` inspector, and report export)
-* **Android port** (macOS, Linux, and Windows 11 are already live)
+| ticket | what shipped |
+|---|---|
+| **R-01** Lossless editor font | The Script page's Times as Classic Mac OS drew it: twelve 1-bit strikes, MAE 0.000000 (`tools/font_verify.py`) |
+| **R-02** Native About | *About Hollywood High Recompilation*: artwork, versions, the repository link, the preservation note, links to Help, license, data and logs |
+| **R-03** Auto-Unlock | *Auto-Fill & Unlock* on the Unlock modal; the engine walks the original verification and celebration |
+| **R-04** Hollywood (1995) saves | v100 audited against v110 in `HHI_FORMAT.md`, a mount seam for the original's `.RF` packs, a format and live round-trip suite |
+| **R-05** Analyze This Play | Five tabs — overview, cast & speaking, the scene/shot/pacing timeline, assets & diagnostics, a color-coded screenplay — exported to JSON, Markdown or TXT |
+| **R-06** Asset Explorer | 16,034 assets: `.wmo` video, `Im08` graphics, `snd ` audio, text; PNG → `Im08`, audio → `snd `, an edits overlay with Revert and *Package as Mod*; WAV and FLAC export |
+| **R-07** Video export | MP4 (H.264 + AAC) and WebM (VP9 + Opus, through an `ffmpeg` on the machine) with synchronized audio, a Live Theater record toggle, and the headless render |
+| **R-08** A/V pipeline | Nine scalers up to MetalFX, four display shaders, 30 → 60/90/120/144 fps interpolation; polyphase resampling to 48/96 kHz with DC removal, de-clicking, EQ and room ambience |
+| **R-09** Launcher & TTS router | The Launcher (library, presets, mod profiles, each play's pacing and capture) and `tts-router`: the authentic SoftVoice engine, a local neural server or a cloud API per character — cached, keys in the Keychain, mouths and captions in sync |
+| **R-10** Mod framework | Folder or `.hwhmod` mods over a layered resource system with ID allocation, the Mod Manager, play packs, shareable bundles |
+
+The headless render — a whole play to a movie, unattended:
+
+```bash
+RECOMP_BACKGROUND=1 RECOMP_OPEN_FILE="$PWD/bioclass.hhi" RECOMP_VIDEO_RENDER=/tmp/bioclass.mp4 \
+  "dist/Hollywood High.app/Contents/MacOS/hwh16"
+# opens the play, presses Play once, closes on the show's ending, exit 0:
+# about 85 s of wall time for a 164 s movie at the default 2x
+# RECOMP_VIDEO_RENDER_SCALE=4 → 45 s, 8 → 26 s (the show runs 2.5–2.8% and 5–8% long at those)
+```
+
+What's next:
+
+* **A release of the v1.0 build** (macOS)
+* **The v1.0 windows on Linux and Windows** — their packages are still v0.9.0
+* **Android port**
+* **OGG/Vorbis export** — a policy decision: no encoder ships with the system frameworks, and the port takes no external dependencies
 
 I don't plan on making you go find your own ISO for this title, as it is abandonware.
 
@@ -270,21 +297,26 @@ Custom base-26 alphabet (`2BCD3FGH4JKLMN5PQRST67W8YZ`, excluding vowels and ambi
 ```
 hwh-decompiled/
 ├── recomp/                  The lifted Win16 program (game.c) and platform HALs:
-│                            app/ (entry + AppKit shell), hal/ (GDI, USER, KERNEL, MMSYSTEM,
-│                            fonts, audio, SoftVoice stream), present/ (Metal),
+│                            app/ (the entry; the AppKit shell; the Launcher, the Asset
+│                            Explorer, the play analyzer and the video exporter),
+│                            hal/ (GDI, USER, KERNEL, MMSYSTEM, fonts, audio, the SoftVoice
+│                            stream, the mods layer, the audio DSP), present/ (Metal),
 │                            linux/ (GTK3/Cairo shell, FreeType2, PulseAudio/ALSA),
 │                            win/ (Win32 shell, GDI fonts, winmm waveOut, single-EXE SFX),
 │                            pacing/ (the masters' caption schedules)
 ├── packaging/linux/         Docker builder & Type-2 AppImage packager
 ├── port/                    The clean-room SoftVoice TTS engine (crates/hwh-tts,
-│                            crates/rustvoicetts) — the speech sidecar
-├── roadmap/                 Current feature roadmap (ROADMAP.md)
+│                            crates/rustvoicetts) — the speech sidecar and its tts-router
+├── roadmap/                 The v1.0 feature roadmap (ROADMAP.md), implemented on recomp-enhanced
 ├── golden/                  Golden Mac captures (macos9/), the owner's 2x editor
 │                            screenshots (editor-portion/), frozen goldendiff baselines
 ├── tools/                   Measurement: time_warp_score, modal_diff, golden1x,
-│                            encoder_excess, the caption OCR, the lift's patchers
+│                            encoder_excess, the caption OCR, the lift's patchers;
+│                            font_verify, test_v100_hhi, times_gvb1 (the font strikes),
+│                            hlp2html (the help page)
 ├── fonts/                   The Mac build's faces (geneva10.bin, geneva12-bold.bin)
-│                            and the Script page's Times
+│                            and the Script page's Times: twelve 1-bit strikes
+│                            (times{11,12,14}{,-bold,-italic,-bolditalic}.bin)
 ├── work/                    build_arm64_sp.sh (tracked); the drive, gate and scoring
 │                            scripts (untracked, regenerable)
 ├── build-macos.sh           Builds dist/Hollywood High.app (macOS Apple Silicon)
@@ -299,6 +331,7 @@ hwh-decompiled/
 ├── src/                     Annotated C++ decompilations by subsystem
 ├── product info/            Original box art and docs
 ├── PLAN.md                  The session log — every measurement and decision, newest last
+├── HANDOFF.md               Where the work stands, and how to verify it
 ├── CHANGELOG.md             Cumulative entries per working session, newest first
 ├── HHI_FORMAT.md            The .hhi play-file format law
 └── RUN.md                   Quick command reference (pre-attempt2 notes)

@@ -33,7 +33,8 @@ bullet, with a running tally. macOS binaries only. Commit + push at every confir
 ## 3. Branch state
 
 ```
-HEAD       (the gate build's fix and the gates' results — the commit after a763738f)
+HEAD       (the CHANGELOG's missing Dec 2 entry and the README's v1.0 state — the commit after 5d094e9f)
+5d094e9f   work: the gate build links again; both gates pass on the current tree
 a763738f   R-07: the play's own view ends a play, and the offline render keeps up at 4x and 8x
 1eb19cdd   R-07: the offline render drives itself end to end; the show runs at 2x
 3b0fbe68   R-07: the offline render — RECOMP_VIDEO_RENDER records a play unattended
@@ -55,7 +56,7 @@ change; the commit namespace only captures lines written this session).
 |---|---|---|
 | R-01 lossless Times fonts | **done** | 12 strikes `fonts/times{11,12,14}{,-bold,-italic,-bolditalic}.bin`; `tools/font_verify.py` → `All 12 Times GVB1 strikes validated`, 0.0000 MAE |
 | R-02 native About | **done** | `app_shell.mm` `hwh_app_show_about`: icon, version, platform, sidecar version, repo link, abandonware note, Help/license/data-folder links |
-| R-03 Auto-Unlock | **done** | `app_shell.mm:491` "Auto-Fill Key & Unlock" on the Unlock modal; the engine walks the original verification |
+| R-03 Auto-Unlock | **done** | `controls_mac.c` "Auto-Fill & Unlock" on the Unlock modal; the engine walks the original verification |
 | R-04 v100 saves | **done** | `HHI_FORMAT.md` audit section; `RECOMP_HW95_DIR`/`hollywood95` mounts (`kernel16_mac.c:803`); `mods.c` `find_base`; round-trip open→edit→play→save |
 | R-05 Analyze This Play | **done** | `play_analyzer.mm`: 5 tabs (Overview & Metadata / Cast & Speaking, 13 sortable metrics / Scene-Shot-Pacing Timeline / Assets & Diagnostics incl. `<<17>>` + `Map:` / color-coded Screenplay) + JSON/Markdown/TXT export |
 | R-06 Asset Explorer | **done** (WAV+FLAC, not OGG) | `asset_explorer.mm`: 16,034 assets (10,972 Im08 / 915 snd / 2,958 text / 1 wmo); PNG→Im08, audio→snd, GIF/spritesheet/batch PNG, overlay + Revert + Package as Mod |
@@ -149,8 +150,9 @@ can never verify sample counts.
 ## 8. Committed
 
 Dec 4: `3b0fbe68` (the offline render). Dec 5: `1eb19cdd` (the end-to-end drive), then
-`a763738f` (the play's own view, the render's speed). The gate build's fix and the gates'
-results, with the CHANGELOG entry and this file, in the commit that follows `a763738f`.
+`a763738f` (the play's own view, the render's speed) and `5d094e9f` (the gate build's fix,
+the gates' results). The CHANGELOG's missing Dec 2 entry and the README's v1.0 state, in
+the commit that follows `5d094e9f`.
 
 ## 9. Pre-existing bug — do NOT fix (policy), but report it
 

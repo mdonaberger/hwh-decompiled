@@ -1,12 +1,17 @@
 # Changelog
 
 Cumulative entries per working session; newest first. All dates 2026.
-The live trees are `recomp/` (the lifted Win16 program and its Mac HAL,
-built by `work/build_arm64_sp.sh` into `work/arm64build/hwh16`) and
-`port/crates/hwh-tts` (the clean-room SoftVoice engine). Gates: the five
-plays' same-clock gate (`work/gate_plays.sh`, `tools/time_warp_score.py`),
-the editor chrome against the owner's 2x goldens (`work/modal/score.sh`,
-`tools/modal_diff.py`), `cargo test -p hwh-tts`.
+The live trees are `recomp/` (the lifted Win16 program, its Mac HAL, the
+Linux and Windows shells, and the app's own windows; the gates run
+`work/arm64build/hwh16`, which `work/build_arm64_sp.sh` builds — rebuild it
+first) and `port/crates/hwh-tts` (the clean-room SoftVoice engine and the
+TTS router). Gates: the five plays' same-clock gate (`work/gate_plays.sh`,
+`tools/time_warp_score.py`), the editor chrome against the owner's 2x goldens
+(`work/modal/score.sh`, `tools/modal_diff.py`), the app's own checks
+(`--mods-self-test`, `--asset-self-test`, `--av-self-test`,
+`--video-self-test`, `tts-router --self-test`, `tools/test_v100_hhi.py`,
+`tools/font_verify.py`), and `cargo test -p hwh-tts`. The numbers to expect
+are in the entry of Dec 5, later.
 
 ## Dec 5, later — the play's own view, and the offline render up to x8
 
@@ -264,6 +269,120 @@ mean.
   gates compared a wall-clock anchor against the guest clock (a guest-time
   anchor now); the video export's Stop & Save flush now bounds itself.
 
+## Dec 2, earlier — Milestones 1–3 (R-01…R-08): the v1.0 feature set's first eight tickets
+
+`roadmap/ROADMAP.md`'s first three milestones, in three commits the same
+evening (`ec2a60f8`, `a813b118`, `e2ba8684`). The day's second half — the
+Launcher, the TTS router, the Mod Manager and the FLAC writer — is the entry
+below. This entry had been missing; it was written on 2026-12-05 from the
+commits and re-measured on that day's binary.
+
+### R-01 — the Script page's Times, lossless
+- Classic Mac OS drew the Script editor with Apple's TrueType Times
+  rasterized to 1 bit, unantialiased (QuickDraw's mono mode). Those strikes
+  are baked into `GVB1` bitmap files by `tools/times_gvb1.c` (FreeType, from
+  `Times.ttc`): 11, 12 and 14 px in plain, bold, italic and bold italic —
+  `fonts/times{11,12,14}{,-bold,-italic,-bolditalic}.bin`, twelve in all —
+  and loaded first for every serif request at those sizes, in `font_mac.c`,
+  `font_linux.c` and `font_win.c` alike (a signed bx/by fix in the glyph
+  reader; smoothing off). Other sizes take the system's Times, else the
+  tracked family.
+- Verified: `tools/font_verify.py` → "All 12 Times GVB1 strikes validated",
+  MAE 0.000000 against the strikes (the ticket's gate: < 0.01). The Script
+  page's popup gate: 7.937 / 8.805 → **7.428 / 8.400** (capture / sharp; the
+  Dec 1 binary against today's, both measured 2026-12-05).
+
+### R-02 — the About screen
+- `hwh_app_show_about` (`app_shell.mm`): *About Hollywood High
+  Recompilation*, from Help and the macOS Application menu — the artwork, the
+  version with its architecture and sidecar versions, the project's summary,
+  a clickable link to the repository, the preservation and abandonware note,
+  and quick links to the Help viewer, the license, the data folder and the
+  logs.
+
+### R-03 — Auto-Unlock
+- *Auto-Fill & Unlock* on the Unlock modal (`controls_mac.c`,
+  `input_mac.c`, `app_shell.mm`): it reads the challenge the dialog shows,
+  derives the key with `hwh_keygen_derive()` — the registration algorithm
+  reversed in `keygen/` — fills the response and presses OK, and the lifted
+  engine walks the original verification, writes ID951 to `theatrix.ini` and
+  shows the celebration.
+
+### R-04 — the original Hollywood's saves (v100)
+- `HHI_FORMAT.md` audits version 100 (Hollywood, 1995) against 110
+  (Hollywood High): header, chunks, opcodes and the active `Map:` allocator.
+  `hhi-reader` reads both.
+- A mount seam in `kernel16_mac.c` (`RECOMP_HW95_DIR`, `hollywood95`), so
+  the original's `.RF` packs can be mounted when they are present.
+- `tools/test_v100_hhi.py`: the format audit over the corpus — four v100
+  plays (`jjfood`, `Brndead`, `hippie`, `philned`) and three v110 (`demo`,
+  `bioclass`, `005`), not one unknown opcode — and the live open → edit →
+  save round trips on `jjfood` and `philned` (rc 0, 128 and 143 ops, 11
+  characters kept). 9 of 9 PASS on 2026-12-05.
+
+### R-05 — Analyze This Play
+- `play_analyzer.mm`: *Analyze This Play…* (Tools, ⌘I) in five tabs —
+  Overview & Metadata; a sortable thirteen-column Cast & Speaking Breakdown;
+  the Scene, Shot & Pacing Timeline; Assets & Diagnostics (the `snd `
+  resources deduplicated with their counts, the `<<17>>` pronunciation
+  overrides, the `Map:` slots, warnings); and a color-coded Screenplay view —
+  exported to JSON, Markdown or TXT.
+- Headless as well: `hwh16 --analyze <play.hhi> <out> <json|md|txt>`.
+
+### R-06 — the Asset Explorer
+- `rf_assets.c`, a C library for what the game ships: the Mac resource forks,
+  `Im08`, `snd `, PackBits, Mac Roman, `.wmo`.
+- `asset_explorer.mm`: *Asset Explorer…* (Tools, ⇧⌘A), a window of its own
+  over 16,034 assets (10,972 `Im08`, 915 `snd `, 2,958 text, one `.wmo`):
+  - Video: the `.wmo` scrubbed and played, exported and replaced.
+  - Graphics: every `Im08` in the realized palette, with its anchor and
+    mask; PNG and GIF batch export; PNG → `Im08`.
+  - Music & SFX: waveforms, audition, WAV export, audio → `snd ` at
+    22,254 Hz.
+  - Text: the resources, with an inline editor.
+  - Edits land in an overlay, never in the bundled `.RF`s — with Revert to
+    Original and Package as `.hwhmod`.
+- `--asset-self-test` on 2026-12-05: the census above; the intro movie
+  decoded whole (156 frames, 115 WAVE chunks, 329,804 samples at 22,254 Hz);
+  the FLAC round trip ("CoreAudio decodes the file back to the same 2225
+  samples") — ALL PASS. The FLAC writer itself is in the entry below.
+
+### R-08 — the A/V pipeline
+- `metal_present.mm`: nine scalers — nearest (with an integer-scale lock),
+  bilinear, bicubic (Catmull-Rom), Lanczos-3, sharp bilinear, Scale2x/EPX,
+  HQx, xBRZ, and Apple Silicon's MetalFX Spatial Scaler, weak-linked; four
+  composable display shaders — none, CRT aperture grille, CRT shadow mask,
+  LCD subpixel — with scanlines, bloom, overscan and aspect; and
+  interpolation from 30 to 60/90/120/144 fps by a GPU temporal blend and
+  optical flow. The main window is resizable and full-screen capable.
+- `audio_dsp.c`: a 16-tap Blackman-windowed sinc polyphase resampler
+  (22,254 → 48 or 96 kHz), DC-offset removal, de-clicking at buffer
+  boundaries, a warmth EQ, the Theater's stereo room ambience, and speech
+  super-resolution/denoising — wired into `mmsystem_mac.c` (the engine's
+  sounds) and `svtts_mac.c` (speech), with a two-stream 48 kHz stereo
+  recording tap.
+- `--av-self-test` on 2026-12-05: `[audio-dsp] PASS` (22,254 → 48,000 Hz)
+  and `[metal-test] PASS: all 9 scalers, 4 display shaders, optical-flow
+  interp, MetalFX=YES`.
+
+### R-07 — Export Video
+- `video_export.mm`: *Export Video (MP4 / WebM)…* — MP4 (H.264 + AAC)
+  through VideoToolbox, and WebM (VP9 + Opus) by transcoding a staged MP4
+  through an `ffmpeg` found on the machine (without one, the staged MP4 is
+  kept); a Live Theater record toggle; and the *A/V Enhancements (Upscaling
+  & DSP)…* window for the settings.
+- `--video-self-test` on 2026-12-05: PASS in both containers, 1280×920 at
+  60 fps with 48 kHz audio.
+- The headless render — a whole play to a movie, unattended — is the Dec 4
+  and Dec 5 entries.
+
+### Alongside
+- Linux and Windows: R-01 is wired into `font_linux.c` and `font_win.c`, but
+  the new windows exist in the Mac shell alone. Both builds compile the
+  shared entry (`recomp/app/main_arm64.c`), which now calls for them.
+- `build-macos.sh` gained a lifted-object cache (the fast incremental
+  build).
+
 ## Dec 2 — the Launcher, the TTS router's own window, the Mod Manager, and a FLAC writer CoreAudio accepts
 
 ### The Launcher (`7544d6d0`)
@@ -311,11 +430,12 @@ mean.
   and CoreAudio's ExtAudioFile (AVAssetReader pads FLAC to whole 4096-sample
   blocks and cannot be used to compare).
 ### Gates
-- `--mods-self-test` 44/44, `--asset-self-test` ALL PASS (16,034 assets;
-  the FLAC round trip included), `--av-self-test` (DSP + Metal) PASS,
-  `--video-self-test` PASS (MP4 + WebM, 1280x920 @ 60 fps + 48 kHz),
-  `tts-router --self-test` 15/15, `svtts-proto --self-check` OK,
-  `cargo test -p hwh-tts --lib` 198 passed.
+- `--mods-self-test` 44/44 (42 check lines on 2026-12-05's binary; ALL
+  PASS), `--asset-self-test` ALL PASS (16,034 assets; the FLAC round trip
+  included), `--av-self-test` (DSP + Metal) PASS, `--video-self-test` PASS
+  (MP4 + WebM, 1280x920 @ 60 fps + 48 kHz), `tts-router --self-test` 15/15
+  (14 check lines on 2026-12-05's binary; ALL PASS), `svtts-proto
+  --self-check` OK, `cargo test -p hwh-tts --lib` 198 passed.
 - The Launcher window captured from the final binary (background mode, no
   focus steal).
 - Still open: OGG export (no encoder in the system frameworks and the
