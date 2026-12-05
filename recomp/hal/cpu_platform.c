@@ -625,7 +625,11 @@ void recomp_unreachable(const char *seg, unsigned off) {
     fprintf(stderr, "[UNLIFTED] branch into seg%s:%04X\n", seg, off);
 }
 void recomp_div0(const char *op) {
-    fprintf(stderr, "[DIV0] %s\n", op);
+    /* the stock's host dumps the ring for the first one (main.c:190): the
+     * site is a divide whose denominator the clock emptied */
+    static int fired;
+    fprintf(stderr, "[DIV0] guest %s by zero; registers left unchanged\n", op);
+    if (fired++ == 0) dump_fn_ring(12);
 }
 
 /* ── The framebuffer (shared with the Metal presenter) ── */

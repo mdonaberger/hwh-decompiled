@@ -17,6 +17,7 @@
 #include <string.h>
 #include <stdint.h>
 #include <unistd.h>
+#include <time.h>
 
 #include "cpu.h"
 #include "runtime_api.h"
@@ -620,6 +621,8 @@ void dc_trace(const char *what, uint16_t h, int aux);
 /* R-09: a play is open — from the frame's "*.HHI" title (USER_SETWINDOWTEXT)
  * until the editor's controls come back (USER_SHOWWINDOW below). */
 static int g_play_open, g_play_children_hidden;
+static unsigned g_main_child_hides;        /* every hide of a main-child control: the Theater's opening, to the drive */
+unsigned hwh_main_child_hides(void) { return g_main_child_hides; }
 
 void USER_SHOWWINDOW(CPU *cpu) {
     uint16_t hwnd = a16(cpu, 2);
@@ -648,13 +651,17 @@ void USER_SHOWWINDOW(CPU *cpu) {
          * parent's, with its own among them) at once. */
         if (cmd != 0) hwh_controls_underlay(g_wins[hwnd - 1].parent, g_idx, 640, 460);
         /* R-09: the play is over when the editor's controls come back. The engine
-         * hides them for the performance (the Play click) and shows them again at
-         * EXIT; the frame's title stays the play's. */
+         * hides them when the Theater opens (the Theater button's own click) and
+         * shows them again when the play is closed out of the theater; the frame's
+         * title stays the play's. A show that simply runs out stays in the theater
+         * on its last scene — the unattended drive reads that ending off the
+         * projector's button. */
         if (g_play_open && was != g_wins[hwnd - 1].visible && g_wins[hwnd - 1].parent == g_main_hwnd) {
             extern uint32_t hal_timegettime_ms(void);
             extern void hwh_play_settings_end(void);
             if (cmd == 0) {
                 g_play_children_hidden = 1;
+                g_main_child_hides++;
             } else if (g_play_children_hidden && hal_timegettime_ms() - g_title_hhi_ms >= 1500) {
                 g_play_children_hidden = g_play_open = 0;
                 hwh_play_settings_end();
@@ -866,21 +873,17 @@ void USER_PEEKMESSAGE(CPU *cpu) {
     uint16_t fhwnd = a16(cpu, 6);
     uint16_t mseg = a16(cpu, 10), moff = a16(cpu, 8);
     int remove = (fflags & 0x1) != 0;        /* PM_REMOVE */
-    /* the qwave pump pulls the MM_WOM_DONE range in a tight loop; at a
-     * scaled clock the next buffer completion is always already due, so the
-     * loop never sees an empty pull and the engine's own main loop — an
-     * unfiltered peek, the only kind that hands over a posted command —
-     * never runs. Yield: after a long run of filtered pulls, answer empty
-     * once (as a pull between completions does at 1x) without popping. */
-    static int filtered_run;
-    if ((fmin || fmax) && filtered_run >= 48) {
-        filtered_run = 0;
-        ret16(cpu, 0, 12);
-        return;
-    }
     struct guest_msg m;
     if (msg_pop_filtered(&m, fmin, fmax, remove, fhwnd) || timer_due(&m, fhwnd, fmin, fmax, remove)) {
-        filtered_run = (fmin || fmax) ? filtered_run + 1 : 0;
+        { /* RECOMP_TRACE_CMD: the Open command's way through the guest —
+           * which loop's peek handed it over (the far return on the stack) */
+          static const char *tc;
+          if (!tc) tc = getenv("RECOMP_TRACE_CMD");
+          if (tc && (m.msg == 0x0111 || m.msg == 0x0116))
+              fprintf(stderr, "[cmdtrace] peek got hwnd=%u msg=%04X wp=%04X filter=%04X-%04X remove=%d from %04X:%04X\n",
+                      m.hwnd, m.msg, m.wParam, fmin, fmax, remove,
+                      mem_read16(cpu, cpu->ss, (uint16_t)(cpu->sp + 2)), mem_read16(cpu, cpu->ss, cpu->sp));
+        }
         /* [VERIFY] measurement: every message handed to the guest (the
          * WM_PAINT dispatch chain per PLAN.md:4919). */
         if (getenv("RECOMP_LOG_MSG"))
@@ -890,7 +893,6 @@ void USER_PEEKMESSAGE(CPU *cpu) {
             msg_write_full(cpu, mseg, moff, &m, hal_timegettime_ms());
         ret16(cpu, m.msg, 12);
     } else {
-        filtered_run = 0;
         ret16(cpu, 0, 12);
     }
 }
@@ -912,6 +914,12 @@ static void spstep_dump(void) {
 }
 void USER_TRANSLATEMESSAGE(CPU *cpu) { hwh_spstep("translate"); ret16(cpu, 0, 4); }
 extern void dispatch_far(CPU *cpu, uint16_t seg, uint16_t off);
+/* RECOMP_TRACE_CMD: the Open command's dispatch, lifted function by lifted
+ * function — where it stops on a scaled clock against 1x */
+static unsigned g_cmdtrace_from;
+static int g_cmdtrace_on;
+static uint32_t g_file_open_returned_ms;   /* the last File > Open's dispatch returned: its play is loaded (the unattended drive's "loaded" signal) */
+static unsigned g_up_dispatch_count;   /* WM_LBUTTONUP dispatches into the frame that have returned */
 void USER_DISPATCHMESSAGE(CPU *cpu) {
     if (cpu->ds) g_engine_ds = cpu->ds;   /* guest-context DS capture */
     { /* [VERIFY] throwaway: inspect the kernel task object (ds:[0xFA6]). */
@@ -1040,7 +1048,26 @@ void USER_DISPATCHMESSAGE(CPU *cpu) {
         return;
       }
     }
+    { static const char *tc;
+      extern unsigned g_fn_ring_pos;
+      if (!tc) tc = getenv("RECOMP_TRACE_CMD");
+      g_cmdtrace_on = tc && (msg == 0x0111 || msg == 0x0116);
+      if (g_cmdtrace_on) {
+          uint16_t vs_, vo_; wndproc_of(hwnd, &vs_, &vo_);
+          g_cmdtrace_from = g_fn_ring_pos;
+          fprintf(stderr, "[cmdtrace] dispatch hwnd=%u msg=%04X wp=%04X (wndproc %04X:%04X)\n", hwnd, msg, wp, vs_, vo_);
+      }
+    }
     { uint16_t ws_, wo_; wndproc_of(hwnd, &ws_, &wo_); dispatch_far(cpu, ws_, wo_); }
+    if (g_cmdtrace_on) {
+        extern unsigned g_fn_ring_pos; extern const char *g_fn_ring[];
+        unsigned now_ = g_fn_ring_pos, n_ = now_ - g_cmdtrace_from, start_ = n_ > 400 ? now_ - 400 : g_cmdtrace_from;
+        fprintf(stderr, "[cmdtrace] the dispatch ran %u lifted entries%s:\n", n_, n_ > 400 ? " (last 400 shown)" : "");
+        for (unsigned i_ = start_; i_ < now_; i_++) fprintf(stderr, "  %s\n", g_fn_ring[i_ & 4095]);
+        g_cmdtrace_on = 0;
+    }
+    if (msg == 0x0111 && wp == 0x3266) g_file_open_returned_ms = hal_timegettime_ms();   /* File > Open is back: its play is loaded */
+    if (msg == 0x0202 && hwnd == g_main_hwnd) g_up_dispatch_count++;   /* a press on the frame's own picture is back */
     hwh_spstep("dispatch-out");
     /* The wndproc's epilogue is `sp += 0xE; retf` (seg095.c:2407): it
      * cleans its OWN 10 arg bytes plus our fake ret pair (14 = 0xE).
@@ -1085,12 +1112,231 @@ extern void trace_window_poll(void);
 extern CPU *g_cpup;
 extern uint32_t g_first_present_ms;
 uint16_t hal_engine_ds(void) { return g_engine_ds; }
+extern CPU *g_cpup;
+/* File > Open as a menu pick delivers it: the enabler pass (WM_INITMENU)
+ * first and both POSTED, so the engine runs them in its own loop context —
+ * the Open handler answers a command no enabler pass has prepared with
+ * nothing, and a synchronous send from a pump shim re-enters the guest
+ * mid-loop. */
+static void hwh_post_file_open(void) {
+    extern uint16_t hwh_menu_bar_of(uint16_t hwnd);
+    uint16_t hmenu = hwh_menu_bar_of(g_main_hwnd);
+    if (hmenu) msg_push(g_main_hwnd, 0x0116 /* WM_INITMENU */, hmenu, 0);
+    msg_push(g_main_hwnd, 0x0111 /* WM_COMMAND */, 0x3266, 0);
+}
+
+/* ── The unattended drive (RECOMP_DRIVE=1) ──
+ * Opens the play RECOMP_OPEN_FILE names (by bare name — the stock's own
+ * route, so the frame's "*.HHI" title arms the per-play settings and the
+ * play-end watch), presses the editor's Theater button, answers a "save your
+ * changes?" prompt if the engine raises one, and the play triangle on the
+ * projector — each step on the signal of the one before, so neither a clock
+ * scale nor a wall-bound decode stage can make one outrun the next. */
+
+/* MAIN16's opening activity holds a document — the Open handler's own first
+ * check (seg026_12A0: cmp dword ds:[4F50], 0 → return), false until the
+ * opening activity has built it and again once it tears it down. */
+int hwh_drive_ready(void) {
+    CPU *c = g_cpup;
+    return c && c->sel_base && c->sel_base[60] && mem_read32(c, 60, 0x4F50) != 0;
+}
+
+enum { DRV_OPENING, DRV_LOADING, DRV_THEATER, DRV_PLAY, DRV_SHOW, DRV_OVER, DRV_DONE };
+static int g_drive_state = DRV_OPENING, g_drive_tries;
+static uint32_t g_drive_t0;            /* guest ms when the current step began */
+static unsigned playing;               /* the play button's color while the show runs */
+
+static uint64_t drive_wall_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000u + (uint64_t)(ts.tv_nsec / 1000000);
+}
+
+/* The projector's play button, in the frame's presented colors: its icon is
+ * the engine's own answer — the triangle while the show waits, the pause
+ * bars once it runs. The same press pauses it, so the drive never presses
+ * twice without the picture saying the first press was lost. The verdict
+ * reads COLORS: the button's index bytes are the same in both its states. */
+enum { PLAY_X = 112, PLAY_Y = 428, PLAY_W = 40, PLAY_H = 32 };
+extern unsigned hwh_frame_color_sum(int x, int y, int w, int h);
+#define PLAY_NOW (hwh_frame_color_sum(PLAY_X, PLAY_Y, PLAY_W, PLAY_H))
+
+static void drive_step(uint32_t now) {
+    /* a step that makes no progress for five wall minutes is given up: the
+     * render's own stillness watch then closes the movie */
+    static uint64_t wall0;
+    static int theater_acked;          /* the theater is open — its opening hid the editor's controls */
+    static uint64_t ack_wall, stable_wall, click_wall;
+    static unsigned sample, snap;      /* the button's color checksum: watched, then taken */
+    static int sampled, snapped;
+    static unsigned ups_before;
+    static unsigned hides_before;       /* main-child hides when the Theater button was pressed: the theater's opening adds its own */
+    static int theater_tries, click_back;
+    static uint64_t back_wall, theater_wall;
+    uint64_t wall = drive_wall_ms();
+    int before = g_drive_state;
+    switch (g_drive_state) {
+    case DRV_OPENING:
+        if (!hwh_drive_ready()) return;
+        if (!g_drive_t0) { g_drive_t0 = now; return; }        /* let the lobby settle a moment */
+        if (now - g_drive_t0 < 1500) return;
+        hwh_post_file_open();
+        fprintf(stderr, "[drive] File > Open posted (MAIN16's activity ready)\n");
+        g_drive_state = DRV_LOADING;
+        break;
+    case DRV_LOADING:
+        /* the Open's own dispatch runs the dialog's answer and the load */
+        if (g_file_open_returned_ms < g_drive_t0) return;
+        fprintf(stderr, "[drive] the play is loaded (%u ms)\n", now - g_drive_t0);
+        g_drive_state = DRV_THEATER;
+        break;
+    case DRV_THEATER:
+        if (now - g_drive_t0 < 1000) return;
+        ups_before = g_up_dispatch_count;
+        hides_before = hwh_main_child_hides();
+        theater_tries = 1;
+        click_back = 0;
+        theater_wall = wall;
+        hwh_input_click(576, 126);                            /* the editor's Theater button */
+        fprintf(stderr, "[drive] the Theater button\n");
+        theater_acked = sampled = snapped = 0;
+        g_drive_state = DRV_PLAY;
+        break;
+    case DRV_PLAY:
+        { extern unsigned hwh_present_count(void);
+          static unsigned presents;       /* frames presented when the last press was acknowledged */
+          static int press_acked;
+          int x, y;
+          if (hwh_input_find_button("Don", &x, &y)) {         /* "save your changes before closing?" — the Theater click's own dispatch waits inside it */
+              static uint32_t last_push;
+              if (now - last_push >= 700) {
+                  hwh_input_click(x, y);                     /* Don't Save, at its own center */
+                  last_push = now;
+                  fprintf(stderr, "[drive] a save prompt — Don't Save at %d,%d\n", x, y);
+              }
+              return;
+          }
+          if (!theater_acked) {
+              /* The theater's opening is the editor's own controls going away,
+               * inside the click's dispatch. A press that comes back without
+               * them fell on a frame a prompt had disabled — which discards a
+               * press outright, so its return is not waited on past a wall
+               * timeout — or was lost: once the prompt is answered, the button
+               * is pressed again. */
+              int back = g_up_dispatch_count != ups_before;
+              int overdue = wall - theater_wall > 2500;
+              if (hwh_main_child_hides() != hides_before) {
+                  theater_acked = 1;
+                  ack_wall = wall;
+                  fprintf(stderr, "[drive] the theater is open\n");
+                  return;
+              }
+              if (!back && !overdue) { click_back = 0; return; }
+              if (!click_back) { click_back = 1; back_wall = wall; return; }
+              if (wall - back_wall < 700) return;
+              if (theater_tries >= 8) {
+                  fprintf(stderr, "[drive] the Theater button never opened the theater — giving up\n");
+                  g_drive_state = DRV_DONE;
+                  break;
+              }
+              click_back = 0;
+              theater_tries++;
+              ups_before = g_up_dispatch_count;
+              theater_wall = wall;
+              hwh_input_click(576, 126);
+              fprintf(stderr, "[drive] the Theater button again (%d)\n", theater_tries);
+              return;
+          }
+          if (wall - ack_wall < 1000) return;                /* the view settles — on the wall clock: a decode is not on the guest's */
+          if (!snapped) {
+              /* the button's colors held still for a moment, then taken */
+              unsigned cur = PLAY_NOW;
+              if (!sampled || cur != sample) {
+                  sample = cur;
+                  sampled = 1;
+                  stable_wall = wall;
+                  return;
+              }
+              if (wall - stable_wall < 300) return;
+              snap = sample;
+              snapped = 1;
+              press_acked = 0;
+              ups_before = g_up_dispatch_count;
+              hwh_input_click(131, 445);                     /* the play triangle on the projector */
+              click_wall = wall;
+              g_drive_tries++;
+              return;
+          }
+          if (!press_acked) {
+              if (g_up_dispatch_count == ups_before) {       /* the press is not dispatched yet */
+                  if (wall - click_wall < 20000) return;
+                  sampled = snapped = 0;                    /* lost in the queue: again */
+                  return;
+              }
+              press_acked = 1;
+              presents = hwh_present_count();               /* the verdict waits for a frame AFTER the press was dispatched */
+              return;
+          }
+          /* the verdict: a frame presented since, and the engine given its
+           * moment — starting the show is heavy work, and the button's
+           * color follows the show's own palette */
+          if (hwh_present_count() == presents || wall - click_wall < 600) {
+              if (wall - click_wall < 20000) return;
+              sampled = snapped = 0;
+              return;
+          }
+          if (PLAY_NOW != snap) {
+              fprintf(stderr, "[drive] the performance began (%d play click%s)\n", g_drive_tries, g_drive_tries == 1 ? "" : "s");
+              playing = PLAY_NOW;
+              g_drive_state = DRV_SHOW;
+              break;
+          }
+          if (g_drive_tries >= 60) {
+              fprintf(stderr, "[drive] the play button never toggled — giving up\n");
+              g_drive_state = DRV_DONE;
+              break;
+          }
+          sampled = snapped = 0;                             /* the press was lost: a new still picture, a new press */
+          return;
+        }
+    case DRV_SHOW:
+        /* the show over is the button's answer too: the theater stays open on
+         * its last scene and the icon returns to the triangle */
+        if (PLAY_NOW != playing) {
+            fprintf(stderr, "[drive] the performance is over\n");
+            g_drive_state = DRV_OVER;
+        }
+        return;
+    case DRV_OVER: case DRV_DONE:
+        return;                                              /* the play-end watch (USER_SHOWWINDOW) or the render's own closes it */
+    }
+    if (g_drive_state != before) { g_drive_t0 = now; wall0 = wall; }
+    else if (wall - wall0 > 300000) {
+        fprintf(stderr, "[drive] no progress in step %d for five minutes — giving up\n", g_drive_state);
+        g_drive_state = DRV_DONE;
+    }
+}
+
+int hwh_drive_active(void) {
+    static int on = -1;
+    if (on < 0) { const char *e = getenv("RECOMP_DRIVE"); on = e && atoi(e) ? 1 : 0; }
+    return on;
+}
+int hwh_drive_given_up(void) { return g_drive_state == DRV_DONE; }
+int hwh_drive_show_over(void) { return g_drive_state == DRV_OVER; }
+int hwh_drive_show_running(void) { return g_drive_state == DRV_SHOW; }
+
+void hwh_drive_poll(uint32_t now) {
+    if (hwh_drive_active()) drive_step(now);
+}
+
 void hal_pump_timers(void) {
     mmac_pump_due();        /* qwave buffer-complete D950 posts */
     svtts_pump();           /* the speech engine's marker timer and job end (svtts_mac.c) */
     trace_window_poll();    /* the play-map trace window */
     hwh_input_script_poll(); /* the native input's harness (input_mac.c) */
     uint32_t now = hal_timegettime_ms();
+    hwh_drive_poll(now);      /* the unattended drive (RECOMP_DRIVE) */
     /* [VERIFY] Experiment A: the synthetic click. The Mac original opens
      * straight into the editor — the engine may simply be waiting for
      * the user. Post one click sequence (move/down/up at 160,120) a few
@@ -1311,27 +1557,18 @@ void hal_pump_timers(void) {
           g_cpup->ds = save_ds;
       }
     }
-    { /* [VERIFY] throwaway: inject File-Open (WM_COMMAND id 0x3266) at
-       * ~15 s once — the stock UI route into the play loader. WM_INITMENU
-       * goes first, POSTED not sent: the enabler pass runs in the engine's
-       * own loop context (a synchronous send from the pump shim re-enters
-       * the guest mid-loop and the dispatch dies there at scaled clocks). */
-      extern uint32_t g_main_titled_ms;
-      extern uint16_t hwh_menu_bar_of(uint16_t hwnd);
+    { /* [VERIFY] throwaway: inject File-Open (WM_COMMAND id 0x3266) once —
+       * the stock UI route into the play loader. RECOMP_MENU_OPEN arms it
+       * (any value but 0); it fires 15 guest-s after the frame's title, on
+       * the guest's own clock. A time-guess is a harness tool: the
+       * unattended drive below waits for the engine instead. */
       static uint32_t next_menu;
-      /* fire once, ~18 guest-s after the frame's title: the intro's own
-       * callbacks ([introcb]) complete by ~guest 5 under the forced batch
-       * flags, and the editor's command table must see the lobby idle when
-       * the Open dispatches. Guest time is engine time — the same moment at
-       * any clock scale. */
-      if (getenv("RECOMP_MENU_OPEN") && g_main_hwnd && !next_menu
-          && g_main_titled_ms && now - g_main_titled_ms > 18000) {
-          next_menu = 0x7FFFFFFF;   /* fire once, ~15 s after first present */
-          uint16_t hmenu = hwh_menu_bar_of(g_main_hwnd);
-          if (hmenu) msg_push(g_main_hwnd, 0x0116 /* WM_INITMENU */, hmenu, 0);
-          msg_push(g_main_hwnd, 0x0111 /* WM_COMMAND */, 0x3266, 0);
-          fprintf(stderr, "[menuopen] WM_INITMENU + WM_COMMAND 0x3266 posted to %u\n",
-                  g_main_hwnd);
+      const char *mo = getenv("RECOMP_MENU_OPEN");
+      if (mo && atoi(mo) && g_main_hwnd && !next_menu
+          && g_main_titled_ms && now - g_main_titled_ms > 15000) {
+          next_menu = 0x7FFFFFFF;
+          hwh_post_file_open();
+          fprintf(stderr, "[menuopen] WM_INITMENU + WM_COMMAND 0x3266 posted to %u\n", g_main_hwnd);
       }
     }
     { /* RECOMP_CMD_POST=<hex>[,hex...]: post WM_COMMAND(id) to the frame

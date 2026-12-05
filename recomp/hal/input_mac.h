@@ -81,6 +81,9 @@ void hwh_scroll_set(uint16_t hwnd, int bar, int pos, int set_pos, int min, int m
 void hwh_input_script_poll(void);
 /* Where a control takes the pointer, in its own client coordinates: a
  * window that is not a control takes its whole rectangle. */
+/* The center (the frame's own space) of the topmost visible, enabled BUTTON
+ * whose title begins with `prefix`, either case; 0 when there is none. */
+int hwh_input_find_button(const char *prefix, int *x, int *y);
 int hwh_control_hittest(uint16_t hwnd, int lx, int ly);
 
 #endif

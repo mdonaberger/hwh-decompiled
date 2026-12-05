@@ -76,29 +76,43 @@ void read_asciiz(CPU *cpu, uint16_t seg, uint16_t off, char *out, int max) {
  * gate is 33 guest-ms, so a 4.16x clock presents at ~125 real Hz.
  * HWH_DETERMINISTIC_TICK (the +16 ms/call counter) is applied unscaled. */
 static uint32_t g_virt_ms = 0;
+static uint32_t g_clk_num = 1, g_clk_den = 1;   /* the guest clock against the wall */
+static uint64_t g_clk_real0, g_clk_virt0;       /* the wall ms and the guest ms when the scale last took effect */
+static uint64_t hal_wall_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    /* from the first call's base: the absolute monotonic ms (~1.33e9) times
+     * a 4.16 scale overflows uint32 and wraps, which scrambles the capture's
+     * tick stamps. */
+    return (uint64_t)(ts.tv_sec * 1000u + ts.tv_nsec / 1000000u);
+}
 uint32_t hal_timegettime_ms(void) {
     static int det = -1;
-    static uint32_t num = 1, den = 1;
     if (det < 0) {
         det = getenv("HWH_DETERMINISTIC_TICK") ? 1 : 0;
         const char *s = getenv("RECOMP_CLOCK_SCALE");
         if (s && *s) {
             unsigned long a = strtoul(s, (char **)&s, 10);
             unsigned long b = (*s == '/') ? strtoul(s + 1, NULL, 10) : 1;
-            if (a && b) { num = (uint32_t)a; den = (uint32_t)b; }
+            if (a && b) { g_clk_num = (uint32_t)a; g_clk_den = (uint32_t)b; }
         }
     }
     if (det) { g_virt_ms += 16; return g_virt_ms; }
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    /* Scale from the first call's base: the absolute monotonic ms (~1.33e9)
-     * times a 4.16 scale overflows uint32 and wraps, which scrambles the
-     * capture's tick stamps. */
-    static uint64_t base;
-    uint64_t ms = (uint64_t)(ts.tv_sec * 1000u + ts.tv_nsec / 1000000u);
-    if (!base) base = ms;
-    ms -= base;
-    return (uint32_t)(ms * num / den);
+    uint64_t ms = hal_wall_ms();
+    if (!g_clk_real0) { g_clk_real0 = ms; g_clk_virt0 = 0; }
+    return (uint32_t)(g_clk_virt0 + (ms - g_clk_real0) * g_clk_num / g_clk_den);
+}
+/* The guest clock against the wall, changed mid-run without a jump. The
+ * offline render boots, loads and opens the theater at the stock's own pace
+ * — the movie player divides by the intro's remaining time (seg084_0990),
+ * which a scaled clock has already emptied — and then runs the show fast. */
+void hal_clock_scale(uint32_t num, uint32_t den) {
+    if (!num || !den || (num == g_clk_num && den == g_clk_den)) return;
+    uint32_t now = hal_timegettime_ms();
+    g_clk_virt0 = now;
+    g_clk_real0 = hal_wall_ms();
+    g_clk_num = num;
+    g_clk_den = den;
 }
 uint32_t hal_gettickcount_ms(void) { return hal_timegettime_ms(); }
 void hal_set_tick(uint32_t t) { g_virt_ms = t; }   /* Stage-1 pattern loop */
@@ -820,6 +834,10 @@ static int vfs_try_mounts(const char **seg, int nseg, char *host, int hostsz) {
     return 0;
 }
 
+static void serve_skip_logo(void);   /* the RECOMP_SKIP_LOGO stand-in, below */
+/* The staged game dir — the stock's game root (C:\HHW): where the launcher
+   * stages a play for the engine to open by bare name. */
+const char *hwh_game_dir(void) { return HWH_GAME_DIR; }
 int map_guest_path(const char *g, char *host, int hostsz) {
     /* strip control bytes (the cmdline play name carries a trailing CR
      * that must not reach the host filename) */
@@ -854,6 +872,23 @@ int map_guest_path(const char *g, char *host, int hostsz) {
     for (const char *q = g; *q && nseg < 16; q++)
         if ((*q == '\\' || *q == '/') && q[1]) seg[nseg++] = q + 1;
     if (vfs_try_mounts(seg, nseg, host, hostsz)) return 1;
+    { /* RECOMP_SKIP_LOGO's stand-in outranks the data root: the staged game
+       * dir's 54-byte movie answers before extracted/ opens the real 804 KB
+       * one. The roots below put the data root first, which silently
+       * defeated the deviation — every launch played the whole intro. */
+      static int want = -1;
+      if (want < 0) want = getenv("RECOMP_SKIP_LOGO") && atoi(getenv("RECOMP_SKIP_LOGO")) ? 1 : 0;
+      if (want && !strcasecmp(seg[nseg - 1], "Hob_Logo.wmo")) {
+          serve_skip_logo();
+          char cand[512];
+          snprintf(cand, sizeof cand, "%s/Hob_Logo.wmo", HWH_GAME_DIR);
+          if (probe_file(cand, sizeof cand)) {
+              fprintf(stderr, "[map] \"%s\" -> \"%s\" (the skip-logo stand-in)\n", g, cand);
+              snprintf(host, hostsz, "%s", cand);
+              return 1;
+          }
+      }
+    }
     static const char *roots[4] = { HWH_DATA_DIR, HWH_CD_DIR, HWH_GAME_DIR, "" };
     char cwd_prefix[520] = "";
     if (hwh_guest_cwd[0]) snprintf(cwd_prefix, sizeof cwd_prefix, "%s/", hwh_guest_cwd);

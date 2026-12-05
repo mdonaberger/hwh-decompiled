@@ -408,6 +408,24 @@ static int g_script_clicks;
 uint32_t hwh_input_script_click_ms(int nth) {
     return (nth > 0 && nth <= g_script_clicks && nth <= 16) ? g_script_click_ms[nth - 1] : 0;
 }
+/* The center of the topmost visible, enabled BUTTON whose title begins with
+ * `prefix` (either case), in the frame's own space — the way to press a
+ * dialog's button without guessing its pixels. 0 when there is none. */
+int hwh_input_find_button(const char *prefix, int *x, int *y) {
+    size_t n = strlen(prefix);
+    for (int i = hal_win_count() - 1; i >= 0; i--) {
+        uint16_t h = hal_win_hwnd(i);
+        struct hal_win w;
+        if (!hal_win_get(h, &w) || !w.visible || !w.enabled || w.w <= 0 || w.h <= 0) continue;
+        if (strcasecmp(w.cls, "BUTTON") || strncasecmp(w.title, prefix, n)) continue;
+        int ax, ay;
+        origin_of(h, &ax, &ay);
+        *x = ax + w.w / 2;
+        *y = ay + w.h / 2;
+        return 1;
+    }
+    return 0;
+}
 static void script_fire(const char *p) {
     static int script_down;   /* a scripted press is held across the moves that follow it, as a real drag holds it */
     int x = 0, y = 0;
@@ -451,6 +469,10 @@ static void script_fire(const char *p) {
         int popup = -1;                      /* "menu,N": the drop-down at place N is about to show as well */
         sscanf(p + 4, ",%d", &popup);
         hwh_menu_will_open(popup);   /* the bar is about to open: the engine's enablers run, as before a real menu */
+    } else if (!strncmp(p, "push,", 5)) {   /* "push,Don't Save": the topmost button whose title begins so, pressed at its own center */
+        int bx_, by_;
+        if (hwh_input_find_button(p + 5, &bx_, &by_)) hwh_input_click(bx_, by_);
+        else fprintf(stderr, "[input] push: no button \"%s\"\n", p + 5);
     } else if (!strncmp(p, "text,", 5)) {
         for (const char *s = p + 5; *s; s++) {
             uint16_t u = (uint8_t)*s;
@@ -467,8 +489,9 @@ static void script_fire(const char *p) {
 void hwh_input_script_poll(void) {
     static const char *script;
     static int idx, primed;
-    static uint32_t due;
     static int pending;                  /* a due time is set; it may be zero, the clock at the window's opening */
+    static uint32_t due;                /* the guest ms the next entry is due */
+    static int push_waits;               /* a "push," entry's button has not appeared yet */
     if (!script) script = getenv("RECOMP_INPUT_SCRIPT");
     if (!script || !*script) return;
     static uint32_t t0;
@@ -501,7 +524,18 @@ void hwh_input_script_poll(void) {
             if (n < sizeof entry) {
                 memcpy(entry, p, n);
                 entry[n] = 0;
-                script_fire(strchr(entry, ':') ? strchr(entry, ':') + 1 : entry);
+                const char *act = strchr(entry, ':') ? strchr(entry, ':') + 1 : entry;
+                int bx_, by_;
+                /* a "push," entry's button may not exist yet — a prompt the
+                 * engine is about to raise: the entry waits for it, half a
+                 * second at a time, a minute at most */
+                if (!strncmp(act, "push,", 5) && !hwh_input_find_button(act + 5, &bx_, &by_) && push_waits++ < 120) {
+                    due = now + 500;
+                    pending = 1;
+                    return;
+                }
+                push_waits = 0;
+                script_fire(act);
             }
             idx++;
             float t = 0;

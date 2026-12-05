@@ -1,7 +1,8 @@
 # HANDOFF — `recomp-enhanced` (Hollywood High recompilation)
 
-Written 2026-12-02 at the end of the session that closed R-10. Read this first.
-Everything below was verified on this machine on 2026-12-02.
+Written 2026-12-02 at the end of the session that closed R-10; extended 2026-12-04
+(the offline render) and 2026-12-05 (§11: it drives itself end to end). Read this first.
+Everything below was verified on this machine on the date its section names.
 
 ---
 
@@ -54,7 +55,7 @@ change; the commit namespace only captures lines written this session).
 | R-04 v100 saves | **done** | `HHI_FORMAT.md` audit section; `RECOMP_HW95_DIR`/`hollywood95` mounts (`kernel16_mac.c:803`); `mods.c` `find_base`; round-trip open→edit→play→save |
 | R-05 Analyze This Play | **done** | `play_analyzer.mm`: 5 tabs (Overview & Metadata / Cast & Speaking, 13 sortable metrics / Scene-Shot-Pacing Timeline / Assets & Diagnostics incl. `<<17>>` + `Map:` / color-coded Screenplay) + JSON/Markdown/TXT export |
 | R-06 Asset Explorer | **done** (WAV+FLAC, not OGG) | `asset_explorer.mm`: 16,034 assets (10,972 Im08 / 915 snd / 2,958 text / 1 wmo); PNG→Im08, audio→snd, GIF/spritesheet/batch PNG, overlay + Revert + Package as Mod |
-| R-07 video export | **done** | `video_export.mm`: H.264+AAC MP4, VP9/Opus WebM, resolution/fps/bitrate presets, self-test PASS 1280x920@60 + 48 kHz; plus the offline batch render (Dec 4): `RECOMP_VIDEO_RENDER=<out>` records the play off the engine's write-side taps and guest-time VFR stamps, self-finishing (play-end / `RECOMP_VIDEO_RENDER_END` / stillness / SIGINT / atexit). Open thread: the auto-drive's scripted clicks do not yet close the theater's modal save prompt, and dense clocks (`RECOMP_VIDEO_RENDER_SCALE>1`) park the seg089 scheduler — default scale is 1; the recorder is scale-agnostic |
+| R-07 video export | **done** | `video_export.mm`: H.264+AAC MP4, VP9/Opus WebM, resolution/fps/bitrate presets, self-test PASS 1280x920@60 + 48 kHz; plus the offline render (§11): `RECOMP_OPEN_FILE=<play> RECOMP_VIDEO_RENDER=<out>` renders a whole play unattended — File > Open on MAIN16's own readiness, the stock's bare-name route, Theater, a save prompt answered at its button, one Play press verified by the projector button's color — and closes on the show's ending; bioclass 85 s of wall time for a 164.8 s movie, the show at 2x |
 | R-08 upscaling/interp/DSP | **done** | 9 scalers, 4 display shaders, optical-flow interp, MetalFX (`metal-test` PASS); polyphase 22,254→48 kHz + DC/declick/EQ/ambience (`audio-dsp` PASS) |
 | R-09 launcher + TTS router | **done** | `launcher.mm` (library, quick actions, 6 graphics presets, profiles, per-play pacing/capture); `tts-router.rs` providers softvoice/local(pocket/piper/kokoro)/openai/elevenlabs/openrouter/gemini, sha256 cache, Keychain, SoftVoice fallback, per-route `sv_*` + `mood=`; `tts-router --self-test` 15/15 |
 | R-10 mod framework | **done** | `mods.c/.h`: folder + `.hwhmod` (zip/zstd), `mod.toml`/`mod.json`, priority + dependencies + conflicts, VFS over `.RF` and file opens, dynamic ID/namespace mapping, Mod Manager (toggles, drag order, red conflicts, hot reload, export bundle), play packs, `snd ` audio overrides, 14-category taxonomy surfaces, self-test 44/44 |
@@ -75,6 +76,18 @@ APP="dist/Hollywood High.app/Contents/MacOS/hwh16"
 "dist/Hollywood High.app/Contents/MacOS/tts-router" --self-test   # 15/15 ALL PASS
 "dist/Hollywood High.app/Contents/MacOS/svtts-proto" --self-check # SELF-CHECK OK
 cd port && cargo test -p hwh-tts --lib                          # 198 passed
+```
+
+The offline render, end to end (about 85 s; §11):
+
+```bash
+RECOMP_BACKGROUND=1 RECOMP_OPEN_FILE="$PWD/bioclass.hhi" \
+  RECOMP_VIDEO_RENDER=/tmp/bioclass.mp4 "$APP"
+# [drive] File > Open posted (MAIN16's activity ready) … the performance began (1 play click)
+# [render] the show runs at x2 … [drive] the performance is over
+# [render] the performance ended — closing /tmp/bioclass.mp4      → exit 0
+python3 tools/test_v100_hhi.py "$APP"   # R-04: format 7/7 + live open+save round-trips
+python3 tools/font_verify.py            # R-01: All 12 Times GVB1 strikes validated
 ```
 
 There is **no** `--analyze-self-test` and no `--launcher` argument: the only self-test flags are
@@ -108,15 +121,16 @@ can never verify sample counts.
 
 ## 7. Remaining work
 
-1. Final full `./build-macos.sh` (with content) + its smoke check.
-2. Commit the FLAC fix + CHANGELOG + this file; `git push origin recomp-enhanced`.
-3. Final audit re-read of R-01…R-10 (done: §4) and the report: per-ticket evidence, the OGG
-   limitation, the pre-existing bug in §9.
+1. Nothing is open on the roadmap's tickets (§4). Next candidates: the R-06 OGG
+   limitation (a vendored encoder is a policy decision) and the two notes at the end of §11.
+2. A full `./build-macos.sh` (content + smoke) before any release; the development
+   builds are `--no-content --no-smoke`.
+3. Commit + push after each confirmed step: `git push origin recomp-enhanced`.
 
-## 8. Uncommitted at the time of writing
+## 8. Committed
 
-`recomp/hal/rf_assets.c` (FLAC block-size declaration), `recomp/app/asset_explorer.mm`
-(AudioToolbox import + ExtAudioFile round trip), `CHANGELOG.md` (Dec 2 entry), `HANDOFF.md`.
+Dec 4: `3b0fbe68` (the offline render). Dec 5: the end-to-end drive, with the CHANGELOG
+entry and this file, in the commit that follows that one.
 
 ## 9. Pre-existing bug — do NOT fix (policy), but report it
 
@@ -138,6 +152,52 @@ NULL check. Any early `return 1` from `main` (e.g. an unknown argument, or a mis
 * Per-play pacing: the engine reads `HWH_PACING_LUT` (TSV `recomp/pacing/<play>.caption_schedule.tsv`);
   sidecars take the JSON table via the optional `lut=` protocol line.
 * Play-close detection: the frame window is never retitled; the signal is the editor's child
-  controls being re-shown (`USER_SHOWWINDOW`, cmd≠0, 1.5 s guard).
+  controls being hidden (`USER_SHOWWINDOW`, cmd=0 — that is the Theater opening) and later
+  re-shown (cmd≠0, 1.5 s guard). A show that runs out stays in the theater on its last scene:
+  nothing is re-shown, and the unattended drive reads that ending off the projector's button.
 * Play packs: a mod shipping `*.hhi` (root or `plays/`) leads the enabled order while its play is
   open; compose copies plays into the compose dir so the engine resolves them by bare name.
+
+## 11. The offline render, end to end (2026-12-05)
+
+`RECOMP_OPEN_FILE=<play> RECOMP_VIDEO_RENDER=<out.mp4|out.webm>[,fps]` with the binary in the
+background (`RECOMP_BACKGROUND=1`) renders one whole performance and exits 0. The drive
+(`user16_mac.c`, `RECOMP_DRIVE=1`, which the render turns on when the caller passes no
+`RECOMP_INPUT_SCRIPT`) does, each step on the engine's own signal:
+
+1. waits for MAIN16's opening activity (`ds60:[4F50] != 0` — the Open handler's own first
+   check, `seg026_12A0`), then posts WM_INITMENU + File > Open; the dialog's scripted answer
+   is the play's bare upper-case name, staged into `work/hostbuild/game/` — the stock's route,
+   so the frame's `Hollywood High - NAME.HHI` title arms the play's settings;
+2. "loaded" = that command's dispatch returned (`USER_DISPATCHMESSAGE`);
+3. presses the Theater button (576,126); "the theater is open" = the editor's main-child
+   controls were hidden. A press that falls on a frame a modal prompt disabled is discarded,
+   so it is pressed again after a wall timeout;
+4. answers "Save changes to this document before closing?" by finding the BUTTON whose title
+   begins `Don` and pressing it at its own center (`hwh_input_find_button`);
+5. presses the play triangle (131,445) ONCE: the verdict compares the projector button's
+   presented colors (`hwh_frame_color_sum`, palette + bank) before the press and a frame +
+   600 ms after it. The same press pauses the show, and the button's index bytes are the same
+   in both states — read colors, never indices;
+6. reads the ending the same way: the icon back to the triangle. The render then closes on
+   "the performance ended".
+
+Measured on bioclass, three default runs: 85, 86, 85 s of wall time, movies 164.3–164.8 s,
+one play press each, −16.5 dB mean. The clock: the boot, the load and the theater's opening
+run at the stock's pace; the guest clock switches (`hal_clock_scale`) to
+`RECOMP_VIDEO_RENDER_SCALE` (default **2**) only once the performance has begun. Movie length
+is the keep-up tell (1x = 162.7 s): x2 164.6 s with the same 93 sound onsets, x4 170.7 s,
+x8 713 s (starved).
+
+Two things a scaled clock from boot breaks, both found this session: `seg084_0990` divides by
+the intro's remaining time (`[DIV0] idiv32`), and `RECOMP_SKIP_LOGO`'s stand-in never took
+effect because the path mapper preferred `extracted/` — both fixed; the lobby is up in 2.5 s.
+
+Still open, neither on a ticket:
+* In a caller-scripted session (no drive) the older "controls came back" watch ends the render
+  when a forced reload re-shows the editor's controls — R-09's own trigger, unchanged.
+* Above x2 the speech sidecar's wall-bound synthesis starts to lag the guest clock.
+
+Harness additions: `t:push,<title>` in `RECOMP_INPUT_SCRIPT` (waits for the button, presses
+its center); `RECOMP_MENU_OPEN=0` is off; `RECOMP_TRACE_CMD=1` traces the Open command's
+path (which loop's peek took it, every lifted entry its dispatch ran).

@@ -8,6 +8,84 @@ plays' same-clock gate (`work/gate_plays.sh`, `tools/time_warp_score.py`),
 the editor chrome against the owner's 2x goldens (`work/modal/score.sh`,
 `tools/modal_diff.py`), `cargo test -p hwh-tts`.
 
+## Dec 5 — the offline render drives itself end to end, and runs the show at 2x
+
+### The unattended drive (`RECOMP_DRIVE=1`, `user16_mac.c`)
+- `RECOMP_OPEN_FILE=<play> RECOMP_VIDEO_RENDER=<out.mp4>` renders a whole
+  play unattended, start to finish, and closes on the show's own ending:
+  bioclass in **85 s of wall time for a 164.8 s movie** (run three times:
+  85, 86, 85 s; one play press each time; −16.5 dB mean, A/V within 0.1 s).
+- Each step waits for the engine's own signal instead of a time:
+  - File > Open is posted — WM_INITMENU first (the enabler pass), then the
+    command, both queued — only once MAIN16's opening activity holds a
+    document: `ds60:[4F50] != 0`, the Open handler's own first check
+    (`seg026_12A0`: `cmp dword ds:[4F50], 0 → return`). Posted earlier, the
+    handler runs 87 lifted entries and answers nothing.
+  - "Loaded" is the Open's own dispatch returning (stamped in
+    `USER_DISPATCHMESSAGE`).
+  - The play is staged into the engine's game folder and opened by bare
+    name — the stock's route. The frame then takes the title
+    `Hollywood High - NAME.HHI`, which stamps the play's own settings and
+    the play-end watch; a host path in `RECOMP_OPEN_FILE` gave the frame
+    `… - C:\HWH\<host path>.hhi`, which stamps nothing.
+  - "The theater is open" is the editor's own controls going away (a count
+    in `USER_SHOWWINDOW`), not the click's dispatch returning: a press that
+    falls on a frame a modal prompt disabled is discarded outright, so the
+    Theater press also carries a wall timeout and is pressed again.
+  - The play triangle is pressed once. The verdict reads the projector
+    button's presented COLOR — a checksum of the rectangle with the palette
+    and the bank applied — before the press and a frame after it: the same
+    press pauses the show; the button's index bytes are identical in both
+    its states (only the realized color differs); and the engine does
+    heavy work as the show starts, so the verdict waits for a frame
+    presented after the press and 600 ms. A show that runs out stays in the
+    theater on its last scene with the icon back to the triangle — that is
+    the ending the drive reads.
+- The modal "Save changes to this document before closing?" is answered at
+  the button itself: `hwh_input_find_button("Don", …)` finds the topmost
+  visible BUTTON whose title begins so, and the press lands on that window
+  at its own center (hwnd 14, local 42,11 = 204,176 in the frame) — the
+  Dec 4 press was aimed at (195,146), the dialog's body. Exercised with a
+  forced second Open: prompt answered, theater open, one play click, the
+  show at x2. The input harness gets the same tool: `t:push,<title>` waits
+  up to a minute for its button and presses it.
+- With the drive at work the older "controls came back = play over" watch
+  yields: a prompt's answer reloads the play, and the controls come back
+  before any show.
+
+### The dense clock
+- `RECOMP_SKIP_LOGO` had been silently ineffective. The stand-in 54-byte
+  movie is written into the game folder, but the path mapper resolved
+  `C:\HHW\Hob_Logo.wmo` from `extracted/` first, so the real 804 KB intro
+  played at every launch — and at a scaled clock its CPU-bound decode
+  runs eight times longer in guest time. The stand-in now outranks the
+  data root; the lobby is up in 2.5 s.
+- Scaled from boot, the opening activity never completes: the movie player
+  (`seg084_0990`) divides by the intro's remaining time, which the fast
+  clock has already emptied — a guest divide by zero (`[DIV0] idiv32`,
+  registers left unchanged; the HAL now dumps the ring for the first one,
+  as the stock host does). So the scale is no longer applied at boot:
+  `hal_clock_scale()` changes the guest clock against the wall mid-run,
+  without a jump. The render boots, loads and opens the theater at the
+  stock's own pace, then runs the show at `RECOMP_VIDEO_RENDER_SCALE` once
+  the performance has begun.
+- Measured on bioclass — the movie's length is the keep-up tell, 1x being
+  162.7 s: x2 164.6 s, with the same 93 sound onsets (mean +0.08 s), the
+  same presents and the same longest held frame as 1x, in 86 s of wall
+  time; x4 170.7 s in 48 s; x8 713 s — starved, and slower in wall time
+  than x4 (94 s). **2 is the default**; 4 is the caller's call.
+- Removed: Dec 4's PeekMessage yield (an empty answer after 48 filtered
+  pulls) — the main loop's unfiltered peek comes first in every iteration.
+  The queue's overflow discipline and the guest-clock anchors stay.
+- `RECOMP_MENU_OPEN` is off for "0"; on, it fires 15 guest-s after the
+  frame's title through the same posting helper. `RECOMP_TRACE_CMD=1`
+  traces the Open command: which loop's peek handed it over (the far
+  return on the stack) and every lifted entry its dispatch ran.
+- Still open: in a caller-scripted session (no drive) the older watch ends
+  the render when a forced reload brings the editor's controls back —
+  R-09's own trigger, unchanged; and above x2 the speech sidecar's
+  wall-bound synthesis starts to lag the guest clock.
+
 ## Dec 4 — the offline render (R-07's headless mode), and the roads into it
 
 ### The offline render (`RECOMP_VIDEO_RENDER=<out.mp4|out.webm>[,fps]`)
@@ -28,19 +106,12 @@ the editor chrome against the owner's 2x goldens (`work/modal/score.sh`,
   old unbounded tail could run the audio past the picture), and an append
   against a busy encoder is skipped, not raised (VideoToolbox raises
   NSInternalInconsistencyException for `readyForMoreMediaData == NO`).
-- The drive: the queued WM_INITMENU + File > Open (answered by
-  `RECOMP_OPEN_FILE`) loads the play into the editor, and the golden
-  capture's Theater-button and play-triangle clicks follow at boot-absolute
-  times — the clicks cannot count from the play's title stamp, because the
-  title only arrives when the THEATER opens, which is what the Theater
-  click itself achieves.
-- Open threads, both documented here so the next session starts honest:
-  the theater's title card waits for a click the drive does not yet know
-  how to give it (the scripted click reaches a child window under the
-  modal "save your changes?" prompt but the prompt does not close), and
-  the seg089 audio scheduler parks the cooperative loop at dense clocks
-  (`RECOMP_VIDEO_RENDER_SCALE` above 1), which is why the default scale is
-  1. The recorder itself is scale-agnostic.
+- The drive as first shipped (clicks scripted at boot-absolute times)
+  stalled before any show. The Dec 5 entry replaces it, and corrects two
+  of this entry's readings: there was no "seg089 audio scheduler park" —
+  the Open handler was answering a command that arrived before MAIN16's
+  opening activity held a document — and the modal press was not ignored,
+  it was aimed at the dialog's body instead of at the Don't Save button.
 - Fixed on the way, all pre-existing: the offline taps read the wave
   stream's format before `au_open`'s audio-off early return (they read a
   zero rate before, and the resampler emitted nothing — every audio-off

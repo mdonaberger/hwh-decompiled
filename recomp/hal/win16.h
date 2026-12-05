@@ -17,6 +17,9 @@ uint32_t hal_get_tick(void);
  * domain: tick*100/3 = tick*33.33 ms, exact at 30 Hz). */
 uint32_t hal_gettickcount_ms(void);
 uint32_t hal_timegettime_ms(void);
+/* The guest clock against the wall, changed mid-run without a jump (the
+ * offline render boots at the stock's pace, then runs the show fast). */
+void hal_clock_scale(uint32_t num, uint32_t den);
 
 /* Stage-4: rate-limited present + NSRunLoop pump, called from the message
  * shims while the guest's own loop spins. Implemented in main_arm64.c. */
