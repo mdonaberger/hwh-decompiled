@@ -1,4 +1,4 @@
-# HANDOFF — `recomp-enhanced` (Hollywood High recompilation)
+# HANDOFF — `dev` (Hollywood High recompilation)
 
 Written 2026-12-02 at the end of the session that closed R-10; extended 2026-12-04
 (the offline render), 2026-12-05 (§11: it drives itself end to end) and again 2026-12-05
@@ -10,7 +10,7 @@ Everything below was verified on this machine on the date its section names.
 ## 1. Objective (verbatim intent)
 
 Implement every ticket in `roadmap/ROADMAP.md` (R-01 … R-10, milestones M1–M4) on branch
-`recomp-enhanced`. Completion = re-read each ticket and check the implementation against every
+`dev`. Completion = re-read each ticket and check the implementation against every
 bullet, with a running tally. macOS binaries only. Commit + push at every confirmed milestone.
 
 ## 2. Hard constraints (do not violate)
@@ -25,7 +25,7 @@ bullet, with a running tally. macOS binaries only. Commit + push at every confir
 | Build (full) | `./build-macos.sh` (adds content + smoke) |
 | App binary | `dist/Hollywood High.app/Contents/MacOS/hwh16`; sidecars beside it |
 | Commit | eval `commit` namespace only (`d = await commit.draft()`, `await d.commit(subject, [body])`) — never `git add`/`git commit` |
-| Push | `git push origin recomp-enhanced` |
+| Push | `git push origin dev` |
 | Releases | only via `curl --resolve forge.mitch.science:443:<the address is in AGENTS.md, which is not tracked>` (AGENTS.md); never touch the Cloudron host |
 | Windowed tests | `RECOMP_BACKGROUND=1` (never steal focus); per-window capture via `/tmp/hwh-winlist` + `screencapture -l<id> -o out.png`; never full-screen |
 | Ledger | `recomp/PROGRESS.md`; `CHANGELOG.md` = one cumulative entry per session, newest first, all dates 2026 |
@@ -145,7 +145,7 @@ can never verify sample counts.
    cut); DEMO's lead is +0.4 s at its last master frame.
 4. A full `./build-macos.sh` (content + smoke) before any release; the development
    builds are `--no-content --no-smoke`.
-5. Commit + push after each confirmed step: `git push origin recomp-enhanced`.
+5. Commit + push after each confirmed step: `git push origin dev`.
 
 ## 8. Committed
 
