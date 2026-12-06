@@ -18,7 +18,7 @@ bullet, with a running tally. macOS binaries only. Commit + push at every confir
 | Constraint | Detail |
 |---|---|
 | Repo | `/Users/mitch/Developer/forge.mitch.science/hwh-decompiled` |
-| Branch | `recomp-enhanced` (default branch on remote is `attempt2`) |
+| Branch | `dev` (default on both remotes; renamed from `attempt2`, merged `recomp-enhanced`) |
 | Platform | macOS only (`./build-macos.sh`); the Windows/Linux scripts are out of scope |
 | Rust | edition 2021, **zero external dependencies** (std only) — this blocks an OGG/Vorbis encoder |
 | Build (fast) | `./build-macos.sh --no-content --no-smoke` → `dist/Hollywood High.app` |
